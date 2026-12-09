@@ -1,0 +1,144 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {AccountForm,useCaseSession} from './CaseAccount';
+import {caseRequest} from './CaseApi';
+import {SpanEditor} from './CaseCut';
+import {VersionEditor,versionFromSpans} from './CaseAnnotation';
+import {validateRelations} from './data';
+import TeachingFeedback from './TeachingFeedback';
+import './caseStyles.css';
+
+const progressName={draft:'进行中',submitted:'已提交'};
+
+function AttemptEditor({record,busy,save}) {
+  const {standard,attempt}=record;
+  const [phase,setPhase]=useState(attempt.phase || 'cut');
+  const [version,setVersion]=useState(()=>({props:attempt.props,rels:attempt.rels}));
+  const [error,setError]=useState('');
+  function changeSpans(spans) {
+    const next=versionFromSpans(spans,version);
+    const problem=validateRelations(next.props,next.rels);
+    if(problem){
+      setError('该片段仍被引用。请先在标注步骤移除依赖它的关系。');
+      return;
+    }
+    setVersion(next);setError('');
+  }
+  async function persist(nextPhase,submit=false) {
+    setError('');
+    if(nextPhase==='annotate' && !version.props.length){setError('请先框选至少一个片段。');return;}
+    if(submit && version.props.some(p=>!p.label)){setError('请先为每个片段选择标签。');return;}
+    const problem=validateRelations(version.props,version.rels);
+    if(problem){setError(problem);return;}
+    if(await save({...version,phase:nextPhase,submit}))setPhase(nextPhase);
+  }
+  return <section className="panel case-box">
+    <h2>{phase==='cut'?'独立切割':'学生标注'}</h2>
+    <fieldset disabled={busy} className="teaching-editor">
+      {phase==='cut' ? <>
+        <p>在裁判理由原文中框选要素，再按自己划定的边界标注。</p>
+        <SpanEditor text={standard.text} spans={version.props} onChange={changeSpans}/>
+      </> : <>
+        <p>为自己切分的片段逐一选择标签，并建立论证关系。提交后可查看与教师标准的逐项对照。</p>
+        <VersionEditor item={standard} version={version} setVersion={setVersion}/>
+      </>}
+      {error && <p className="case-error" role="alert">{error}</p>}
+      <div className="case-actions"><button className="button" onClick={()=>persist(phase)}>保存作业草稿</button>
+        {phase==='cut' ? <button className="button primary" disabled={!version.props.length} onClick={()=>persist('annotate')}>完成切割，开始标注</button> :
+        <><button className="button" onClick={()=>persist('cut')}>返回修改切割</button>
+          <button className="button primary" onClick={()=>persist('annotate',true)}>提交作业并查看反馈</button></>}
+      </div>
+    </fieldset>
+  </section>;
+}
+
+function Assignment({id,token,onExit,onBack}) {
+  const [record,setRecord]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState('');
+  const lock=useRef(false);
+  const path='/standards/'+encodeURIComponent(id);
+  function report(e){if(e.status===401)onExit();else setError(e.message);}
+  async function load(signal){
+    const data=await caseRequest(path,token,'GET',undefined,signal);
+    if(!signal?.aborted)setRecord(data);
+  }
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    load(ctrl.signal).catch(e=>{if(!ctrl.signal.aborted)report(e);});
+    return ()=>ctrl.abort();
+  },[id,token]);
+  async function update(action,data,successMessage) {
+    if(lock.current)return false;
+    lock.current=true;setBusy(true);setError('');setMessage('');
+    try {
+      const result=await caseRequest(path+'/'+action,token,'POST',data);
+      setRecord(result);setMessage(successMessage);return true;
+    }catch(e){
+      if(e.status===409){
+        try{await load();}catch(reloadError){report(reloadError);return false;}
+      }
+      report(e);return false;
+    }finally{lock.current=false;setBusy(false);}
+  }
+  const {standard,attempt}=record || {};
+  return <div className="case-detail">
+    <div className="case-bar"><button className="button" disabled={busy} onClick={onBack}>返回教学任务列表</button></div>
+    {error && <p className="case-error" role="alert">{error}</p>}
+    {message && <p className="case-success" role="status">{message}</p>}
+    {standard ? <>
+      <section className="panel case-box"><h2>{standard.title}</h2><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
+        {standard.instructions && <p className="case-original">{standard.instructions}</p>}
+        {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : <p>{standard.claimRestriction}</p>)}
+      </section>
+      {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback}/> :
+       attempt && <AttemptEditor key={standard.id} record={record} busy={busy} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
+    </> : !error && <p role="status">正在读取教学任务…</p>}
+  </div>;
+}
+
+function TeachingHome({token,onExit}) {
+  const [user,setUser]=useState(null);
+  const [standards,setStandards]=useState([]);
+  const [id,setId]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const latest=useRef(0);
+  async function refresh(){
+    const generation=++latest.current;
+    setBusy(true);setError('');
+    try {
+      const [me,list]=await Promise.all([caseRequest('/me',token),caseRequest('/standards',token)]);
+      if(generation===latest.current){setUser(me.user);setStandards(list.standards);}
+    }catch(e){if(generation===latest.current){if(e.status===401)onExit();else setError(e.message);}}
+    finally{if(generation===latest.current)setBusy(false);}
+  }
+  useEffect(()=>{refresh();return ()=>{latest.current++;};},[token]);
+  async function logout(){
+    setBusy(true);
+    try{await caseRequest('/logout',token,'POST',{});onExit();}
+    catch(e){if(e.status===401)onExit();else setError(e.message);}
+    finally{setBusy(false);}
+  }
+  return <>
+    <div className="case-account"><span>{user?'当前账号　'+(user.displayName||user.username)+'（'+user.username+'）':'正在读取账号'}</span><button className="button" disabled={busy} onClick={logout}>退出账号</button></div>
+    {error && <p className="case-error" role="alert">{error}</p>}
+    {id ? <Assignment key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);refresh();}}/> :
+      <section className="panel case-box">
+        <div className="case-bar"><h2>已发布的教学任务</h2><button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button></div>
+        {user?.canCreate && <p>在“案件协作”打开已定稿的案件，核对后即可发布为教学标准。</p>}
+        {!busy && !error && !standards.length && <p>暂无已发布任务。</p>}
+        <ul className="case-list">{standards.map(s=><li key={s.id}><div><strong>{s.title}</strong>
+          <small>{s.teacherName} · 标准版本 {s.version} · 指南 {s.guideVersion} · {progressName[s.attemptStatus] || (s.canClaim?'可领取':'仅查看')}</small>
+          {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div>
+          <button className="button" onClick={()=>setId(s.id)}>{s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}</button></li>)}</ul>
+      </section>}
+  </>;
+}
+
+export default function TeachingWorkspace() {
+  const [token,session]=useCaseSession();
+  return <div className="case-ui"><div className="page-heading"><div><h1>教学任务</h1><p>领取案件作业，提交后查看切割、标签与关系的逐项反馈。</p></div></div>
+    {token?<TeachingHome key={token} token={token} onExit={()=>session('')}/>:<AccountForm teaching onSession={session}/>}
+  </div>;
+}

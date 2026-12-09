@@ -5,7 +5,7 @@ const {spawn} = require('node:child_process');
 
 const root = path.resolve(__dirname, '../dist');
 const port = Number(process.env.PORT || 4177);
-if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid port');
+if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw Error('Invalid port');
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -60,7 +60,7 @@ async function start() {
     process.exitCode = 1;
   });
   server.listen(port, '127.0.0.1', () => {
-    const url = `http://127.0.0.1:${port}/`;
+    const url = `http://127.0.0.1:${server.address().port}/`;
     console.log(`论证研习原型已启动：${url}\n关闭此窗口可停止服务。`);
     if (process.argv.includes('--open') && process.platform === 'win32') {
       spawn('cmd.exe', ['/c', 'start', '', url], {windowsHide:true,stdio:'ignore'});

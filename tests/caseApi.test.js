@@ -185,3 +185,77 @@ test('single version is reviewed manually and the reviewer may create an indepen
   assert.equal(c.final.choice,'relabel');
   assert.equal(c.final.sourceUserId,null);
 });
+
+test('教师冻结真实定稿，两个独立学生各自领取、保存、提交后取得逐项反馈', async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'teaching-api-'));
+  const connections=[];
+  function connect() {const api=createCaseApi({dataDir});connections.push(api);return client(api);}
+  t.after(()=>{connections.forEach(api=>api.close());rmSync(dataDir,{recursive:true,force:true});});
+  let request=connect();
+  const post=(path,user,data={},status=200)=>request(path,{method:'POST',token:user.token,data,status});
+  const get=(path,user)=>request(path,{token:user.token});
+  async function account(username) {
+    const result=await request('/register',{method:'POST',data:{username,password:'teaching-test-password'}});
+    return {...result.user,token:result.token};
+  }
+  const teacher=await account('teacher'), author=await account('original-annotator');
+  const one=await account('student-one'), two=await account('student-two'), visitor=await account('another-creator');
+  await request('/users/'+visitor.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
+  let c=(await post('/cases',teacher,{title:'测试标准来源',text,type:'普通裁判文书',metadata:{},annotatorIds:[author.id],reviewerId:teacher.id})).case;
+  const base='/cases/'+c.id;
+  const change=async (user,action,payload)=>{c=(await post(base+'/'+action,user,{revision:c.revision,...payload})).case;};
+  const publish=(user,input,status=200)=>post(base+'/publish-standard',user,{revision:c.revision,...input},status);
+  await publish(teacher,{confirmed:true},409);
+  await change(author,'cuts',{spans,submit:true});
+  await change(teacher,'unify',{spans});
+  await change(author,'annotations',{props,rels,submit:true});
+  await change(teacher,'finalize',{sourceUserId:author.id,reason:'审核通过'});
+  await publish(teacher,{confirmed:false},400);
+  await publish(teacher,{confirmed:true,revision:c.revision-1},409);
+  await publish(author,{confirmed:true},403);
+  await publish(visitor,{confirmed:true},404);
+  const {standard}=await publish(teacher,{confirmed:true,title:'独立作业',instructions:'请自行框选裁判理由'});
+  const again=await publish(teacher,{confirmed:true});
+  assert.equal(again.standard.id,standard.id);
+  assert.equal((await get(base,teacher)).case.teachingStandard.id,standard.id);
+  const task='/standards/'+standard.id;
+  assert.equal((await get('/standards',one)).standards.length,1);
+  assert.equal((await get(task,teacher)).standard.canClaim,false);
+  await post(task+'/claim',author,{},403);
+  await post(task+'/claim',teacher,{},403);
+  await request('/standards',{status:401});
+  const pristine=await get(task,one);
+  assert.equal(pristine.attempt,null);
+  for(const key of ['final','unified','sourceCaseId','sourceMembers','boundaryDecision','answer','feedback','props','rels']) {
+    assert.equal(pristine.standard[key],undefined,key+' should remain private');
+  }
+  await post(task+'/attempt',one,{props,rels,submit:true,revision:1},409);
+  let a=(await post(task+'/claim',one)).attempt;
+  assert.deepEqual((await post(task+'/claim',one)).attempt,a);
+  const draft={props:[{...props[0],label:''}],rels:[],phase:'annotate',revision:a.revision,submit:false};
+  a=(await post(task+'/attempt',one,draft)).attempt;
+  assert.equal(a.feedback,undefined);
+  assert.equal(a.phase,'annotate');
+  assert.equal((await get(task,two)).attempt,null);
+  await post(task+'/attempt',one,draft,409);
+  await post(task+'/attempt',one,{...draft,revision:a.revision,submit:true},400);
+  const other=(await post(task+'/claim',two)).attempt;
+  assert.deepEqual(other.props,[]);
+  assert.equal(other.revision,1);
+  assert.equal((await get('/standards',one)).standards[0].attemptStatus,'draft');
+  const answer={...props[0],id:'student-unit'};
+  a=(await post(task+'/attempt',one,{props:[answer],rels:[],revision:a.revision,submit:true})).attempt;
+  assert.equal(a.status,'submitted');
+  assert.equal(a.standardVersion,1);
+  assert.equal(a.feedback.summary.elements.expected,props.length);
+  assert.equal(a.feedback.summary.elements.boundaryCorrect,1);
+  assert.equal(a.feedback.summary.elements.missing,props.length-1);
+  assert.equal(a.feedback.summary.relations.missing,rels.length);
+  assert.equal((await get(task,two)).attempt.feedback,undefined);
+  await post(task+'/attempt',one,{props,rels,submit:false,revision:a.revision},409);
+  connections.forEach(api=>api.close());
+  request=connect();
+  const reopened=await get(task,one);
+  assert.deepEqual(reopened.attempt,a);
+  assert.equal((await get('/standards',one)).standards[0].attemptStatus,'submitted');
+});

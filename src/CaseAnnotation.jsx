@@ -2,9 +2,9 @@ import React, {useMemo, useState} from 'react';
 import {canonicalizeRelation, checkRelation, expression, isPropositionLabel, numbering, validateRelations} from './data';
 import {buildGraphFigures} from './caseGraph';
 
-function blankVersion(item,saved) {
+export function versionFromSpans(spans,saved) {
   return {
-    props:item.unified.map(({start,end})=>saved?.props?.find(p=>p.start===start && p.end===end) || {id:'unit-'+start+'-'+end,start,end,label:''}),
+    props:spans.map(({start,end})=>saved?.props?.find(p=>p.start===start && p.end===end) || {id:'unit-'+start+'-'+end,start,end,label:''}),
     rels:saved?.rels || []
   };
 }
@@ -63,7 +63,7 @@ function RelationForm({guide,version,onChange}) {
   </div>;
 }
 
-function VersionEditor({item,version,setVersion}) {
+export function VersionEditor({item,version,setVersion}) {
   const {guide}=item;
   const [labelError,setLabelError]=useState('');
   function label(id,value) {
@@ -89,7 +89,7 @@ function VersionEditor({item,version,setVersion}) {
 
 function Annotation({item,user,act,busy}) {
   const previous=item.annotations?.[user.id];
-  const [version,setVersion]=useState(()=>blankVersion(item,previous));
+  const [version,setVersion]=useState(()=>versionFromSpans(item.unified,previous));
   const [error,setError]=useState('');
   function submit(final) {
     setError('');
@@ -109,7 +109,7 @@ function Annotation({item,user,act,busy}) {
 
 function Adjudicate({item,act,busy}) {
   const [source,setSource]=useState('');
-  const [version,setVersion]=useState(()=>blankVersion(item));
+  const [version,setVersion]=useState(()=>versionFromSpans(item.unified));
   const [reason,setReason]=useState('');
   const [error,setError]=useState('');
   function submit() {
@@ -129,9 +129,9 @@ function Adjudicate({item,act,busy}) {
       <h3>标注员 {String.fromCharCode(65+i)}</h3><VersionView version={item.annotations[id]} text={item.text}/>
       <details><summary>核对版本 {String.fromCharCode(65+i)} 的论证图</summary><Figures props={item.annotations[id].props} rels={item.annotations[id].rels}/></details>
       <div className="case-actions"><button className={'button'+(source===id?' primary':'')} onClick={()=>{setSource(id);setError('');}}>采用版本 {String.fromCharCode(65+i)}</button>
-      <button className="case-link" onClick={()=>{setVersion(blankVersion(item,item.annotations[id]));setSource('custom');setError('');}}>以此版本重标</button></div>
+      <button className="case-link" onClick={()=>{setVersion(versionFromSpans(item.unified,item.annotations[id]));setSource('custom');setError('');}}>以此版本重标</button></div>
     </div>)}</div>
-    <button type="button" className="button" onClick={()=>{setSource('custom');setVersion(blankVersion(item));setError('');}}>从空白版本重标</button>
+    <button type="button" className="button" onClick={()=>{setSource('custom');setVersion(versionFromSpans(item.unified));setError('');}}>从空白版本重标</button>
     {source==='custom' && <VersionEditor item={item} version={version} setVersion={setVersion}/>}
     <label>裁定理由<textarea aria-label="裁定理由" rows="3" value={reason} onChange={e=>setReason(e.target.value)}/></label>
     {error && <p className="case-error" role="alert">{error}</p>}

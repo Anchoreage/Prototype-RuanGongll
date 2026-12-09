@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {caseRequest, STAGES} from './CaseApi';
 import CaseCut from './CaseCut';
+import TeachingPublication from './TeachingPublication';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
 
@@ -95,7 +96,8 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
       </section>
       {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy} act={act}/>
        : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={item.stage} item={item} user={user} busy={busy} act={act}/>
-       : <FinalCase item={item} user={user} busy={busy} onDownload={download}/>}
+       : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
+         {user.canCreate && <TeachingPublication item={item} token={token} onExpired={onExpired}/>}</>}
     </> : !error && <p role="status">正在读取案件…</p>}
   </div>;
 }

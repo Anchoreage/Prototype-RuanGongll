@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {randomBytes} from 'node:crypto';
+
+export const root=fileURLToPath(new URL('../../',import.meta.url));
+export const button=(p,name)=>p.getByRole('button',{name,exact:true});
+export const field=(p,name)=>p.getByLabel(name,{exact:true});
+export async function runBrowserCheck(scenario) {
+  const require=createRequire(import.meta.url);
+  const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+  const data=await mkdtemp(join(tmpdir(),'argument-acceptance-'));
+  const port=Number(process.env.QA_PORT||0);
+  const service=spawn(process.execPath,['tools/serve.cjs'],{cwd:root,env:{...process.env,CASE_DATA_DIR:data,PORT:String(port)},stdio:['ignore','pipe','inherit']});
+  let browser;
+  try {
+    const [banner]=await Promise.race([once(service.stdout,'data'),once(service,'exit').then(([code])=>{throw Error('服务启动失败 '+code);})]);
+    const base=banner.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    assert.ok(base,'启动器应返回服务地址');
+    browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
+    const errors=[];
+    async function api(route,account,body,method=body===undefined?'GET':'POST') {
+      const res=await fetch(base+'/api'+route,{method,headers:{'Content-Type':'application/json',...(account?{Authorization:'Bearer '+account.token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+      const result=await res.json();
+      assert.ok(res.ok,route+' '+JSON.stringify(result));
+      return result;
+    }
+    async function account(username) {
+      const password=randomBytes(18).toString('hex');
+      const {token,user}=await api('/register',null,{username,displayName:username,password});
+      return {...user,token,password};
+    }
+    async function pageFor(actor,hash) {
+      const ctx=await browser.newContext({viewport:{width:1365,height:920},acceptDownloads:true});
+      const p=await ctx.newPage();
+      await p.route('**/*',route=>{
+        const url=route.request().url();
+        return url.startsWith(base+'/')||url.startsWith('data:')||url.startsWith('blob:')?route.continue():route.abort();
+      });
+      p.setDefaultTimeout(6500);
+      p.on('pageerror',err=>errors.push(err.message));
+      p.on('console',m=>{if(m.type()==='error' && !m.location().url.startsWith('https://fonts.googleapis.com/') && !m.text().startsWith('Failed to load resource:')) errors.push(m.text());});
+      await p.goto(base+'/#'+hash);
+      await field(p,'用户名').fill(actor.username);
+      await field(p,'密码').fill(actor.password);
+      await button(p,'登录').click();
+      assert.equal(await p.locator('vite-error-overlay').count(),0);
+      return p;
+    }
+    await scenario({base,api,account,pageFor,data});
+    assert.deepEqual(errors,[]);
+  } finally {
+    try {await browser?.close();}
+    finally {
+      if(service.exitCode===null && service.signalCode===null){const done=once(service,'exit');service.kill();await done;}
+      await rm(data,{recursive:true,force:true});
+    }
+  }
+}
+
+export async function finalizeExample({api,teacher,annotators,example}) {
+  let result=(await api('/cases',teacher,{title:example.title,text:example.text,type:'普通裁判文书',metadata:example.metadata,
+    annotatorIds:annotators.map(a=>a.id),reviewerId:teacher.id})).case;
+  const update=async (who,action,body)=>{result=(await api('/cases/'+result.id+'/'+action,who,{...body,revision:result.revision})).case;};
+  const spans=example.props.map(({start,end})=>({start,end}));
+  for(const who of annotators) await update(who,'cuts',{spans,submit:true});
+  await update(teacher,'unify',{spans,reason:'验收用原文边界'});
+  for(const who of annotators) await update(who,'annotations',{props:example.props,rels:example.rels,submit:true});
+  await update(teacher,'finalize',{sourceUserId:annotators[0].id,reason:'核对教学案例'});
+  return result;
+}

@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { apply, fail, member, newCase, string, summary, view } from './cases.js';
 import { validateCaseReference } from '../src/caseReference.js';
+import { teachingSchema, teachingRequest, publishStandard, casePublication } from './teaching.js';
 
 const publicUser = row => ({id:row.id,username:row.username,displayName:row.display,
   canCreate:Boolean(row.can_create),isAdmin:Boolean(row.admin)});
@@ -23,6 +24,7 @@ function open(dir) {
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    ${teachingSchema}
   `);
   return db;
 }
@@ -96,6 +98,10 @@ function handle(db,method,p,input,header) {
     db.prepare('UPDATE users SET can_create=? WHERE id=?').run(Number(input.canCreate),row.id);
     return {user:{...publicUser(row),canCreate:input.canCreate}};
   }
+  if (p[0]==='standards') {
+    const handleTeaching=()=>teachingRequest(db,method,p,input,user);
+    return method==='GET' ? handleTeaching() : transact(db,handleTeaching);
+  }
   if (p[0]!=='cases') fail(404,'接口不存在');
   if (p.length===1 && method==='GET') {
     return {cases:db.prepare('SELECT data FROM cases ORDER BY rowid DESC').all()
@@ -119,11 +125,16 @@ function handle(db,method,p,input,header) {
     if (!row) fail(404,'案件不存在');
     return JSON.parse(row.data);
   };
-  if (method==='GET' && p.length===2) return {case:view(get(),user)};
+  if (method==='GET' && p.length===2) {
+    const c=get(), visible=view(c,user);
+    return {case:{...visible,teachingStandard:casePublication(db,c)}};
+  }
   if (method==='POST' && p.length===3) return transact(db,()=>{
-    const c=get();apply(c,p[2],input,user);
+    const c=get();
+    if (p[2]==='publish-standard') return publishStandard(db,c,user,input);
+    apply(c,p[2],input,user);
     db.prepare('UPDATE cases SET data=? WHERE id=?').run(JSON.stringify(c),c.id);
-    return {case:view(c,user)};
+    return {case:{...view(c,user),teachingStandard:casePublication(db,c)}};
   });
   fail(404,'接口不存在');
 }

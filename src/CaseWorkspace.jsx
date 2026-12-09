@@ -1,47 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
 import CaseDetail from './CaseDetail';
 import {caseRequest, STAGES} from './CaseApi';
+import {AccountForm,useCaseSession} from './CaseAccount';
 import {COURSE_CASE} from './courseCase';
 import {readCaseDocument} from './caseDocument';
 import './caseStyles.css';
-
-const SESSION = 'case-account-session';
-function AccountForm({onSession}) {
-  const [signup,setSignup] = useState(false);
-  const [initialized,setInitialized] = useState(null);
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  useEffect(() => {
-    const ctrl = new AbortController();
-    caseRequest('/status',null,'GET',undefined,ctrl.signal).then(value => {
-      setInitialized(value.initialized);
-      if (!value.initialized) setSignup(true);
-    }).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
-    return () => ctrl.abort();
-  },[]);
-  async function submit(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setBusy(true); setError('');
-    try {
-      const result = await caseRequest(signup?'/register':'/login',null,'POST',Object.fromEntries(form));
-      onSession(result.token);
-    } catch (e) {setError(e.message);}
-    finally {setBusy(false);}
-  }
-  return <section className="panel case-box case-auth">
-    <h2>{signup?'注册案件账号':'登录案件工作台'}</h2>
-    <p>{initialized===false?'首次注册的账号可以创建案件和分配任务。':'两名标注员和一名裁定者分别使用自己的账号。'}</p>
-    <form onSubmit={submit}>
-      <label>用户名<input name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
-      {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
-      <label>密码<input type="password" name="password" aria-label="密码" minLength={8} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required /></label>
-      {error && <p className="case-error" role="alert">{error}</p>}
-      <div className="case-actions"><button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
-        <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button></div>
-    </form>
-  </section>;
-}
 
 const metadataFields = {
   '普通裁判文书':['案号','裁判法院','法院层级','审级','裁判日期','案件性质','案由','裁判结果类型'],
@@ -143,11 +106,7 @@ function SignedIn({token,onExit}) {
 }
 
 export default function CaseWorkspace() {
-  const [token,setToken]=useState(()=>{try{return sessionStorage.getItem(SESSION)||'';}catch{return '';}});
-  function session(value) {
-    try {if(value)sessionStorage.setItem(SESSION,value);else sessionStorage.removeItem(SESSION);}catch{/* A session can continue in memory. */}
-    setToken(value);
-  }
+  const [token,session]=useCaseSession();
   return <div className="case-ui"><div className="page-heading"><div><h1>案件协作</h1><p>独立切割、统一边界、双人标注与第三人裁定</p></div></div>
     {token?<SignedIn key={token} token={token} onExit={()=>session('')}/>:<AccountForm onSession={session}/>}
   </div>;

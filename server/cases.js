@@ -44,10 +44,10 @@ function plainId(value) {
   if (!validCaseNodeId(value)) fail(400,'节点 ID 无效');
   return value;
 }
-function annotation(c, input, submit) {
+export function annotation(c, input, submit) {
   if (!Array.isArray(input.props) || !Array.isArray(input.rels)) fail(400, '缺少要素列表或关系列表');
   ranges(input.props,c.text,false);
-  const validRanges = new Set(c.unified.map(rangeKey));
+  const validRanges = c.unified ? new Set(c.unified.map(rangeKey)) : null;
   const tags = new Set([...c.guide.tags,...c.guide.subtypes].map(t=>t.code));
   const ids = new Set();
   const node = id => {
@@ -56,11 +56,11 @@ function annotation(c, input, submit) {
     ids.add(id); return id;
   };
   const props = input.props.map(({id,start,end,label}) => {
-    if (!validRanges.has(rangeKey({start,end}))) fail(400,'要素必须采用统一边界');
+    if (validRanges && !validRanges.has(rangeKey({start,end}))) fail(400,'要素必须采用统一边界');
     if ((submit || label) && !tags.has(label)) fail(400,'要素标签不属于本案指南或尚未标注');
     return {id:node(id),start,end,label:label||''};
   }).sort((a,b)=>a.start-b.start);
-  if (submit && props.length !== validRanges.size) fail(400,'每个统一边界均需分类后才能提交');
+  if (submit && validRanges && props.length !== validRanges.size) fail(400,'每个统一边界均需分类后才能提交');
   const rels=input.rels.map(r => {
     if (!record(r) || typeof r.type!=='string' || !Array.isArray(r.sources) ||
         r.sources.some(s=>typeof s!=='string') || (r.target!=null && typeof r.target!=='string')) fail(400,'关系格式错误');

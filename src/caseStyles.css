@@ -55,3 +55,14 @@
   .case-ui .case-unit { grid-template-columns:minmax(0,1fr); }
   .case-ui .case-box { padding:14px; }
 }
+.case-ui .teaching-confirm { display:flex; gap:9px; align-items:center; }
+.case-ui .teaching-confirm input { width:auto; }
+.case-ui .teaching-editor { display:grid; gap:15px; padding:0; margin:0; border:0; min-width:0; }
+.case-ui .teaching-table { overflow-x:auto; margin-top:8px; }
+.case-ui .teaching-table table { width:100%; border-collapse:collapse; line-height:1.65; }
+.case-ui .teaching-table th,.case-ui .teaching-table td { padding:9px; border:1px solid var(--border); text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+.case-ui .teaching-table thead { background:#f1f6f3; }
+.case-ui .teaching-table tbody th { width:7em; font-weight:500; white-space:nowrap; }
+.case-ui .teaching-status { color:#7d4515; }
+.case-ui .teaching-status.correct { color:#29553f; }
+.case-ui .teaching-status.missing,.case-ui .teaching-status.extra { color:#8d3539; }

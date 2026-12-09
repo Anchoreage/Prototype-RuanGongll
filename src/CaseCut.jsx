@@ -7,7 +7,7 @@ export function SpanList({spans, text, onRemove}) {
   </li>)}</ol>;
 }
 
-function SpanEditor({text,spans,onChange}) {
+export function SpanEditor({text,spans,onChange}) {
   const ref=useRef(null);
   const [error,setError]=useState('');
   function add() {
