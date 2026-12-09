@@ -6,6 +6,11 @@ import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
 
 function FinalCase({item, user, busy, onDownload}) {
   const [name,setName]=useState(item.title);
+  const [exporting,setExporting]=useState(false);
+  async function exportBundle() {
+    setExporting(true);
+    try {await onDownload(name);} finally {setExporting(false);}
+  }
   const result=item.final;
   const referenceError=useMemo(()=>item.reference ? validateCaseReference(item.reference) : null,[item.reference]);
   const choice=result.choice==='accept' ? '采用标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(result.sourceUserId))+' 的版本' : '裁定者重新标注';
@@ -15,7 +20,8 @@ function FinalCase({item, user, busy, onDownload}) {
       <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
     <VersionView version={result} text={item.text}/><Figures props={result.props} rels={result.rels}/>
     <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
-    <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>onDownload(name)}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
+    <div className="case-actions"><button className="button primary" disabled={busy} onClick={exportBundle}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
+    {exporting && <div className="case-actions" role="status"><progress aria-label="成果包生成进度"/>正在生成成果包…</div>}
     {!!item.downloads?.length && <details><summary>下载记录（{item.downloads.length}）</summary><ul className="case-list">{item.downloads.map((d,i)=>
       <li key={i}><span>{d.filename}</span><small>{d.displayName} · {new Date(d.at).toLocaleString('zh-CN')}</small></li>)}</ul></details>}
     {user.id===item.reviewerId && item.reference && <details><summary>导入时的历史定稿</summary>

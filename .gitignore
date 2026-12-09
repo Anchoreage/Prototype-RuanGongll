@@ -10,3 +10,7 @@ __pycache__/
 !.env.example
 deliverables/法律论证标注系统项目原型/
 软件工程作业.zip
+.DS_Store
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
