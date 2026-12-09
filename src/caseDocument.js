@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate';
+import { validateCaseReference } from './caseReference.js';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const maxEntry = 8 * 1024 * 1024;
@@ -54,9 +55,8 @@ export async function readCaseDocument(file) {
   if (ext === 'json' || ext === 'zip') {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const record = JSON.parse(decoder.decode(ext === 'zip' ? entry(bytes, 'result.json') : bytes));
-    if (record.schema !== 'legal-argument.final/v1' || typeof record.text !== 'string' || !record.text.trim() || !Array.isArray(record.final?.props) || !Array.isArray(record.final?.rels)) {
-      throw Error('请选择由案件工作区导出的定稿 JSON 或 ZIP。');
-    }
+    const problem=validateCaseReference(record);
+    if (problem) throw Error(problem);
     return {title: record.title, text: record.text, source: file.name, type: record.type, metadata: record.metadata, reference: record};
   }
   const text = extractReasoning(await readDocumentText(file));

@@ -6,10 +6,11 @@ if errorlevel 1 goto error_directory
 
 if not exist "%~dp0dist\index.html" goto error_files
 if not exist "%~dp0tools\serve.cjs" goto error_files
+if not exist "%~dp0server\api.js" goto error_files
 
 where.exe node.exe >nul 2>nul
 if errorlevel 1 goto error_node
-node.exe -e "if (Number(process.versions.node.split('.')[0]) < 22) process.exit(1)"
+node.exe -e "try { require('node:sqlite').DatabaseSync } catch { process.exit(1) }"
 if errorlevel 1 goto error_node_version
 
 echo Starting the prototype. Keep this window open while using the web page.
@@ -26,12 +27,12 @@ echo [ERROR] Project files are missing. Extract the entire ZIP before starting.
 goto error_end
 
 :error_node
-echo [ERROR] Node.js was not found. Install Node.js 22 or later, then try again.
+echo [ERROR] Node.js was not found. Install Node.js 22.13 or later, then try again.
 echo If Node.js was just installed, close this window and reopen the launcher.
 goto error_end
 
 :error_node_version
-echo [ERROR] Node.js 22 or later is required. Your installed version is:
+echo [ERROR] Node.js 22.13 or later is required. Your installed version is:
 node.exe --version
 goto error_end
 

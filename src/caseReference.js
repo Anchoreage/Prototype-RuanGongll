@@ -1,0 +1,85 @@
+import {validateRelations} from './annotationRules.js';
+
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const text = (value,max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+const positive = value => Number.isSafeInteger(value) && value > 0;
+const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+export function validCaseNodeId(value) {
+  return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value) &&
+    !Object.hasOwn(Object.prototype,value) && value !== 'prototype';
+}
+
+export function validCaseMetadata(value) {
+  return object(value) && Object.entries(value).every(([key,entry]) =>
+    key.length <= 120 && typeof entry === 'string' && entry.length <= 8000);
+}
+
+function guideCodes(list) {
+  if (!Array.isArray(list) || list.some(item => !object(item) || !text(item.code,100) || !text(item.name,500))) return null;
+  const codes = new Set(list.map(item => item.code));
+  return codes.size === list.length ? codes : null;
+}
+
+function reviewHistory(record) {
+  const {final, boundaryDecision: boundary} = record;
+  if (!object(boundary) || !positive(boundary.round) || !text(boundary.method,500) ||
+      !timestamp(boundary.at) || !text(boundary.reviewerId,100) || !text(boundary.reviewerName,100) ||
+      typeof boundary.reason !== 'string' || boundary.reason.length > 5000 ||
+      !(boundary.agreement === null || (Number.isFinite(boundary.agreement) && boundary.agreement > 0.8 && boundary.agreement <= 1))) {
+    return '历史边界裁定记录缺失或无效。';
+  }
+  if (!object(final) || !text(final.reason,5000) || !timestamp(final.at) || !positive(final.version) ||
+      final.reviewerId !== boundary.reviewerId || !text(final.reviewerName,100) || final.guideVersion !== record.guide.version) {
+    return '历史定稿的裁定者、理由、版本或时间无效。';
+  }
+  const versions = final.submittedVersions;
+  if (!Array.isArray(versions) || versions.length === 0 ||
+      versions.some(v => !object(v) || !text(v.userId,100) || v.userId === final.reviewerId ||
+        !positive(v.version) || v.version >= final.version || !timestamp(v.at))) return '历史定稿的提交版本引用无效。';
+  const authors = new Set(versions.map(v => v.userId));
+  if (authors.size !== versions.length || (authors.size === 1) !== (boundary.agreement === null)) return '历史提交人数与边界裁定记录不一致。';
+  if (final.choice === 'accept' && authors.has(final.sourceUserId)) return null;
+  if (final.choice === 'relabel' && final.sourceUserId === null) return null;
+  return '历史定稿的采用版本或重标方式无效。';
+}
+
+function annotations(record, labels, relationTypes) {
+  const {text: source, unified, final} = record;
+  if (!Array.isArray(unified) || unified.length === 0 || !Array.isArray(final.props) ||
+      final.props.length !== unified.length || !Array.isArray(final.rels)) return '历史统一边界与标注数量不匹配。';
+  const boundaries = new Map();
+  let end = 0;
+  for (const span of unified) {
+    if (!object(span) || !Number.isSafeInteger(span.start) || !Number.isSafeInteger(span.end) ||
+        span.start < end || span.end <= span.start || span.end > source.length ||
+        source.slice(end,span.start).trim() || !source.slice(span.start,span.end).trim()) return '历史统一边界越界、重叠或遗漏原文。';
+    boundaries.set(span.start,span.end);
+    end = span.end;
+  }
+  if (source.slice(end).trim()) return '历史统一边界未覆盖全文。';
+  for (const p of final.props) {
+    if (!object(p) || !validCaseNodeId(p.id) || !labels.has(p.label) ||
+        !boundaries.has(p.start) || boundaries.get(p.start) !== p.end) return '历史要素的编号、标签或文本位置无效。';
+    boundaries.delete(p.start);
+  }
+  for (const r of final.rels) {
+    if (!object(r) || !validCaseNodeId(r.id) || !relationTypes.has(r.type) || !Array.isArray(r.sources) ||
+        !r.sources.every(validCaseNodeId) || !(r.target === null || validCaseNodeId(r.target))) return '历史论证关系的类型、成员或目标无效。';
+  }
+  return validateRelations(final.props,final.rels);
+}
+
+// Validate the exact coordinate convention and versioned snapshot used by both the browser and the API.
+export function validateCaseReference(record) {
+  if (!object(record) || record.schema !== 'legal-argument.final/v1') return '请选择由案件工作区导出的定稿 JSON 或 ZIP。';
+  if (record.offsetEncoding !== 'UTF-16' || record.interval !== '[start,end)') return '历史定稿未使用 UTF-16 半开字符区间。';
+  if (!text(record.caseId,100) || !text(record.title,500) || !text(record.type,80) ||
+      !text(record.text,1_000_000) || !validCaseMetadata(record.metadata)) return '历史定稿的案件编号、文书信息或原文无效。';
+  if (!object(record.guide) || !text(record.guide.version,100) || !text(record.guide.name,500)) return '历史定稿缺少有效的指南快照。';
+  const tags = guideCodes(record.guide.tags);
+  const subtypes = guideCodes(record.guide.subtypes);
+  const relations = guideCodes(record.guide.relations);
+  if (!tags?.size || !subtypes || !relations?.size || [...subtypes].some(code => tags.has(code))) return '历史指南中的标签或关系定义无效。';
+  return reviewHistory(record) || annotations(record,new Set([...tags,...subtypes]),relations);
+}
