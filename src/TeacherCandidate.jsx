@@ -1,0 +1,111 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {caseRequest} from './CaseApi';
+import {SpanEditor} from './CaseCut';
+import {Figures,VersionEditor,VersionView,versionFromSpans} from './CaseAnnotation';
+import {validateRelations} from './data';
+
+function SourceNotes({c}) {
+  const proof=c.provenance || {};
+  const url=proof.url || c.sourceUrl;
+  const linksToSource=typeof url==='string' && /^https?:\/\//.test(url);
+  const reasons=[...Object.entries(c.elementReasons || {}),...Object.entries(c.relationReasons || {})];
+  return <>
+    <div><h3>原文来源</h3><p>{c.source}</p>
+      {proof.kind && <p>{proof.kind} · {proof.locator}</p>}
+      {linksToSource && <a href={url} target="_blank" rel="noreferrer">打开来源文献</a>}
+      {c.approach && <p>{c.approach}</p>}</div>
+    {Object.keys(c.metadata||{}).length>0 && <details><summary>文书信息</summary><dl className="case-meta">{Object.entries(c.metadata).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
+    {reasons.length>0 && <details><summary>导入时的标注意见</summary><dl className="case-meta">{reasons.map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
+  </>;
+}
+
+function History({path,versions,token,report}) {
+  const [historical,setHistorical]=useState(null);
+  const [busy,setBusy]=useState(false);
+  async function show(id) {
+    setBusy(true);
+    try{const result=await caseRequest(path+'/versions/'+encodeURIComponent(id),token);setHistorical(result.version);}
+    catch(e){report(e);}
+    finally{setBusy(false);}
+  }
+  if(!versions?.length)return null;
+  return <section className="panel case-box"><h2>已发布版本</h2><ul className="case-list">{versions.map(v=><li key={v.id}>
+    <span>版本 {v.version} · {v.title} · {v.teacherName} · {new Date(v.publishedAt).toLocaleString('zh-CN')}</span>
+    <button className="button" disabled={busy} onClick={()=>show(v.id)}>查看版本 {v.version}</button></li>)}</ul>
+    {historical && <div className="case-subpanel"><div className="case-bar"><h3>版本 {historical.version} 快照</h3><button className="case-link" onClick={()=>setHistorical(null)}>收起快照</button></div>
+      <p>{historical.title} · 指南 {historical.guide.version}</p>
+      {historical.instructions && <p>{historical.instructions}</p>}
+      <VersionView version={historical} text={historical.text}/><Figures props={historical.props} rels={historical.rels}/>
+    </div>}
+  </section>;
+}
+
+export default function TeacherCandidate({id,token,onBack,onExit}) {
+  const path='/teaching/candidates/'+encodeURIComponent(id);
+  const [candidate,setCandidate]=useState(null);
+  const [version,setVersion]=useState({props:[],rels:[]});
+  const [title,setTitle]=useState('');
+  const [instructions,setInstructions]=useState('');
+  const [dirty,setDirty]=useState(false);
+  const [phase,setPhase]=useState('cut');
+  const [approved,setApproved]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [message,setMessage]=useState('');
+  const pending=useRef(false);
+  function report(e){if(e.status===401)onExit();else setError(e.message);}
+  function synchronize(c){
+    setCandidate(c);setVersion({props:c.props,rels:c.rels});
+    setTitle(c.title);setInstructions(c.instructions || '');setDirty(false);setApproved(false);
+  }
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    caseRequest(path,token,'GET',undefined,ctrl.signal).then(({candidate:c})=>synchronize(c)).catch(e=>{if(!ctrl.signal.aborted)report(e);});
+    return ()=>ctrl.abort();
+  },[id,token]);
+  function changed(){setDirty(true);setApproved(false);setError('');setMessage('');}
+  function editVersion(next) {
+    changed();setVersion(next);
+  }
+  function editSpans(spans){
+    const next=versionFromSpans(spans,version);
+    if(validateRelations(next.props,next.rels)){setError('该片段已被关系引用，请先在标签与关系中移除其依赖。');return;}
+    editVersion(next);
+  }
+  async function update(action) {
+    if(pending.current)return;
+    pending.current=true;setBusy(true);setMessage('');setError('');
+    try{
+      const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version}:{confirmed:approved};
+      const result=await caseRequest(path+'/'+action,token,'POST',{...data,revision:candidate.revision});
+      synchronize(result.candidate);
+      setMessage(action==='save'?'已保存候选校正。':'已确认发布标准版本 '+result.standard.version+'。');
+    }catch(e){report(e);}
+    finally{pending.current=false;setBusy(false);}
+  }
+  return <div className="case-detail">
+    <div className="case-bar"><button className="button" onClick={onBack} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button></div>
+    {error && <p role="alert" className="case-error">{error}</p>}
+    {message && <p role="status" className="case-success">{message}</p>}
+    {candidate ? <>
+      <section className="panel case-box"><h2>核校教学候选</h2><p>{candidate.type} · 指南 {candidate.guide.version} · {candidate.latestVersion?'最新版本 '+candidate.latestVersion:'待首次发布'}</p>
+        <SourceNotes c={candidate}/>
+        <fieldset disabled={busy} className="teaching-editor">
+          <label>候选标题<input aria-label="候选标题" value={title} maxLength={500} onChange={e=>{changed();setTitle(e.target.value);}}/></label>
+          <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
+          <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>setPhase('cut')}>校正切割</button>
+            <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
+          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor item={candidate} version={version} setVersion={editVersion}/>}
+          <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')}>保存候选校正</button></div>
+        </fieldset>
+      </section>
+      <section className="panel case-box"><h2>逐案确认发布</h2>
+        <p>发布前核对原文来源、完整切割、所有标签和关系。分派任务时选择具体版本。</p>
+        <label className="teaching-confirm"><input type="checkbox" disabled={busy||dirty||candidate.status==='published'} checked={approved} onChange={e=>setApproved(e.target.checked)}/>我已核校此案并确认发布此版本。</label>
+        <div className="case-actions"><button className="button primary" disabled={busy||dirty||!approved||candidate.status==='published'} onClick={()=>update('publish')}>发布当前标准版本</button></div>
+        {dirty && <p className="case-hint">请先保存本次校正。</p>}
+      </section>
+      <History path={path} versions={candidate.versions} token={token} report={report}/>
+    </> : !error && <p role="status">正在读取候选…</p>}
+  </div>;
+}

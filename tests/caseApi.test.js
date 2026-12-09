@@ -259,3 +259,114 @@ test('教师冻结真实定稿，两个独立学生各自领取、保存、提�
   assert.deepEqual(reopened.attempt,a);
   assert.equal((await get('/standards',one)).standards[0].attemptStatus,'submitted');
 });
+
+test('批量案件导入原子分派，重试使用同一回执，追加案件保留已有提交',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'case-batch-test-'));
+  const api=createCaseApi({dataDir:dir}), request=client(api);
+  t.after(()=>{api.close();rmSync(dir,{recursive:true,force:true});});
+  const people=[];
+  for(const n of ['负责人','甲','乙']) {
+    const {user,token}=await request('/register',{method:'POST',data:{username:n,password:'local-test-password'}});
+    people.push({...user,token});
+  }
+  const [teacher,a,b]=people;
+  const doc=title=>({title,type:'普通裁判文书',text:'本案存在给付义务。',metadata:{source:'测试文书'}});
+  const input={documents:[doc('首件'),doc('次件')],annotatorIds:[a.id,b.id],reviewerId:teacher.id,requestId:'batch-a'};
+  const send=(actor,data,status=200)=>request('/case-batches',{method:'POST',token:actor.token,data,status});
+  await send(a,input,403);
+  await send(teacher,{...input,documents:[doc('首件'),{...doc('坏件'),text:''}]},400);
+  assert.equal((await request('/cases',{token:teacher.token})).cases.length,0);
+  const first=await send(teacher,input);
+  assert.equal(first.ids.length,2);
+  assert.deepEqual((await send(teacher,input)).ids,first.ids);
+  await send(teacher,{...input,documents:[doc('变更')]},409);
+  const path='/cases/'+first.ids[0];
+  const {case:before}=await request(path,{token:a.token});
+  await request(path+'/cuts',{method:'POST',token:a.token,data:{revision:before.revision,spans:[{start:0,end:2}],submit:false}});
+  await send(teacher,{...input,requestId:'batch-b',documents:[doc('追加')]});
+  const {case:after}=await request(path,{token:a.token});
+  assert.deepEqual(after.cuts[a.id].spans,[{start:0,end:2}]);
+  assert.equal((await request('/cases',{token:b.token})).cases.length,3);
+});
+
+test('候选导入逐案核校，按版本分派，学生只能看到自己被分派的标准，追加与修订保留旧提交',async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'teaching-batch-'));
+  const api=createCaseApi({dataDir});t.after(()=>{api.close();rmSync(dataDir,{recursive:true,force:true});});
+  const request=client(api);
+  const post=(path,user,data={},status=200)=>request(path,{method:'POST',token:user.token,data,status});
+  const get=(path,user,status=200)=>request(path,{token:user.token,status});
+  async function register(username) {
+    const r=await request('/register',{method:'POST',data:{username,password:'another-teaching-password'}});
+    return {...r.user,token:r.token};
+  }
+  const teacher=await register('owner'), a=await register('first'), b=await register('second'), other=await register('other');
+  await request('/users/'+other.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
+  await get('/teaching/catalog',a,403);
+  const {items}=await get('/teaching/catalog',teacher);
+  assert.equal(items.length,10);
+  assert.ok(items.every(c=>!Object.hasOwn(c,'props') && c.source));
+  const all=await post('/teaching/import',teacher,{catalogIds:items.map(s=>s.id)});
+  assert.equal(all.created,10);
+  assert.equal((await post('/teaching/import',teacher,{catalogIds:[items[0].id]})).existing,1);
+  const input={title:'文件候选',type:'普通文书',source:'测试输入.txt',text,props,rels};
+  await post('/teaching/import',teacher,{records:[input,{...input,title:'错误项',sourceUrl:'bad://source'}]},400);
+  assert.equal((await get('/teaching/candidates',teacher)).candidates.length,10);
+  const record=exportedReference();
+  const imported=await post('/teaching/import',teacher,{records:[input,record,input]});
+  assert.deepEqual([imported.created,imported.existing],[2,1]);
+  assert.deepEqual((await get('/teaching/candidates',other)).candidates,[]);
+  const cPath='/teaching/candidates/'+imported.candidates[0].id;
+  await get(cPath,other,404);
+  let c=(await get(cPath,teacher)).candidate;
+  const original=c.props.map(p=>({...p}));
+  assert.equal((await get('/standards',a)).standards.length,0);
+  let pub=async (status=200)=>post(cPath+'/publish',teacher,{revision:c.revision,confirmed:true},status);
+  await post(cPath+'/publish',teacher,{revision:c.revision,confirmed:false},400);
+  c=(await post(cPath+'/save',teacher,{revision:c.revision,props:props.slice(1),rels:[]})).candidate;
+  await pub(400);
+  c=(await post(cPath+'/save',teacher,{revision:c.revision,title:'独立标准',instructions:'仔细审阅',props,rels})).candidate;
+  const v1result=await pub(), v1=v1result.standard.id; c=v1result.candidate;
+  assert.equal((await get('/standards',a)).standards.length,0);
+  await get('/standards/'+v1,a,404);
+  await post('/standards/'+v1+'/claim',b,{},404);
+  const dispatch=(ids,users,status=200)=>post('/teaching/assign',teacher,{standardIds:ids,userIds:users},status);
+  await dispatch([v1],[a.id,teacher.id],400);
+  assert.equal((await get('/teaching/progress',teacher)).assignments.length,0);
+  assert.deepEqual(await dispatch([v1],[a.id,b.id]),{created:2,existing:0});
+  assert.deepEqual(await dispatch([v1],[a.id,b.id]),{created:0,existing:2});
+  const s1=(await get('/standards',a)).standards[0];
+  assert.equal(s1.assigned,true);
+  const path='/standards/'+v1;
+  const draft=(await post(path+'/claim',a)).attempt;
+  const first=(await post(path+'/attempt',a,{revision:draft.revision,props:original,rels,submit:true})).attempt;
+  assert.equal(first.feedback.summary.elements.labelCorrect,10);
+  const newProps=props.map((p,i)=>i===2?{...p,label:'SM'}:p);
+  c=(await post(cPath+'/save',teacher,{revision:c.revision,title:'独立标准第二版',props:newProps,rels})).candidate;
+  const latest=await pub(), v2=latest.standard.id;
+  assert.equal(latest.standard.version,2);assert.notEqual(v1,v2);
+  assert.equal((await get(cPath+'/versions/'+v1,teacher)).version.props[2].label,'SF');
+  assert.equal((await get(cPath+'/versions/'+v2,teacher)).version.props[2].label,'SM');
+  assert.equal((await get('/standards',a)).standards.length,1);
+  await dispatch([v2],[a.id]);
+  assert.equal((await get('/standards',b)).standards.length,1);
+  assert.equal((await get('/standards',a)).standards.length,2);
+  assert.deepEqual((await get(path,a)).attempt,first);
+  assert.equal((await get('/standards/'+v2,a)).attempt,null);
+  const matrix=await get('/teaching/progress',teacher);
+  assert.deepEqual(matrix.assignments.map(x=>x.status),['submitted','assigned','assigned']);
+  const nextCandidatePath='/teaching/candidates/'+all.candidates[0].id;
+  const next=(await get(nextCandidatePath,teacher)).candidate;
+  assert.ok(next.provenance.title && Object.keys(next.elementReasons).length);
+  const additional=(await post(nextCandidatePath+'/publish',teacher,{revision:next.revision,confirmed:true})).standard;
+  await dispatch([additional.id],[a.id]);
+  const nextTask=(await get('/standards/'+additional.id,a)).standard;
+  assert.equal(nextTask.assigned,true);
+  for(const field of ['final','props','rels','elementReasons','relationReasons','approach','provenance','metadata']) {
+    assert.equal(nextTask[field],undefined);
+  }
+  assert.deepEqual((await get(path,a)).attempt,first);
+  await get('/standards/'+additional.id,b,404);
+  assert.deepEqual((await get('/teaching/progress',other)).assignments,[]);
+  await get('/standards/'+v1,other,404);
+  await get(cPath+'/versions/'+v1,other,404);
+});

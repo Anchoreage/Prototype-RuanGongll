@@ -4,7 +4,7 @@ import {compareTeachingAnswer} from './teachingFeedback.js';
 
 export const teachingSchema = `
   CREATE TABLE IF NOT EXISTS teaching_standards (
-    id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id), final_version INTEGER NOT NULL,
+    id TEXT PRIMARY KEY, case_id TEXT REFERENCES cases(id), final_version INTEGER NOT NULL,
     data TEXT NOT NULL, UNIQUE(case_id, final_version)
   );
   CREATE TABLE IF NOT EXISTS teaching_attempts (
@@ -27,15 +27,15 @@ export function casePublication(db,c) {
   const s = latestForCase(db,c);
   return s && publication(s);
 }
-function summary(s,user,attempt) {
+function summary(s,user,attempt,assigned=false) {
   const known = s.sourceMembers.includes(user.id) || s.teacherId === user.id;
   return {...publication(s),type:s.type,instructions:s.instructions,guideVersion:s.guide.version,
     canClaim:!known && !attempt,claimRestriction:known?'已参与原案或发布标准，不能作为独立学生领取。':null,
-    attemptStatus:attempt?.status || null};
+    assigned,attemptStatus:attempt?.status || null};
 }
-function detail(s,user,attempt) {
+function detail(s,user,attempt,assigned) {
   // Only the student's own submitted attempt has feedback. The private frozen standard never crosses this boundary.
-  return {standard:{...summary(s,user,attempt),text:s.text,guide:s.guide},attempt};
+  return {standard:{...summary(s,user,attempt,assigned),text:s.text,guide:s.guide},attempt};
 }
 export function publishStandard(db,c,user,input) {
   if (!member(c,user.id)) fail(404,'案件不存在');
@@ -68,14 +68,18 @@ function ownAttempt(db,id,user) {
 }
 export function teachingRequest(db,method,path,input,user) {
   if (path.length===1 && method==='GET') {
-    const rows=db.prepare(`SELECT s.data AS standard, a.data AS attempt FROM teaching_standards s
-      LEFT JOIN teaching_attempts a ON a.standard_id=s.id AND a.user_id=? ORDER BY s.rowid`).all(user.id);
-    return {standards:rows.map(r=>summary(JSON.parse(r.standard),user,r.attempt && JSON.parse(r.attempt)))};
+    const rows=db.prepare(`SELECT s.data AS standard, a.data AS attempt, x.user_id AS recipient FROM teaching_standards s
+      LEFT JOIN teaching_attempts a ON a.standard_id=s.id AND a.user_id=?
+      LEFT JOIN teaching_assignments x ON x.standard_id=s.id AND x.user_id=?
+      WHERE s.case_id IS NOT NULL OR x.user_id IS NOT NULL OR json_extract(s.data,'$.teacherId')=? ORDER BY s.rowid`).all(user.id,user.id,user.id);
+    return {standards:rows.map(r=>summary(JSON.parse(r.standard),user,r.attempt && JSON.parse(r.attempt),Boolean(r.recipient)))};
   }
   if (path.length!==2 && path.length!==3) fail(404,'教学接口不存在');
   const s=standardById(db,path[1]);
+  const assigned=Boolean(db.prepare('SELECT 1 FROM teaching_assignments WHERE standard_id=? AND user_id=?').get(s.id,user.id));
+  if (s.access==='assigned' && !assigned && s.teacherId!==user.id) fail(404,'教学标准不存在');
   let attempt=ownAttempt(db,s.id,user);
-  if (path.length===2 && method==='GET') return detail(s,user,attempt);
+  if (path.length===2 && method==='GET') return detail(s,user,attempt,assigned);
   if (method!=='POST' || path.length!==3) fail(404,'教学接口不存在');
   if (s.sourceMembers.includes(user.id) || user.id===s.teacherId) fail(403,'已参与原案或发布标准，不能作为独立学生作答。');
   if (path[2]==='claim') {
@@ -85,7 +89,7 @@ export function teachingRequest(db,method,path,input,user) {
         props:[],rels:[],createdAt:at,updatedAt:at,submittedAt:null};
       db.prepare('INSERT INTO teaching_attempts(standard_id,user_id,data) VALUES(?,?,?)').run(s.id,user.id,JSON.stringify(attempt));
     }
-    return detail(s,user,attempt);
+    return detail(s,user,attempt,assigned);
   }
   if (path[2]!=='attempt') fail(404,'教学接口不存在');
   if (!attempt) fail(409,'请先领取此教学任务');
@@ -107,5 +111,5 @@ export function teachingRequest(db,method,path,input,user) {
   }
   db.prepare('UPDATE teaching_attempts SET data=? WHERE standard_id=? AND user_id=?')
     .run(JSON.stringify(attempt),s.id,user.id);
-  return detail(s,user,attempt);
+  return detail(s,user,attempt,assigned);
 }

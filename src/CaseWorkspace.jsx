@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import CaseDetail from './CaseDetail';
+import BatchCases from './BatchCases';
 import {caseRequest, STAGES} from './CaseApi';
 import {AccountForm,useCaseSession} from './CaseAccount';
 import {COURSE_CASE} from './courseCase';
@@ -65,6 +66,7 @@ function SignedIn({token,onExit}) {
   const [users,setUsers] = useState([]);
   const [openId,setOpenId] = useState(null);
   const [create,setCreate] = useState(false);
+  const [batchNotice,setBatchNotice] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const latest = useRef(0);
@@ -94,10 +96,12 @@ function SignedIn({token,onExit}) {
     <div className="case-account"><span>{user ? '当前账号　'+(user.displayName||user.username)+'（'+user.username+'）' : '正在读取账号'}</span><button className="button" onClick={logout} disabled={busy}>退出案件账号</button></div>
     {error && <p className="case-error" role="alert">{error}</p>}
     {openId && user ? <CaseDetail key={openId} id={openId} token={token} user={user} onBack={()=>{setOpenId(null);load();}} onExpired={onExit}/>
+    : create==='batch' && user ? <BatchCases users={users} token={token} onCancel={()=>setCreate(false)} onDone={n=>{setCreate(false);setBatchNotice('已分派 '+n+' 份文书。');load();}}/>
     : create && user ? <CreateCase users={users} onCancel={()=>setCreate(false)} onCreate={async data=>{
       const result=await caseRequest('/cases',token,'POST',data);setCreate(false);setOpenId(result.case.id);
     }}/> : <section className="panel case-box">
-      <div className="case-bar"><h2>我的案件</h2><div className="case-actions"><button className="button" onClick={load} disabled={busy}>刷新列表</button>{(user?.canCreate||user?.isAdmin) && <button className="button primary" onClick={()=>setCreate(true)} disabled={busy}>创建案件</button>}</div></div>
+      {batchNotice && <p role="status" className="case-success">{batchNotice}</p>}
+      <div className="case-bar"><h2>我的案件</h2><div className="case-actions"><button className="button" onClick={load} disabled={busy}>刷新列表</button>{user?.canCreate && <button className="button" onClick={()=>{setBatchNotice('');setCreate('batch');}} disabled={busy}>批量导入与分派</button>}{(user?.canCreate||user?.isAdmin) && <button className="button primary" onClick={()=>setCreate(true)} disabled={busy}>创建案件</button>}</div></div>
       {!busy && !cases.length && <p>暂无可访问的案件。创建者完成分配后，相应案件会出现在这里。</p>}
       <ul className="case-list">{cases.map(c=><li key={c.id}><div><strong>{c.title}</strong><small>{c.type} · {STAGES[c.stage]} · {c.reviewerId===user?.id?'裁定者':c.annotatorIds?.includes(user?.id)?'标注员':'创建者'}</small></div><button className="button" onClick={()=>setOpenId(c.id)}>打开案件</button></li>)}</ul>
       {user?.isAdmin && <details className="case-permissions"><summary>管理创建权限</summary><ul className="case-list">{users.filter(u=>!u.isAdmin).map(u=><li key={u.id}><span>{u.displayName || u.username}（{u.username}）</span><button className="button" disabled={busy} onClick={()=>grant(u)}>{u.canCreate?'撤回创建权限':'授予创建权限'}</button></li>)}</ul></details>}

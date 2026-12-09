@@ -10,7 +10,7 @@ export function string(value, name, max = 5000) {
   return value.trim();
 }
 function record(value) { return value && typeof value === 'object' && !Array.isArray(value); }
-function ranges(items, text, complete) {
+export function ranges(items, text, complete) {
   if (!Array.isArray(items)) fail(400, '需要文本区间数组');
   const sorted = items.map(item => {
     if (!record(item)) fail(400, '文本区间格式错误');

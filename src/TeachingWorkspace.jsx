@@ -5,6 +5,7 @@ import {SpanEditor} from './CaseCut';
 import {VersionEditor,versionFromSpans} from './CaseAnnotation';
 import {validateRelations} from './data';
 import TeachingFeedback from './TeachingFeedback';
+import TeacherWorkspace from './TeacherWorkspace';
 import './caseStyles.css';
 
 const progressName={draft:'进行中',submitted:'已提交'};
@@ -97,9 +98,17 @@ function Assignment({id,token,onExit,onBack}) {
   </div>;
 }
 
+function TaskList({items,onOpen}) {
+  return <ul className="case-list">{items.map(s=><li key={s.id}><div><strong>{s.title}</strong>
+    <small>{s.teacherName} · 标准版本 {s.version} · 指南 {s.guideVersion} · {progressName[s.attemptStatus] || (s.canClaim?'可领取':'仅查看')}</small>
+    {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div>
+    <button className="button" onClick={()=>onOpen(s.id)}>{s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}</button></li>)}</ul>;
+}
+
 function TeachingHome({token,onExit}) {
   const [user,setUser]=useState(null);
   const [standards,setStandards]=useState([]);
+  const [manage,setManage]=useState(false);
   const [id,setId]=useState(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -123,16 +132,21 @@ function TeachingHome({token,onExit}) {
   return <>
     <div className="case-account"><span>{user?'当前账号　'+(user.displayName||user.username)+'（'+user.username+'）':'正在读取账号'}</span><button className="button" disabled={busy} onClick={logout}>退出账号</button></div>
     {error && <p className="case-error" role="alert">{error}</p>}
-    {id ? <Assignment key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);refresh();}}/> :
-      <section className="panel case-box">
-        <div className="case-bar"><h2>已发布的教学任务</h2><button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button></div>
-        {user?.canCreate && <p>在“案件协作”打开已定稿的案件，核对后即可发布为教学标准。</p>}
-        {!busy && !error && !standards.length && <p>暂无已发布任务。</p>}
-        <ul className="case-list">{standards.map(s=><li key={s.id}><div><strong>{s.title}</strong>
-          <small>{s.teacherName} · 标准版本 {s.version} · 指南 {s.guideVersion} · {progressName[s.attemptStatus] || (s.canClaim?'可领取':'仅查看')}</small>
-          {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div>
-          <button className="button" onClick={()=>setId(s.id)}>{s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}</button></li>)}</ul>
-      </section>}
+    {manage && user?.canCreate ? <TeacherWorkspace token={token} onExit={onExit} onBack={()=>{setManage(false);refresh();}}/> :
+     id ? <Assignment key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);refresh();}}/> :
+      <div className="case-detail">
+        <div className="case-bar"><button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button>
+          {user?.canCreate && <button className="button primary" onClick={()=>setManage(true)}>管理教学样例</button>}</div>
+        <section className="panel case-box"><h2>分派给我的作业</h2>
+          {!busy && !error && !standards.some(s=>s.assigned) && <p>暂无指派给你的作业。</p>}
+          <TaskList items={standards.filter(s=>s.assigned)} onOpen={setId}/>
+        </section>
+        <section className="panel case-box"><h2>公开教学任务</h2>
+          {user?.canCreate && <p>在“案件协作”打开已定稿的案件，核对后可发布公开练习。</p>}
+          {!busy && !error && !standards.some(s=>!s.assigned) && <p>暂无公开任务。</p>}
+          <TaskList items={standards.filter(s=>!s.assigned)} onOpen={setId}/>
+        </section>
+      </div>}
   </>;
 }
 

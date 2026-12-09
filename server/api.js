@@ -6,6 +6,9 @@ import { resolve, join } from 'node:path';
 import { apply, fail, member, newCase, string, summary, view } from './cases.js';
 import { validateCaseReference } from '../src/caseReference.js';
 import { teachingSchema, teachingRequest, publishStandard, casePublication } from './teaching.js';
+import { assertPrivateDataDirectory } from './privateStorage.js';
+import { initializeClassroom, classroomRequest } from './classroom.js';
+import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
 
 const publicUser = row => ({id:row.id,username:row.username,displayName:row.display,
   canCreate:Boolean(row.can_create),isAdmin:Boolean(row.admin)});
@@ -13,6 +16,7 @@ const hashToken = token => createHash('sha256').update(token).digest('hex');
 const defaultDirectory=()=>process.env.CASE_DATA_DIR || join(homedir(),'.argument-learning','cases');
 const days=24*60*60*1000;
 function open(dir) {
+  assertPrivateDataDirectory(dir);
   mkdirSync(dir,{recursive:true,mode:0o700});
   const filename=join(dir,'workspace.sqlite');
   const db=new DatabaseSync(filename);
@@ -25,7 +29,10 @@ function open(dir) {
       token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     ${teachingSchema}
+    ${caseBatchSchema}
   `);
+  try { transact(db,()=>initializeClassroom(db)); }
+  catch(error) {db.close();throw error;}
   return db;
 }
 function transact(db,fn) {
@@ -97,6 +104,12 @@ function handle(db,method,p,input,header) {
     if (row.admin && !input.canCreate) fail(409,'管理员需保留创建权限');
     db.prepare('UPDATE users SET can_create=? WHERE id=?').run(Number(input.canCreate),row.id);
     return {user:{...publicUser(row),canCreate:input.canCreate}};
+  }
+  if (route==='case-batches' && method==='POST') return transact(db,()=>createCaseBatch(db,user,input));
+  if (p[0]==='teaching') {
+    if (!user.canCreate) fail(403,'教师管理需要创建权限');
+    const handleClassroom=()=>classroomRequest(db,method,p.slice(1),input,user);
+    return method==='GET' ? handleClassroom() : transact(db,handleClassroom);
   }
   if (p[0]==='standards') {
     const handleTeaching=()=>teachingRequest(db,method,p,input,user);

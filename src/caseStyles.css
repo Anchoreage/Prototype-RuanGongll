@@ -66,3 +66,7 @@
 .case-ui .teaching-status { color:#7d4515; }
 .case-ui .teaching-status.correct { color:#29553f; }
 .case-ui .teaching-status.missing,.case-ui .teaching-status.extra { color:#8d3539; }
+.case-ui .teaching-picks { min-width:0; border:1px solid var(--border); border-radius:4px; margin:0; padding:6px 12px 10px; }
+.case-ui .teaching-picks legend { font-weight:600; padding:0 4px; }
+.case-ui .teaching-picks>div { max-height:18rem; overflow:auto; }
+.case-ui .teaching-picks label { padding:5px 0; align-items:baseline; }
