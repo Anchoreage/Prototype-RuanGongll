@@ -59,7 +59,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
   if(!actor.trim()){setError(latest?'请填写修改人。':'请填写裁定人。');return;}
   if(latest&&!changeReason.trim()){setError('请填写修改原因，原定稿将作为历史版本保留。');return;}
   let result=choice==='A'?item.a:choice==='B'?item.b:custom;
-  try{result=validateExpression(result);}catch(e){setError(e.message);return;}
+  try{result=validateExpression(result,item.props);}catch(e){setError(e.message);return;}
   const next=appendDecision(record,{choice,result,reason:reason.trim(),guideVersion:guide.version,guideName:guide.name,decidedAt:new Date().toISOString(),actor:actor.trim(),changeReason:latest?changeReason.trim():null},item);
   if(!persist(next))return;
   setEditing(false);setDirty(false);
@@ -109,7 +109,7 @@ export default function Review({teacher,guide,notify}){
  }
  return <>
   <div className="page-heading"><div><h1>关系裁定</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!teacher||!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
-  <p className="muted">固定教学演示案例 · p1至p6对应指南示例中的六个命题 · 共2处待复核关系</p>
+  <p className="muted">固定教学演示案例 · p1 至 p6 使用本页六命题节选的编号 · 共2处待复核关系</p>
   {!teacher?<div className="empty page-empty"><Icon name="scale" size={40}/><h2>教师与裁定者工作区</h2><p>请在右上角切换演示角色。学生在提交后通过“学习反馈”查看自己的差异。</p></div>:<div className="review-layout">
    <aside className="panel review-index"><h2>复核清单</h2>{REVIEW_ITEMS.map((x,n)=>{
     const record=records[x.id];const latest=record?.versions.at(-1);

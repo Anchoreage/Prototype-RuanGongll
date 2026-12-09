@@ -10,14 +10,14 @@ export default function Workflow({workspace,onGuide,onSubmit,resetSelection,noti
 
  function beginTrial(){
   if(!understood)return;
-  replace({...freshAttempt(false,state.guide),mode:'trial',stage:'trial',trainingConfirmedAt:new Date().toISOString()});
+  replace({...freshAttempt(false,state.guide,state.caseKey||'legacy'),mode:'trial',stage:'trial',trainingConfirmedAt:new Date().toISOString()});
   resetSelection();
   notify('开始独立试标。试标结果会单独保留，不计入正式标注。');
  }
  function beginAnnotation(){
   if(!state.props.length){notify('请至少完成一个试标命题，再开始正式标注。');return;}
   const trialResult={props:state.props,rels:state.rels,guideVersion:state.guide.version,startedAt:state.startedAt,completedAt:new Date().toISOString()};
-  replace({...freshAttempt(false,state.guide),stage:'annotation',trainingConfirmedAt:state.trainingConfirmedAt,trialResult});
+  replace({...freshAttempt(false,state.guide,state.caseKey||'legacy'),stage:'annotation',trainingConfirmedAt:state.trainingConfirmedAt,trialResult});
   resetSelection();
   notify('试标结果已保留。正式标注从空白开始，请独立完成命题和关系。');
  }
