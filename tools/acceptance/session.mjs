@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes} from 'node:crypto';
 
-export const root=fileURLToPath(new URL('../../',import.meta.url));
+export const root=process.env.QA_APP_ROOT || fileURLToPath(new URL('../../',import.meta.url));
 export const button=(p,name)=>p.getByRole('button',{name,exact:true});
 export const field=(p,name)=>p.getByLabel(name,{exact:true});
+export async function captureEvidence(locator,name) {
+  if (!process.env.QA_EVIDENCE_DIR) return;
+  await mkdir(process.env.QA_EVIDENCE_DIR,{recursive:true});
+  await locator.screenshot({path:join(process.env.QA_EVIDENCE_DIR,name+'.png')});
+}
 export async function runBrowserCheck(scenario) {
   const require=createRequire(import.meta.url);
   const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');

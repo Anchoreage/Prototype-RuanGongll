@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowserCheck,button,field} from './session.mjs';
+import {captureEvidence,runBrowserCheck,button,field} from './session.mjs';
 
 // These confirmations live only in the isolated acceptance database.
 await runBrowserCheck(async ({account,pageFor,api})=>{
@@ -47,6 +47,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   assert.equal(await t.locator('.teaching-table tbody tr').count(),1);
   await field(t,'作业状态').selectOption('submitted');
   assert.equal(await t.locator('.teaching-table tbody tr').count(),10);
+  await captureEvidence(t.getByRole('heading',{name:'学生作业进度'}).locator('..'),'十案作业进度');
   console.log('PASS  十案逐一发布、分派给两名学生、十份独立标准反馈、进度区分已交与作答中');
 
   await button(t,'案件协作').click();

@@ -11,9 +11,9 @@ export function numbering(props, rels) {
   return map;
 }
 
-function canonicalizer(props, rels) {
+function canonicalizer(props, rels, graph=rels) {
   const order = new Map([...props].sort((a,b) => a.start-b.start || a.end-b.end).map((p,i) => [p.id,i]));
-  const byId = new Map(rels.map(r => [r.id,r]));
+  const byId = new Map(graph.map(r => [r.id,r]));
   const representative = new Map();
   function root(id) {
     let parent = id;
@@ -55,7 +55,13 @@ export function canonicalizeRelation(r, props, rels=[]) {
   return canonicalizer(props,rels)(r);
 }
 
-export function expression(id, props, rels) {
+export function canonicalizeRelations(props, rels) {
+  const normalized=[];
+  for (const r of rels) normalized.push(canonicalizer(props,normalized,rels)(r));
+  return normalized;
+}
+
+export function expressionFormatter(props, rels) {
   const nums = numbering(props,rels);
   const byId = new Map(rels.map(r => [r.id,r]));
   // Format stored historical references faithfully. J and I are unordered in every version.
@@ -73,7 +79,11 @@ export function expression(id, props, rels) {
     rendered.set(ref,result);
     return result;
   }
-  return render(id,new Set());
+  return id => render(id,new Set());
+}
+
+export function expression(id, props, rels) {
+  return expressionFormatter(props,rels)(id);
 }
 
 function checkEndpoints(r, prop, rel, legacy=false) {
@@ -141,20 +151,30 @@ export function validateRelations(props, rels, {legacy=false}={}) {
     return false;
   }
   if (rels.some(r => cyclic(r.id,new Set()))) return '关系包含循环引用。';
-  const seen = new Set();
-  const previous = [];
   for (const r of rels) {
     const error = checkEndpoints(r,prop,byId,legacy);
     if (error) return error;
-    if (legacy) continue;
-    // Identity substitutions only apply to subsequent relations.
-    const normalized = canonicalizeRelation(r,props,previous);
-    const normalizedError = checkEndpoints(normalized,prop,byId);
-    if (normalizedError) return normalizedError;
-    const key = signature(normalized);
+  }
+  if (legacy) return null;
+
+  // Recheck the whole normalized graph: changing an identity may change the
+  // effective members of a J that is used as the source of a different M.
+  const normalized = canonicalizeRelations(props,rels);
+  const resolved = new Map(normalized.map(r => [r.id,r]));
+  let seen = new Set();
+  for (const [index,r] of normalized.entries()) {
+    const error = checkEndpoints(r,prop,resolved);
+    if (error) return error;
+    const key = signature(r);
     if (seen.has(key)) return '这个关系已存在。';
     seen.add(key);
-    previous.push(r);
+    if (r.type === 'I') {
+      // Keep the original historical edges, but match later duplicates against
+      // the representative that became effective when this group was recorded.
+      const earlier = normalized.slice(0,index+1);
+      const canonical = canonicalizer(props,earlier,normalized);
+      seen = new Set(earlier.map(existing => signature(canonical(existing))));
+    }
   }
   return null;
 }

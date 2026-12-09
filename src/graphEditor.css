@@ -1,0 +1,28 @@
+.graph-editor { display:grid; min-width:0; gap:10px; padding:15px; border:1px solid var(--border); border-radius:5px; background:#fff; color:#253a31; }
+.workbench + .graph-editor { margin-top:14px; }
+.graph-editor h3,.graph-editor p { margin:0; }
+.graph-editor>label { display:grid; gap:5px; width:fit-content; min-width:140px; }
+.graph-editor-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.graph-editor-actions .button[aria-pressed=true] { background:#e5eee9; border-color:#476d5b; color:#214f37; }
+.graph-editor-scroll { max-height:370px; overflow:auto; border:1px solid #c9d7d0; border-radius:5px; background:#f7faf8; }
+.graph-editor-plane { width:100%; min-width:360px; }
+.graph-editor-plane>svg { display:block; width:100%; height:100%; color:#698178; }
+.graph-editor-plane>svg>path { fill:none; stroke:#768e83; stroke-width:1.3; }
+.graph-editor-plane>svg>path.is-active,.graph-editor-plane>svg>path.graph-editor-drag { stroke:#aa561c; stroke-width:2.2; }
+.graph-editor-plane>svg>path.graph-editor-drag { stroke-dasharray:5 3; pointer-events:none; }
+.graph-editor .graph-object { cursor:crosshair; user-select:none; touch-action:none; outline:none; }
+.graph-editor .graph-object rect { fill:white; stroke:#48705c; stroke-width:1.5; }
+.graph-editor .graph-object.relation rect { fill:#e9f0ec; }
+.graph-editor .graph-object:hover rect,.graph-editor .graph-object:focus-visible rect { stroke:#314ba1; stroke-width:3; }
+.graph-editor .graph-object[aria-pressed=true] rect { fill:#d2e8db; stroke-width:2.4; }
+.graph-editor .graph-object.editing rect { fill:#f9e7cd; stroke:#895423; stroke-width:2; }
+.graph-editor .graph-object text { fill:#1e4232; font-size:13px; font-weight:600; }
+.graph-editor .graph-object[aria-disabled=true] { cursor:default; }
+.graph-editor-error,.graph-editor-message { padding:5px 9px; border-radius:4px; overflow-wrap:anywhere; }
+.graph-editor-error { color:#822727; background:#fff0ed; }
+.graph-editor-message { color:#24513c; background:#e7f3eb; }
+
+.graph-editor-plane>svg>path.edge-A { stroke:#96533b; }
+.graph-editor-plane>svg>path.edge-M { stroke-dasharray:5 2; }
+.graph-editor-plane>svg>path.edge-I { stroke-dasharray:2 2; }
+.graph-editor .graph-editor-key { font-size:12px; color:#486054; }

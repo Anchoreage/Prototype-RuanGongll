@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {runBrowserCheck,finalizeExample,button,field} from './session.mjs';
+import {captureEvidence,runBrowserCheck,finalizeExample,button,field} from './session.mjs';
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const teacher=await account('验收教师'), student=await account('独立学生');
@@ -42,6 +42,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   assert.equal(attempt.feedback.summary.relations.expected,10);
   assert.equal(attempt.feedback.summary.relations.extra,1);
   assert.equal(await p.getByRole('button',{name:'提交作业并查看反馈'}).count(),0);
+  await captureEvidence(p.getByRole('heading',{name:'逐项反馈'}).locator('..'),'逐项反馈');
   await p.setViewportSize({width:390,height:844});
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log('PASS  教师明确发布、独立切割、草稿恢复、定稿锁定、三个维度反馈与手机浏览');

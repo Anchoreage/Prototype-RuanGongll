@@ -1,0 +1,41 @@
+import {canonicalizeRelations, expressionFormatter, isPropositionLabel, numbering, validateRelations} from './annotationRules.js';
+import {validCaseNodeId} from './caseReference.js';
+
+// The edit projection exposes every semantic object, even if the publication
+// diagram combines two objects (e.g. a J and M) or omits an isolated premise.
+export function graphEditorNodes(props,rels) {
+  const numbers=numbering(props,rels);
+  const format=expressionFormatter(props,rels);
+  const propositions=[...props].sort((a,b)=>a.start-b.start || a.end-b.end)
+    .filter(p=>isPropositionLabel(p.label))
+    .map(p=>({id:p.id,kind:'prop',number:numbers[p.id],label:p.label,start:p.start,end:p.end,members:[p.id]}));
+  const relations=rels.map(r=>({
+    id:r.id,kind:'relation',number:numbers[r.id],label:format(r.id),type:r.type,
+    sources:[...r.sources],target:r.target ?? null,members:r.target==null ? [...r.sources] : [...r.sources,r.target]
+  }));
+  return [...propositions,...relations];
+}
+
+export function editGraphRelation(props,rels,candidate) {
+  if (!candidate || !validCaseNodeId(candidate.id)) return {error:'请提供有效的关系 ID。',rels};
+  const {id,type,sources,target}=candidate;
+  // Only semantic fields enter an annotation. Screen positions and handles belong to the view.
+  const edited={id,type,sources:Array.isArray(sources)?[...sources]:sources,target:target??null};
+  const index=rels.findIndex(r=>r.id===id);
+  const next=[...rels];
+  if (index===-1) next.push(edited);
+  else next[index]=edited;
+  const error=validateRelations(props,next);
+  if (error) return {error,rels};
+  return {error:null,rels:canonicalizeRelations(props,next)};
+}
+
+export function removeGraphRelation(props,rels,id) {
+  if (!rels.some(r=>r.id===id)) return {error:'要删除的关系不存在。',rels};
+  const dependent=rels.find(r=>r.sources.includes(id)||r.target===id);
+  if (dependent) {
+    const nums=numbering(props,rels);
+    return {error:nums[dependent.id]+' 仍引用 '+nums[id]+'，请先调整或移除该关系。',rels};
+  }
+  return {error:null,rels:rels.filter(r=>r.id!==id)};
+}

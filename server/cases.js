@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_GUIDE, canonicalizeRelation, validateRelations } from '../src/data.js';
+import {canonicalizeRelations} from '../src/annotationRules.js';
+import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
 import { validCaseNodeId, validCaseMetadata } from '../src/caseReference.js';
 
 export const AGREEMENT_METHOD = '所有标注者两两比较，取完全相同区间的 Dice 系数最小值';
@@ -68,9 +69,7 @@ export function annotation(c, input, submit) {
   });
   const error = validateRelations(props,rels);
   if (error) fail(400,error);
-  const normalized = [];
-  for (const r of rels) normalized.push(canonicalizeRelation(r,props,normalized));
-  return {props,rels:normalized};
+  return {props,rels:canonicalizeRelations(props,rels)};
 }
 export function newCase(input, actor, known) {
   if (!actor.canCreate) fail(403,'需要创建权限');

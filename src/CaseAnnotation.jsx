@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {canonicalizeRelation, checkRelation, expression, isPropositionLabel, numbering, validateRelations} from './data';
 import {buildGraphFigures} from './caseGraph';
+import GraphEditor from './GraphEditor';
 
 export function versionFromSpans(spans,saved) {
   return {
@@ -84,6 +85,7 @@ export function VersionEditor({item,version,setVersion}) {
         <option value="">选择标签</option>{[...guide.tags,...(guide.subtypes||[])].map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
       </select></label></div>)}</div>
     <RelationForm guide={guide} version={version} onChange={rels=>setVersion(v=>({...v,rels}))}/>
+    <GraphEditor {...version} text={item.text} guide={guide} onChange={rels=>{setLabelError('');setVersion(v=>({...v,rels}));}}/>
   </>;
 }
 
