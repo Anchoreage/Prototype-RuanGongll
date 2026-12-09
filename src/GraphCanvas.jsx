@@ -3,18 +3,28 @@ import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 // This view keeps separate targets for every stored object, including members that
 // share a symbol in the guide's printed diagram. Edges are derived from the relations.
 function diagram(nodes,width) {
-  const rows={prop:0,relation:0};
   const points=new Map();
-  for(const node of nodes) {
-    const x=Math.round(width*(node.kind==='prop'?0.18:0.74));
-    points.set(node.id,{x,y:46+54*rows[node.kind]++,node});
-  }
+  const elements=nodes.filter(n=>n.kind==='prop');
+  const relations=nodes.filter(n=>n.kind==='relation');
+  const firstY=46,rowHeight=54;
+  elements.forEach((node,i)=>points.set(node.id,{x:Math.round(width*0.18),y:firstY+i*rowHeight,node}));
+  const usedRows=new Set();
   const edges=[];
-  for(const node of nodes.filter(n=>n.kind==='relation')){
+  for(const node of relations) {
+    const adjacent=[...node.sources,node.target].map(id=>points.get(id)).filter(Boolean);
+    // Keep the relationship and its endpoints visible together while editing a long text.
+    const middle=adjacent.length ? adjacent.reduce((sum,p)=>sum+p.y,0)/adjacent.length : firstY;
+    const preferred=Math.max(0,Math.round((middle-firstY)/rowHeight));
+    let row=preferred;
+    for(let offset=1;usedRows.has(row);offset++) {
+      row=preferred>=offset && !usedRows.has(preferred-offset) ? preferred-offset : preferred+offset;
+    }
+    usedRows.add(row);
+    points.set(node.id,{x:Math.round(width*0.74),y:firstY+row*rowHeight,node});
     for(const id of node.sources)edges.push({from:id,to:node.id,owner:node.id,type:node.type,directed:!['J','I'].includes(node.type)});
     if(node.target)edges.push({from:node.id,to:node.target,owner:node.id,type:node.type,directed:true});
   }
-  const height=Math.max(125,64+54*Math.max(rows.prop,rows.relation));
+  const height=Math.max(125,...Array.from(points.values(),p=>p.y+42));
   return {points,edges,height};
 }
 function pathBetween(a,b) {
