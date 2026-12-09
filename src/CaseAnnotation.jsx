@@ -1,0 +1,149 @@
+import React, {useMemo, useState} from 'react';
+import {canonicalizeRelation, checkRelation, expression, isPropositionLabel, numbering, validateRelations} from './data';
+import {buildGraphFigures} from './caseGraph';
+
+function blankVersion(item,saved) {
+  return {
+    props:item.unified.map(({start,end})=>saved?.props?.find(p=>p.start===start && p.end===end) || {id:'unit-'+start+'-'+end,start,end,label:''}),
+    rels:saved?.rels || []
+  };
+}
+
+function Figures({props,rels}) {
+  const figures=useMemo(()=>buildGraphFigures(props,rels),[props,rels]);
+  return figures.length ? <div className="case-figures">{figures.map((f,i)=><figure key={i}>
+    <img width={f.width} height={f.height} alt={'论证图 '+(i+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(f.svg)}/>
+  </figure>)}</div> : null;
+}
+
+export function VersionView({version,text}) {
+  if(!version) return <p>尚无提交。</p>;
+  const {props,rels}=version;
+  return <div className="case-version"><ol>{props.map(p=><li key={p.id}><strong>{p.label}</strong>　{text.slice(p.start,p.end)}</li>)}</ol>
+    {rels.length ? <ul>{rels.map(r=><li key={r.id}><code>{expression(r.id,props,rels)}</code></li>)}</ul>:<p className="case-hint">此版本含 0 条论证关系。</p>}
+  </div>;
+}
+
+function RelationForm({guide,version,onChange}) {
+  const {props,rels}=version;
+  const [type,setType]=useState('S');
+  const [members,setMembers]=useState([]);
+  const [first,setFirst]=useState('');
+  const [target,setTarget]=useState('');
+  const [error,setError]=useState('');
+  const nums=numbering(props,rels);
+  const unordered=['J','I'].includes(type);
+  const validElements=props.filter(p=>isPropositionLabel(p.label));
+  const nodes=type==='I'?validElements:[...validElements,...rels];
+  function add() {
+    const candidate={id:globalThis.crypto?.randomUUID?.() || 'rel-'+Date.now()+'-'+Math.random().toString(36).slice(2),type,sources:unordered?members:[first],target:unordered?null:target};
+    const problem=checkRelation(candidate,props,rels);
+    if(problem){setError(problem);return;}
+    const next=[...rels,canonicalizeRelation(candidate,props,rels)];
+    const graphProblem=validateRelations(props,next);
+    if(graphProblem){setError(graphProblem);return;}
+    onChange(next);setError('');setMembers([]);setFirst('');setTarget('');
+  }
+  function remove(id) {
+    if(rels.some(r=>r.id!==id && (r.sources.includes(id)||r.target===id))){setError('请先移除引用此关系的上层关系。');return;}
+    setError('');setMembers([]);setFirst('');setTarget('');onChange(rels.filter(r=>r.id!==id));
+  }
+  function nodeName(n) {return n.type ? nums[n.id]+' · '+expression(n.id,props,rels) : nums[n.id]+' · '+n.label;}
+  return <div><h3>论证关系</h3>
+    <div className="case-people"><label>关系类型<select aria-label="关系类型" value={type} onChange={e=>{setType(e.target.value);setError('');setMembers([]);setFirst('');setTarget('');}}>
+      {guide.relations.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
+      {unordered ? <fieldset className="case-checks"><legend>成员（至少两个）</legend>{nodes.map(n=><label key={n.id}><input type="checkbox" checked={members.includes(n.id)} onChange={e=>setMembers(e.target.checked?[...members,n.id]:members.filter(id=>id!==n.id))}/>{nodeName(n)}</label>)}</fieldset>
+      : <>{[[first,setFirst,'起点'],[target,setTarget,'终点']].map(([value,set,label])=><label key={label}>{label}<select aria-label={label} value={value} onChange={e=>set(e.target.value)}>
+        <option value="">选择端点</option>{nodes.map(n=><option key={n.id} value={n.id}>{nodeName(n)}</option>)}</select></label>)}</>}
+    </div>
+    <button className="button" type="button" onClick={add}>加入关系</button>
+    {error && <p className="case-error" role="alert">{error}</p>}
+    <ul className="case-list">{rels.map(r=><li key={r.id}><code>{nums[r.id]} · {expression(r.id,props,rels)}</code><button type="button" className="case-link" onClick={()=>remove(r.id)}>移除关系</button></li>)}</ul>
+    {!!rels.length && <Figures props={props} rels={rels}/>}
+  </div>;
+}
+
+function VersionEditor({item,version,setVersion}) {
+  const {guide}=item;
+  const [labelError,setLabelError]=useState('');
+  function label(id,value) {
+    const props=version.props.map(p=>p.id===id?{...p,label:value}:p);
+    const problem=validateRelations(props,version.rels);
+    if(problem){
+      setLabelError(problem+' 请先移除依赖此标签的关系。');
+      return;
+    }
+    setLabelError('');
+    setVersion({...version,props});
+  }
+  return <>
+    {labelError && <p className="case-error" role="alert">{labelError}</p>}
+    <div className="case-unit-list">{version.props.map((p,i)=><div className="case-unit" key={p.id}>
+      <span><b>p{i+1}</b>　{item.text.slice(p.start,p.end)}</span>
+      <label><span className="case-sr">{'p'+(i+1)+' 标签'}</span><select value={p.label} onChange={e=>label(p.id,e.target.value)} aria-label={'p'+(i+1)+' 标签'}>
+        <option value="">选择标签</option>{[...guide.tags,...(guide.subtypes||[])].map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
+      </select></label></div>)}</div>
+    <RelationForm guide={guide} version={version} onChange={rels=>setVersion(v=>({...v,rels}))}/>
+  </>;
+}
+
+function Annotation({item,user,act,busy}) {
+  const previous=item.annotations?.[user.id];
+  const [version,setVersion]=useState(()=>blankVersion(item,previous));
+  const [error,setError]=useState('');
+  function submit(final) {
+    setError('');
+    if(final && version.props.some(p=>!p.label)){setError('请先为每一个统一片段选择标签。');return;}
+    const props=version.props.filter(p=>p.label);
+    const problem=validateRelations(props,version.rels);
+    if(problem){setError(problem);return;}
+    act('annotations',{props,rels:version.rels,submit:final});
+  }
+  if(previous?.submitted) return <section className="panel case-box"><h2>你的标注已提交</h2><VersionView version={previous} text={item.text}/></section>;
+  return <section className="panel case-box"><h2>独立标注</h2><p>依次给每个统一片段分类，再为命题建立关系。起点或成员也可选择已经建立的关系。</p>
+    <VersionEditor item={item} version={version} setVersion={setVersion}/>
+    {error && <p role="alert" className="case-error">{error}</p>}
+    <div className="case-actions"><button className="button" disabled={busy} onClick={()=>submit(false)}>保存标注草稿</button><button className="button primary" disabled={busy} onClick={()=>submit(true)}>提交独立标注</button></div>
+  </section>;
+}
+
+function Adjudicate({item,act,busy}) {
+  const [source,setSource]=useState('');
+  const [version,setVersion]=useState(()=>blankVersion(item));
+  const [reason,setReason]=useState('');
+  const [error,setError]=useState('');
+  function submit() {
+    if(!reason.trim()){setError('请填写裁定理由。');return;}
+    if(!source){setError('请选择一个标注版本或重新标注。');return;}
+    if(source==='custom'){
+      if(version.props.some(p=>!p.label)){setError('重标版本须为每个片段赋予标签。');return;}
+      const problem=validateRelations(version.props,version.rels);
+      if(problem){setError(problem);return;}
+    }
+    setError('');
+    act('finalize',source==='custom'?{...version,reason}:{sourceUserId:source,reason});
+  }
+  return <section className="panel case-box"><h2>第三人裁定</h2><p>对照原文复核独立版本的标签、关系成员、方向及嵌套。提交后该案件的结果将锁定。</p>
+    <details><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
+    <div className="case-columns">{item.annotatorIds.map((id,i)=><div className="case-subpanel" key={id}>
+      <h3>标注员 {String.fromCharCode(65+i)}</h3><VersionView version={item.annotations[id]} text={item.text}/>
+      <details><summary>核对版本 {String.fromCharCode(65+i)} 的论证图</summary><Figures props={item.annotations[id].props} rels={item.annotations[id].rels}/></details>
+      <div className="case-actions"><button className={'button'+(source===id?' primary':'')} onClick={()=>{setSource(id);setError('');}}>采用版本 {String.fromCharCode(65+i)}</button>
+      <button className="case-link" onClick={()=>{setVersion(blankVersion(item,item.annotations[id]));setSource('custom');setError('');}}>以此版本重标</button></div>
+    </div>)}</div>
+    <button type="button" className="button" onClick={()=>{setSource('custom');setVersion(blankVersion(item));setError('');}}>从空白版本重标</button>
+    {source==='custom' && <VersionEditor item={item} version={version} setVersion={setVersion}/>}
+    <label>裁定理由<textarea aria-label="裁定理由" rows="3" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    {error && <p className="case-error" role="alert">{error}</p>}
+    <button className="button primary" disabled={busy||!source||!reason.trim()} onClick={submit}>确认定稿并锁定</button>
+  </section>;
+}
+
+export default function CaseAnnotation({item,user,act,busy}) {
+  if(item.stage==='annotate' && item.annotatorIds.includes(user.id)) return <Annotation item={item} user={user} act={act} busy={busy}/>;
+  if(item.stage==='review' && item.reviewerId===user.id) return <Adjudicate item={item} act={act} busy={busy}/>;
+  return <section className="panel case-box"><h2>{item.stage==='review'?'等待裁定者定稿':'等待标注员独立提交'}</h2><p>完成当前阶段后，刷新案件可查看下一步。</p>
+    {item.annotations?.[user.id]?.submitted && <VersionView text={item.text} version={item.annotations[user.id]}/>}
+  </section>;
+}
+export {Figures};

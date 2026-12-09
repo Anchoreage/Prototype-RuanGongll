@@ -1,0 +1,99 @@
+import { strToU8, zipSync } from 'fflate';
+import { expression, numbering } from './data.js';
+import { buildGraphFigures } from './caseGraph.js';
+
+const xml = value => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"']/g,
+  ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'}[ch]));
+const mainNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const office='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+const workbookType='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+const toJson = value => strToU8(JSON.stringify(value,null,2));
+
+export function finalRecord(snapshot) {
+  if (snapshot.stage !== 'final' || !snapshot.final) throw Error('仅已定稿的案件可以导出。');
+  return {schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
+    caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,
+    guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,final:snapshot.final};
+}
+
+function columnName(i) {
+  let name='';
+  for (let n=i+1;n>0;n=Math.floor((n-1)/26)) name=String.fromCharCode(65+(n-1)%26)+name;
+  return name;
+}
+
+function worksheet(rows) {
+  const data=rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{
+    const ref=columnName(j)+(i+1);
+    if (typeof v==='number') return `<c r="${ref}"><v>${v}</v></c>`;
+    return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+  }).join('')+'</row>').join('');
+  return strToU8(`<worksheet xmlns="${mainNS}"><sheetData>${data}</sheetData></worksheet>`);
+}
+
+export function makeWorkbook(record) {
+  const {props,rels}=record.final, nums=numbering(props,rels);
+  const elements=[...props].sort((a,b)=>a.start-b.start);
+  const labelPath = label => record.guide.subtypes?.some(s=>s.code===label) ? [label.split('-')[0],label] : [label,''];
+  // A sparse incidence matrix also represents relations whose endpoints are relations.
+  const sheets={
+    '案件与裁定':[['字段','内容'],['案件',record.title],['案件编号',record.caseId],['指南',record.guide.version],
+      ['裁定人',record.final.reviewerName],['裁定时间',record.final.at],['裁定理由',record.final.reason],
+      ...Object.entries(record.metadata||{})],
+    '要素':[['编号','稳定 ID','起点 UTF-16','终点（不含）','一级标签','子类型','原文'],
+      ...elements.map(p=>[nums[p.id],p.id,p.start,p.end,...labelPath(p.label),record.text.slice(p.start,p.end)])],
+    '关系':[['编号','稳定 ID','类型','成员或起点','终点','公式'],...rels.map(r=>[nums[r.id],r.id,r.type,r.sources.map(id=>nums[id]).join('、'),nums[r.target]||'',expression(r.id,props,rels)])],
+    '关系矩阵':[['关系','端点','位置'],...rels.flatMap(r=>[...r.sources.map(id=>[nums[r.id],nums[id],r.target?'起点':'成员']),...(r.target?[[nums[r.id],nums[r.target],'终点']]:[])])]
+  };
+  const entries=Object.entries(sheets);
+  const file={
+    '[Content_Types].xml':strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+workbookType+'sheet.main+xml"/>'+entries.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${workbookType}worksheet+xml"/>`).join('')+'</Types>'),
+    '_rels/.rels':strToU8(`<Relationships xmlns="${pkg}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+    'xl/workbook.xml':strToU8(`<workbook xmlns="${mainNS}" xmlns:r="${office}"><sheets>`+entries.map(([name],i)=>`<sheet name="${xml(name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels':strToU8(`<Relationships xmlns="${pkg}">`+entries.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${office}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>')
+  };
+  entries.forEach(([,rows],i)=>{file[`xl/worksheets/sheet${i+1}.xml`]=worksheet(rows);});
+  return zipSync(file);
+}
+
+async function addFigures(files,figures) {
+  for (const [index,figure] of figures.entries()) {
+    const base='图示/论证-'+(index+1);
+    files[base+'.svg']=strToU8(figure.svg);
+    const url=URL.createObjectURL(new Blob([figure.svg],{type:'image/svg+xml'}));
+    try {
+      const img=new Image();
+      img.src=url;
+      await img.decode();
+      const canvas=document.createElement('canvas');
+      const scale=Math.min(2,4096/Math.max(figure.width,figure.height));
+      canvas.width=Math.max(1, Math.round(figure.width*scale));
+      canvas.height=Math.max(1, Math.round(figure.height*scale));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      for (const [ext,mime] of [['png','image/png'],['jpg','image/jpeg']]) {
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,0.93));
+        if (!blob) throw Error('生成图示失败，请重试。');
+        files[base+'.'+ext]=new Uint8Array(await blob.arrayBuffer());
+      }
+    } finally { URL.revokeObjectURL(url); }
+  }
+}
+
+export async function downloadCaseBundle(snapshot,name) {
+  const record=finalRecord(snapshot);
+  const files={'result.json':toJson(record),'案件标注.xlsx':makeWorkbook(record),'指南/规则快照.json':toJson(record.guide)};
+  if (record.guide.version==='v1.2') {
+    const response=await fetch('/guides/法律论证结构标注与图示指南-v1.2.docx');
+    if (!response.ok) throw Error('无法读取随包指南，请检查本地服务后重试。');
+    files['指南/法律论证结构标注与图示指南-v1.2.docx']=new Uint8Array(await response.arrayBuffer());
+  }
+  await addFigures(files,buildGraphFigures(record.final.props,record.final.rels));
+  const url=URL.createObjectURL(new Blob([zipSync(files)],{type:'application/zip'}));
+  const filename=(name?.trim()||snapshot.title).replace(/[\\/:*?"<>|\x00-\x1F]/g,'_').replace(/\.zip$/i,'').slice(0,100)+'.zip';
+  try {
+    const anchor=document.createElement('a');
+    anchor.href=url;anchor.download=filename;document.body.append(anchor);anchor.click();anchor.remove();
+  } finally { setTimeout(()=>URL.revokeObjectURL(url),30000); }
+  return filename;
+}

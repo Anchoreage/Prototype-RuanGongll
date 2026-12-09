@@ -1,0 +1,95 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {caseRequest, STAGES} from './CaseApi';
+import CaseCut from './CaseCut';
+import {validateCaseReference} from './caseReference';
+import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
+
+function FinalCase({item, user, busy, onDownload}) {
+  const [name,setName]=useState(item.title);
+  const result=item.final;
+  const referenceError=useMemo(()=>item.reference ? validateCaseReference(item.reference) : null,[item.reference]);
+  const choice=result.choice==='accept' ? '采用标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(result.sourceUserId))+' 的版本' : '裁定者重新标注';
+  return <section className="panel case-box">
+    <h2>定稿与导出</h2>
+    <dl className="case-meta"><dt>裁定者</dt><dd>{result.reviewerName}</dd><dt>裁定时间</dt><dd>{new Date(result.at).toLocaleString('zh-CN')}</dd>
+      <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
+    <VersionView version={result} text={item.text}/><Figures props={result.props} rels={result.rels}/>
+    <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
+    <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>onDownload(name)}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
+    {!!item.downloads?.length && <details><summary>下载记录（{item.downloads.length}）</summary><ul className="case-list">{item.downloads.map((d,i)=>
+      <li key={i}><span>{d.filename}</span><small>{d.displayName} · {new Date(d.at).toLocaleString('zh-CN')}</small></li>)}</ul></details>}
+    {user.id===item.reviewerId && item.reference && <details><summary>导入时的历史定稿</summary>
+      {referenceError ? <p className="case-warning">历史快照无法展示。{referenceError}</p> : <>
+        <p>{item.reference.title} · {item.reference.guide?.version}</p><p>该快照供裁定后核对。</p>
+        <VersionView version={item.reference.final} text={item.reference.text}/>
+      </>}
+    </details>}
+  </section>;
+}
+
+export default function CaseDetail({id,token,user,onBack,onExpired}) {
+  const [item,setItem]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState('');
+  const working=useRef(false);
+  const path='/cases/'+encodeURIComponent(id);
+  function report(e) {
+    if(e.status===401)onExpired();
+    else setError(e.message);
+  }
+  async function refresh(signal) {
+    const result=await caseRequest(path,token,'GET',undefined,signal);
+    if(!signal?.aborted)setItem(result.case);
+  }
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    refresh(ctrl.signal).catch(e=>{if(!ctrl.signal.aborted)report(e);});
+    return ()=>ctrl.abort();
+  },[id,token]);
+  async function run(work) {
+    if(working.current)return;
+    working.current=true;setBusy(true);setError('');setMessage('');
+    try {await work();}
+    catch(e){
+      if(e.status===409){
+        try {await refresh();} catch(reloadError){report(reloadError);return;}
+        setError(e.message);
+      }else report(e);
+    }finally{working.current=false;setBusy(false);}
+  }
+  const act=(action,payload)=>run(async()=>{
+    const result=await caseRequest(path+'/'+action,token,'POST',{...payload,revision:item.revision});
+    setItem(result.case);
+    setMessage(({cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
+  });
+  const download=name=>run(async()=>{
+    const {downloadCaseBundle}=await import('./caseExport');
+    const filename=await downloadCaseBundle(item,name);
+    setMessage('已生成 '+filename+'。');
+    try {
+      const result=await caseRequest(path+'/downloads',token,'POST',{filename,format:'ZIP',revision:item.revision});
+      setItem(result.case);
+    }catch(e){
+      if(e.status===401)throw e;
+      throw Error('文件已生成，下载记录保存失败。'+e.message);
+    }
+  });
+  const role=item && (item.reviewerId===user.id?'裁定者':item.annotatorIds.includes(user.id)?'标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(user.id)):'创建者');
+  return <div className="case-detail">
+    <div className="case-bar"><button className="button" disabled={busy} onClick={onBack}>返回案件列表</button>
+      <button className="button" disabled={busy} onClick={()=>run(()=>refresh())}>刷新案件</button></div>
+    {error && <p className="case-error" role="alert">{error}</p>}
+    {message && <p className="case-success" role="status">{message}</p>}
+    {item ? <>
+      <section className="panel case-box"><h2>{item.title}</h2><p>{item.type} · {role} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
+        <ol className="case-stages">{Object.entries(STAGES).map(([key,label])=><li key={key} aria-current={key===item.stage?'step':undefined}>{label}</li>)}</ol>
+        {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
+        {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'单人试标':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
+      </section>
+      {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy} act={act}/>
+       : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={item.stage} item={item} user={user} busy={busy} act={act}/>
+       : <FinalCase item={item} user={user} busy={busy} onDownload={download}/>}
+    </> : !error && <p role="status">正在读取案件…</p>}
+  </div>;
+}
