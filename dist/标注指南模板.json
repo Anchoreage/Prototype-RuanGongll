@@ -1,6 +1,6 @@
 {
-  "name": "中文裁判文书法律论证标注指南",
-  "version": "v1.1",
+  "name": "中文裁判文书说理部分法律论证结构标注与图示指南",
+  "version": "v1.2",
   "tags": [
     {
       "code": "SF",
@@ -25,6 +25,42 @@
       "name": "一般规范判断",
       "description": "可以适用于不特定案件的一般规范依据。",
       "example": "当事人应当按照约定全面履行自己的义务。"
+    },
+    {
+      "code": "IS",
+      "name": "争议焦点",
+      "description": "法院对本案争议的概括表达。",
+      "example": "本案争议焦点为……"
+    },
+    {
+      "code": "AS",
+      "name": "态度声明",
+      "description": "法院就有关主张表明态度。结合上下文区分个案规范判断。",
+      "example": "本院不予采纳。"
+    },
+    {
+      "code": "SS",
+      "name": "总结性陈述",
+      "description": "位于整体说理末尾，概括法院的总结。",
+      "example": "综上所述，……"
+    },
+    {
+      "code": "JG",
+      "name": "判决依据",
+      "description": "法院在总结性陈述后列举裁判依据。",
+      "example": "依照……第二款规定，"
+    },
+    {
+      "code": "JD",
+      "name": "判决结果",
+      "description": "法院最终作出的裁判决定。",
+      "example": "裁定如下：驳回谢某的再审申请。"
+    },
+    {
+      "code": "Non-O",
+      "name": "其它非论证成分",
+      "description": "无法归入前五类的非论证文本。",
+      "example": "法院认为："
     }
   ],
   "subtypes": [
@@ -64,14 +100,14 @@
     {
       "code": "A",
       "name": "反对",
-      "description": "起点为目标命题或支持关系的不成立提供理由。",
+      "description": "反对者指向被反对命题或支持关系；真实转折论证中也可反对已有反对关系。",
       "symbol": "○",
       "example": "A(p3, S(p1, p2))"
     },
     {
       "code": "J",
       "name": "组合",
-      "description": "至少两个对象缺一不可地共同成立；没有方向。",
+      "description": "至少两个成员缺一不可地共同成立。成员按原文编号升序排列。",
       "symbol": "⊕",
       "example": "J(p2, p3)"
     },
@@ -85,12 +121,12 @@
     {
       "code": "I",
       "name": "同一",
-      "description": "至少两个命题在语义上表达同一判断；没有方向。",
+      "description": "至少两个命题具有相同语义，后续关系使用同组最大序号命题。",
       "symbol": "/",
       "example": "I(p1, p2)"
     }
   ],
-  "sourceName": "课程提供的标注与图示指南",
+  "sourceName": "课程标注与图示指南 v1.2（修订版）",
   "sourceText": "",
   "importedAt": null
 }
