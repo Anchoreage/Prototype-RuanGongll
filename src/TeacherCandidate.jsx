@@ -1,7 +1,8 @@
+import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {SpanEditor} from './CaseCut';
-import {Figures,VersionEditor,VersionView,versionFromSpans} from './CaseAnnotation';
+import {Figures,VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
 import {validateRelations} from './data';
 
 function SourceNotes({c}) {
@@ -53,6 +54,7 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
   const pending=useRef(false);
+  const allowBack=useUnsavedChanges(dirty,'教学候选还有未保存的修改，确认放弃并离开吗？');
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   function synchronize(c){
     setCandidate(c);setVersion({props:c.props,rels:c.rels});
@@ -84,7 +86,7 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
     finally{pending.current=false;setBusy(false);}
   }
   return <div className="case-detail">
-    <div className="case-bar"><button className="button" onClick={onBack} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button></div>
+    <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button></div>
     {error && <p role="alert" className="case-error">{error}</p>}
     {message && <p role="status" className="case-success">{message}</p>}
     {candidate ? <>

@@ -1,0 +1,162 @@
+import React,{useRef,useState} from 'react';
+import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
+import {useMarkDirty} from './CaseControls';
+import CaseComparison from './CaseComparison';
+import {adoptReviewRow} from './reviewComparison';
+import {validateRelations} from './annotationRules';
+import './adjudicate.css';
+
+const letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
+
+export default function Adjudicate({item,user,act,busy}) {
+  const authors=item.annotatorIds;
+  const [leftId,setLeft]=useState(authors[0]);
+  const [rightId,setRight]=useState(authors[1]);
+  const [source,setSource]=useState('');
+  const [draft,setDraft]=useState(null);
+  const [last,setLast]=useState(null);
+  const [expertOpinion,setExpertOpinion]=useState('');
+  const [reason,setReason]=useState('');
+  const [targets,setTargets]=useState([]);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const top=useRef(null),editor=useRef(null),opinion=useRef(null);
+  const markDirty=useMarkDirty();
+  const name=id=>letter(authors.indexOf(id));
+  const left=authors.includes(leftId)?leftId:authors[0];
+  const right=authors.includes(rightId)&&rightId!==left?rightId:authors.find(id=>id!==left);
+  const visible=right?[left,right]:[left];
+  const returning=targets.filter(id=>authors.includes(id));
+  const chosen=authors.includes(source)?source:'';
+  const editing=source==='custom' && !!draft;
+  const base=chosen||left;
+  const sourceLabel=editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
+  function feedback(message='') { setError('');setNotice(message); }
+  function changeSide(id,index) {
+    feedback();
+    if(index===0){if(id===right)setRight(left);setLeft(id);}
+    else {if(id===left)setLeft(right);setRight(id);}
+  }
+  function choose(id) {
+    setSource(id);setLast(null);feedback();markDirty();
+  }
+  function replace(value) {
+    if(draft && !window.confirm('重新开始会覆盖当前重标稿，确定继续吗？'))return;
+    setDraft(versionFromSpans(item.unified,value));
+    choose('custom');
+    requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
+  }
+  function adopt(row,side) {
+    const previous=editing?draft:item.annotations[base];
+    const result=adoptReviewRow(previous,row,side,item.guide);
+    if(result.error){ setNotice('');setError(result.error);return; }
+    if(!editing && draft && !window.confirm('将以版本 '+name(base)+' 为底稿，覆盖已有重标稿。确定继续吗？'))return;
+    const id=side==='left'?left:right;
+    const node=row[side];
+    setLast({draft,source});
+    setSource('custom');setDraft(result.version);markDirty();
+    const note=node?'已采纳版本 '+name(id)+' 的 '+node.number:'已按版本 '+name(id)+' 移除此关系';
+    feedback(note+(result.dependentCount?'，同步更新 '+result.dependentCount+' 条引用':'')+'。');
+  }
+  function undo() {
+    setDraft(last.draft);setSource(last.source);setLast(null);markDirty();
+    feedback('已撤销上次采纳。');
+  }
+  function submit() {
+    if(!reason.trim()){setError('请填写裁定理由。');return;}
+    if(!chosen && !editing){setError('请选择一个标注版本或重新标注。');return;}
+    if(editing) {
+      if(draft.props.some(p=>!p.label)){setError('重标版本须为每个片段赋予标签。');return;}
+      const problem=validateRelations(draft.props,draft.rels,{guide:item.guide});
+      if(problem){setError(problem);return;}
+    }
+    feedback();
+    act('finalize',{...(editing?draft:{sourceUserId:chosen}),reason,expertOpinion});
+  }
+  return <section className="panel case-box rv-panel" ref={top}>
+    <div className="rv-line">
+      <h2>第三人裁定</h2>
+      {right && <div className="rv-selectors">
+        <span>对照版本 {name(left)} 和 {name(right)}</span>
+        {visible.map((id,i)=><React.Fragment key={i}>
+          {i===1 && <button type="button" className="rv-swap" aria-label="互换左右版本" onClick={()=>changeSide(right,0)}>⇄</button>}
+          <select data-clean-control="true" aria-label={i?'右侧版本':'左侧版本'} value={id} onChange={e=>changeSide(e.target.value,i)}>
+            {authors.map(uid=><option key={uid} value={uid}>版本 {name(uid)} · 第 {item.annotations[uid].version} 版</option>)}
+          </select>
+        </React.Fragment>)}
+      </div>}
+    </div>
+    {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
+      reference={item.annotations[left]} submitted={item.annotations[right]}
+      referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
+      title="独立提交对照" onAdopt={adopt} draft={editing?draft:null}/>}
+    {right && <p className="rv-note">{editing?'逐项采纳会更新下方重标稿。':'逐项采纳以版本 '+name(base)+' 为底稿，自动补入所选关系引用的子关系。'}提交前可在重标稿中修订。</p>}
+    <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
+    <div className="rv-versions">
+      {visible.map(id=>{
+        const v=item.annotations[id];
+        return <div className="rv-version" key={id}>
+          <div className="rv-line"><h3>标注员 {name(id)}</h3><small>{v.props.length} 个要素 · {v.rels.length} 条关系</small></div>
+          {right?<details><summary>完整提交 · 第 {v.version} 版</summary>
+            <VersionView version={v} text={item.text} guide={item.guide}/></details>:
+            <VersionView version={v} text={item.text} guide={item.guide}/>}
+          <details><summary>核对版本 {name(id)} 的论证图</summary>
+            <Figures props={v.props} rels={v.rels} guide={item.guide}/></details>
+          <div className="case-actions">
+            <button type="button" className={'button'+(chosen===id?' primary':'')} aria-pressed={chosen===id}
+              onClick={()=>choose(id)}>采用版本 {name(id)}</button>
+            <button className="case-link" type="button" onClick={()=>replace(v)}>以此版本重标</button>
+          </div>
+        </div>;
+      })}
+    </div>
+    <div className="rv-line">
+      <div className="case-actions">
+        <button type="button" className="button" onClick={()=>replace()}>从空白版本重标</button>
+        {draft && !editing && <button className="button" type="button" onClick={()=>choose('custom')}>继续编辑重标稿</button>}
+      </div>
+      <span className="rv-note">确定采用整版或重标稿后，请填写裁定理由。</span>
+    </div>
+    {editing && <div ref={editor} className="rv-editor">
+      <div className="rv-line"><h3>重标稿</h3><span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span></div>
+      <VersionEditor item={item} actorId={user.id} version={draft}
+        setVersion={next=>{setDraft(next);setLast(null);feedback();markDirty();}}/>
+    </div>}
+    <fieldset className="rv-return" disabled={busy}>
+      <legend>退回修正</legend>
+      <div className="case-actions">
+        {authors.map(id=><label className="teaching-confirm" key={id}>
+          <input type="checkbox" checked={returning.includes(id)} onChange={e=>{
+            setTargets(e.target.checked?[...returning,id]:returning.filter(x=>x!==id));feedback();markDirty();
+          }}/>退回标注员 {name(id)} 的关系稿</label>)}
+      </div>
+      {returning.length>0 && <p className="rv-note">退回意见将发送给勾选的标注员，其余提交保持锁定。</p>}
+    </fieldset>
+    <div className="rv-opinions">
+      <label>裁定理由<textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={reason}
+        placeholder={returning.length?'写明需要修改的关系及理由':'说明采纳、修订或重标的依据'} onChange={e=>setReason(e.target.value)}/></label>
+      {!returning.length && <label>专家复核意见（选填，随定稿导出）<textarea rows={3} maxLength={5000}
+        value={expertOpinion} onChange={e=>setExpertOpinion(e.target.value)}/></label>}
+    </div>
+    <div className="rv-footer">
+      {error && <p className="case-error" role="alert">{error}</p>}
+      <div className="rv-line">
+        <div className="case-actions">
+          <strong>{returning.length?'退回 '+returning.length+' 份':sourceLabel}</strong>
+          {notice && <span role="status">{notice}</span>}
+          {last && <button type="button" className="case-link" onClick={undo}>撤销上次采纳</button>}
+          {editing && <button type="button" className="case-link"
+            onClick={()=>editor.current?.scrollIntoView({block:'start'})}>查看重标稿</button>}
+        </div>
+        <div className="case-actions">
+          {right && <button className="case-link" type="button" onClick={()=>top.current.scrollIntoView({block:'start'})}>返回对照</button>}
+          {!reason.trim() && <button type="button" className="case-link" onClick={()=>opinion.current.focus()}>填写裁定理由</button>}
+          {returning.length>0 && <button type="button" className="button" disabled={busy||!reason.trim()}
+            onClick={()=>act('return-annotations',{targets:returning,reason})}>退回关系并反馈</button>}
+          <button type="button" className="button primary" disabled={busy||!!returning.length||(!chosen&&!editing)||!reason.trim()}
+            onClick={submit}>确认定稿并锁定</button>
+        </div>
+      </div>
+    </div>
+  </section>;
+}

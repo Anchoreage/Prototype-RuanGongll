@@ -1,4 +1,5 @@
 import React, {useRef, useState} from 'react';
+import {HeaderActions,useMarkDirty} from './CaseControls';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
 
 export function SpanList({spans,text,onRemove,onMerge,onLocate,current}) {
@@ -75,7 +76,9 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   const isReviewer=item.reviewerId===user.id || item.reviewerIds?.includes(user.id);
   const isAnnotator=item.annotatorIds.includes(user.id);
   const own=item.cuts?.[user.id];
-  const [spans,setSpans]=useState(()=>own?.spans || []);
+  const markDirty=useMarkDirty();
+  const [spans,update]=useState(()=>own?.spans || []);
+  function setSpans(next){markDirty();update(next);}
   const [reason,setReason]=useState('');
   React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
   const entries=item.annotatorIds.map((id,index)=>({id,name:'标注员 '+String.fromCharCode(65+index),cut:item.cuts?.[id]}));
@@ -85,8 +88,8 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
     : <><SpanEditor text={item.text} spans={spans} onChange={setSpans}/>
       <p className="case-hint">请独立框选并检查遗漏。保存草稿后可继续修改，提交后由裁定者审查。</p>
-      <div className="case-actions"><button disabled={busy} className="button" onClick={()=>act('cuts',{spans,submit:false})}>保存切割草稿</button>
-      <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('cuts',{spans,submit:true})}>提交独立切割</button></div></>}
+      <HeaderActions><button disabled={busy} className="button" onClick={()=>act('cuts',{spans,submit:false})}>保存切割草稿</button>
+      <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('cuts',{spans,submit:true})}>提交独立切割</button></HeaderActions></>}
   </section>;
   if (!isReviewer) return <section className="panel case-box"><h2>等待边界裁定</h2><p>完成统一后，标注者可以在相同的文本边界上独立标注。请刷新案件查看进展。</p></section>;
   const ready=item.stage==='unify';

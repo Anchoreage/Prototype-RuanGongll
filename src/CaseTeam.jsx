@@ -1,4 +1,4 @@
-import React from 'react';
+import React,{useState} from 'react';
 
 export const emptyTeam=()=>({annotatorIds:['',''],reviewerIds:['']});
 
@@ -11,6 +11,9 @@ export function assignment({annotatorIds,reviewerIds},prefix='') {
 
 export default function CaseTeam({users,team,onChange,prefix=''}) {
   const {annotatorIds,reviewerIds}=team;
+  const [query,setQuery]=useState('');
+  const matches=users.filter(u=>(u.username+' '+u.displayName).toLowerCase().includes(query.trim().toLowerCase()));
+  const visible=new Set(matches);
   const count=annotatorIds.length;
   const later=!reviewerIds.length;
   const update=patch=>onChange({...team,...patch});
@@ -29,7 +32,7 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
       }}>
         <option value="">选择账号</option>
         {reviewer && i===0 && <option value="later">暂不指定，稍后分配</option>}
-        {users.map(u=><option key={u.id} value={u.id}>{u.displayName || u.username}（{u.username}）</option>)}
+        {users.filter(u=>u.id===ids[i]||visible.has(u)).map(u=><option key={u.id} value={u.id}>{u.displayName || u.username}（{u.username}）</option>)}
       </select>
     </label>;
   }
@@ -38,6 +41,9 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
       <option value="two">双人独立标注</option><option value="one">单人试标</option>
       {users.slice(2).map((u,i)=><option key={u.id} value={i+3}>{i+3} 人独立标注</option>)}
     </select></label>
+    <label>筛选可选账号（{matches.length} 人）
+      <input type="search" aria-label={prefix+'筛选可选账号'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或用户名，保留已选人员"/>
+    </label>
     <div className="case-people">
       {annotatorIds.map((_,i)=>person('annotatorIds',i,'标注员 '+(i<26?String.fromCharCode(65+i):i+1)))}
       {person('reviewerIds',0,'裁定者')}

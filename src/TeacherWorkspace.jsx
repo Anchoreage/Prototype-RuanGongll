@@ -1,13 +1,19 @@
+import {useCanLeave} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {readDocumentBatch,reviewedBatch} from './caseDocument';
 import {DocumentPreviewList} from './DocumentReview';
 import TeacherCandidate from './TeacherCandidate';
 import TeacherAssignments,{SelectMany} from './TeacherAssignments';
+import {Pages} from './TeachingUI';
+import {containsTerm,pageOf} from './teachingProgress';
+import Icon from './Icon';
 
 function Candidates({token,onExit}) {
   const [catalog,setCatalog]=useState([]),[chosen,setChosen]=useState([]),[docs,setDocs]=useState([]);
   const [candidates,setCandidates]=useState([]),[id,setId]=useState(null);
+  const [term,setTerm]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1);
+  const [importing,setImporting]=useState(null);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   const input=useRef(null),lock=useRef(false);
   function report(e){if(e.status===401)onExit();else setError(e.message);}
@@ -32,38 +38,57 @@ function Candidates({token,onExit}) {
     try{
       const records=reviewedBatch(docs,{teaching:true});
       const r=await caseRequest('/teaching/import',token,'POST',{catalogIds:chosen,records});
-      setChosen([]);setDocs([]);if(input.current)input.current.value='';
+      setChosen([]);setDocs([]);setTerm('');setStatus('');setPage(1);setImporting(false);
+      if(input.current)input.current.value='';
       setMessage('新增 '+r.created+' 份候选，已有 '+r.existing+' 份。');
       await load();
     }catch(e){report(e);}
     finally{lock.current=false;setBusy(false);}
   }
   if(id)return <TeacherCandidate key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);load().catch(report);}}/>;
+  const showPicker=importing??!candidates.length;
+  const info=pageOf(candidates.filter(c=>(!status || c.status===status) && containsTerm(term,c.title,c.type,c.source)),page);
   return <div className="case-detail">
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
-    <section className="panel case-box"><h2>导入教学候选</h2>
-      <fieldset className="teaching-editor" disabled={busy}>
+    <section className="panel case-box"><div className="case-bar"><h2>导入教学候选</h2>
+      <button className="button" disabled={busy||!ready} aria-expanded={showPicker} onClick={()=>setImporting(!showPicker)}>
+        {showPicker?'收起导入':<><Icon name="upload"/>选择样例或上传文件</>}</button>
+    </div>
+      {!ready && !error && <p role="status">正在读取候选…</p>}
+      {showPicker && ready && <fieldset className="teaching-editor" disabled={busy}>
         <SelectMany title="内置样例" items={catalog} selected={chosen} setSelected={setChosen} label={s=>s.title}/>
         <label>批量选择文书或定稿文件<input aria-label="批量选择文书或定稿文件" ref={input} type="file" multiple accept=".txt,.pdf,.docx,.json,.zip" onChange={e=>read(Array.from(e.target.files))}/></label>
         <DocumentPreviewList docs={docs} onChange={setDocs} teaching/>
         <div className="case-actions"><button className="button primary" disabled={!docs.length&&!chosen.length} onClick={doImport}>导入所选候选</button></div>
-      </fieldset>
+      </fieldset>}
     </section>
     <section className="panel case-box"><div className="case-bar"><h2>我的教学候选</h2><button className="button" disabled={busy} onClick={()=>load().catch(report)}>刷新候选列表</button></div>
-      {ready&&!candidates.length && <p>暂无候选。请从内置样例或本地文件导入。</p>}
-      <ul className="case-list">{candidates.map(c=><li key={c.id}><div><strong>{c.title}</strong><small>{c.source} · {c.status==='published'?'已发布':'待核校'}{c.latestVersion?' · 最新版本 '+c.latestVersion:''}</small></div>
-        <button className="button" disabled={busy} onClick={()=>setId(c.id)}>核校候选</button></li>)}</ul>
+      {ready&&!candidates.length && <p className="teach-empty">暂无候选。请从内置样例或本地文件导入。</p>}
+      {!!candidates.length && <div className="teach-controls">
+        <div className="teach-switch">{[['','全部'],['draft','待核校'],['published','已发布']].map(([key,label])=>
+          <button key={key} aria-pressed={status===key} onClick={()=>{setStatus(key);setPage(1);}}>{label} <span>{candidates.filter(c=>!key||c.status===key).length}</span></button>)}</div>
+        <input type="search" aria-label="搜索教学候选" placeholder="搜索标题、类型或来源" value={term} onChange={e=>{setTerm(e.target.value);setPage(1);}}/>
+      </div>}
+      {!!candidates.length && !info.total && <p className="teach-empty">没有匹配的教学候选。</p>}
+      <ul className="case-list teach-candidates">{info.items.map(c=><li key={c.id}>
+        <div className="teach-title"><Icon name="file" size={17}/><div><strong>{c.title}</strong><small>{c.type} · {c.source}</small></div></div>
+        <span className={'teach-status '+(c.status==='published'?'submitted':'assigned')}>{c.status==='published'?'已发布':'待核校'}{c.latestVersion?' · 版本 '+c.latestVersion:''}</span>
+        <button className="teach-link" disabled={busy} onClick={()=>setId(c.id)}>核校候选<Icon name="arrow" size={16}/></button></li>)}</ul>
+      <Pages name="教学候选" info={info} onPage={setPage}/>
     </section>
   </div>;
 }
 
 export default function TeacherWorkspace({token,onExit,onBack}) {
   const [page,setPage]=useState('candidates');
-  return <div className="case-detail"><div className="case-bar">
-    <div className="case-actions"><button className={'button'+(page==='candidates'?' primary':'')} aria-pressed={page==='candidates'} onClick={()=>setPage('candidates')}>候选与版本</button>
-      <button className={'button'+(page==='assign'?' primary':'')} aria-pressed={page==='assign'} onClick={()=>setPage('assign')}>任务分派与进度</button></div>
-    <button className="button" onClick={onBack}>返回教学任务</button></div>
+  const allowBack=useCanLeave();
+  return <div className="case-detail"><div className="page-heading"><h1>教学管理</h1>
+    <button className="button" onClick={()=>{if(allowBack())onBack();}}>返回教学任务</button></div>
+    <div className="teach-tabs">
+      <button aria-pressed={page==='candidates'} onClick={()=>setPage('candidates')}>候选与版本</button>
+      <button aria-pressed={page==='assign'} onClick={()=>{if(allowBack())setPage('assign');}}>任务分派与进度</button>
+    </div>
     {page==='candidates'?<Candidates token={token} onExit={onExit}/>:<TeacherAssignments token={token} onExit={onExit}/>}
   </div>;
 }

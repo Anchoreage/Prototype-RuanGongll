@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {GUIDE_EXAMPLE as sample} from '../src/data.js';
+import {graphEditorNodes} from '../src/graphEditing.js';
+import {alignedPoint,editorLayout,editorPath,placedLayout,traceNodes} from '../src/graphEditorLayout.js';
+
+const nodes=graphEditorNodes(sample.props,sample.rels);
+
+test('编辑视图保留分拆对象和孤立命题，常用窗宽下每个框可单独命中',()=>{
+  for(const width of [310,475,655,1250]){
+    const {points,edges,width:w,height:h}=editorLayout(nodes,width);
+    assert.equal(points.size,23);
+    assert.equal(edges.length,20);
+    assert.ok(points.has('P1') && points.has('R1') && points.has('R2'));
+    for(const a of points.values()){
+      assert.ok(a.x>=a.hw && a.x+a.hw<=w && a.y>=a.hh && a.y+a.hh<=h);
+      for(const b of points.values())if(a!==b){
+        assert.ok(Math.abs(a.x-b.x)>=a.hw+b.hw || Math.abs(a.y-b.y)>=a.hh+b.hh);
+      }
+    }
+    for(const e of edges)assert.doesNotMatch(editorPath(e,points.get(e.from),points.get(e.to)),/NaN|Infinity/);
+  }
+});
+
+test('移动节点吸附到最近的同轴坐标，关闭吸附或恢复布局不改变语义',()=>{
+  const base=editorLayout(nodes,510),node=base.points.get('P4');
+  const x=node.x+1,y=node.y-2;
+  const snap=alignedPoint(base.points,'P7',x,y,6);
+  assert.equal(snap.x,node.x);
+  assert.equal(snap.y,node.y);
+  assert.deepEqual(alignedPoint(base.points,'P7',x,y,0),{x,y,guides:{}});
+  const placed=placedLayout(base,new Map([['P7',{x:.4,y:87}],['P8',{x:Infinity,y:-20}]]));
+  assert.equal(placed.points.get('P7').x,.4*base.width);
+  assert.equal(placed.points.get('P8'),base.points.get('P8'));
+  assert.deepEqual(placed.edges,base.edges);
+  assert.deepEqual(placedLayout(base,new Map()),base);
+});
+
+test('上下游分别追踪，旁支不串联，论证环不会反复遍历',()=>{
+  const {edges}=editorLayout(nodes,495);
+  const {up,down}=traceNodes(edges,'R1');
+  assert.deepEqual([...up].sort(),['P4','P5','R1']);
+  assert.ok(down.has('R2') && down.has('P9') && !down.has('P7') && !down.has('P10'));
+  const cycle=traceNodes([{from:'a',to:'b'},{from:'b',to:'a'}],'a');
+  assert.deepEqual(cycle.up,new Set(['a','b']));
+  assert.deepEqual(cycle.down,cycle.up);
+});

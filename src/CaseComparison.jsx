@@ -1,33 +1,133 @@
-import React,{useMemo,useState} from 'react';
-import {compareRelations} from './relationComparison';
+import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {draftMatches,reviewKind,reviewRows} from './reviewComparison';
+import {ReviewOriginal,ReviewFigure} from './ReviewEvidence';
+import './adjudicate.css';
 
-export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交'}) {
-  const [only,setOnly]=useState(false);
-  const {rows,relations}=useMemo(()=>{
-    const original=new Map(submitted.props.map(p=>[p.start,p]));
-    const rows=reference.props.map((p,i)=>({number:i+1,...p,actual:original.get(p.start)?.label}));
-    return {rows,relations:compareRelations(reference,submitted,guide)};
-  },[reference,submitted,guide]);
-  const labels=rows.filter(p=>p.label!==p.actual);
-  const diffs=relations.filter(r=>r.status!=='correct');
-  const changed=labels.length+diffs.length;
-  return <div className="case-detail">
-    <div className="case-bar">
+export function useReviewNavigation(rows) {
+  const table=useRef(null);
+  const [filter,setFilter]=useState('all');
+  const [key,setKey]=useState('');
+  const changes=rows.filter(r=>r.kind!=='same');
+  const matching=changes.filter(r=>r.kind===filter);
+  const differences=matching.length?matching:changes;
+  const shown=filter==='all'||!changes.length?rows:differences;
+  const active=shown.find(r=>r.key===key)||differences[0]||shown[0];
+  const current=differences.indexOf(active);
+  function move(by) {
+    const index=current<0?(by===1?0:differences.length-1):(current+by+differences.length)%differences.length;
+    setKey(differences[index].key);
+  }
+  function choose(next) { setFilter(next);setKey(''); }
+  useLayoutEffect(()=>{
+    const box=table.current;
+    const row=box?.querySelector('tr[aria-current="true"]');
+    if(!row)return;
+    const top=row.getBoundingClientRect().top-box.getBoundingClientRect().top;
+    const header=box.querySelector('thead')?.offsetHeight||0;
+    if(top<header||top+row.offsetHeight>box.clientHeight)
+      box.scrollTop+=top-header-Math.max(0,(box.clientHeight-row.offsetHeight-header)/2);
+  },[active?.key,filter]);
+  return {active,shown,changes,differences,current,move,select:setKey,table,filter,choose};
+}
+
+export function ReviewNavigation({nav,history=false}) {
+  const {changes,differences,current,filter,choose,move}=nav;
+  return <div className="rv-nav">
+    <label className="teaching-confirm"><input type="checkbox" data-clean-control="true"
+      aria-label={history?'历史稿只看差异':'只看差异'} checked={!!changes.length && filter!=='all'}
+      disabled={!changes.length} onChange={e=>choose(e.target.checked?'diff':'all')}/>只看差异</label>
+    <button type="button" aria-label="上一处差异" disabled={!differences.length} onClick={()=>move(-1)}>‹</button>
+    <span aria-live="polite">{current+1} / {differences.length}</span>
+    <button type="button" aria-label="下一处差异" disabled={!differences.length} onClick={()=>move(1)}>›</button>
+  </div>;
+}
+
+function MetricFilters({rows,nav}) {
+  const counts={all:rows.length};
+  for(const r of rows)counts[r.kind]=(counts[r.kind]||0)+1;
+  return <div className="rv-filters" role="group" aria-label="筛选差异类型">
+    {['all','label','direction','type','both','one'].filter(k=>counts[k]).map(k=>
+      <button key={k} type="button" aria-pressed={nav.filter===k}
+        onClick={()=>nav.choose(nav.filter===k?'all':k)}>
+        {k==='all'?'全部':reviewKind[k]} <b>{counts[k]}</b>
+      </button>)}
+    <span>一致 {counts.same||0}</span>
+  </div>;
+}
+
+function value(node) {
+  if(!node)return '—';
+  return node.expression?<code>{node.expression}</code>:node.label||'未标';
+}
+
+function Evidence({row,side,title,version,guide,onAdopt,match}) {
+  const node=row[side];
+  const other=row[side==='left'?'right':'left'];
+  const selected=match && (node?match(node):!match(other));
+  return <section className="rv-side">
+    <div className="rv-line"><strong>{title}</strong><span>{node?.number}</span></div>
+    <div className="rv-formula">{value(node)}</div>
+    <ReviewFigure node={node} version={version} title={title} guide={guide}/>
+    {onAdopt && <button type="button" className="button" aria-pressed={!!selected}
+      aria-label={(node?'采纳':'按')+title+(node?' 的 '+node.number:' 移除此关系')}
+      onClick={()=>onAdopt(row,side)}>{selected?'当前重标稿已采用':node?'采纳此项':'移除此关系'}</button>}
+  </section>;
+}
+
+export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft}) {
+  const rows=useMemo(()=>reviewRows(reference,submitted,guide),[reference,submitted,guide]);
+  const nav=useReviewNavigation(rows);
+  const {active,changes,shown,select}=nav;
+  const match=useMemo(()=>draft && draftMatches(draft,guide),[draft,guide]);
+  const rels=rows.filter(r=>r.field==='relation');
+  return <div className="rv-review">
+    <div className="rv-line">
       <h3>{title}</h3>
-      <label className="teaching-confirm"><input type="checkbox" checked={only} onChange={e=>setOnly(e.target.checked)}/>只看差异</label>
+      <ReviewNavigation nav={nav}/>
     </div>
-    <p>标签不同 {labels.length} 处，关系一致 {relations.length-diffs.length} 条，仅{referenceTitle}有 {diffs.filter(r=>!r.actual).length} 条，仅{submittedTitle}有 {diffs.filter(r=>!r.expected).length} 条。</p>
-    {only && !changed ? <p className="case-success">两份提交的标签和关系一致。</p> :
-      <div className="teaching-table case-comparison"><table aria-label={title}>
-        <thead><tr><th>编号与原文</th><th>{referenceTitle}</th><th>{submittedTitle}</th></tr></thead>
-        <tbody>
-          {(only?labels:rows).map(p=><tr key={p.start}><th scope="row">p{p.number}　{text.slice(p.start,p.end)}</th>
-            <td>{p.label}</td><td>{p.actual===p.label?p.actual:<mark>{p.actual||'未标'}</mark>}</td></tr>)}
-          {(only?diffs:relations).map((r,i)=><tr key={'r'+i}>
-            <th scope="row">{r.status==='correct'?'关系一致':<mark>单方关系</mark>}</th>
-            <td>{r.expected?.expression||'—'}</td><td>{r.actual?.expression||'—'}</td>
-          </tr>)}
-        </tbody>
-      </table></div>}
+    <MetricFilters rows={rows} nav={nav}/>
+    {!changes.length && <p className="case-success">两份提交的标签和关系一致。</p>}
+    <div className="rv-grid">
+      <div className="rv-table" ref={nav.table}>
+        <table aria-label={title}>
+          <thead><tr><th scope="col">编号与原文</th><th scope="col">{referenceTitle}</th><th scope="col">{submittedTitle}</th></tr></thead>
+          <tbody>
+            {shown.map(row=>{
+              const element=row.field==='element';
+              const focus=row===active;
+              const different=row.kind!=='same';
+              const number=row.left?.number||row.right?.number;
+              return <tr key={row.key} aria-current={focus?'true':undefined} data-kind={row.kind}
+                onClick={()=>select(row.key)}>
+                <th scope="row">
+                  <button type="button" aria-label={'定位 '+number+' '+reviewKind[row.kind]}
+                    onClick={()=>select(row.key)}>
+                    <b>{number}</b> {different && <span className="rv-kind">{reviewKind[row.kind]}</span>}
+                    {element && <span className="rv-fragment">{text.slice(row.start,row.end)}</span>}
+                    {!element && !different && <span>关系一致</span>}
+                  </button>
+                </th>
+                {[row.left,row.right].map((node,i)=><td key={i}>
+                  {node && !element && <small>{node.number}</small>}
+                  {different && node?<mark>{value(node)}</mark>:value(node)}
+                </td>)}
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </div>
+      {active && <div className="rv-evidence">
+        <div className="rv-line"><strong>原文定位</strong>
+          <span>{active.kind==='same'?'两稿一致':reviewKind[active.kind]}</span></div>
+        <ReviewOriginal text={text} spans={reference.props} ranges={active.ranges}/>
+        <div className="rv-sides">
+          <Evidence side="left" title={referenceTitle} version={reference} row={active} guide={guide} onAdopt={onAdopt} match={match}/>
+          <Evidence side="right" title={submittedTitle} version={submitted} row={active} guide={guide} onAdopt={onAdopt} match={match}/>
+        </div>
+      </div>}
+    </div>
+    <p className="rv-note">标签不同 {rows.filter(r=>r.kind==='label').length} 处，关系一致 {rels.filter(r=>r.kind==='same').length} 条，
+      仅{referenceTitle}有 {rels.filter(r=>!r.right).length} 条，仅{submittedTitle}有 {rels.filter(r=>!r.left).length} 条。
+      {rels.some(r=>['direction','type','both'].includes(r.kind)) && '端点相同、方向或类型不同的关系合并为一行展示。'}</p>
   </div>;
 }

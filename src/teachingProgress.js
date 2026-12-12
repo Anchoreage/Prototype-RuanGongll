@@ -1,0 +1,59 @@
+export const progressNames={assigned:'待领取',draft:'作答中',submitted:'已提交',blocked:'仅查看'};
+
+export function taskStatus(standard) {
+  return standard.attemptStatus || (standard.canClaim ? 'assigned' : 'blocked');
+}
+
+export function progressRows(data) {
+  const standards=new Map(data.standards.map(s=>[s.id,s]));
+  const students=new Map(data.students.map(s=>[s.id,s]));
+  return data.assignments.map(a=>({
+    ...a,student:students.get(a.userId),standard:standards.get(a.standardId),
+    latest:a.submittedAt || a.updatedAt || a.assignedAt
+  }));
+}
+
+// A unit is one version assigned to one student. The accounts offered in the
+// assignment picker may include people who have never received a task.
+export function progressTotals(rows) {
+  const counts={assigned:0,draft:0,submitted:0};
+  const students=new Set(),standards=new Set();
+  for (const row of rows) {
+    counts[row.status]++;
+    students.add(row.userId);
+    standards.add(row.standardId);
+  }
+  return {...counts,total:rows.length,students:students.size,standards:standards.size,
+    completion:rows.length ? counts.submitted/rows.length : null};
+}
+
+export function progressGroups(rows,field) {
+  const map=new Map();
+  for(const row of rows) {
+    const id=row[field];
+    if(!map.has(id))map.set(id,[]);
+    map.get(id).push(row);
+  }
+  return [...map].map(([id,items])=>({id,items,totals:progressTotals(items)}));
+}
+
+export function containsTerm(term,...values) {
+  const needle=term.trim().toLowerCase();
+  return !needle || values.some(value=>value?.toLowerCase().includes(needle));
+}
+
+export function pageOf(rows,current,size=10) {
+  const pages=Math.max(1,Math.ceil(rows.length/size));
+  const page=Math.max(1,Math.min(pages,current));
+  return {page,pages,total:rows.length,items:rows.slice((page-1)*size,page*size)};
+}
+
+// Feedback uses display numbers on each side. Never locate a teacher's
+// endpoint in the student's text by treating those numbers as shared IDs.
+export function feedbackLocations(node,relation,elements,side) {
+  if (!node) return [];
+  if (!relation) return [node];
+  const numbers=new Set(node.expression.match(/\bp\d+\b/g));
+  const byNumber=new Map(elements.filter(r=>r[side]).map(r=>[r[side].number,r[side]]));
+  return [...numbers].map(n=>byNumber.get(n)).filter(Boolean);
+}

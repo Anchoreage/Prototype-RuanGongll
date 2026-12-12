@@ -1,26 +1,84 @@
-import React,{useRef,useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
+import {clamp} from './graphEditorLayout';
+import {Tool,useGraphFullscreen} from './GraphTools';
 
-// Scroll offsets belong to the viewport. Zoom and panning never change the
-// document, coordinates in the published SVG, or relation endpoints.
+// The scroll position is physical. Content bounds and node positions stay in
+// unscaled diagram coordinates, also when a pane is resized or maximized.
 export function usePanZoom() {
-  const viewport=useRef(null),pointer=useRef(null);
+  const viewport=useRef(null),pointer=useRef(null),anchor=useRef(null);
   const [zoom,setZoom]=useState(1);
-  function scale(next,reset=false) {
+  const [view,setView]=useState({width:0,height:0,x:0,y:0});
+  const measure=()=>{
     const box=viewport.current;
-    const x=(box.scrollLeft+box.clientWidth/2)/zoom,y=(box.scrollTop+box.clientHeight/2)/zoom;
-    setZoom(next);
-    requestAnimationFrame(()=>{
-      box.scrollTo(reset?0:x*next-box.clientWidth/2,reset?0:y*next-box.clientHeight/2);
-    });
+    if(!box?.clientWidth || !box.clientHeight)return;
+    const width=box.clientWidth,height=box.clientHeight,x=box.scrollLeft,y=box.scrollTop;
+    setView(old=>old.width===width && old.height===height && old.x===x && old.y===y?old:{width,height,x,y});
+  };
+  useLayoutEffect(()=>{
+    const box=viewport.current;
+    const observer=new ResizeObserver(measure);
+    observer.observe(box);measure();
+    return ()=>observer.disconnect();
+  },[]);
+  function scale(next,reset=false,at) {
+    const box=viewport.current;
+    const value=clamp(next,.001,3);
+    if (value===zoom) {if(reset)box.scrollTo(0,0);return;}
+    const x=at?.x??box.clientWidth/2,y=at?.y??box.clientHeight/2;
+    const plane=box.firstElementChild.getBoundingClientRect(),rect=box.getBoundingClientRect();
+    anchor.current=reset ? {reset:true} : {x,y,
+      u:(x+rect.left-plane.left)/zoom,v:(y+rect.top-plane.top)/zoom};
+    setZoom(value);
   }
-  const controls=<>
-    <button type="button" className="button" disabled={zoom<=.25} onClick={()=>scale(zoom-.25)}>缩小</button>
-    <button type="button" className="button" title="恢复原始大小" onClick={()=>scale(1)}>{Math.round(zoom*100)}%</button>
-    <button type="button" className="button" disabled={zoom>=3} onClick={()=>scale(zoom+.25)}>放大</button>
-  </>;
-  const release=()=>{pointer.current=null;};
+  useLayoutEffect(()=>{
+    const box=viewport.current,a=anchor.current;
+    if (!a) return;
+    anchor.current=null;
+    if (a.reset) box.scrollTo(0,0);
+    else {
+      const plane=box.firstElementChild.getBoundingClientRect(),rect=box.getBoundingClientRect();
+      box.scrollBy(plane.left-rect.left+a.u*zoom-a.x,plane.top-rect.top+a.v*zoom-a.y);
+    }
+    measure();
+  },[zoom]);
+  useLayoutEffect(()=>{
+    const box=viewport.current;
+    function wheel(e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const rect=box.getBoundingClientRect();
+      scale(clamp(zoom*Math.exp(-e.deltaY*.004),.05,3),false,{x:e.clientX-rect.left,y:e.clientY-rect.top});
+    }
+    box.addEventListener('wheel',wheel,{passive:false});
+    return ()=>box.removeEventListener('wheel',wheel);
+  },[zoom]);
+  function fit(width,height) {
+    const box=viewport.current;
+    scale(Math.min((box.clientWidth-4)/width,(box.clientHeight-4)/height,1.5),true);
+  }
+  function keyboard(e,bounds) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('select,input,textarea')) return;
+    switch(e.key.toLowerCase()) {
+      case '+':case '=':scale(zoom+.25);break;
+      case '-':scale(Math.max(.1,zoom-.25));break;
+      case '0':scale(1);break;
+      case 'f':fit(bounds.width,bounds.height);break;
+      default:return;
+    }
+    e.preventDefault();
+  }
+  function controls(bounds) {
+    return <div className="ge-zoom">
+      <Tool icon="minus" label="缩小" disabled={zoom<=.1} onClick={()=>scale(Math.max(.1,zoom-.25))}/>
+      <Tool title="恢复原始大小 (0)" onClick={()=>scale(1)}>{Math.max(.1,Math.round(zoom*100))}%</Tool>
+      <Tool icon="plus" label="放大" disabled={zoom>=3} onClick={()=>scale(zoom+.25)}/>
+      <i className="ge-divider"/>
+      <Tool icon="fit" label="适应画布" title="适应画布 (F)" onClick={()=>fit(bounds.width,bounds.height)}/>
+    </div>;
+  }
+  function release(e){if(pointer.current?.id===e.pointerId)pointer.current=null;}
   const pan={
-    ref:viewport,
+    ref:viewport,onScroll:measure,tabIndex:0,
     onPointerDown(e){
       if(!e.isPrimary||e.button!==0||e.target.closest('[data-graph-node]'))return;
       const {scrollLeft,scrollTop}=e.currentTarget;
@@ -33,16 +91,23 @@ export function usePanZoom() {
     },
     onPointerUp:release,onPointerCancel:release,onLostPointerCapture:release
   };
-  return {viewport,controls,pan,zoom,scale};
+  return {viewport,view,controls,pan,zoom,scale,fit,keyboard};
 }
 
-export default function DiagramView({figure,index}) {
-  const {controls,pan,zoom}=usePanZoom();
-  return <div className="diagram-view">
-    <div className="graph-editor-actions"><strong>论证图 {index+1}</strong>{controls}</div>
-    <figure {...pan} tabIndex={0} aria-label={'论证图 '+(index+1)+'，拖动查看'}>
-      <img draggable={false} width={Math.round(figure.width*zoom)} height={Math.round(figure.height*zoom)}
+export default function DiagramView({figure,index,embedded=false}) {
+  const root=useRef(null);
+  const {controls,pan,zoom,keyboard,fit}=usePanZoom();
+  const {full,button}=useGraphFullscreen(root);
+  useLayoutEffect(()=>{
+    if(embedded)fit(figure.width,figure.height);
+  },[embedded,figure]);
+  return <div className={'diagram-view'+(embedded?' ge-embedded':'')+(full?' ge-full':'')} ref={root}
+    onKeyDown={e=>keyboard(e,figure)}>
+    {!embedded && <div className="ge-diagram-heading"><strong>论证图 {index+1}</strong>{controls(figure)}{button}</div>}
+    <figure {...pan} aria-label={'论证图 '+(index+1)+'，拖动查看'}>
+      <img draggable={false} style={{width:figure.width*zoom,height:figure.height*zoom}}
         alt={'论证图 '+(index+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(figure.svg)}/>
     </figure>
+    {embedded && controls(figure)}
   </div>;
 }

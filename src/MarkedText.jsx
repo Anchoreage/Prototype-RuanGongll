@@ -3,12 +3,16 @@ import './markedText.css';
 
 // Keep the text nodes identical to the original, including all gaps and
 // whitespace. Numbering is painted by CSS and never counts towards offsets.
-function Runs({text,spans}) {
+function Runs({text,spans,focusId,related,onLocate}) {
   const content=[];
   let last=0;
-  for (const [index,{start,end,label}] of spans.entries()) {
+  for (const [index,{start,end,label,id}] of spans.entries()) {
     if (start>last) content.push(text.slice(last,start));
     content.push(<mark key={start} data-number={'p'+(index+1)} data-start={start} data-end={end}
+      {...(onLocate && {role:'button',tabIndex:0,'aria-current':focusId===id||undefined,'data-related':related?.has(id)||undefined,
+        onClick:()=>onLocate(id),onKeyDown:e=>{
+          if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(id);}
+        }})}
       title={'p'+(index+1)+(label?' · '+label:'')+' ['+start+', '+end+')'}>{text.slice(start,end)}</mark>);
     last=end;
   }
@@ -16,10 +20,19 @@ function Runs({text,spans}) {
   return content;
 }
 
-export function MarkedText({text,spans}) {
+export function MarkedText({text,spans,focusId,related,onLocate}) {
+  const prose=useRef(null);
+  useLayoutEffect(()=>{
+    if(!focusId)return;
+    const pane=prose.current;
+    const mark=pane.querySelector('mark[aria-current],mark[data-related]');
+    if(!mark)return;
+    const top=mark.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+    if(top<14 || top+mark.offsetHeight>pane.clientHeight)pane.scrollTop+=top-22;
+  },[focusId,related]);
   return <div className="marked-original">
     <h3>裁判理由原文</h3>
-    <div className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans}/></div>
+    <div ref={prose} className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans} focusId={focusId} related={related} onLocate={onLocate}/></div>
   </div>;
 }
 export default MarkedText;
@@ -66,7 +79,7 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate}) {
 const layouts={
   cut:{initial:[58],minimum:[30,30]},
   labels:{initial:[45],minimum:[30,30]},
-  graph:{initial:[25,58],minimum:[18,24,32]}
+  graph:{initial:[31,56],minimum:[18,20,32]}
 };
 function storageKey(kind) { return 'argument-columns-v1-'+kind; }
 function loadLayout(kind) {
@@ -118,7 +131,7 @@ function Workspace({kind,original,annotations,graph}) {
       onPointerMove={e=>move(e,false)} onPointerUp={e=>move(e,true)}
       onPointerCancel={()=>{drag.current=null;}}/>;
   }
-  const columns=[...edges,100].map((p,i)=>'minmax(0,'+(p-(edges[i-1]||0))+'fr)').join(' 20px ');
+  const columns=[...edges,100].map((p,i)=>'minmax(0,'+(p-(edges[i-1]||0))+'fr)').join(' 12px ');
   return <div className="pane-viewport">
     <div ref={grid} className={'adjustable-panes panes-'+kind} style={{gridTemplateColumns:columns}}>
       <div className="workspace-pane original-pane">{original}</div>

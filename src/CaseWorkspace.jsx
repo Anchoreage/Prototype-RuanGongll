@@ -1,145 +1,152 @@
-import React, {useEffect, useRef, useState} from 'react';
-import QualityReport from './QualityReport';
-import CaseDetail from './CaseDetail';
-import BatchCases from './BatchCases';
-import CaseTeam,{assignment,emptyTeam} from './CaseTeam';
-import {caseQueue,caseRole} from './caseQueue';
-import {GuideSelector,GuideLibrary} from './GuideLibrary';
-import {caseRequest, STAGES} from './CaseApi';
-import {AccountForm,useCaseSession} from './CaseAccount';
-import {COURSE_CASE} from './courseCase';
-import {readCaseDocument,reviewedDocument} from './caseDocument';
-import {DocumentFields} from './DocumentReview';
+import React,{useEffect,useRef,useState} from 'react';
+import {GuideLibrary} from './GuideLibrary';
+import {caseQueue,STAGES} from './caseQueue';
+import {caseRequest} from './CaseApi';
+import {Overview,CaseRows,People,reviewTodo} from './CaseTables';
+import {Pages} from './SharedUI';
+import {pageOf} from './teachingProgress';
+import Icon from './Icon';
 import './caseStyles.css';
 import './caseQueue.css';
 
-function CreateCase({users,token,onCreate,onCancel}) {
-  const [team,setTeam] = useState(emptyTeam);
-  const [guideVersion,setGuideVersion] = useState('v1.2');
-  const [doc,setDoc] = useState({title:'',text:'',source:'',metadata:{},type:'普通裁判文书'});
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  const inputRef = useRef(null);
-  async function read(file) {
-    if (!file) return;
-    setBusy(true);setError('');
-    try {setDoc(await readCaseDocument(file,doc.type));}
-    catch(e){setError(e.message);}
-    finally {setBusy(false);if(inputRef.current)inputRef.current.value='';}
-  }
-  async function submit(e) {
-    e.preventDefault();setError('');
-    setBusy(true);
-    try {
-      await onCreate({...reviewedDocument(doc),...assignment(team),guideVersion});
-    } catch(err) {setError(err.message);}
-    finally {setBusy(false);}
-  }
-  return <section className="panel case-box"><h2>创建案件</h2>
-    <form onSubmit={submit}>
-      <div className="case-actions">
-        <button type="button" className="button" disabled={busy} onClick={()=>{setDoc({...COURSE_CASE,type:'普通裁判文书'});setError('');}}>使用课程真实案例</button>
-        <label className="button case-file">从文书导入<input type="file" aria-label="从文书导入" ref={inputRef} accept=".txt,.pdf,.docx,.zip,.json" disabled={busy} onChange={e=>read(e.target.files[0])}/></label>
-      </div>
-      <fieldset className="teaching-editor" disabled={busy}><DocumentFields doc={doc} onChange={setDoc} single/></fieldset>
-      <p className="case-hint">建案前核对文字和范围，所有标注员的字符位置以此稿为准。</p>
-      <fieldset className="teaching-editor" disabled={busy}>
-        <GuideSelector token={token} value={guideVersion} onChange={setGuideVersion}/>
-        <CaseTeam users={users} team={team} onChange={setTeam}/>
-      </fieldset>
-      {error && <p className="case-error" role="alert">{error}</p>}
-      <div className="case-actions"><button className="button primary" disabled={busy}>创建并分配</button><button type="button" className="button" disabled={busy} onClick={onCancel}>返回列表</button></div>
-    </form></section>;
-}
+const QualityReport=React.lazy(()=>import('./QualityReport'));
+const CaseDetail=React.lazy(()=>import('./CaseDetail'));
+const CreateCase=React.lazy(()=>import('./CreateCase'));
 
-function SignedIn({token,onExit}) {
-  const [user,setUser] = useState(null);
-  const [cases,setCases] = useState([]);
-  const [users,setUsers] = useState([]);
-  const [openId,setOpenId] = useState(null);
-  const [create,setCreate] = useState(false);
-  const [batchNotice,setBatchNotice] = useState('');
-  const [type,setType] = useState('');
-  const [onlyTodo,setOnlyTodo] = useState(false);
-  const queue=caseQueue(cases,type);
-  const visible=onlyTodo ? queue : cases.filter(c=>!type || c.type===type);
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  const latest = useRef(0);
+const names={cases:'我的案件',adjudication:'裁定中心',todo:'我的待办'};
+const initialFilters={type:'',stage:'',search:'',onlyTodo:false};
+
+export default function CaseWorkspace({token,user,onUser,onExit,page,finalOnly,go}) {
+  const [cases,setCases]=useState([]);
+  const [standards,setStandards]=useState([]);
+  const [users,setUsers]=useState([]);
+  const [openId,setOpenId]=useState(null);
+  const [create,setCreate]=useState('');
+  const [notice,setNotice]=useState('');
+  const [filters,setFilters]=useState({...initialFilters,stage:finalOnly?'final':''});
+  const [sort,setSort]=useState({});
+  const [current,setCurrent]=useState(1);
+  const [busy,setBusy]=useState(true);
+  const [error,setError]=useState('');
+  const latest=useRef(0);
+  const overview=page==='overview';
+  const review=page==='adjudication';
+  const pending=page==='todo'||review;
+  const {type,stage,search,onlyTodo}=filters;
+  function match(c) {
+    return (!review||reviewTodo(c)) && (!stage||stage===c.stage) &&
+      (!type||type===c.type) && c.title.toLowerCase().includes(search.trim().toLowerCase());
+  }
+  const queue=caseQueue(cases.filter(match));
+  const visible=pending||onlyTodo ? queue : cases.filter(match);
+  const sorted=sort.key ? [...visible].sort((a,b)=>(sort.desc?-1:1)*a[sort.key].localeCompare(b[sort.key],'zh-CN',{numeric:true})) : visible;
+  const info=pageOf(sorted,current);
+  function filter(patch) {
+    setCurrent(1);setFilters({...filters,...patch});setNotice('');
+  }
   async function load(action) {
     const generation=++latest.current;
     setBusy(true);setError('');
     try {
-      const [me,list] = await Promise.all([caseRequest('/me',token),caseRequest('/cases',token)]);
-      const people = me.user.canCreate||me.user.isAdmin ? await caseRequest('/users',token) : {users:[]};
-      if(generation===latest.current){
-        setUser(me.user);setCases(list.cases);setUsers(people.users);
-        if (action==='next') {
-          const [next]=caseQueue(list.cases,type,openId);
-          setOpenId(next?.id || null);
-          setBatchNotice(next?'':'当前筛选范围暂无其他待办。');
-        }
+      const {user:me}=action==='refresh'?await caseRequest('/me',token):{user};
+      const [list,people,tasks]=await Promise.all([
+        page==='users'?{cases:[]}:caseRequest('/cases',token),
+        (me.canCreate||me.isAdmin) && (overview||page==='cases'||page==='users')?caseRequest('/users',token):{users:[]},
+        overview?caseRequest('/standards',token):{standards:[]}
+      ]);
+      if(generation!==latest.current)return;
+      if(action==='refresh')onUser(me);
+      setCases(list.cases);setUsers(people.users);setStandards(tasks.standards);
+      if(action==='next') {
+        const [next]=caseQueue(list.cases.filter(match),'',openId);
+        setOpenId(next?.id||null);setNotice(next?'':'当前筛选范围暂无其他待办。');
       }
-    } catch(e) {if(generation===latest.current){if(e.status===401)onExit();else setError(e.message);}}
-    finally {if(generation===latest.current)setBusy(false);}
+    } catch(e) {
+      if(generation===latest.current){if(e.status===401)onExit();else setError(e.message);}
+    } finally {if(generation===latest.current)setBusy(false);}
   }
-  useEffect(()=>{load();return ()=>{latest.current++;};},[token]);
-  async function logout() {
-    setBusy(true);
-    try {await caseRequest('/logout',token,'POST',{});onExit();}
-    catch(e){if(e.status===401)onExit();else setError(e.message);}
-    finally{setBusy(false);}
-  }
+  useEffect(()=>{
+    if(page!=='guides'&&page!=='quality')load();
+    return ()=>{latest.current++;};
+  },[token,page]);
   async function grant(person) {
     setBusy(true);setError('');
-    try {await caseRequest('/users/'+encodeURIComponent(person.id),token,'PATCH',{canCreate:!person.canCreate});await load();}
-    catch(e){setError(e.message);} finally{setBusy(false);}
+    try {
+      await caseRequest('/users/'+encodeURIComponent(person.id),token,'PATCH',{canCreate:!person.canCreate});
+      await load();
+    } catch(e){if(e.status===401)onExit();else setError(e.message);}
+    finally{setBusy(false);}
   }
-  return <>
-    <div className="case-account"><span>{user ? '当前账号　'+(user.displayName||user.username)+'（'+user.username+'）' : '正在读取账号'}</span><button className="button" onClick={logout} disabled={busy}>退出案件账号</button></div>
-    {error && <p className="case-error" role="alert">{error}</p>}
-    {openId && user ? <CaseDetail key={openId} id={openId} token={token} user={user} onBack={()=>{setOpenId(null);load();}} onExpired={onExit} onNext={()=>load('next')}/>
-    : create==='guides' && user ? <GuideLibrary token={token} onBack={()=>setCreate(false)}/>
-    : create==='quality' && user ? <QualityReport token={token} onExit={onExit} onBack={()=>setCreate(false)}/>
-    : create==='batch' && user ? <BatchCases users={users} token={token} onCancel={()=>setCreate(false)} onDone={n=>{setCreate(false);setType('');setOnlyTodo(false);setBatchNotice('已分派 '+n+' 份文书。');load();}}/>
-    : create && user ? <CreateCase users={users} token={token} onCancel={()=>setCreate(false)} onCreate={async data=>{
-      const result=await caseRequest('/cases',token,'POST',data);setCreate(false);setType('');setOnlyTodo(false);setBatchNotice('');setOpenId(result.case.id);
-    }}/> : <section className="panel case-box">
-      {batchNotice && <p role="status" className="case-success">{batchNotice}</p>}
-      <div className="case-bar"><h2>我的案件</h2><div className="case-actions">
-        <button className="button" onClick={()=>{setBatchNotice('');load();}} disabled={busy}>刷新列表</button>
-        <button className="button" onClick={()=>setCreate('quality')} disabled={busy}>一致性与分歧</button>
-        {user?.canCreate && <>
-          <button className="button" onClick={()=>setCreate('guides')} disabled={busy}>管理案件指南</button>
-          <button className="button" onClick={()=>{setBatchNotice('');setCreate('batch');}} disabled={busy}>批量导入与分派</button>
-          <button className="button primary" onClick={()=>setCreate(true)} disabled={busy}>创建案件</button>
-        </>}
-      </div></div>
-      {cases.length>0 && <div className="case-queue">
-        <label>案例类型<select aria-label="按案例类型筛选" value={type} disabled={busy} onChange={e=>{setType(e.target.value);setBatchNotice('');}}>
-          <option value="">全部类型</option>
-          {[...new Set([...cases.map(c=>c.type),type])].filter(Boolean).map(t=><option key={t}>{t}</option>)}
-        </select></label>
-        <label className="teaching-confirm"><input type="checkbox" checked={onlyTodo} disabled={busy}
-          onChange={e=>{setOnlyTodo(e.target.checked);setBatchNotice('');}}/>仅看我的待办</label>
-        <div className="case-actions"><strong>待办 {queue.length} 件</strong>
-          <button className="button primary" disabled={busy || !queue.length} onClick={()=>load('next')}>下一条</button>
+  function open(id){setNotice('');setOpenId(id);window.scrollTo(0,0);}
+  function back(){setCreate('');setOpenId(null);load('refresh');}
+  const createButtons=user.canCreate && <div className="case-actions">
+    <button className="button" disabled={busy} onClick={()=>{setNotice('');setCreate('batch');}}><Icon name="upload"/>批量导入与分派</button>
+    <button className="button primary" disabled={busy} onClick={()=>{setNotice('');setCreate('single');}}><Icon name="plus"/>创建案件</button>
+  </div>;
+  function list(){
+    if(page==='quality')return <QualityReport token={token} onExit={onExit} onBack={()=>go('cases')}/>;
+    if(page==='guides')return user.canCreate?<GuideLibrary token={token} onBack={()=>go('cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
+    if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={back} onExpired={onExit} onNext={()=>load('next')}/>;
+    if(create)return <CreateCase batch={create==='batch'} users={users} token={token} onCancel={back} onCreate={async data=>{
+      if(create==='batch'){
+        const {ids}=await caseRequest('/case-batches',token,'POST',data);
+        setFilters(initialFilters);setCurrent(1);setNotice('已分派 '+ids.length+' 份文书。');back();
+        return;
+      }
+      const result=await caseRequest('/cases',token,'POST',data);
+      setCreate('');setFilters(initialFilters);setCurrent(1);open(result.case.id);
+    }}/>;
+    if(busy && !cases.length && !users.length)return <p role="status">正在读取工作空间…</p>;
+    if(page==='users')return user.isAdmin ? <People users={users} busy={busy} onGrant={grant}/> : <p>仅管理员可以查看账号权限。</p>;
+    if(overview)return <Overview {...{cases,standards,user,go,createButtons,busy,queue}} onOpen={open}/>;
+    return <div className="dashboard">
+      <div className="case-bar"><h1>{names[page]}</h1>
+        {pending ? <button className="button" disabled={busy} onClick={()=>load('refresh')}><Icon name="refresh"/>刷新列表</button> : createButtons}
+      </div>
+      <section className="panel case-box directory">
+        <div className="case-queue">
+          <input type="search" placeholder="搜索案件名称" aria-label="搜索案件名称" value={search} onChange={e=>filter({search:e.target.value})}/>
+          <select aria-label="按案例类型筛选" value={type} disabled={busy} onChange={e=>filter({type:e.target.value})}>
+            <option value="">全部类型</option>
+            {[...new Set([...cases.map(c=>c.type),type])].filter(Boolean).map(t=><option key={t}>{t}</option>)}
+          </select>
+          <select aria-label="按阶段筛选" value={stage} onChange={e=>filter({stage:e.target.value})}>
+            <option value="">全部阶段</option>
+            {Object.entries(STAGES).filter(([k])=>review?['unify','elementReview','review'].includes(k):!pending||k!=='final').map(([k,v])=><option value={k} key={k}>{v}</option>)}
+          </select>
+          {!pending && <label className="teaching-confirm"><input type="checkbox" checked={onlyTodo} disabled={busy} onChange={e=>filter({onlyTodo:e.target.checked})}/>仅看我的待办</label>}
+          <select className="mobile-order" aria-label="案件排序" value={sort.key?sort.key+Number(sort.desc):''}
+            onChange={e=>{
+              const value=e.target.value;
+              setSort(value?{key:value.slice(0,-1),desc:value.endsWith('1')}:{});
+              setCurrent(1);
+            }}>
+            <option value="">默认顺序</option>
+            {Object.entries({title:'案件名称',type:'类型',stage:'阶段',createdAt:'创建日期'}).map(([key,label])=>
+              <optgroup key={key} label={label}><option value={key+'0'}>{label}升序</option><option value={key+'1'}>{label}降序</option></optgroup>)}
+          </select>
+          <div className="case-actions"><strong>待办 {queue.length} 件</strong>
+            <button className="button" disabled={busy || !queue.length} onClick={()=>load('next')}>下一条<Icon name="arrow"/></button>
+          </div>
         </div>
-      </div>}
-      {!busy && !cases.length && <p>暂无可访问的案件。创建者完成分配后，相应案件会出现在这里。</p>}
-      {!busy && cases.length>0 && !visible.length && <p>当前筛选范围没有匹配的案件。</p>}
-      <ul className="case-list">{visible.map(c=><li key={c.id}><div>
-        <strong>{c.title}</strong>{c.todo && <span className="case-todo">待办 · {c.todo}</span>}
-        <small>{c.type} · {STAGES[c.stage]} · {caseRole(c,user.id)}{c.guideVersion && ' · 指南 '+c.guideVersion}</small>
-      </div><button className="button" disabled={busy} onClick={()=>{setBatchNotice('');setOpenId(c.id);}}>打开案件</button></li>)}</ul>
-      {user?.isAdmin && <details className="case-permissions"><summary>管理创建权限</summary><ul className="case-list">{users.filter(u=>!u.isAdmin).map(u=><li key={u.id}><span>{u.displayName || u.username}（{u.username}）</span><button className="button" disabled={busy} onClick={()=>grant(u)}>{u.canCreate?'撤回创建权限':'授予创建权限'}</button></li>)}</ul></details>}
-    </section>}
-  </>;
-}
-
-export default function CaseWorkspace() {
-  const [token,session]=useCaseSession();
-  return <div className="case-ui"><div className="page-heading"><div><h1>案件协作</h1><p>独立切割、统一边界、双人标注与第三人裁定</p></div></div>
-    {token?<SignedIn key={token} token={token} onExit={()=>session('')}/>:<AccountForm onSession={session}/>}
+        {info.total ? <CaseRows items={info.items} user={user} busy={busy} onOpen={open} sort={sort} onSort={s=>{setSort(s);setCurrent(1);}}/>
+          : <p className="table-empty">{cases.length?'当前筛选范围没有匹配的案件。':'暂无可访问的案件。创建者完成分配后，相应案件会出现在这里。'}</p>}
+        <Pages name="案件" info={info} onPage={setCurrent}/>
+        <div className="case-bar">
+          <span className="case-hint">共 {info.total} 件{pending?' · 按分派顺序处理待办':''}</span>
+          <div className="case-actions">
+            {!pending && <button className="plain-action" onClick={()=>{setNotice('');load('refresh');}} disabled={busy}><Icon name="refresh"/>刷新列表</button>}
+            {review && <button className="plain-action" onClick={()=>go('review')}>裁定练习（本机示例）</button>}
+            <button className="plain-action" onClick={()=>go('quality')}>一致性与分歧</button>
+            {user.canCreate && !pending && <button className="plain-action" onClick={()=>go('guides')}>管理案件指南</button>}
+          </div>
+        </div>
+      </section>
+    </div>;
+  }
+  return <div className="case-ui">
+    {error && <p className="case-error" role="alert">{error} <button className="case-link" onClick={()=>load('refresh')}>重试</button></p>}
+    {notice && <p role="status" className="case-success">{notice}</p>}
+    {list()}
   </div>;
 }

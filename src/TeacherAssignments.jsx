@@ -1,20 +1,119 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
+import {Completion,Drawer,Pages,Status} from './TeachingUI';
+import {containsTerm,pageOf,progressGroups,progressNames,progressRows,progressTotals} from './teachingProgress';
 
 export function SelectMany({title,items,selected,setSelected,label}) {
-  const every=items.length>0 && items.every(x=>selected.includes(x.id));
+  const [term,setTerm]=useState('');
+  const searchable=items.length>10;
+  const filtered=searchable?items.filter(x=>containsTerm(term,label(x))):items;
+  const visible=new Set(filtered.map(x=>x.id));
+  const every=filtered.length>0 && filtered.every(x=>selected.includes(x.id));
+  const toggleAll=()=>setSelected(every ? selected.filter(id=>!visible.has(id)) : [...new Set([...selected,...visible])]);
   return <fieldset className="teaching-picks"><legend>{title}（已选 {selected.length}）</legend>
-    {items.length ? <><button type="button" className="case-link" onClick={()=>setSelected(every?[]:items.map(x=>x.id))}>{every?'取消全选':'全选'}{title}</button>
-      <div>{items.map(x=><label className="teaching-confirm" key={x.id}><input type="checkbox" checked={selected.includes(x.id)}
-        onChange={e=>setSelected(e.target.checked?[...selected,x.id]:selected.filter(id=>id!==x.id))}/>{label(x)}</label>)}</div></> : <p className="case-hint">暂无条目。</p>}
+    {items.length ? <>
+      <div className="teach-pick-bar">
+        {searchable && <input type="search" aria-label={'搜索'+title} placeholder={'搜索'+title} value={term} onChange={e=>setTerm(e.target.value)}/>}
+        <button type="button" className="case-link" disabled={!visible.size} onClick={toggleAll}>{every?'取消全选':'全选'}{searchable && term?'当前结果':title}</button>
+      </div>
+      <div className="teach-pick-list">{filtered.map(x=><label className="teaching-confirm" key={x.id}><input type="checkbox" checked={selected.includes(x.id)}
+        onChange={e=>setSelected(e.target.checked?[...selected,x.id]:selected.filter(id=>id!==x.id))}/>{label(x)}</label>)}
+        {!visible.size && <p className="case-hint">没有匹配项。</p>}
+      </div>
+    </> : <p className="case-hint">暂无条目。</p>}
   </fieldset>;
 }
-const statuses={assigned:'待领取',draft:'作答中',submitted:'已提交'};
+
+const views={details:'分派明细',standardId:'按作业汇总',userId:'按学生汇总'};
+const studentName=a=>a.student?.displayName || a.student?.username || a.userId;
+const standardName=a=>(a.standard?.title || a.standardId)+' · 版本 '+(a.standard?.version || '—');
+const recorded=a=>new Date(a.latest).toLocaleString('zh-CN',{hour12:false});
+
+function ProgressSummary({rows}) {
+  const totals=progressTotals(rows);
+  return <div className="teach-summary" aria-label="定向分派概览">
+    <div><span>作业完成率</span><Completion totals={totals}/><small>{totals.submitted} / {totals.total} 项已提交</small></div>
+    <div><span>已分派学生</span><strong>{totals.students}</strong><small>{totals.standards} 个作业版本</small></div>
+    <div><span>待领取</span><strong>{totals.assigned}</strong><small>项定向分派</small></div>
+    <div><span>作答中</span><strong>{totals.draft}</strong><small>项已领取作业</small></div>
+  </div>;
+}
+
+function ProgressDrawer({group,field,onClose}) {
+  const [page,setPage]=useState(1);
+  const byVersion=field==='standardId',first=group.items[0];
+  const info=pageOf(group.items,page);
+  return <Drawer title={byVersion?'作业提交详情':'学生进度详情'} onClose={onClose}>
+    <div>
+      <h3>{byVersion?standardName(first):studentName(first)}</h3>
+      {!byVersion && <small>账号　{first.student?.username}</small>}
+    </div>
+    <div className="teach-progress-line"><Completion totals={group.totals}/>
+      <p>已提交 {group.totals.submitted} / {group.totals.total} 项</p></div>
+    <p className="case-hint">显示{byVersion?'这个版本':'该学生'}的所有定向分派。这里只显示进度，不展示答卷内容。</p>
+    <ul className="case-list">{info.items.map(a=><li key={a.standardId+a.userId}>
+      <div><strong>{byVersion?studentName(a):standardName(a)}</strong>
+      <small>分派于 {new Date(a.assignedAt).toLocaleString('zh-CN',{hour12:false})}</small>
+      {a.status!=='assigned' && <small>{a.status==='submitted'?'提交于':'更新于'} {recorded(a)}</small>}</div>
+      <Status value={a.status}/>
+    </li>)}</ul>
+    <Pages name="进度详情" info={info} onPage={setPage}/>
+  </Drawer>;
+}
+
+function ProgressList({rows}) {
+  const [view,setView]=useState('details'),[page,setPage]=useState(1),[opened,setOpened]=useState(null);
+  const [term,setTerm]=useState(''),[status,setStatus]=useState('');
+  const detail=view==='details',byVersion=view==='standardId';
+  const matched=rows.filter(a=>(!status || status===a.status) &&
+    containsTerm(term,a.standard?.title,a.student?.displayName,a.student?.username));
+  const ids=new Set(matched.map(a=>a[view]));
+  // Status filters select groups. Keep every assignment in the denominator.
+  const info=pageOf(detail?matched:progressGroups(rows,view).filter(group=>ids.has(group.id)),page);
+  const drawer=opened && progressGroups(rows,opened.field).find(g=>g.id===opened.id);
+  const change=(set,value)=>{set(value);setPage(1);};
+  return <section className="panel case-box teach-progress">
+    <h2>学生作业进度</h2>
+    <div className="teach-controls">
+      <div className="teach-switch">{Object.entries(views).map(([key,name])=>
+        <button type="button" key={key} aria-pressed={view===key} onClick={()=>change(setView,key)}>{name}</button>)}</div>
+      <div className="case-actions">
+        <input type="search" aria-label="筛选姓名或题目" placeholder="筛选姓名或题目" value={term} onChange={e=>change(setTerm,e.target.value)}/>
+        <select aria-label="作业状态" value={status} onChange={e=>change(setStatus,e.target.value)}>
+          <option value="">全部状态</option>
+          {['assigned','draft','submitted'].map(k=><option value={k} key={k}>{progressNames[k]}</option>)}
+        </select>
+        {(status || term) && <button className="case-link" onClick={()=>{setTerm('');change(setStatus,'');}}>清空筛选</button>}
+      </div>
+    </div>
+    {!detail && (status || term) && <p className="case-hint">列出包含匹配记录的分组。完成率按该组全部定向分派计算。</p>}
+    {info.total ? <div className="teaching-table"><table aria-label={views[view]}>
+      <thead><tr>{(detail ? ['学生','教学任务','进度','最近记录','操作'] :
+        [byVersion?'教学任务':'学生','已提交 / 分派','作答中','待领取','完成率','操作']).map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
+      <tbody>{detail ? info.items.map(a=><tr key={a.standardId+a.userId}>
+        <td data-label="学生"><b>{studentName(a)}</b>{a.student?.username!==studentName(a) && <small>　{a.student?.username}</small>}</td>
+        <td data-label="教学任务">{standardName(a)}</td>
+        <td data-label="进度"><Status value={a.status}/></td>
+        <td data-label="最近记录">{recorded(a)}</td>
+        <td><button className="teach-link" onClick={()=>setOpened({field:'userId',id:a.userId})}>学生详情</button></td>
+      </tr>) : info.items.map(({id,items,totals})=><tr key={id}>
+        <td data-label={byVersion?'教学任务':'学生'}><b>{byVersion?standardName(items[0]):studentName(items[0])}</b>
+          {!byVersion && items[0].student?.username!==studentName(items[0]) && <small>　{items[0].student?.username}</small>}</td>
+        <td data-label="已提交 / 分派">{totals.submitted} / {totals.total}</td>
+        <td data-label="作答中">{totals.draft}</td><td data-label="待领取">{totals.assigned}</td>
+        <td data-label="完成率"><Completion totals={totals}/></td>
+        <td><button className="teach-link" onClick={()=>setOpened({field:view,id})}>查看明细</button></td>
+      </tr>)}</tbody>
+    </table></div> : <p className="teach-empty">暂无符合条件的分派记录。</p>}
+    <Pages name="学生作业进度" info={info} onPage={setPage}/>
+    {drawer && <ProgressDrawer group={drawer} field={opened.field} onClose={()=>setOpened(null)}/>}
+  </section>;
+}
 
 export default function TeacherAssignments({token,onExit}) {
   const [data,setData]=useState(null),[standardIds,setStandardIds]=useState([]),[userIds,setUserIds]=useState([]);
-  const [filter,setFilter]=useState(''),[status,setStatus]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [picking,setPicking]=useState(null);
   const lock=useRef(false);
   const path='/teaching/progress';
   function report(e){if(e.status===401)onExit();else setError(e.message);}
@@ -34,13 +133,13 @@ export default function TeacherAssignments({token,onExit}) {
       if(assign) {
         const r=await caseRequest('/teaching/assign',token,'POST',{standardIds,userIds});
         setMessage('新增 '+r.created+' 项分派，已有 '+r.existing+' 项。');
+        setPicking(false);setStandardIds([]);setUserIds([]);
       }
       await load();
     }catch(e){report(e);}
     finally{lock.current=false;setBusy(false);}
   }
   const standards=new Map(data?.standards.map(s=>[s.id,s]));
-  const students=new Map(data?.students.map(s=>[s.id,s]));
   const excluded=ids=>new Set(ids.flatMap(id=>standards.get(id)?.excludedUserIds || []));
   const ineligible=excluded(standardIds);
   const eligibleStudents=(data?.students||[]).filter(u=>!ineligible.has(u.id));
@@ -48,26 +147,32 @@ export default function TeacherAssignments({token,onExit}) {
     const blocked=excluded(ids);
     setStandardIds(ids);setUserIds(previous=>previous.filter(id=>!blocked.has(id)));
   }
-  const rows=(data?.assignments || []).filter(a=>(!status||a.status===status) && [standards.get(a.standardId)?.title,students.get(a.userId)?.displayName,students.get(a.userId)?.username].some(x=>x?.includes(filter)));
+  const rows=data?progressRows(data):[];
+  const showPicker=picking??!rows.length;
   return <div className="case-detail">
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
-    <section className="panel case-box"><div className="case-bar"><h2>批量分派</h2><button className="button" disabled={busy} onClick={()=>run(false)}>刷新分派与进度</button></div>
-      {data && <fieldset disabled={busy} className="teaching-editor">
+    <section className="panel case-box">
+      <div className="case-bar"><h2>班级作业</h2>
+        <div className="case-actions">
+          <button className="button" disabled={busy} onClick={()=>run(false)}>刷新分派与进度</button>
+          {data && <button className="button primary" aria-expanded={showPicker} disabled={busy}
+            onClick={()=>setPicking(!showPicker)}>{showPicker?'收起分派':'批量分派'}</button>}
+        </div>
+      </div>
+      {!data && !error && <p role="status">正在读取分派进度…</p>}
+      {data && <><ProgressSummary rows={rows}/>
+        <p className="case-hint">统计本人发出的全部定向分派。一个作业版本分派给一名学生计一项，完成率为已提交项数除以分派总数。</p></>}
+      {data && showPicker && <fieldset disabled={busy} className="teaching-editor">
+        <h3>批量分派</h3>
+        {!data.standards.length && <p>请先在“候选与版本”中核校并发布作业。</p>}
         <div className="case-columns"><SelectMany title="标准版本" items={data.standards} selected={standardIds} setSelected={chooseVersions} label={s=>s.title+' · 版本 '+s.version}/>
-          <SelectMany title="学生" items={eligibleStudents} selected={userIds} setSelected={setUserIds} label={u=>u.displayName+'（'+u.username+'）'}/></div>
+          <SelectMany key={eligibleStudents.length} title="学生" items={eligibleStudents} selected={userIds} setSelected={setUserIds} label={u=>u.displayName+'（'+u.username+'）'}/></div>
         {eligibleStudents.length<data.students.length && <p className="case-hint">已参与所选源案的账号无法独立作答，已从可选学生中移除。</p>}
         <div className="case-actions"><button className="button primary" disabled={!standardIds.length || !userIds.length} onClick={()=>run(true)}>确认批量分派</button>
           <span className="case-hint">{standardIds.length} 个标准版本 × {userIds.length} 名学生</span></div>
       </fieldset>}
     </section>
-    {data && <section className="panel case-box"><h2>学生作业进度</h2>
-      <div className="case-columns"><label>筛选姓名或题目<input aria-label="筛选姓名或题目" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
-        <label>作业状态<select aria-label="作业状态" value={status} onChange={e=>setStatus(e.target.value)}><option value="">全部状态</option>{Object.entries(statuses).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label></div>
-      {rows.length?<div className="teaching-table"><table><thead><tr><th scope="col">学生</th><th scope="col">教学任务</th><th scope="col">进度</th><th scope="col">最近记录</th></tr></thead><tbody>{rows.map(a=><tr key={a.standardId+a.userId}>
-        <td>{students.get(a.userId)?.displayName || a.userId}<small>　{students.get(a.userId)?.username}</small></td>
-        <td>{standards.get(a.standardId)?.title || a.standardId} · 版本 {standards.get(a.standardId)?.version}</td><td>{statuses[a.status]}</td>
-        <td>{new Date(a.submittedAt || a.updatedAt || a.assignedAt).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<p>暂无符合条件的分派记录。</p>}
-    </section>}
+    {data && <ProgressList rows={rows}/>}
   </div>;
 }

@@ -1,17 +1,18 @@
 import {GuideRules} from './GuideLibrary';
 import React, {useEffect, useRef, useState} from 'react';
-import {AccountForm,useCaseSession} from './CaseAccount';
+import {useCanLeave,useUnsavedChanges} from './SharedUI';
+import {Pages,Status} from './TeachingUI';
+import {containsTerm,pageOf,progressNames,taskStatus} from './teachingProgress';
+import Icon from './Icon';
 import {caseRequest} from './CaseApi';
 import {SpanEditor} from './CaseCut';
-import {VersionEditor,versionFromSpans} from './CaseAnnotation';
+import {VersionEditor,versionFromSpans} from './VersionEditor';
 import {validateRelations} from './data';
 import TeachingFeedback from './TeachingFeedback';
 import TeacherWorkspace from './TeacherWorkspace';
 import DraftConflict from './DraftConflict';
 import {CopyNotice,TextEditor} from './TemporaryText';
 import './caseStyles.css';
-
-const progressName={draft:'进行中',submitted:'已提交'};
 
 function AttemptEditor({record,busy,save}) {
   const {standard,attempt}=record;
@@ -20,6 +21,8 @@ function AttemptEditor({record,busy,save}) {
   const text=attempt.text ?? standard.text;
   const [version,setVersion]=useState(()=>({props:attempt.props,rels:attempt.rels}));
   const [error,setError]=useState('');
+  const dirty=version.props!==attempt.props || version.rels!==attempt.rels || !!editing;
+  useUnsavedChanges(dirty,'作业还有未保存的修改，确认放弃并离开吗？');
   function changeSpans(spans) {
     const next=versionFromSpans(spans,version);
     // After inserting text, the original occupant of this range may have
@@ -44,7 +47,12 @@ function AttemptEditor({record,busy,save}) {
     if(await save({...version,...(attempt.text ? {text} : {}),phase:nextPhase,submit}))setPhase(nextPhase);
   }
   return <section className="panel case-box">
-    <h2>{phase==='cut'?'独立切割':'学生标注'}</h2>
+    <div className="case-bar"><h2>{phase==='cut'?'独立切割':'学生标注'}</h2>
+      <ol className="teach-steps" aria-label="作答步骤">
+        <li aria-current={phase==='cut'?'step':undefined}>1　切割</li>
+        <li aria-current={phase==='annotate'?'step':undefined}>2　标注</li>
+        <li>3　反馈</li>
+      </ol></div>
     <fieldset disabled={busy} className="teaching-lock"><div className="teaching-editor">
       {editing ? <TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
         cancel={()=>setEditing('')} save={save}/> : phase==='cut' ? <>
@@ -77,6 +85,7 @@ function Assignment({id,token,onExit,onBack}) {
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
   const lock=useRef(false);
+  const allowBack=useCanLeave();
   const path='/standards/'+encodeURIComponent(id);
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   async function load(signal){
@@ -109,37 +118,54 @@ function Assignment({id,token,onExit,onBack}) {
   }
   const {standard,attempt}=record || {};
   return <div className="case-detail">
-    <div className="case-bar"><button className="button" disabled={busy} onClick={onBack}>返回教学任务列表</button></div>
+    <div className="case-bar"><button className="button" disabled={busy} onClick={()=>{if(allowBack())onBack();}}>返回教学任务列表</button></div>
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {standard ? <>
       {conflict && <DraftConflict guide={standard.guide} title={standard.title} text={standard.text} local={conflict.local}
         remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setConflict(null);}}/>}
-      <section className="panel case-box"><h2>{standard.title}</h2><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
+      <section className="panel case-box teach-detail-title"><div className="case-bar"><h2>{standard.title}</h2><Status value={taskStatus(standard)}/></div><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
         <GuideRules guide={standard.guide}/>
         {standard.instructions && <p className="case-original">{standard.instructions}</p>}
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
-      {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback}/> :
+      {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/> :
        attempt && <AttemptEditor key={standard.id+':'+attempt.revision} record={record} busy={busy||!!conflict} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;
 }
 
-function TaskList({items,onOpen}) {
-  return <ul className="case-list">{items.map(s=><li key={s.id}><div><strong>{s.title}</strong>
-    <small>{s.teacherName} · 标准版本 {s.version} · 指南 {s.guideVersion} · {progressName[s.attemptStatus] || (s.canClaim?'可领取':'仅查看')}</small>
-    {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div>
-    <button className="button" onClick={()=>onOpen(s.id)}>{s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}</button></li>)}</ul>;
+function TaskList({title,items,onOpen,empty}) {
+  const [page,setPage]=useState(1);
+  const info=pageOf(items,page);
+  return <section className="panel case-box">
+    <div className="case-bar"><h2>{title}</h2><small>共 {info.total} 项</small></div>
+    {info.total ? <div className="teaching-table"><table aria-label={title}>
+      <thead><tr>{['任务名称','教师','标准版本','状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
+      <tbody>{info.items.map(s=><tr key={s.id}>
+        <td><div className="teach-title"><Icon name="file" size={17}/><div><b>{s.title}</b>
+          <small>{s.type} · 指南 {s.guideVersion}</small>
+          {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div></div></td>
+        <td data-label="教师">{s.teacherName}</td><td data-label="标准版本">版本 {s.version}</td>
+        <td data-label="状态"><Status value={taskStatus(s)}/></td>
+        <td><button className="teach-link" onClick={()=>onOpen(s.id)}>
+          {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>
+        </button></td>
+      </tr>)}</tbody>
+    </table></div> : <p className="teach-empty">{empty}</p>}
+    <Pages name={title} info={info} onPage={setPage}/>
+  </section>;
 }
 
-function TeachingHome({token,onExit}) {
+function TeachingHome({token,onExit,initialMode,initialId,onHome}) {
   const [user,setUser]=useState(null);
   const [standards,setStandards]=useState([]);
-  const [manage,setManage]=useState(false);
-  const [id,setId]=useState(null);
-  const [busy,setBusy]=useState(false);
+  const [manage,setManage]=useState(initialMode==='manage' && !initialId);
+  const [id,setId]=useState(initialId);
+  const [filter,setFilter]=useState(initialMode==='draft'?'draft':'');
+  const [term,setTerm]=useState('');
+  const [busy,setBusy]=useState(true);
   const [error,setError]=useState('');
   const latest=useRef(0);
   async function refresh(){
@@ -151,37 +177,49 @@ function TeachingHome({token,onExit}) {
     }catch(e){if(generation===latest.current){if(e.status===401)onExit();else setError(e.message);}}
     finally{if(generation===latest.current)setBusy(false);}
   }
-  useEffect(()=>{refresh();return ()=>{latest.current++;};},[token]);
-  async function logout(){
-    setBusy(true);
-    try{await caseRequest('/logout',token,'POST',{});onExit();}
-    catch(e){if(e.status===401)onExit();else setError(e.message);}
-    finally{setBusy(false);}
-  }
+  useEffect(()=>{if(!initialId)refresh();return ()=>{latest.current++;};},[token]);
+  if(id)return <Assignment key={id} id={id} token={token} onExit={onExit} onBack={initialId && onHome ? onHome : ()=>{setId(null);refresh();}}/>;
+  if(manage && user?.canCreate)return <TeacherWorkspace token={token} onExit={onExit} onBack={initialMode==='manage' && onHome ? onHome : ()=>{setManage(false);refresh();}}/>;
+  const filtered=standards.filter(s=>(!filter || taskStatus(s)===filter) && containsTerm(term,s.title,s.teacherName,s.type));
+  const assigned=filtered.filter(s=>s.assigned);
+  const open=filtered.filter(s=>!s.assigned && taskStatus(s)!=='blocked');
+  const blocked=filtered.filter(s=>!s.assigned && taskStatus(s)==='blocked');
+  const searching=term.trim() || filter;
+  const key=JSON.stringify([filter,term]);
+  const tabs=['','assigned','draft','submitted'];
+  if(standards.some(s=>taskStatus(s)==='blocked'))tabs.push('blocked');
   return <>
-    <div className="case-account"><span>{user?'当前账号　'+(user.displayName||user.username)+'（'+user.username+'）':'正在读取账号'}</span><button className="button" disabled={busy} onClick={logout}>退出账号</button></div>
+    <div className="page-heading"><h1>教学任务</h1>
+      <div className="case-actions">
+        <button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button>
+        {user?.canCreate && <button className="button primary" onClick={()=>setManage(true)}><Icon name="book"/>管理教学样例</button>}
+      </div>
+    </div>
     {error && <p className="case-error" role="alert">{error}</p>}
-    {manage && user?.canCreate ? <TeacherWorkspace token={token} onExit={onExit} onBack={()=>{setManage(false);refresh();}}/> :
-     id ? <Assignment key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);refresh();}}/> :
-      <div className="case-detail">
-        <div className="case-bar"><button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button>
-          {user?.canCreate && <button className="button primary" onClick={()=>setManage(true)}>管理教学样例</button>}</div>
-        <section className="panel case-box"><h2>分派给我的作业</h2>
-          {!busy && !error && !standards.some(s=>s.assigned) && <p>暂无指派给你的作业。</p>}
-          <TaskList items={standards.filter(s=>s.assigned)} onOpen={setId}/>
-        </section>
-        <section className="panel case-box"><h2>公开教学任务</h2>
-          {user?.canCreate && <p>在“案件协作”打开已定稿的案件，核对后可发布公开练习。</p>}
-          {!busy && !error && !standards.some(s=>!s.assigned) && <p>暂无公开任务。</p>}
-          <TaskList items={standards.filter(s=>!s.assigned)} onOpen={setId}/>
-        </section>
+    {busy && <p role="status">正在读取教学任务…</p>}
+    {user && <div className="case-detail">
+      <div className="teach-controls">
+        <div className="teach-switch" role="group" aria-label="按作业进度筛选">
+          {tabs.map(k=><button key={k} type="button" aria-pressed={filter===k} onClick={()=>setFilter(k)}>
+            {progressNames[k] || '全部'} <span>{k?standards.filter(s=>taskStatus(s)===k).length:standards.length}</span>
+          </button>)}
+        </div>
+        <input type="search" value={term} aria-label="搜索教学任务" placeholder="搜索任务、类型或教师" onChange={e=>setTerm(e.target.value)}/>
+      </div>
+      {searching && !filtered.length && <div className="panel case-box">
+        <div className="case-bar"><p>没有符合筛选条件的任务。</p>
+          <button className="button" onClick={()=>{setTerm('');setFilter('');}}>清空筛选</button></div>
       </div>}
+      {(!searching || !!assigned.length) && <TaskList key={'mine'+key} title="分派给我的作业" items={assigned} onOpen={setId} empty="暂无指派给你的作业。"/>}
+      {(!searching || !!open.length) && <TaskList key={'open'+key} title="公开教学任务" items={open} onOpen={setId}
+        empty={user.canCreate?'在“案件管理”中核对已定稿的案件，即可发布公开练习。':'暂无公开任务。'}/>}
+      {!!blocked.length && <TaskList key={'blocked'+key} title="仅供查看" items={blocked} onOpen={setId}/>}
+    </div>}
   </>;
 }
 
-export default function TeachingWorkspace() {
-  const [token,session]=useCaseSession();
-  return <div className="case-ui"><div className="page-heading"><div><h1>教学任务</h1><p>领取案件作业，提交后查看切割、标签与关系的逐项反馈。</p></div></div>
-    {token?<TeachingHome key={token} token={token} onExit={()=>session('')}/>:<AccountForm teaching onSession={session}/>}
+export default function TeachingWorkspace({token,onExit,initialId,initialMode,onHome}) {
+  return <div className="case-ui teaching-space">
+    <TeachingHome key={JSON.stringify([token,initialMode,initialId])} token={token} onExit={onExit} initialMode={initialMode} initialId={initialId} onHome={onHome}/>
   </div>;
 }

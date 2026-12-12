@@ -1,0 +1,116 @@
+.studio:has(.case-focus) { display:block }
+.studio:has(.case-focus) :is(.studio-rail,.studio-bar) { display:none }
+.studio .studio-body>main:has(.case-focus) { padding:0;max-width:none }
+.case-ui .case-detail.case-focus { padding:0 12px 14px;grid-template-columns:minmax(0,1fr);gap:12px }
+.case-focus .case-editor-field { display:contents;border:0;padding:0;margin:0;min-width:0 }
+.case-focus .case-focus-bar {
+  min-height:60px;padding:10px 18px;background:white;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:clamp(10px,1.2vw,22px);margin:0 -12px;
+  position:sticky;top:0;z-index:12;white-space:nowrap;font-size:15px;
+}
+.case-focus-bar h1 { font-size:clamp(18px,1.55vw,25px);overflow:hidden;text-overflow:ellipsis;border-inline:1px solid var(--border);padding:0 18px;max-width:40vw }
+.case-focus-bar .focus-info { color:#54665f }
+.focus-controls { margin-left:auto }
+.focus-controls .plain-action { color:#435d54 }
+.focus-actions:empty { display:none }
+.save-state { color:var(--green);display:flex;align-items:center;gap:4px }
+.save-state.dirty { color:#855315 }
+.case-information h2 { overflow-wrap:anywhere }
+.workflow-steps {
+  margin:0;padding:12px clamp(10px,3.5vw,66px);display:flex;align-items:center;
+  list-style:none;overflow:auto;white-space:nowrap;background:white;
+}
+.case-focus .workflow-steps { margin:-12px -12px 0;border-bottom:1px solid var(--border) }
+.workflow-steps li { display:flex;align-items:center;gap:9px;color:var(--muted);font-size:clamp(13px,1.04vw,17px) }
+.workflow-steps li:not(:last-child) { flex:1 }
+.workflow-steps li:not(:last-child)::after { content:'';min-width:16px;flex:1;height:1px;background:var(--border);margin:0 10px 0 2px }
+.workflow-steps li.complete { color:var(--green) }
+.workflow-steps li.complete::after { background:#669480 }
+.workflow-steps li b { width:1.75em;height:1.75em;border-radius:50%;display:grid;place-items:center;border:1px solid;font-weight:500 }
+.workflow-steps [aria-current] { font-weight:600;color:var(--green) }
+.workflow-steps [aria-current] b { background:var(--green);color:white;border-color:var(--green) }
+.case-ui .case-wizard { max-width:1060px;margin:auto;grid-template-columns:minmax(0,1fr) }
+.case-wizard .workflow-steps { padding:14px 20px;background:#f5f8f6;border-radius:6px }
+.case-wizard .teaching-editor,.case-wizard form { min-width:0;grid-template-columns:minmax(0,1fr) }
+.case-wizard .teaching-editor>.case-actions:last-child { border-top:1px solid var(--border);padding-top:15px;justify-content:flex-end }
+.case-ui .case-focus .annotation-session { padding:0;grid-template-columns:minmax(0,1fr);gap:0;border:0;background:transparent }
+.annotation-session>h2:not(.case-sr),.annotation-session>p { padding:5px 15px }
+.annotation-session>p { margin-bottom:10px }
+.version-editor {
+  --graph-editor-height:clamp(470px,68dvh,800px);
+  min-width:0;background:white;border:1px solid var(--border);border-radius:var(--radius);
+}
+.case-focus .annotation-session:has(.panes-graph) .version-editor { --graph-editor-height:max(460px,calc(100dvh - 194px)) }
+.case-ui .version-editor .marked-original { gap:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:var(--graph-editor-height) }
+.case-ui .version-editor :is(.marked-original,.annotation-pane)>h3 {
+  font:700 20px/1.45 var(--serif);margin:0;min-height:54px;
+  border-bottom:1px solid var(--border);padding:11px 16px;
+}
+.case-ui .version-editor .marked-prose { padding:17px 18px;max-height:none;border:0;line-height:2.35;font-size:clamp(16px,1.08vw,19px) }
+.marked-prose mark[role=button] { cursor:pointer }
+.case-ui .marked-prose mark[aria-current] { background:#c9efdf;box-shadow:0 2px #35745f }
+.version-editor .annotation-pane { display:flex;flex-direction:column;gap:0;height:var(--graph-editor-height) }
+.version-tabs { display:flex;margin:12px;max-width:290px }
+.version-tabs button { background:white;border:1px solid #9bafa6;flex:1;padding:6px 8px;font-weight:600 }
+.version-tabs button:first-child { border-radius:6px 0 0 6px }
+.version-tabs button:last-child { border-radius:0 6px 6px 0 }
+.version-tabs button[aria-pressed=true] { background:var(--green);border-color:var(--green);color:white }
+.case-ui .version-editor :is(.case-unit-list,.version-relations) { margin:0 8px;max-height:none;overflow:auto;flex:1;border-top:1px solid var(--border) }
+.case-ui .version-editor .case-unit { padding:6px 8px;min-height:62px;display:flex;flex-wrap:wrap;gap:6px;align-items:center }
+.case-ui .version-editor .case-unit select { font-size:13px;padding:6px;flex:1;min-width:min(100%,120px) }
+.version-editor .unit-locate { border:0;align-items:center;display:flex;text-align:left;gap:10px;background:none;min-width:0;padding:5px 0;flex:1 1 130px }
+.version-editor .unit-locate b { font:600 16px/1.5 var(--serif);border-radius:5px;background:#e7f5ef;color:var(--green);padding:1px 6px }
+.version-editor .unit-locate code { overflow-wrap:anywhere;white-space:normal }
+.version-editor .unit-text { display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.6 }
+.unit-label { border-radius:5px;border:1px solid #a5bcb1;background:#f4faf7;font:600 14px/1.4 var(--serif);padding:1px 6px;white-space:nowrap }
+.case-ui .version-editor :is(.case-unit,.version-relations li):is(:hover,[aria-current=true]) { background:#e7f6f0;border-radius:6px }
+.case-ui .version-editor [aria-current=true] .unit-locate b { background:#bfe6d7 }
+.version-form { overflow:auto;max-height:60%;border-top:1px solid var(--border);padding:6px 12px }
+.version-form .case-people { grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)) }
+.version-summary { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 16px;border-top:1px solid var(--border);color:var(--green);font-size:14px }
+@container pane-space (max-width:875px) {
+  .version-editor .panes-graph { gap:0 }
+  .case-ui .panes-graph .marked-original { height:min(38dvh,320px) }
+  .version-editor .panes-graph .annotation-pane { height:min(65dvh,540px);border-block:1px solid var(--border) }
+  .version-editor .panes-graph .graph-editor { height:clamp(480px,76dvh,730px) }
+}
+@container pane-space (max-width:600px) {
+  .case-ui .panes-labels .marked-original { height:35dvh }
+  .version-editor .panes-labels .annotation-pane { height:auto;max-height:65dvh }
+}
+@media (max-width:1050px) {
+  .case-focus .case-focus-bar { flex-wrap:wrap;gap:6px 12px;padding:8px 12px;font-size:14px }
+  .case-focus-bar h1 { padding:0 10px;max-width:35vw }
+  .case-focus .focus-actions { margin-left:auto }
+}
+@media (max-width:760px) {
+  .case-focus .case-focus-bar { position:static }
+  .case-focus-bar h1 { max-width:calc(100% - 76px);flex:auto }
+  .case-focus-bar>strong { display:none }
+  .case-focus .focus-controls { gap:6px }
+  .workflow-steps { display:grid;grid-template-columns:repeat(4,1fr);gap:6px 2px;white-space:normal;padding:10px }
+  .workflow-steps li { flex-direction:column;gap:4px;font-size:12px }
+  .workflow-steps li::after { display:none }
+  .case-wizard .workflow-steps { grid-template-columns:repeat(3,1fr);padding-inline:4px }
+  .case-focus .focus-actions .button { padding:6px 9px }
+  .version-summary { padding:8px;font-size:12px }
+}
+.version-summary details { max-width:100% }
+.version-summary details[open] { flex-basis:100%;order:2 }
+.version-summary details[open] .teaching-table { color:var(--ink) }
+.case-ui .version-editor .marked-prose { padding-inline:3em 14px;white-space:normal;line-height:1.9 }
+.case-ui .version-editor .marked-prose mark {
+  display:block;margin:0 0 12px;padding:1px 5px;white-space:pre-wrap;
+  background:#f2f8f5;box-shadow:none;border-radius:5px;
+}
+.case-ui .version-editor .marked-prose mark:nth-of-type(even) { background:#f5f8fc }
+.case-ui .version-editor .marked-prose mark::before {
+  position:absolute;left:auto;right:calc(100% + 6px);top:1px;
+  font:600 0.92em/2 var(--serif);color:var(--green);
+}
+.case-ui .version-editor .marked-prose mark:is(:hover,[data-related]) { background:#dfedf9 }
+.case-ui .version-editor .marked-prose mark[aria-current] { background:#cbefdf;box-shadow:inset 3px 0 #32836b }
+@media(min-width:1350px){
+  .case-focus-bar .button { font-size:15px }
+  .version-editor .case-unit .unit-text { font-size:15px }
+}
