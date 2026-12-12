@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {annotation, fail, member, string} from './cases.js';
-import {compareTeachingAnswer} from './teachingFeedback.js';
+import {compareWorkingCopy,workingCopy} from './temporaryFeedback.js';
 import {caseParticipants} from './caseParticipants.js';
 
 export const teachingSchema = `
@@ -100,15 +100,19 @@ export function teachingRequest(db,method,path,input,user) {
   if (input.phase!==undefined && !['cut','annotate'].includes(input.phase)) fail(400,'作答阶段无效');
   // A student selects their own ranges. Supplying the teacher's ranges here would expose the answer
   // through validation and prevent scoring legitimate omissions and boundary differences.
-  const answer=annotation({text:s.text,guide:s.guide},input,input.submit);
+  const copy=workingCopy(s.text,attempt,input);
+  const answer=annotation({text:copy.text ?? s.text,guide:s.guide},input,input.submit);
   if (input.submit && !answer.props.length) fail(400,'请至少标注一个文本区间后提交');
   const at=now();
-  attempt={...attempt,...answer,revision:attempt.revision+1,updatedAt:at,phase:input.phase || attempt.phase};
+  // Restoring the original removes the student's private copy and its map.
+  delete attempt.text;
+  delete attempt.textRuns;
+  attempt={...attempt,...copy,...answer,revision:attempt.revision+1,updatedAt:at,phase:input.phase || attempt.phase};
   if (input.submit) {
     attempt.status='submitted';
     attempt.phase='annotate';
     attempt.submittedAt=at;
-    attempt.feedback=compareTeachingAnswer(s.text,s.final,answer);
+    attempt.feedback=compareWorkingCopy(s,answer,copy);
   }
   db.prepare('UPDATE teaching_attempts SET data=? WHERE standard_id=? AND user_id=?')
     .run(JSON.stringify(attempt),s.id,user.id);

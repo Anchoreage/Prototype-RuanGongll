@@ -7,6 +7,7 @@ import {validateRelations} from './data';
 import TeachingFeedback from './TeachingFeedback';
 import TeacherWorkspace from './TeacherWorkspace';
 import DraftConflict from './DraftConflict';
+import {CopyNotice,TextEditor} from './TemporaryText';
 import './caseStyles.css';
 
 const progressName={draft:'进行中',submitted:'已提交'};
@@ -14,10 +15,18 @@ const progressName={draft:'进行中',submitted:'已提交'};
 function AttemptEditor({record,busy,save}) {
   const {standard,attempt}=record;
   const [phase,setPhase]=useState(attempt.phase || 'cut');
+  const [editing,setEditing]=useState('');
+  const text=attempt.text ?? standard.text;
   const [version,setVersion]=useState(()=>({props:attempt.props,rels:attempt.rels}));
   const [error,setError]=useState('');
   function changeSpans(spans) {
     const next=versionFromSpans(spans,version);
+    // After inserting text, the original occupant of this range may have
+    // moved but still owns its stable ID and all relation references.
+    const ids=new Set(version.props.map(p=>p.id));
+    for (const prop of next.props) if (ids.has(prop.id) && !version.props.includes(prop)) {
+      prop.id='unit-'+crypto.randomUUID();
+    }
     const problem=validateRelations(next.props,next.rels);
     if(problem){
       setError('该片段仍被引用。请先在标注步骤移除依赖它的关系。');
@@ -31,24 +40,31 @@ function AttemptEditor({record,busy,save}) {
     if(submit && version.props.some(p=>!p.label)){setError('请先为每个片段选择标签。');return;}
     const problem=validateRelations(version.props,version.rels);
     if(problem){setError(problem);return;}
-    if(await save({...version,phase:nextPhase,submit}))setPhase(nextPhase);
+    if(await save({...version,...(attempt.text ? {text} : {}),phase:nextPhase,submit}))setPhase(nextPhase);
   }
   return <section className="panel case-box">
     <h2>{phase==='cut'?'独立切割':'学生标注'}</h2>
     <fieldset disabled={busy} className="teaching-editor">
-      {phase==='cut' ? <>
-        <p>在裁判理由原文中框选要素，再按自己划定的边界标注。</p>
-        <SpanEditor text={standard.text} spans={version.props} onChange={changeSpans}/>
+      {editing ? <TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
+        cancel={()=>setEditing('')} save={save}/> : phase==='cut' ? <>
+        <div className="case-bar">
+          <p>框选要素，再按自己划定的边界标注。</p>
+          <div className="case-actions">
+            <button className="button" onClick={()=>{setError('');setEditing('edit');}}>编辑临时文本</button>
+            {attempt.text && <button className="case-link" onClick={()=>{setError('');setEditing('restore');}}>恢复题面原文</button>}
+          </div>
+        </div>
+        <SpanEditor text={text} spans={version.props} onChange={changeSpans}/>
       </> : <>
         <p>为自己切分的片段逐一选择标签，并建立论证关系。提交后可查看与教师标准的逐项对照。</p>
-        <VersionEditor item={standard} version={version} setVersion={setVersion}/>
+        <VersionEditor item={{...standard,text}} version={version} setVersion={setVersion}/>
       </>}
       {error && <p className="case-error" role="alert">{error}</p>}
-      <div className="case-actions"><button className="button" onClick={()=>persist(phase)}>保存作业草稿</button>
+      {!editing && <div className="case-actions"><button className="button" onClick={()=>persist(phase)}>保存作业草稿</button>
         {phase==='cut' ? <button className="button primary" disabled={!version.props.length} onClick={()=>persist('annotate')}>完成切割，开始标注</button> :
         <><button className="button" onClick={()=>persist('cut')}>返回修改切割</button>
           <button className="button primary" onClick={()=>persist('annotate',true)}>提交作业并查看反馈</button></>}
-      </div>
+      </div>}
     </fieldset>
   </section>;
 }
@@ -102,6 +118,7 @@ function Assignment({id,token,onExit,onBack}) {
         {standard.instructions && <p className="case-original">{standard.instructions}</p>}
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : <p>{standard.claimRestriction}</p>)}
       </section>
+      {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
       {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback}/> :
        attempt && <AttemptEditor key={standard.id+':'+attempt.revision} record={record} busy={busy||!!conflict} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
