@@ -11,9 +11,10 @@ export function numbering(props, rels) {
   return map;
 }
 
-function canonicalizer(props, rels, graph=rels) {
+// Compute the closure once, independent of relation order. All members, including
+// those connected by overlapping I rows, share the last element in text order.
+export function identityIndex(props,rels) {
   const order = new Map([...props].sort((a,b) => a.start-b.start || a.end-b.end).map((p,i) => [p.id,i]));
-  const byId = new Map(graph.map(r => [r.id,r]));
   const representative = new Map();
   function root(id) {
     let parent = id;
@@ -21,7 +22,6 @@ function canonicalizer(props, rels, graph=rels) {
     if (id !== parent) representative.set(id,parent);
     return parent;
   }
-  // Keep a representative by largest original proposition number, including overlapping I groups.
   for (const r of rels) {
     if (r.type !== 'I' || !Array.isArray(r.sources)) continue;
     const members = r.sources.filter(id => order.has(id)).map(root);
@@ -29,9 +29,15 @@ function canonicalizer(props, rels, graph=rels) {
     const last = members.reduce((a,b) => order.get(a) > order.get(b) ? a : b);
     for (const id of members) if (id !== last) representative.set(id,last);
   }
+  return {order,root};
+}
+
+function canonicalizer(props, rels, graph=rels) {
+  const {order,root} = identityIndex(props,rels);
+  const byId = new Map(graph.map(r => [r.id,r]));
   const cache = new Map();
   function firstPosition(id, path=new Set()) {
-    if (order.has(id)) return order.get(id);
+    if (order.has(id)) return order.get(root(id));
     if (cache.has(id)) return cache.get(id);
     const r = byId.get(id);
     if (!r || path.has(id) || !Array.isArray(r.sources)) return Infinity;
@@ -46,7 +52,8 @@ function canonicalizer(props, rels, graph=rels) {
   return r => {
     const normalize = id => r.type === 'I' ? id : root(id);
     const sources = r.sources.map(normalize);
-    if (unordered.has(r.type)) sources.sort((a,b) => firstPosition(a)-firstPosition(b) || String(a).localeCompare(String(b)));
+    if (r.type === 'I') sources.sort((a,b) => order.get(a)-order.get(b));
+    if (r.type === 'J') sources.sort((a,b) => firstPosition(a)-firstPosition(b) || String(a).localeCompare(String(b)));
     return {...r,sources,target:r.target == null ? null : normalize(r.target)};
   };
 }
@@ -56,25 +63,25 @@ export function canonicalizeRelation(r, props, rels=[]) {
 }
 
 export function canonicalizeRelations(props, rels) {
-  const normalized=[];
-  for (const r of rels) normalized.push(canonicalizer(props,normalized,rels)(r));
-  return normalized;
+  return rels.map(canonicalizer(props,rels));
 }
 
-export function expressionFormatter(props, rels) {
+// New drafts are displayed by effective endpoint. A frozen historical answer or
+// export must continue showing the literal IDs recorded in that version.
+export function expressionFormatter(props, rels, {stored=false}={}) {
   const nums = numbering(props,rels);
   const byId = new Map(rels.map(r => [r.id,r]));
-  // Format stored historical references faithfully. J and I are unordered in every version.
   const rendered = new Map();
-  const canonical = canonicalizer(props,rels.filter(r => r.type !== 'I'));
+  const canonical = canonicalizer(props,stored ? [] : rels,rels);
   function render(ref, path) {
     if (rendered.has(ref)) return rendered.get(ref);
     if (path.has(ref)) return '[循环]';
     const r = byId.get(ref);
     if (!r) return nums[ref] || '[已删除]';
     const next = new Set(path).add(ref);
-    const members = canonical(r).sources.map(x => render(x,next));
-    if (r.target) members.push(render(r.target,next));
+    const {sources,target}=canonical(r);
+    const members = sources.map(x => render(x,next));
+    if (target) members.push(render(target,next));
     const result = r.type+'('+members.join(', ')+')';
     rendered.set(ref,result);
     return result;
@@ -82,8 +89,8 @@ export function expressionFormatter(props, rels) {
   return id => render(id,new Set());
 }
 
-export function expression(id, props, rels) {
-  return expressionFormatter(props,rels)(id);
+export function expression(id, props, rels, options) {
+  return expressionFormatter(props,rels,options)(id);
 }
 
 function checkEndpoints(r, prop, rel, legacy=false) {
@@ -115,21 +122,19 @@ function signature(r) {
 }
 
 export function checkRelation(r, props, rels=[]) {
-  const prop = new Map(props.map(p => [p.id,p]));
-  const rel = new Map(rels.map(x => [x.id,x]));
-  const err = checkEndpoints(r,prop,rel);
-  if (err) return err;
-  if (r.id && [...props,...rels].some(x => x.id === r.id)) return '要素或关系编号重复。';
-  const canonical = canonicalizer(props,rels);
-  const candidate = canonical(r);
-  const normalizedError = checkEndpoints(candidate,prop,rel);
-  if (normalizedError) return normalizedError;
-  const key = signature(candidate);
-  if (rels.some(x => signature(canonical(x)) === key)) return '这个关系已存在。';
-  return null;
+  if (!r) return '请选择有效的关系类型。';
+  // The expression parser assigns a permanent ID only after successful validation.
+  let candidate=r;
+  if (r.id==null) {
+    const ids=new Set([...props,...rels].map(x=>x.id));
+    let id='candidate';
+    while (ids.has(id)) id+='_';
+    candidate={...r,id};
+  }
+  return validateRelations(props,[...rels,candidate]);
 }
 
-export function validateRelations(props, rels, {legacy=false}={}) {
+export function validateRelations(props, rels, {legacy=false,stored=false}={}) {
   if (!Array.isArray(props) || !Array.isArray(rels)) return '要素与关系列表须为数组。';
   const ids = new Set();
   for (const item of [...props,...rels]) {
@@ -157,23 +162,49 @@ export function validateRelations(props, rels, {legacy=false}={}) {
   }
   if (legacy) return null;
 
-  // Recheck the whole normalized graph: changing an identity may change the
-  // effective members of a J that is used as the source of a different M.
-  const normalized = canonicalizeRelations(props,rels);
+  // Only read-only snapshots can use the old chronological identity semantics.
+  // Never reuse this mode to validate a draft, edit, submission or new standard.
+  const normalized = stored && rels.some(r=>r.type==='I')
+    ? rels.map((r,i)=>canonicalizer(props,rels.slice(0,i),rels)(r))
+    : canonicalizeRelations(props,rels);
   const resolved = new Map(normalized.map(r => [r.id,r]));
+  // J and M can make the conclusion one of its own premises after a merge.
+  // Keep attacks against a relation distinct from attacks against its target.
+  function containsPremise(id,target,visited) {
+    if (id===target) return true;
+    if (visited.has(id)) return false;
+    visited.add(id);
+    const r=resolved.get(id);
+    if (!r || (r.type!=='J' && r.type!=='M')) return false;
+    return r.target===target || r.sources.some(source=>containsPremise(source,target,visited));
+  }
   let seen = new Set();
   for (const [index,r] of normalized.entries()) {
     const error = checkEndpoints(r,prop,resolved);
     if (error) return error;
+    if (!stored && prop.has(r.target) && containsPremise(r.sources[0],r.target,new Set())) {
+      return '关系终点不能同时是其组合或匹配前提中的命题。';
+    }
     const key = signature(r);
     if (seen.has(key)) return '这个关系已存在。';
     seen.add(key);
-    if (r.type === 'I') {
-      // Keep the original historical edges, but match later duplicates against
-      // the representative that became effective when this group was recorded.
+    if (stored && r.type === 'I') {
       const earlier = normalized.slice(0,index+1);
       const canonical = canonicalizer(props,earlier,normalized);
       seen = new Set(earlier.map(existing => signature(canonical(existing))));
+    }
+  }
+  if (!stored) {
+    const identities=normalized.filter(r=>r.type==='I');
+    // A link already implied by the remaining identity links is redundant.
+    // Checking each against the rest also handles a later I that subsumes an
+    // earlier one, without making the result depend on insertion order.
+    const counts=new Map();
+    for (const r of identities) for (const id of r.sources) counts.set(id,(counts.get(id)||0)+1);
+    for (const r of identities) {
+      if (r.sources.some(id=>counts.get(id)===1)) continue;
+      const {root}=identityIndex(props,identities.filter(other=>other!==r));
+      if (r.sources.every(id=>root(id)===root(r.sources[0]))) return '这个同一关系已存在于其他同一组中。';
     }
   }
   return null;

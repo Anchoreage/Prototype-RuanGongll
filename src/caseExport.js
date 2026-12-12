@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
-import { expression, numbering } from './data.js';
+import { expressionFormatter, numbering } from './annotationRules.js';
 import { buildGraphFigures } from './caseGraph.js';
+import { finalParticipants } from './caseReference.js';
 
 const xml = value => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"']/g,
   ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'}[ch]));
@@ -12,7 +13,11 @@ const toJson = value => strToU8(JSON.stringify(value,null,2));
 
 export function finalRecord(snapshot) {
   if (snapshot.stage !== 'final' || !snapshot.final) throw Error('仅已定稿的案件可以导出。');
+  const sourceMembers=new Set(finalParticipants(snapshot));
+  for (const id of snapshot.formerMemberIds || []) sourceMembers.add(id);
+  if (snapshot.reference) for (const id of finalParticipants(snapshot.reference)) sourceMembers.add(id);
   return {schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
+    ...(snapshot.creatorId ? {creatorId:snapshot.creatorId} : {}),sourceMembers:[...sourceMembers],
     caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,
     guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,final:snapshot.final};
 }
@@ -34,6 +39,7 @@ function worksheet(rows) {
 
 export function makeWorkbook(record) {
   const {props,rels}=record.final, nums=numbering(props,rels);
+  const format=expressionFormatter(props,rels,{stored:true});
   const elements=[...props].sort((a,b)=>a.start-b.start);
   const labelPath = label => record.guide.subtypes?.some(s=>s.code===label) ? [label.split('-')[0],label] : [label,''];
   // A sparse incidence matrix also represents relations whose endpoints are relations.
@@ -43,7 +49,7 @@ export function makeWorkbook(record) {
       ...Object.entries(record.metadata||{})],
     '要素':[['编号','稳定 ID','起点 UTF-16','终点（不含）','一级标签','子类型','原文'],
       ...elements.map(p=>[nums[p.id],p.id,p.start,p.end,...labelPath(p.label),record.text.slice(p.start,p.end)])],
-    '关系':[['编号','稳定 ID','类型','成员或起点','终点','公式'],...rels.map(r=>[nums[r.id],r.id,r.type,r.sources.map(id=>nums[id]).join('、'),nums[r.target]||'',expression(r.id,props,rels)])],
+    '关系':[['编号','稳定 ID','类型','成员或起点','终点','公式'],...rels.map(r=>[nums[r.id],r.id,r.type,r.sources.map(id=>nums[id]).join('、'),nums[r.target]||'',format(r.id)])],
     '关系矩阵':[['关系','端点','位置'],...rels.flatMap(r=>[...r.sources.map(id=>[nums[r.id],nums[id],r.target?'起点':'成员']),...(r.target?[[nums[r.id],nums[r.target],'终点']]:[])])]
   };
   const entries=Object.entries(sheets);

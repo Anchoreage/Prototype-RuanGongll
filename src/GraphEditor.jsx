@@ -20,8 +20,8 @@ export default function GraphEditor({props,rels,text='',guide,onChange,readOnly=
     if(editingId && !byId.has(editingId))reset();
   },[editingId,byId]);
   function edit(id){
-    const r=rels.find(item=>item.id===id);
-    if(!r){setError('请选择图中的关系节点 r。');return;}
+    const r=byId.get(id);
+    if(r?.kind!=='relation'){setError('请选择图中的关系节点 r。');return;}
     setMode('edit');setEditingId(r.id);setType(r.type);setSources([...r.sources]);setTarget(r.target);setPart('target');setError('');setMessage('');
   }
   function changeType(next){

@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {caseRequest, STAGES} from './CaseApi';
 import CaseCut from './CaseCut';
+import DraftConflict from './DraftConflict';
 import TeachingPublication from './TeachingPublication';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
@@ -34,8 +35,12 @@ function FinalCase({item, user, busy, onDownload}) {
   </section>;
 }
 
+const draftFor=(item,userId,stage)=>stage==='cut' ? item.cuts[userId] : item.annotations[userId];
+
 export default function CaseDetail({id,token,user,onBack,onExpired}) {
   const [item,setItem]=useState(null);
+  const [conflict,setConflict]=useState(null);
+  const draftRef=useRef(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
@@ -45,9 +50,20 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
     if(e.status===401)onExpired();
     else setError(e.message);
   }
-  async function refresh(signal) {
+  async function refresh(signal,local) {
     const result=await caseRequest(path,token,'GET',undefined,signal);
-    if(!signal?.aborted)setItem(result.case);
+    if(signal?.aborted)return;
+    const latest=result.case;
+    if(item && draftRef.current && item.annotatorIds.includes(user.id)){
+      const own=draftFor(item,user.id,item.stage);
+      const remote=draftFor(latest,user.id,item.stage);
+      if(!own?.submitted && (own?.version!==remote?.version || item.round!==latest.round || item.stage!==latest.stage)){
+        setConflict({local:local||draftRef.current,remote,latest});
+        return;
+      }
+    }
+    setItem(latest);
+    return latest;
   }
   useEffect(()=>{
     const ctrl=new AbortController();
@@ -55,18 +71,27 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
     return ()=>ctrl.abort();
   },[id,token]);
   async function run(work) {
-    if(working.current)return;
+    if(working.current || conflict)return;
     working.current=true;setBusy(true);setError('');setMessage('');
     try {await work();}
     catch(e){
-      if(e.status===409){
-        try {await refresh();} catch(reloadError){report(reloadError);return;}
-        setError(e.message);
-      }else report(e);
+      report(e);
     }finally{working.current=false;setBusy(false);}
   }
   const act=(action,payload)=>run(async()=>{
-    const result=await caseRequest(path+'/'+action,token,'POST',{...payload,revision:item.revision});
+    const send=revision=>caseRequest(path+'/'+action,token,'POST',{...payload,revision});
+    let result;
+    try { result=await send(item.revision); }
+    catch(e) {
+      if(e.status!==409)throw e;
+      const latest=await refresh(null,payload);
+      if(!latest)return;
+      // Only retry a peer's unrelated write. Our own base version, stage and
+      // round were checked by refresh. Never retry a decision automatically.
+      if(!['cuts','annotations'].includes(action) || latest.revision===item.revision ||
+         latest.stage!==item.stage || !latest.annotatorIds.includes(user.id))throw e;
+      result=await send(latest.revision);
+    }
     setItem(result.case);
     setMessage(({cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
   });
@@ -85,19 +110,23 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
   const role=item && (item.reviewerId===user.id?'裁定者':item.annotatorIds.includes(user.id)?'标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(user.id)):'创建者');
   return <div className="case-detail">
     <div className="case-bar"><button className="button" disabled={busy} onClick={onBack}>返回案件列表</button>
-      <button className="button" disabled={busy} onClick={()=>run(()=>refresh())}>刷新案件</button></div>
+      <button className="button" disabled={busy||!!conflict} onClick={()=>run(()=>refresh())}>刷新案件</button></div>
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {item ? <>
+      {conflict && <DraftConflict title={item.title} text={item.text} local={conflict.local} remote={conflict.remote}
+        onReload={()=>{setItem(conflict.latest);setConflict(null);setError('');}}/>}
       <section className="panel case-box"><h2>{item.title}</h2><p>{item.type} · {role} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
         <ol className="case-stages">{Object.entries(STAGES).map(([key,label])=><li key={key} aria-current={key===item.stage?'step':undefined}>{label}</li>)}</ol>
         {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
         {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'单人试标':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
       </section>
-      {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy} act={act}/>
-       : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={item.stage} item={item} user={user} busy={busy} act={act}/>
+      <fieldset style={{display:'contents'}} disabled={item.stage!=='final' && (busy||!!conflict)}>
+      {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round+'-'+(item.cuts[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
+       : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={item.stage+'-'+(item.annotations[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
          {user.canCreate && <TeachingPublication item={item} token={token} onExpired={onExpired}/>}</>}
+      </fieldset>
     </> : !error && <p role="status">正在读取案件…</p>}
   </div>;
 }

@@ -3,6 +3,7 @@ import {DEFAULT_GUIDE} from '../src/data.js';
 import {validateCaseReference,validCaseMetadata} from '../src/caseReference.js';
 import {annotation,fail,ranges,string} from './cases.js';
 import {SAMPLE_CANDIDATES} from './sampleCatalog.js';
+import {caseParticipants} from './caseParticipants.js';
 
 export function initializeClassroom(db) {
   // Early public-only databases required a case FK even for a teacher-authored sample.
@@ -26,7 +27,12 @@ export function initializeClassroom(db) {
     CREATE TABLE IF NOT EXISTS teaching_assignments (
       standard_id TEXT NOT NULL REFERENCES teaching_standards(id), user_id TEXT NOT NULL REFERENCES users(id),
       assigned_by TEXT NOT NULL REFERENCES users(id), assigned_at TEXT NOT NULL, PRIMARY KEY(standard_id,user_id));
-    CREATE INDEX IF NOT EXISTS assignments_by_recipient ON teaching_assignments(user_id,standard_id);`);
+    CREATE INDEX IF NOT EXISTS assignments_by_recipient ON teaching_assignments(user_id,standard_id);
+    CREATE TABLE IF NOT EXISTS classroom_migrations (name TEXT PRIMARY KEY);`);
+  // The caller wraps initialization in a transaction, including this marker.
+  if (db.prepare('INSERT OR IGNORE INTO classroom_migrations VALUES(?)').run('source-participants-v1').changes) {
+    recoverParticipants(db);
+  }
 }
 
 const now=()=>new Date().toISOString();
@@ -57,6 +63,42 @@ function saveCandidate(db,c) {
   db.prepare('UPDATE teaching_candidates SET data=? WHERE id=?').run(JSON.stringify(c),c.id);
 }
 
+// Preserve published answers and submitted work. Only expand the set of people
+// who cannot be assigned, claim or submit this material as independent work.
+function includeParticipants(db,c,ids) {
+  const members=[...new Set([...c.sourceMembers,...ids])];
+  if (members.length===c.sourceMembers.length) return;
+  c.sourceMembers=members;
+  saveCandidate(db,c);
+  for (const {id} of c.versions) {
+    db.prepare("UPDATE teaching_standards SET data=json_set(data,'$.sourceMembers',json(?)) WHERE id=?")
+      .run(JSON.stringify(members),id);
+  }
+}
+
+function recoverParticipants(db) {
+  // In pre-provenance databases the source of imported candidates is only in
+  // origin_key. Direct publications have the foreign key instead.
+  const candidates=db.prepare("SELECT origin_key,data FROM teaching_candidates WHERE origin_key LIKE 'final:%'").all();
+  const publicItems=db.prepare("SELECT case_id,final_version,data FROM teaching_standards WHERE case_id IS NOT NULL AND json_type(data,'$.sourceMembers')='array'").all();
+  for (const row of [...candidates,...publicItems]) {
+    const item=JSON.parse(row.data);
+    const split=row.origin_key?.lastIndexOf(':');
+    const id=row.case_id ?? row.origin_key.slice(6,split);
+    const version=row.final_version ?? Number(row.origin_key.slice(split+1));
+    const source=db.prepare('SELECT data FROM cases WHERE id=?').get(id);
+    if (!source) continue;
+    const local=JSON.parse(source.data);
+    if (local.stage!=='final' || local.final.version!==version || local.text!==item.text) continue;
+    const ids=caseParticipants(db,local);
+    if (row.origin_key) includeParticipants(db,item,ids);
+    else if (ids.some(id=>!item.sourceMembers.includes(id))) {
+      item.sourceMembers=[...new Set([...item.sourceMembers,...ids])];
+      db.prepare('UPDATE teaching_standards SET data=? WHERE id=?').run(JSON.stringify(item),item.id);
+    }
+  }
+}
+
 function checkUrl(value) {
   const url=optional(value,'来源网址',2000);
   if (!url) return '';
@@ -65,17 +107,22 @@ function checkUrl(value) {
   if (!['https:','http:'].includes(parsed.protocol)) fail(400,'来源网址应使用 HTTP 或 HTTPS');
   return url;
 }
-function draftInput(input, catalog) {
+function draftInput(db,input, catalog) {
   if (!object(input)) fail(400,'候选条目须为 JSON 对象');
   let record=input;
-  let sourceMembers=[], key;
-  if (input.schema) {
-    const error=validateCaseReference(input);
+  let sourceMembers=[], key, guide=DEFAULT_GUIDE;
+  const reference=input.schema ? input : input.sourceReference;
+  if (reference!==undefined) {
+    const error=validateCaseReference(reference);
     if (error) fail(400,error);
-    const source=optional(input.metadata?.source,'来源',8000) || '回导定稿 '+input.caseId;
-    record={...input,source,props:input.final.props,rels:input.final.rels};
-    sourceMembers=[input.final.reviewerId,...input.final.submittedVersions.map(v=>v.userId)];
-    key='final:'+input.caseId+':'+input.final.version;
+    const source=optional(input.schema ? input.metadata?.source : input.source,'来源',8000) || '回导定稿 '+reference.caseId;
+    const sameText=reference.text===input.text;
+    if (sameText) guide=reference.guide;
+    record={...input,source,props:sameText?reference.final.props:[],rels:sameText?reference.final.rels:[]};
+    // Preserve the v1 digest: later exports may supply more provenance without
+    // changing the teaching material. Never shrink an existing exclusion list.
+    sourceMembers=[reference.final.reviewerId,...reference.final.submittedVersions.map(v=>v.userId)];
+    key='final:'+reference.caseId+':'+reference.final.version;
   }
   const title=string(record.title,'案例名称',500),type=string(record.type,'案例类型',80);
   string(record.text,'案例原文',1_000_000);
@@ -87,13 +134,16 @@ function draftInput(input, catalog) {
   } : null;
   const source=provenance?.title || string(record.source,'材料出处',8000);
   const sourceUrl=checkUrl(record.sourceUrl ?? provenance?.url);
-  const guide=input.schema ? input.guide : DEFAULT_GUIDE;
   const answer=annotation({text:record.text,guide}, {props:record.props??[],rels:record.rels??[]},false);
   const value={title,type,text:record.text,metadata,source,sourceUrl,provenance,
     approach:optional(record.approach,'材料说明',5000),guide,
     instructions:optional(record.instructions,'作答说明',5000),...answer,sourceMembers,
     elementReasons:catalog ? record.elementReasons||{} : {},relationReasons:catalog ? record.relationReasons||{} : {}};
   const hash=digest(value);
+  if (reference) {
+    value.sourceMembers=caseParticipants(db,{reference});
+    if (!input.schema) key='edited:'+key+':'+hash;
+  }
   return {value,hash,key:catalog?'catalog:'+record.id : key || 'file:'+hash};
 }
 function importMany(db,input,user) {
@@ -102,8 +152,8 @@ function importMany(db,input,user) {
   const byId=new Map(SAMPLE_CANDIDATES.map(c=>[c.id,c]));
   const items=ids.map(id=>{
     if (!byId.has(id)) fail(400,'内置候选不存在');
-    return draftInput(byId.get(id),true);
-  }).concat(records.map(item=>draftInput(item,false)));
+    return draftInput(db,byId.get(id),true);
+  }).concat(records.map(item=>draftInput(db,item,false)));
   let created=0,existing=0;
   const candidates=new Map();
   for (const {key,hash,value} of items) {
@@ -112,6 +162,7 @@ function importMany(db,input,user) {
     if (row) {
       if (row.digest!==hash) fail(409,'同一来源版本包含不同内容');
       c=JSON.parse(row.data);
+      includeParticipants(db,c,value.sourceMembers);
       existing++;
     } else {
       c={...value,id:randomUUID(),revision:1,status:'draft',versions:[]};

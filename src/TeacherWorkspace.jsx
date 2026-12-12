@@ -1,11 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
-import {readCaseDocument} from './caseDocument';
+import {readDocumentBatch,reviewedBatch} from './caseDocument';
+import {DocumentPreviewList} from './DocumentReview';
 import TeacherCandidate from './TeacherCandidate';
 import TeacherAssignments,{SelectMany} from './TeacherAssignments';
 
 function Candidates({token,onExit}) {
-  const [catalog,setCatalog]=useState([]),[chosen,setChosen]=useState([]),[files,setFiles]=useState([]);
+  const [catalog,setCatalog]=useState([]),[chosen,setChosen]=useState([]),[docs,setDocs]=useState([]);
   const [candidates,setCandidates]=useState([]),[id,setId]=useState(null);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   const input=useRef(null),lock=useRef(false);
@@ -19,19 +20,19 @@ function Candidates({token,onExit}) {
     load(ctrl.signal).catch(e=>{if(!ctrl.signal.aborted)report(e);});
     return ()=>ctrl.abort();
   },[token]);
+  async function read(files) {
+    setBusy(true);setError('');setMessage('');
+    try {setDocs([...docs,...await readDocumentBatch(files)]);}
+    catch(e){report(e);}
+    finally{setBusy(false);if(input.current)input.current.value='';}
+  }
   async function doImport() {
     if(lock.current)return;
     lock.current=true;setBusy(true);setError('');setMessage('');
     try{
-      const records=[];
-      for(const file of files){
-        try {
-          const doc=await readCaseDocument(file);
-          records.push(doc.reference || {...doc,type:doc.type || '普通裁判文书'});
-        }catch(e){throw Error(file.name+' · '+e.message);}
-      }
+      const records=reviewedBatch(docs,{teaching:true});
       const r=await caseRequest('/teaching/import',token,'POST',{catalogIds:chosen,records});
-      setChosen([]);setFiles([]);if(input.current)input.current.value='';
+      setChosen([]);setDocs([]);if(input.current)input.current.value='';
       setMessage('新增 '+r.created+' 份候选，已有 '+r.existing+' 份。');
       await load();
     }catch(e){report(e);}
@@ -44,9 +45,9 @@ function Candidates({token,onExit}) {
     <section className="panel case-box"><h2>导入教学候选</h2>
       <fieldset className="teaching-editor" disabled={busy}>
         <SelectMany title="内置样例" items={catalog} selected={chosen} setSelected={setChosen} label={s=>s.title}/>
-        <label>批量选择文书或定稿文件<input aria-label="批量选择文书或定稿文件" ref={input} type="file" multiple accept=".txt,.pdf,.docx,.json,.zip" onChange={e=>setFiles(Array.from(e.target.files))}/></label>
-        {files.length>0 && <p className="case-hint">{files.map(f=>f.name).join('、')}</p>}
-        <div className="case-actions"><button className="button primary" disabled={!files.length&&!chosen.length} onClick={doImport}>导入所选候选</button></div>
+        <label>批量选择文书或定稿文件<input aria-label="批量选择文书或定稿文件" ref={input} type="file" multiple accept=".txt,.pdf,.docx,.json,.zip" onChange={e=>read(Array.from(e.target.files))}/></label>
+        <DocumentPreviewList docs={docs} onChange={setDocs} teaching/>
+        <div className="case-actions"><button className="button primary" disabled={!docs.length&&!chosen.length} onClick={doImport}>导入所选候选</button></div>
       </fieldset>
     </section>
     <section className="panel case-box"><div className="case-bar"><h2>我的教学候选</h2><button className="button" disabled={busy} onClick={()=>load().catch(report)}>刷新候选列表</button></div>

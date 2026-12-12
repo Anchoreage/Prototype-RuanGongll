@@ -15,6 +15,14 @@ export function validCaseMetadata(value) {
     key.length <= 120 && typeof entry === 'string' && entry.length <= 8000);
 }
 
+// Older v1 exports only recorded the reviewer and the submitted versions.
+// Keep their IDs even when an optional provenance list is incomplete.
+export function finalParticipants(record) {
+  const {creatorId,sourceMembers=[],final}=record;
+  return [...new Set([final.reviewerId,...final.submittedVersions.map(v=>v.userId),
+    ...(creatorId ? [creatorId] : []),...sourceMembers])];
+}
+
 function guideCodes(list) {
   if (!Array.isArray(list) || list.some(item => !object(item) || !text(item.code,100) || !text(item.name,500))) return null;
   const codes = new Set(list.map(item => item.code));
@@ -67,7 +75,8 @@ function annotations(record, labels, relationTypes) {
     if (!object(r) || !validCaseNodeId(r.id) || !relationTypes.has(r.type) || !Array.isArray(r.sources) ||
         !r.sources.every(validCaseNodeId) || !(r.target === null || validCaseNodeId(r.target))) return '历史论证关系的类型、成员或目标无效。';
   }
-  return validateRelations(final.props,final.rels);
+  if (final.identityPolicy!==undefined && final.identityPolicy!=='closure-v1') return '历史同一关系处理版本无效。';
+  return validateRelations(final.props,final.rels,{stored:final.identityPolicy===undefined});
 }
 
 // Validate the exact coordinate convention and versioned snapshot used by both the browser and the API.
@@ -76,6 +85,11 @@ export function validateCaseReference(record) {
   if (record.offsetEncoding !== 'UTF-16' || record.interval !== '[start,end)') return '历史定稿未使用 UTF-16 半开字符区间。';
   if (!text(record.caseId,100) || !text(record.title,500) || !text(record.type,80) ||
       !text(record.text,1_000_000) || !validCaseMetadata(record.metadata)) return '历史定稿的案件编号、文书信息或原文无效。';
+  const validId=id=>text(id,100) && id===id.trim();
+  if (record.creatorId!==undefined && !validId(record.creatorId)) return '历史定稿的创建者无效。';
+  const members=record.sourceMembers;
+  if (members!==undefined && (!Array.isArray(members) || !members.every(validId) ||
+      new Set(members).size!==members.length)) return '历史定稿的参与者列表无效。';
   if (!object(record.guide) || !text(record.guide.version,100) || !text(record.guide.name,500)) return '历史定稿缺少有效的指南快照。';
   const tags = guideCodes(record.guide.tags);
   const subtypes = guideCodes(record.guide.subtypes);

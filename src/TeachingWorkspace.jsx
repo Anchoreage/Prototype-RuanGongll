@@ -6,6 +6,7 @@ import {VersionEditor,versionFromSpans} from './CaseAnnotation';
 import {validateRelations} from './data';
 import TeachingFeedback from './TeachingFeedback';
 import TeacherWorkspace from './TeacherWorkspace';
+import DraftConflict from './DraftConflict';
 import './caseStyles.css';
 
 const progressName={draft:'进行中',submitted:'已提交'};
@@ -54,6 +55,7 @@ function AttemptEditor({record,busy,save}) {
 
 function Assignment({id,token,onExit,onBack}) {
   const [record,setRecord]=useState(null);
+  const [conflict,setConflict]=useState(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
@@ -70,14 +72,20 @@ function Assignment({id,token,onExit,onBack}) {
     return ()=>ctrl.abort();
   },[id,token]);
   async function update(action,data,successMessage) {
-    if(lock.current)return false;
+    if(lock.current || conflict)return false;
     lock.current=true;setBusy(true);setError('');setMessage('');
     try {
       const result=await caseRequest(path+'/'+action,token,'POST',data);
       setRecord(result);setMessage(successMessage);return true;
     }catch(e){
-      if(e.status===409){
-        try{await load();}catch(reloadError){report(reloadError);return false;}
+      if(e.status===409 && action==='attempt'){
+        try{
+          const latest=await caseRequest(path,token);
+          if(latest.attempt?.revision!==record.attempt.revision){
+            setConflict({latest,local:data});
+            return false;
+          }
+        }catch(reloadError){report(reloadError);return false;}
       }
       report(e);return false;
     }finally{lock.current=false;setBusy(false);}
@@ -88,12 +96,14 @@ function Assignment({id,token,onExit,onBack}) {
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {standard ? <>
+      {conflict && <DraftConflict title={standard.title} text={standard.text} local={conflict.local}
+        remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setConflict(null);}}/>}
       <section className="panel case-box"><h2>{standard.title}</h2><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
         {standard.instructions && <p className="case-original">{standard.instructions}</p>}
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback}/> :
-       attempt && <AttemptEditor key={standard.id} record={record} busy={busy} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
+       attempt && <AttemptEditor key={standard.id+':'+attempt.revision} record={record} busy={busy||!!conflict} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;
 }

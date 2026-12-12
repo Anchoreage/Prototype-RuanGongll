@@ -27,12 +27,13 @@ export function SpanEditor({text,spans,onChange}) {
   </div>;
 }
 
-export default function CaseCut({item,user,act,busy}) {
+export default function CaseCut({item,user,act,busy,draftRef}) {
   const isReviewer=item.reviewerId===user.id;
   const isAnnotator=item.annotatorIds.includes(user.id);
   const own=item.cuts?.[user.id];
   const [spans,setSpans]=useState(()=>own?.spans || []);
   const [reason,setReason]=useState('');
+  React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
   const entries=item.annotatorIds.map((id,index)=>({id,name:'标注员 '+String.fromCharCode(65+index),cut:item.cuts?.[id]}));
   if (item.stage==='cut' && isAnnotator) return <section className="panel case-box">
     <h2>独立切割</h2>

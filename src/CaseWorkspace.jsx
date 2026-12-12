@@ -4,27 +4,21 @@ import BatchCases from './BatchCases';
 import {caseRequest, STAGES} from './CaseApi';
 import {AccountForm,useCaseSession} from './CaseAccount';
 import {COURSE_CASE} from './courseCase';
-import {readCaseDocument} from './caseDocument';
+import {readCaseDocument,reviewedDocument} from './caseDocument';
+import {DocumentFields} from './DocumentReview';
 import './caseStyles.css';
-
-const metadataFields = {
-  '普通裁判文书':['案号','裁判法院','法院层级','审级','裁判日期','案件性质','案由','裁判结果类型'],
-  '指导性案例':['发布时间','案件类型','相关法条','裁判要点'],
-  '参考案例':['入库编号','案件类型','相关法条','裁判要旨']
-};
 
 function CreateCase({users,onCreate,onCancel}) {
   const [pair,setPair] = useState(true);
   const roles = pair ? [['a','标注员 A'],['b','标注员 B'],['r','裁定者']] : [['a','标注员 A'],['r','裁定者']];
-  const [doc,setDoc] = useState({title:'',text:'',source:'',metadata:{}});
-  const [type,setType] = useState('普通裁判文书');
+  const [doc,setDoc] = useState({title:'',text:'',source:'',metadata:{},type:'普通裁判文书'});
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const inputRef = useRef(null);
   async function read(file) {
     if (!file) return;
     setBusy(true);setError('');
-    try {const value = await readCaseDocument(file);setDoc({...value,metadata:value.metadata||{}});setType(value.type || '普通裁判文书');}
+    try {setDoc(await readCaseDocument(file,doc.type));}
     catch(e){setError(e.message);}
     finally {setBusy(false);if(inputRef.current)inputRef.current.value='';}
   }
@@ -35,23 +29,18 @@ function CreateCase({users,onCreate,onCancel}) {
     if (new Set(people).size!==people.length) {setError('每个角色须选择不同的参与者。');return;}
     setBusy(true);
     try {
-      await onCreate({title:doc.title.trim(),text:doc.text,type,metadata:{...doc.metadata,source:doc.source},annotatorIds:people.slice(0,-1),reviewerId:people.at(-1),reference:doc.reference?.text===doc.text ? doc.reference : undefined});
+      await onCreate({...reviewedDocument(doc),annotatorIds:people.slice(0,-1),reviewerId:people.at(-1)});
     } catch(err) {setError(err.message);}
     finally {setBusy(false);}
   }
   return <section className="panel case-box"><h2>创建案件</h2>
     <form onSubmit={submit}>
       <div className="case-actions">
-        <button type="button" className="button" disabled={busy} onClick={()=>{setDoc({...COURSE_CASE});setType('普通裁判文书');setError('');}}>使用课程真实案例</button>
+        <button type="button" className="button" disabled={busy} onClick={()=>{setDoc({...COURSE_CASE,type:'普通裁判文书'});setError('');}}>使用课程真实案例</button>
         <label className="button case-file">从文书导入<input type="file" aria-label="从文书导入" ref={inputRef} accept=".txt,.pdf,.docx,.zip,.json" disabled={busy} onChange={e=>read(e.target.files[0])}/></label>
       </div>
-      <div className="case-columns"><label>案件名称<input aria-label="案件名称" required value={doc.title} onChange={e=>setDoc({...doc,title:e.target.value})}/></label>
-      <label>案例类型<select aria-label="案例类型" value={type} onChange={e=>setType(e.target.value)}>{Array.from(new Set([...Object.keys(metadataFields),type])).map(x=><option key={x}>{x}</option>)}</select></label></div>
-      <label>裁判理由<textarea aria-label="裁判理由" className="case-source" rows="9" required value={doc.text} onChange={e=>setDoc({...doc,text:e.target.value.replace(/\r\n?/g,'\n')})}/></label>
+      <fieldset className="teaching-editor" disabled={busy}><DocumentFields doc={doc} onChange={setDoc} single/></fieldset>
       <p className="case-hint">建案前核对文字和范围，所有标注员的字符位置以此稿为准。</p>
-      {doc.reference && doc.reference.text!==doc.text && <p className="case-warning">原文已修改，新任务将不附带历史定稿。原字符索引仅适用于旧原文。</p>}
-      <label>文书来源<input aria-label="文书来源" value={doc.source || ''} onChange={e=>setDoc({...doc,source:e.target.value})}/></label>
-      <details className="case-permissions"><summary>案件基本信息</summary><div className="case-columns">{(metadataFields[type] || []).map(k=><label key={k}>{k}<input aria-label={k} value={doc.metadata?.[k] || ''} onChange={e=>setDoc({...doc,metadata:{...doc.metadata,[k]:e.target.value}})}/></label>)}</div></details>
       <label>标注模式<select aria-label="标注模式" value={pair?'two':'one'} onChange={e=>setPair(e.target.value==='two')}><option value="two">双人独立标注</option><option value="one">单人试标</option></select></label>
       <div className="case-people">{roles.map(([id,title])=><label key={id}>{title}<select aria-label={title} name={id} defaultValue="" required><option value="">选择账号</option>{users.map(u=><option key={u.id} value={u.id}>{u.displayName || u.username}（{u.username}）</option>)}</select></label>)}</div>
       {users.length<roles.length && <p className="case-hint">参与人数不足。请各参与者分别注册，再回到案件列表刷新。</p>}

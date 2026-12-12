@@ -69,7 +69,9 @@ export function annotation(c, input, submit) {
   });
   const error = validateRelations(props,rels);
   if (error) fail(400,error);
-  return {props,rels:canonicalizeRelations(props,rels)};
+  // Preserve authored IDs across draft saves. Removing an I group before
+  // submission must restore earlier references, even after a browser refresh.
+  return submit ? {props,rels:canonicalizeRelations(props,rels),identityPolicy:'closure-v1'} : {props,rels};
 }
 export function newCase(input, actor, known) {
   if (!actor.canCreate) fail(403,'需要创建权限');

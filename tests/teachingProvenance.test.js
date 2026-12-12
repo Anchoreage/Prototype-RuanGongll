@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {newCase,apply} from '../server/cases.js';
+import {initializeClassroom,classroomRequest} from '../server/classroom.js';
+import {teachingSchema,publishStandard,teachingRequest} from '../server/teaching.js';
+import {caseParticipants} from '../server/caseParticipants.js';
+import {finalRecord} from '../src/caseExport.js';
+import {validateCaseReference} from '../src/caseReference.js';
+
+const actors=['creator','author','teacher','next','editor','former','student'];
+const user=id=>({id,displayName:id,canCreate:true});
+const teacher=user('teacher');
+const props=[{id:'p1',start:0,end:2,label:'SF'},{id:'p2',start:2,end:4,label:'SM'}];
+const rels=[{id:'r1',type:'S',sources:['p1'],target:'p2'}];
+
+function finalize(creator='creator',author='author',reference) {
+  const c=newCase({title:'演示',type:'普通裁判文书',text:'甲。乙。',annotatorIds:[author],reviewerId:teacher.id},user(creator),new Set(actors));
+  if (reference) c.reference=reference;
+  const act=(who,action,data)=>apply(c,action,{revision:c.revision,...data},who);
+  const spans=props.map(({start,end})=>({start,end}));
+  act(user(author),'cuts',{spans,submit:true});
+  act(teacher,'unify',{spans});
+  act(user(author),'annotations',{props,rels,submit:true});
+  act(teacher,'finalize',{sourceUserId:author,reason:'复核'});
+  return c;
+}
+function legacy(c) {
+  const {creatorId,sourceMembers,...record}=finalRecord(c);
+  return record;
+}
+function setup(t) {
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
+    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT);
+    ${teachingSchema}`);
+  initializeClassroom(db);
+  for (const id of actors) db.prepare('INSERT INTO users VALUES (?,?,?)').run(id,id,id);
+  const store=c=>db.prepare('INSERT INTO cases VALUES (?,?)').run(c.id,JSON.stringify(c));
+  const post=(path,data)=>classroomRequest(db,'POST',path.split('/'),data,teacher);
+  const get=path=>classroomRequest(db,'GET',path.split('/'),{},teacher);
+  const load=record=>post('import',{records:[record]}).candidates[0];
+  const publish=c=>post('candidates/'+c.id+'/publish',{confirmed:true,revision:c.revision}).standard.id;
+  const assign=(id,who)=>post('assign',{standardIds:[id],userIds:[who]});
+  const claim=(id,who)=>teachingRequest(db,'POST',['standards',id,'claim'],{},user(who));
+  return {db,store,post,get,load,publish,assign,claim};
+}
+
+test('定稿保留创建者与历史参与者，兼容旧 v1，拒绝格式错误的来源名单',()=>{
+  const original=finalize();
+  original.formerMemberIds=['former','author'];
+  const record=finalRecord(original);
+  assert.equal(record.creatorId,'creator');
+  assert.deepEqual(new Set(record.sourceMembers),new Set(['creator','author','teacher','former']));
+  assert.equal(validateCaseReference(record),null);
+  assert.equal(validateCaseReference(legacy(original)),null);
+  for (const fields of [{creatorId:''},{sourceMembers:{}},{sourceMembers:['a','a']},{sourceMembers:[null]}]) {
+    assert.match(validateCaseReference({...record,...fields}),/创建者|参与者/);
+  }
+});
+
+test('旧定稿多次回导时按同库版本补齐来源，公开和定向作业均排除原案参与者',t=>{
+  const {db,store,load,publish,assign,claim,get}=setup(t);
+  const first=finalize();
+  first.formerMemberIds=['former'];
+  const second=finalize('next','editor',legacy(first));
+  store(first);store(second);
+  const again=finalize('next','editor',legacy(second));
+  store(again);
+  const publicId=publishStandard(db,again,teacher,{confirmed:true,revision:again.revision}).standard.id;
+  const assignedId=publish(load(legacy(again)));
+  for (const who of ['creator','author','former','next','editor']) {
+    assert.throws(()=>claim(publicId,who),/已参与原案/);
+    assert.throws(()=>assign(assignedId,who),/原案参与人/);
+  }
+  const exported=finalRecord({...again,reference:undefined,sourceMembers:caseParticipants(db,again)});
+  assert.deepEqual(new Set(exported.sourceMembers),new Set(actors.slice(0,-1)));
+  assert.equal(exported.reference,undefined);
+  assert.equal(get('progress').assignments.length,0);
+  assign(assignedId,'student');
+  assert.equal(claim(assignedId,'student').standard.sourceMembers,undefined);
+  assert.equal(claim(publicId,'student').attempt.status,'draft');
+});
+
+test('跨库补导新来源时保留已有校正和版本，旧格式重试不缩减名单',t=>{
+  const {load,publish,assign,claim,post,get}=setup(t);
+  const first=finalize();
+  const c=load(legacy(first));
+  const updated=post('candidates/'+c.id+'/save',{revision:c.revision,title:'改名保留'}).candidate;
+  const version=publish(updated);
+  assign(version,'creator');
+  assert.equal(load(finalRecord(first)).id,c.id);
+  assert.equal(load(legacy(first)).title,'改名保留');
+  assert.equal(get('candidates/'+c.id).candidate.versions.length,1);
+  assert.throws(()=>claim(version,'creator'),/已参与原案/);
+  assert.throws(()=>assign(version,'creator'),/原案参与人/);
+});
+
+test('教学候选改标题保留标注，改正文丢弃错位标注，两个入口都保留原案限制',t=>{
+  const {get,load,post,publish,assign}=setup(t);
+  const reference=finalRecord(finalize());
+  const entry={title:'校正',type:reference.type,source:'演示.json',text:reference.text,sourceReference:reference};
+  const corrected=load(entry);
+  const content=get('candidates/'+corrected.id).candidate;
+  assert.deepEqual(content.props,props);assert.deepEqual(content.rels,rels);
+  assert.throws(()=>assign(publish(corrected),'creator'),/原案参与人/);
+  const changed=load({...entry,text:'丙。乙。',props,rels});
+  assert.notEqual(changed.id,corrected.id);
+  const empty=get('candidates/'+changed.id).candidate;
+  assert.deepEqual(empty.props,[]);assert.deepEqual(empty.rels,[]);
+  const correctedAgain=post('candidates/'+changed.id+'/save',{revision:changed.revision,props,rels}).candidate;
+  assert.throws(()=>assign(publish(correctedAgain),'creator'),/原案参与人/);
+  assert.throws(()=>load({...entry,sourceReference:{...reference,creatorId:false}}),/创建者/);
+});
+
+test('旧库启动补齐公开、定向标准来源，保留已交答卷和反馈',t=>{
+  const {db,store,load,publish,assign,claim}=setup(t);
+  const c=finalize();
+  const id=publish(load(legacy(c)));
+  assign(id,'creator');assign(id,'student');
+  const draft=claim(id,'student').attempt;
+  const path=['standards',id];
+  const {attempt}=teachingRequest(db,'POST',[...path,'attempt'],{revision:draft.revision,submit:true,props,rels},user('student'));
+  store(c);
+  const publicId=publishStandard(db,c,teacher,{confirmed:true,revision:c.revision}).standard.id;
+  db.prepare("UPDATE teaching_standards SET data=json_set(data,'$.sourceMembers',json(?)) WHERE id=?")
+    .run('["teacher","author"]',publicId);
+  db.exec('DROP TABLE classroom_migrations');
+  initializeClassroom(db);initializeClassroom(db);
+  for (const standardId of [id,publicId]) assert.throws(()=>claim(standardId,'creator'),/已参与原案/);
+  assert.deepEqual(teachingRequest(db,'GET',path,{},user('student')).attempt,attempt);
+});

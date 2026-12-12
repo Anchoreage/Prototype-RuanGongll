@@ -9,6 +9,7 @@ import { teachingSchema, teachingRequest, publishStandard, casePublication } fro
 import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
 import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
+import { caseParticipants } from './caseParticipants.js';
 
 const publicUser = row => ({id:row.id,username:row.username,displayName:row.display,
   canCreate:Boolean(row.can_create),isAdmin:Boolean(row.admin)});
@@ -138,16 +139,15 @@ function handle(db,method,p,input,header) {
     if (!row) fail(404,'案件不存在');
     return JSON.parse(row.data);
   };
-  if (method==='GET' && p.length===2) {
-    const c=get(), visible=view(c,user);
-    return {case:{...visible,teachingStandard:casePublication(db,c)}};
-  }
+  const detail=c=>({case:{...view(c,user),teachingStandard:casePublication(db,c),
+    ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c)} : {})}});
+  if (method==='GET' && p.length===2) return detail(get());
   if (method==='POST' && p.length===3) return transact(db,()=>{
     const c=get();
     if (p[2]==='publish-standard') return publishStandard(db,c,user,input);
     apply(c,p[2],input,user);
     db.prepare('UPDATE cases SET data=? WHERE id=?').run(JSON.stringify(c),c.id);
-    return {case:{...view(c,user),teachingStandard:casePublication(db,c)}};
+    return detail(c);
   });
   fail(404,'接口不存在');
 }

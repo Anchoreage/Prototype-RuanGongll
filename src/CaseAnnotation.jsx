@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
-import {canonicalizeRelation, checkRelation, expression, isPropositionLabel, numbering, validateRelations} from './data';
+import {expression, isPropositionLabel, numbering, validateRelations} from './data';
+import {editGraphRelation,removeGraphRelation} from './graphEditing';
 import {buildGraphFigures} from './caseGraph';
 import GraphEditor from './GraphEditor';
 
@@ -21,7 +22,7 @@ export function VersionView({version,text}) {
   if(!version) return <p>尚无提交。</p>;
   const {props,rels}=version;
   return <div className="case-version"><ol>{props.map(p=><li key={p.id}><strong>{p.label}</strong>　{text.slice(p.start,p.end)}</li>)}</ol>
-    {rels.length ? <ul>{rels.map(r=><li key={r.id}><code>{expression(r.id,props,rels)}</code></li>)}</ul>:<p className="case-hint">此版本含 0 条论证关系。</p>}
+    {rels.length ? <ul>{rels.map(r=><li key={r.id}><code>{expression(r.id,props,rels,{stored:true})}</code></li>)}</ul>:<p className="case-hint">此版本含 0 条论证关系。</p>}
   </div>;
 }
 
@@ -38,16 +39,14 @@ function RelationForm({guide,version,onChange}) {
   const nodes=type==='I'?validElements:[...validElements,...rels];
   function add() {
     const candidate={id:globalThis.crypto?.randomUUID?.() || 'rel-'+Date.now()+'-'+Math.random().toString(36).slice(2),type,sources:unordered?members:[first],target:unordered?null:target};
-    const problem=checkRelation(candidate,props,rels);
-    if(problem){setError(problem);return;}
-    const next=[...rels,canonicalizeRelation(candidate,props,rels)];
-    const graphProblem=validateRelations(props,next);
-    if(graphProblem){setError(graphProblem);return;}
-    onChange(next);setError('');setMembers([]);setFirst('');setTarget('');
+    const result=editGraphRelation(props,rels,candidate);
+    if(result.error){setError(result.error);return;}
+    onChange(result.rels);setError('');setMembers([]);setFirst('');setTarget('');
   }
   function remove(id) {
-    if(rels.some(r=>r.id!==id && (r.sources.includes(id)||r.target===id))){setError('请先移除引用此关系的上层关系。');return;}
-    setError('');setMembers([]);setFirst('');setTarget('');onChange(rels.filter(r=>r.id!==id));
+    const result=removeGraphRelation(props,rels,id);
+    if(result.error){setError(result.error);return;}
+    setError('');setMembers([]);setFirst('');setTarget('');onChange(result.rels);
   }
   function nodeName(n) {return n.type ? nums[n.id]+' · '+expression(n.id,props,rels) : nums[n.id]+' · '+n.label;}
   return <div><h3>论证关系</h3>
@@ -89,9 +88,10 @@ export function VersionEditor({item,version,setVersion}) {
   </>;
 }
 
-function Annotation({item,user,act,busy}) {
+function Annotation({item,user,act,busy,draftRef}) {
   const previous=item.annotations?.[user.id];
   const [version,setVersion]=useState(()=>versionFromSpans(item.unified,previous));
+  React.useImperativeHandle(draftRef,()=>version,[version]);
   const [error,setError]=useState('');
   function submit(final) {
     setError('');
@@ -141,8 +141,8 @@ function Adjudicate({item,act,busy}) {
   </section>;
 }
 
-export default function CaseAnnotation({item,user,act,busy}) {
-  if(item.stage==='annotate' && item.annotatorIds.includes(user.id)) return <Annotation item={item} user={user} act={act} busy={busy}/>;
+export default function CaseAnnotation({item,user,act,busy,draftRef}) {
+  if(item.stage==='annotate' && item.annotatorIds.includes(user.id)) return <Annotation item={item} user={user} act={act} busy={busy} draftRef={draftRef}/>;
   if(item.stage==='review' && item.reviewerId===user.id) return <Adjudicate item={item} act={act} busy={busy}/>;
   return <section className="panel case-box"><h2>{item.stage==='review'?'等待裁定者定稿':'等待标注员独立提交'}</h2><p>完成当前阶段后，刷新案件可查看下一步。</p>
     {item.annotations?.[user.id]?.submitted && <VersionView text={item.text} version={item.annotations[user.id]}/>}

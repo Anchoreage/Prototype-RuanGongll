@@ -1,4 +1,4 @@
-import {canonicalizeRelations, expressionFormatter, isPropositionLabel, numbering, validateRelations} from './annotationRules.js';
+import {canonicalizeRelation, canonicalizeRelations, expressionFormatter, isPropositionLabel, numbering, validateRelations} from './annotationRules.js';
 import {validCaseNodeId} from './caseReference.js';
 
 // The edit projection exposes every semantic object, even if the publication
@@ -9,7 +9,7 @@ export function graphEditorNodes(props,rels) {
   const propositions=[...props].sort((a,b)=>a.start-b.start || a.end-b.end)
     .filter(p=>isPropositionLabel(p.label))
     .map(p=>({id:p.id,kind:'prop',number:numbers[p.id],label:p.label,start:p.start,end:p.end,members:[p.id]}));
-  const relations=rels.map(r=>({
+  const relations=canonicalizeRelations(props,rels).map(r=>({
     id:r.id,kind:'relation',number:numbers[r.id],label:format(r.id),type:r.type,
     sources:[...r.sources],target:r.target ?? null,members:r.target==null ? [...r.sources] : [...r.sources,r.target]
   }));
@@ -27,7 +27,10 @@ export function editGraphRelation(props,rels,candidate) {
   else next[index]=edited;
   const error=validateRelations(props,next);
   if (error) return {error,rels};
-  return {error:null,rels:canonicalizeRelations(props,next)};
+  // Resolve a newly chosen endpoint against the current identity groups. Keep
+  // older draft references intact so splitting a group restores their meaning.
+  next[index===-1 ? next.length-1 : index]=canonicalizeRelation(edited,props,next);
+  return {error:null,rels:next};
 }
 
 export function removeGraphRelation(props,rels,id) {
@@ -37,5 +40,7 @@ export function removeGraphRelation(props,rels,id) {
     const nums=numbering(props,rels);
     return {error:nums[dependent.id]+' 仍引用 '+nums[id]+'，请先调整或移除该关系。',rels};
   }
-  return {error:null,rels:rels.filter(r=>r.id!==id)};
+  const next=rels.filter(r=>r.id!==id);
+  const error=validateRelations(props,next);
+  return error ? {error,rels} : {error:null,rels:next};
 }

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {annotation, fail, member, string} from './cases.js';
 import {compareTeachingAnswer} from './teachingFeedback.js';
+import {caseParticipants} from './caseParticipants.js';
 
 export const teachingSchema = `
   CREATE TABLE IF NOT EXISTS teaching_standards (
@@ -49,7 +50,7 @@ export function publishStandard(db,c,user,input) {
   const instructions = input.instructions == null || input.instructions === '' ? '' : string(input.instructions,'作答说明',5000);
   const s = {id:randomUUID(),version:1,title,type:c.type,instructions,text:c.text,guide:c.guide,
     teacherId:user.id,teacherName:user.displayName,publishedAt:now(),confirmed:true,
-    sourceCaseId:c.id,sourceFinalVersion:c.final.version,sourceMembers:[...new Set([c.creatorId,c.reviewerId,...c.annotatorIds])],
+    sourceCaseId:c.id,sourceFinalVersion:c.final.version,sourceMembers:caseParticipants(db,c),
     // Store a complete frozen copy, including the reviewing decision and its source revisions.
     final:c.final,boundaryDecision:c.boundaryDecision};
   db.prepare('INSERT INTO teaching_standards(id,case_id,final_version,data) VALUES(?,?,?,?)')
