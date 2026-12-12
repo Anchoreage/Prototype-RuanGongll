@@ -76,7 +76,7 @@ export function makeWorkbook(record) {
   return zipSync(file);
 }
 
-async function addFigures(files,figures) {
+async function addFigures(files,figures,progress) {
   for (const [index,figure] of figures.entries()) {
     const base='图示/论证-'+(index+1);
     files[base+'.svg']=strToU8(figure.svg);
@@ -96,20 +96,28 @@ async function addFigures(files,figures) {
         files[base+'.'+ext]=new Uint8Array(await blob.arrayBuffer());
       }
     } finally { URL.revokeObjectURL(url); }
+    progress(index+3,'已完成论证图 '+(index+1)+' / '+figures.length);
   }
 }
 
-export async function downloadCaseBundle(snapshot,name) {
+export async function downloadCaseBundle(snapshot,name,onProgress=()=>{}) {
   const record=finalRecord(snapshot);
+  const figures=buildGraphFigures(record.final.props,record.final.rels,record.guide);
+  const progress=(done,label)=>onProgress({done,total:figures.length+3,label});
+  progress(0,'生成案件表格和 JSON');
   const files={'result.json':toJson(record),'案件标注.xlsx':makeWorkbook(record),'指南/规则快照.json':toJson(record.guide)};
+  progress(1,'写入标注指南');
   files['指南/本案标注指南.txt']=strToU8(guideText(record.guide));
   if (record.guide.version==='v1.2') {
     const response=await fetch('/guides/法律论证结构标注与图示指南-v1.2.docx');
     if (!response.ok) throw Error('无法读取随包指南，请检查本地服务后重试。');
     files['指南/法律论证结构标注与图示指南-v1.2.docx']=new Uint8Array(await response.arrayBuffer());
   }
-  await addFigures(files,buildGraphFigures(record.final.props,record.final.rels,record.guide));
+  progress(2,'准备论证图');
+  await addFigures(files,figures,progress);
+  progress(2+figures.length,'压缩成果包');
   const url=URL.createObjectURL(new Blob([zipSync(files)],{type:'application/zip'}));
+  progress(3+figures.length,'成果包已生成');
   const filename=(name?.trim()||snapshot.title).replace(/[\\/:*?"<>|\x00-\x1F]/g,'_').replace(/\.zip$/i,'').slice(0,100)+'.zip';
   try {
     const anchor=document.createElement('a');

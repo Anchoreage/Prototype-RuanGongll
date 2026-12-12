@@ -12,10 +12,10 @@ import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
 
 function FinalCase({item, user, busy, onDownload}) {
   const [name,setName]=useState(item.title);
-  const [exporting,setExporting]=useState(false);
+  const [exporting,setExporting]=useState(null);
   async function exportBundle() {
-    setExporting(true);
-    try {await onDownload(name);} finally {setExporting(false);}
+    setExporting({done:0,total:1,label:'正在准备导出'});
+    try {await onDownload(name,setExporting);} finally {setExporting(null);}
   }
   const result=item.final;
   const referenceError=useMemo(()=>item.reference ? validateCaseReference(item.reference) : null,[item.reference]);
@@ -31,7 +31,9 @@ function FinalCase({item, user, busy, onDownload}) {
     <Figures guide={item.guide} props={result.props} rels={result.rels}/>
     <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
     <div className="case-actions"><button className="button primary" disabled={busy} onClick={exportBundle}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
-    {exporting && <div className="case-actions" role="status"><progress aria-label="成果包生成进度"/>正在生成成果包…</div>}
+    {exporting && <div className="case-actions" role="status">
+      <progress aria-label="成果包生成进度" value={exporting.done} max={exporting.total}/>
+      {Math.round(100*exporting.done/exporting.total)}%　{exporting.label}</div>}
     {!!item.downloads?.length && <details><summary>下载记录（{item.downloads.length}）</summary><ul className="case-list">{item.downloads.map((d,i)=>
       <li key={i}><span>{d.filename}</span><small>{d.displayName} · {new Date(d.at).toLocaleString('zh-CN')}</small></li>)}</ul></details>}
     {item.reviewerIds.includes(user.id) && item.reference && <details><summary>导入时的历史定稿</summary>
@@ -109,9 +111,9 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
       'return-elements':'已向所选标注员退回要素。','return-annotations':'已向所选标注员退回关系。',
       annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
   });
-  const download=name=>run(async()=>{
+  const download=(name,onProgress)=>run(async()=>{
     const {downloadCaseBundle}=await import('./caseExport');
-    const filename=await downloadCaseBundle(item,name);
+    const filename=await downloadCaseBundle(item,name,onProgress);
     setMessage('已生成 '+filename+'。');
     try {
       const result=await caseRequest(path+'/downloads',token,'POST',{filename,format:'ZIP',revision:item.revision});

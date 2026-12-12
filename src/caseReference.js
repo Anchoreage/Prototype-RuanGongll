@@ -135,8 +135,9 @@ export function validateCaseReference(record) {
   if (!tags?.size || !subtypes || !relations?.size || [...subtypes].some(code => tags.has(code))) return '历史指南中的标签或关系定义无效。';
   try {
     const checked=guideSnapshot(record.guide);
+    if(record.guide.tags.some(t=>t.base!=null || t.parent!=null))return '历史一级标签不能继承其他规则。';
     if(checked.subtypes.some((t,i)=>t.base!==record.guide.subtypes[i].base &&
-        (record.guide.subtypes[i].base!=null || t.code.split('-')[0]!==t.base)))
+        (record.guide.subtypes[i].base!=null || record.guide.subtypes[i].parent!=null)))
       return '历史子标签与上级定义不一致。';
   } catch(error){return '历史指南无效。'+error.message;}
   return reviewHistory(record) || annotations(record,new Set([...tags,...subtypes]),relations);
