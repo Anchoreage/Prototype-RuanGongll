@@ -70,3 +70,9 @@
 .case-ui .teaching-picks legend { font-weight:600; padding:0 4px; }
 .case-ui .teaching-picks>div { max-height:18rem; overflow:auto; }
 .case-ui .teaching-picks label { padding:5px 0; align-items:baseline; }
+.case-ui .case-comparison tbody th { width:46%; white-space:pre-wrap; }
+.case-ui .case-comparison table { table-layout:fixed; }
+.case-ui .case-comparison thead th:first-child { width:46%; }
+.case-ui .case-comparison { max-height:30rem; overflow:auto; }
+.case-ui .case-comparison thead { position:sticky; top:0; }
+.case-ui mark { background:#ffedc8; color:#63400e; border-radius:3px; }

@@ -24,6 +24,8 @@ test('十页分隔文本可统一切割、定稿、多图导出并从尾页坐�
   const spans=props.map(({start,end})=>({start,end}));
   for(const p of people)act(p,'cuts',{spans,submit:true});
   act(teacher,'unify',{spans,reason:'核查十页原文'});
+  for(const p of people)act(p,'elements',{props,submit:true});
+  act(teacher,'approve-elements',{});
   for(const p of people)act(p,'annotations',{props,rels,submit:true});
   act(teacher,'finalize',{sourceUserId:'a',reason:'核查末页定位与多图'});
   assert.equal(c.final.props.length,130);assert.equal(c.final.rels.length,100);

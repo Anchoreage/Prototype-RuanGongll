@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {qualityReport} from '../server/quality.js';
+import {qualitySummary} from '../src/qualityMetrics.js';
+
+function database(t,...cases) {
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  db.exec('CREATE TABLE cases (id TEXT PRIMARY KEY,data TEXT NOT NULL)');
+  const insert=db.prepare('INSERT INTO cases VALUES(?,?)');
+  for (const c of cases) insert.run(c.id,JSON.stringify(c));
+  return db;
+}
+const relation=(id,type,sources,target=null)=>({id,type,sources,target});
+function fixture(id='A',authors=['author-1','author-2'],at='2026-11-29T16:01:00Z') {
+  const unified=Array.from({length:6},(_,start)=>({start,end:start+1}));
+  const props=unified.map((span,i)=>({...span,id:'p'+(i+1),label:'SF'}));
+  const rels=[relation('s','S',['p1'],'p3')];
+  const row={id,title:'文书'+id,type:'普通裁判文书',stage:'final',text:'private-text',
+    creatorId:'owner',reviewerId:'review',annotatorIds:authors,unified,
+    cuts:{},elements:{},annotations:{},history:[],elementHistory:[],annotationHistory:[],
+    elementDecision:{reason:'private-decision',submittedVersions:[]},
+    final:{at,version:27,choice:'accept',expertOpinion:'private-expert',guideVersion:'v1.2',props,rels,submittedVersions:[]}};
+  for (const [i,author] of authors.entries()) {
+    const p=structuredClone(props);
+    if (i) p[1].label='SM';
+    row.cuts[author]={submitted:true,version:1+i,spans:i?unified.slice(1):unified};
+    row.elements[author]={submitted:true,version:6+i,props:p,feedback:'private-feedback'};
+    row.elementDecision.submittedVersions.push({userId:author,version:6+i});
+    row.annotations[author]={submitted:true,version:10+i,props:p,feedback:'private-correction',
+      rels:i?[relation('r','S',['p3'],'p1')]:rels};
+    row.final.submittedVersions.push({userId:author,version:10+i});
+  }
+  row.history=[{cuts:row.cuts,reason:'private-cut'}];
+  row.elementHistory=[{targets:[authors[0]],elements:row.elements,reason:'private-element'}];
+  row.annotationHistory=[{targets:[authors.at(-1)],annotations:row.annotations,reason:'private-annotation'}];
+  return row;
+}
+
+test('同伴与定稿两种口径独立，只统计已定稿案件。按北京时间分月并从匹配数复算',t=>{
+  const one=fixture('A'),two=fixture('B',['author-1'],'2026-11-30T16:01:00Z');
+  delete two.elementDecision;
+  delete two.elements;
+  const db=database(t,one,two,{...fixture('other'),stage:'review'});
+  const report=qualityReport(db,{id:'owner'});
+  assert.deepEqual(report.cases.map(c=>c.id),['B','A']);
+  assert.equal(report.peer.single,1);
+  assert.equal(report.peer.pairs,1);
+  assert.equal(report.peer.metrics.cuts.score,10/11);
+  assert.equal(report.peer.metrics.labels.score,5/6);
+  assert.equal(report.peer.metrics.relations.score,0);
+  assert.equal(report.final.pairs,3);
+  assert.equal(report.final.metrics.cuts.score,34/35);
+  assert.equal(report.final.metrics.labels.score,17/18);
+  assert.equal(report.final.metrics.relations.score,2/3);
+  assert.deepEqual(report.final.trend.map(item=>[item.month,item.pairs]),[['2026-11',2],['2026-12',1]]);
+  assert.equal(report.peer.trend[1].metrics.cuts.score,null);
+  const single=qualitySummary(report.cases.filter(c=>c.single),'final');
+  assert.equal(single.pairs,1);
+  assert.equal(single.metrics.labels.score,1);
+  assert.equal(report.cases[0].elementReviewed,false);
+  const detail=report.cases[1];
+  assert.deepEqual(detail.returns,{cuts:1,labels:1,relations:1});
+  assert.deepEqual(detail.peer[0].cuts.leftOnly,['[0, 1)']);
+  assert.match(detail.peer[0].labels.rightOnly[0],/p2 SM/);
+  assert.deepEqual(detail.peer[0].relations.rightOnly,['r1 S(p3, p1)']);
+  assert.doesNotMatch(JSON.stringify(report),/private-|author-1|author-2/);
+});
+
+test('权限逐案筛选，新增裁定者可见团队汇总，标注员只能比本人，不返回他人退回记录',t=>{
+  const c=fixture();
+  c.reviewerIds=['review','other-reviewer'];
+  const db=database(t,c);
+  for(const id of ['review','other-reviewer','owner']) assert.equal(qualityReport(db,{id}).peer.pairs,1);
+  assert.deepEqual(qualityReport(db,{id:'unrelated',canCreate:true,isAdmin:true}).cases,[]);
+  const mine=qualityReport(db,{id:'author-1'});
+  assert.equal(mine.peer.cases,0);
+  assert.equal(mine.final.pairs,1);
+  assert.equal(mine.final.metrics.relations.score,1);
+  assert.deepEqual(mine.cases[0].returns,{cuts:1,labels:1,relations:0});
+  assert.deepEqual(mine.cases[0].peer,[]);
+  assert.equal(mine.cases[0].submissions.length,1);
+  assert.doesNotMatch(JSON.stringify(mine),/private-|author-2|p2 SM|S\(p3, p1\)/);
+  assert.equal(qualityReport(db,{id:'author-2'}).final.metrics.relations.score,0);
+});
+
+test('两份空关系不虚增一致率，草稿和非定稿引用的版本不能混入统计',t=>{
+  const c=fixture('f',['author-1','author-2','author-3']);
+  c.annotations['author-2'].submitted=false;
+  c.annotations['author-3'].version++;
+  c.elements['author-1'].submitted=false;
+  c.cuts['author-1'].submitted=false;
+  c.final.rels=[];
+  c.annotations['author-1'].rels=[];
+  const db=database(t,c);
+  const report=qualityReport(db,{id:'review'});
+  assert.equal(report.peer.pairs,0);
+  assert.equal(report.final.pairs,1);
+  for (const m of Object.values(report.final.metrics)) {
+    assert.equal(m.score,null);
+    assert.equal(m.samples,0);
+  }
+  assert.deepEqual(qualityReport(db,{id:'author-2'}).cases,[]);
+  assert.deepEqual(qualityReport(db,{id:'author-3'}).cases,[]);
+});
+
+test('三人两两比较，同一组不同写法和关系顺序按相同端点处理',t=>{
+  const c=fixture('f',['author-1','author-2','author-3']);
+  c.annotations['author-1'].rels=[relation('s','S',['p1'],'p3'),relation('i','I',['p1','p4','p5'])];
+  c.annotations['author-2'].rels=[relation('a','I',['p4','p1']),relation('b','I',['p4','p5']),relation('c','S',['p5'],'p3')];
+  c.annotations['author-3'].rels=[];
+  const report=qualityReport(database(t,c),{id:'owner'});
+  assert.equal(report.peer.pairs,3);
+  assert.equal(report.cases[0].peer[0].relations.score,1);
+  assert.equal(report.peer.metrics.relations.score,0.5);
+});

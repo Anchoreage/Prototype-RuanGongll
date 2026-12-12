@@ -1,6 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {caseRequest, STAGES} from './CaseApi';
 import CaseCut from './CaseCut';
+import CaseElements,{ElementHistory} from './CaseElements';
+import CaseComparison from './CaseComparison';
 import DraftConflict from './DraftConflict';
 import TeachingPublication from './TeachingPublication';
 import {validateCaseReference} from './caseReference';
@@ -18,9 +20,13 @@ function FinalCase({item, user, busy, onDownload}) {
   const choice=result.choice==='accept' ? '采用标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(result.sourceUserId))+' 的版本' : '裁定者重新标注';
   return <section className="panel case-box">
     <h2>定稿与导出</h2>
+    <p className="case-hint">定稿已锁定。如需重标，请回导成果包并创建新案件。</p>
     <dl className="case-meta"><dt>裁定者</dt><dd>{result.reviewerName}</dd><dt>裁定时间</dt><dd>{new Date(result.at).toLocaleString('zh-CN')}</dd>
       <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
-    <VersionView version={result} text={item.text}/><Figures props={result.props} rels={result.rels}/>
+    {result.expertOpinion && <p>专家复核意见　{result.expertOpinion}</p>}
+    {item.annotations?.[user.id] ? <CaseComparison title="我的提交与定稿对照" text={item.text}
+      reference={result} submitted={item.annotations[user.id]}/> : <VersionView version={result} text={item.text}/>}
+    <Figures props={result.props} rels={result.rels}/>
     <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
     <div className="case-actions"><button className="button primary" disabled={busy} onClick={exportBundle}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
     {exporting && <div className="case-actions" role="status"><progress aria-label="成果包生成进度"/>正在生成成果包…</div>}
@@ -35,7 +41,8 @@ function FinalCase({item, user, busy, onDownload}) {
   </section>;
 }
 
-const draftFor=(item,userId,stage)=>stage==='cut' ? item.cuts[userId] : item.annotations[userId];
+const draftFor=(item,userId,stage)=>stage==='cut' ? item.cuts[userId] :
+  stage==='elements' ? item.elements?.[userId] : item.annotations[userId];
 
 export default function CaseDetail({id,token,user,onBack,onExpired}) {
   const [item,setItem]=useState(null);
@@ -54,7 +61,7 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
     const result=await caseRequest(path,token,'GET',undefined,signal);
     if(signal?.aborted)return;
     const latest=result.case;
-    if(item && draftRef.current && item.annotatorIds.includes(user.id)){
+    if(item && ['cut','elements','annotate'].includes(item.stage) && draftRef.current && item.annotatorIds.includes(user.id)){
       const own=draftFor(item,user.id,item.stage);
       const remote=draftFor(latest,user.id,item.stage);
       if(!own?.submitted && (own?.version!==remote?.version || item.round!==latest.round || item.stage!==latest.stage)){
@@ -88,12 +95,15 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
       if(!latest)return;
       // Only retry a peer's unrelated write. Our own base version, stage and
       // round were checked by refresh. Never retry a decision automatically.
-      if(!['cuts','annotations'].includes(action) || latest.revision===item.revision ||
+      if(!['cuts','elements','annotations'].includes(action) || latest.revision===item.revision ||
          latest.stage!==item.stage || !latest.annotatorIds.includes(user.id))throw e;
       result=await send(latest.revision);
     }
     setItem(result.case);
-    setMessage(({cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
+    setMessage(({cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',
+      elements:payload.submit?'要素标注已提交。':'要素草稿已保存。','approve-elements':'要素复核已通过。',
+      'return-elements':'已向所选标注员退回要素。','return-annotations':'已向所选标注员退回关系。',
+      annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
   });
   const download=name=>run(async()=>{
     const {downloadCaseBundle}=await import('./caseExport');
@@ -120,9 +130,17 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
         <ol className="case-stages">{Object.entries(STAGES).map(([key,label])=><li key={key} aria-current={key===item.stage?'step':undefined}>{label}</li>)}</ol>
         {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
         {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'单人试标':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
+        {item.elementDecision && <details><summary>要素复核记录</summary>
+          <p>第 {item.elementDecision.round} 轮 · {item.elementDecision.reviewerName} · {new Date(item.elementDecision.at).toLocaleString('zh-CN')}</p>
+          <p>{item.elementDecision.reason||'已通过'}</p></details>}
+        {item.annotationHistory?.map(h=><details key={h.round}><summary>第 {h.round} 轮关系退回记录</summary>
+          <p>{h.reviewerName} · {new Date(h.at).toLocaleString('zh-CN')}　{h.reason}</p>
+          {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView version={v} text={item.text}/></div>)}</details>)}
       </section>
+      {item.elementDecision && <ElementHistory item={item} user={user}/>}
       <fieldset style={{display:'contents'}} disabled={item.stage!=='final' && (busy||!!conflict)}>
       {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round+'-'+(item.cuts[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
+       : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={item.stage+'-'+(item.annotations[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
          {user.canCreate && <TeachingPublication item={item} token={token} onExpired={onExpired}/>}</>}

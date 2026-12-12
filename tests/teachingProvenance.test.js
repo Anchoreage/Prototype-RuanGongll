@@ -21,6 +21,8 @@ function finalize(creator='creator',author='author',reference) {
   const spans=props.map(({start,end})=>({start,end}));
   act(user(author),'cuts',{spans,submit:true});
   act(teacher,'unify',{spans});
+  act(user(author),'elements',{props,submit:true});
+  act(teacher,'approve-elements',{});
   act(user(author),'annotations',{props,rels,submit:true});
   act(teacher,'finalize',{sourceUserId:author,reason:'复核'});
   return c;

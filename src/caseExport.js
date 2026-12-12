@@ -19,7 +19,8 @@ export function finalRecord(snapshot) {
   return {schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
     ...(snapshot.creatorId ? {creatorId:snapshot.creatorId} : {}),sourceMembers:[...sourceMembers],
     caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,
-    guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,final:snapshot.final};
+    guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,
+    ...(snapshot.elementDecision ? {elementDecision:snapshot.elementDecision} : {}),final:snapshot.final};
 }
 
 function columnName(i) {
@@ -46,7 +47,9 @@ export function makeWorkbook(record) {
   const sheets={
     '案件与裁定':[['字段','内容'],['案件',record.title],['案件编号',record.caseId],['指南',record.guide.version],
       ['裁定人',record.final.reviewerName],['裁定时间',record.final.at],['裁定理由',record.final.reason],
-      ...Object.entries(record.metadata||{})],
+      ...(record.elementDecision?[['要素复核人',record.elementDecision.reviewerName],['要素复核时间',record.elementDecision.at],
+        ['要素复核轮次',record.elementDecision.round],['要素复核意见',record.elementDecision.reason]]:[]),
+      ['专家复核意见',record.final.expertOpinion],...Object.entries(record.metadata||{})],
     '要素':[['编号','稳定 ID','起点 UTF-16','终点（不含）','一级标签','子类型','原文'],
       ...elements.map(p=>[nums[p.id],p.id,p.start,p.end,...labelPath(p.label),record.text.slice(p.start,p.end)])],
     '关系':[['编号','稳定 ID','类型','成员或起点','终点','公式'],...rels.map(r=>[nums[r.id],r.id,r.type,r.sources.map(id=>nums[id]).join('、'),nums[r.target]||'',format(r.id)])],

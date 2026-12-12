@@ -88,6 +88,7 @@ export function newCase(input, actor, known) {
     creatorId:actor.id, annotatorIds:input.annotatorIds.slice(), reviewerId:input.reviewerId,
     guide:structuredClone(DEFAULT_GUIDE), stage:'cut', revision:1, round:1,
     cuts:{}, annotations:{}, unified:[], history:[], feedback:'', agreement:null, boundaryDecision:null,
+    elements:{},elementHistory:[],elementRound:1,annotationHistory:[],annotationRound:1,
     final:null, downloads:[]
   };
 }
@@ -102,16 +103,41 @@ export function view(c,user) {
   if (user.id===c.reviewerId) {
     if (c.stage==='final') return c;
     const submitted=versions=>Object.fromEntries(Object.entries(versions).filter(([,v])=>v.submitted));
-    return {...visible,cuts:submitted(c.cuts),annotations:submitted(c.annotations)};
+    return {...visible,cuts:submitted(c.cuts),elements:submitted(c.elements||{}),annotations:submitted(c.annotations)};
   }
   const own=map=>Object.hasOwn(map,user.id)?{[user.id]:map[user.id]}:{};
-  return {...visible, cuts:own(c.cuts),annotations:own(c.annotations),
+  const personalHistory=(key,list=[])=>list.filter(h=>h.targets.includes(user.id))
+    .map(h=>({...h,targets:[user.id],[key]:own(h[key])}));
+  return {...visible, cuts:own(c.cuts),annotations:own(c.annotations),elements:own(c.elements||{}),
+    elementHistory:personalHistory('elements',c.elementHistory),
+    annotationHistory:personalHistory('annotations',c.annotationHistory),
     history:c.history.map(h=>({...h,cuts:own(h.cuts)})),
     downloads:user.id===c.creatorId?c.downloads:c.downloads.filter(d=>d.userId===user.id)};
 }
 function isReviewer(c,user) { if (c.reviewerId!==user.id) fail(403,'仅指定裁定者可执行此操作'); }
 function isAnnotator(c,user) { if (!c.annotatorIds.includes(user.id)) fail(403,'仅本案标注者可执行此操作'); }
 function atStage(c,stage) { if (c.stage!==stage) fail(409,'案件已进入其他阶段，请刷新查看'); }
+
+function returnForCorrection(c,input,user,kind) {
+  isReviewer(c,user);
+  const labels=kind==='elements';
+  atStage(c,labels?'elementReview':'review');
+  const targets=input.targets;
+  if(!Array.isArray(targets)||!targets.length||new Set(targets).size!==targets.length||
+     targets.some(id=>!c.annotatorIds.includes(id)||!c[kind][id]?.submitted))fail(400,'请选择需要修正的已交版本');
+  const reason=string(input.reason,'退回意见');
+  const phase=labels?'element':'annotation';
+  const round=c[phase+'Round']||1;
+  (c[phase+'History']??=[]).push({round,reviewerId:user.id,reviewerName:user.displayName,at:now(),
+    reason,targets:targets.slice(),[kind]:structuredClone(c[kind])});
+  for(const id of targets)c[kind][id]={...c[kind][id],submitted:false,feedback:reason,version:c.revision+1};
+  c[phase+'Round']=round+1;
+  c.stage=labels?'elements':'annotate';
+}
+
+const versions=(c,kind)=>c.annotatorIds.map(userId=>({
+  userId,version:c[kind][userId].version,at:c[kind][userId].at
+}));
 
 export function apply(c,action,input,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
@@ -150,13 +176,37 @@ export function apply(c,action,input,user) {
       c.unified=ranges(input.spans,c.text,true);
       c.boundaryDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),agreement:c.agreement,
         method:c.agreement===null?'单版本人工审查':AGREEMENT_METHOD,round:c.round,reason:input.reason?string(input.reason,'边界裁定理由'):''};
-      c.stage='annotate'; break;
+      c.elements={};c.elementHistory=[];c.elementRound=1;
+      c.stage='elements'; break;
+    }
+    case 'elements': {
+      isAnnotator(c,user); atStage(c,'elements');
+      if(c.elements[user.id]?.submitted)fail(409,'本轮要素已提交');
+      if(input.rels!=null && (!Array.isArray(input.rels)||input.rels.length))fail(400,'要素复核通过后才能标注关系');
+      const submit=input.submit===true;
+      const answer=annotation(c,{props:input.props,rels:[]},submit);
+      c.elements[user.id]={...answer,submitted:submit,feedback:c.elements[user.id]?.feedback||'',at:now(),version:c.revision+1};
+      if(c.annotatorIds.every(id=>c.elements[id]?.submitted))c.stage='elementReview';
+      break;
+    }
+    case 'return-elements': returnForCorrection(c,input,user,'elements'); break;
+    case 'return-annotations': returnForCorrection(c,input,user,'annotations'); break;
+    case 'approve-elements': {
+      isReviewer(c,user); atStage(c,'elementReview');
+      if(!c.annotatorIds.every(id=>c.elements[id]?.submitted))fail(409,'仍有未提交的要素稿');
+      c.elementDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),round:c.elementRound,
+        reason:input.reason?string(input.reason,'要素复核意见'):'',submittedVersions:versions(c,'elements')};
+      c.stage='annotate';break;
     }
     case 'annotations': {
       isAnnotator(c,user); atStage(c,'annotate');
       if (c.annotations[user.id]?.submitted) fail(409,'标注已提交');
       const submit=input.submit===true;
-      c.annotations[user.id]={...annotation(c,input,submit),submitted:submit,at:now(),version:c.revision+1};
+      const answer=annotation(c,input,submit);
+      // Pre-upgrade cases already in annotation do not have an element decision.
+      if(c.elementDecision && JSON.stringify(answer.props)!==JSON.stringify(c.elements[user.id].props))
+        fail(400,'关系标注须沿用本人已复核的全部要素、标签和编号');
+      c.annotations[user.id]={...answer,submitted:submit,feedback:c.annotations[user.id]?.feedback||'',at:now(),version:c.revision+1};
       if (c.annotatorIds.every(id=>c.annotations[id]?.submitted)) c.stage='review';
       break;
     }
@@ -168,7 +218,8 @@ export function apply(c,action,input,user) {
       const result=annotation(c,candidate,true);
       c.final={...result,reason,reviewerId:user.id,reviewerName:user.displayName,at:now(),version:c.revision+1,
         guideVersion:c.guide.version, choice:input.sourceUserId?'accept':'relabel',sourceUserId:input.sourceUserId||null,
-        submittedVersions:c.annotatorIds.map(id=>({userId:id,version:c.annotations[id].version,at:c.annotations[id].at}))};
+        expertOpinion:input.expertOpinion?string(input.expertOpinion,'专家复核意见'):'',
+        submittedVersions:versions(c,'annotations')};
       c.stage='final'; break;
     }
     default: fail(404,'操作不存在');

@@ -75,6 +75,8 @@ export async function finalizeExample({api,teacher,annotators,example}) {
   const spans=example.props.map(({start,end})=>({start,end}));
   for(const who of annotators) await update(who,'cuts',{spans,submit:true});
   await update(teacher,'unify',{spans,reason:'验收用原文边界'});
+  for(const who of annotators)await update(who,'elements',{props:example.props,submit:true});
+  await update(teacher,'approve-elements',{});
   for(const who of annotators) await update(who,'annotations',{props:example.props,rels:example.rels,submit:true});
   await update(teacher,'finalize',{sourceUserId:annotators[0].id,reason:'核对教学案例'});
   return result;

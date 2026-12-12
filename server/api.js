@@ -10,6 +10,7 @@ import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
 import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
 import { caseParticipants } from './caseParticipants.js';
+import { qualityReport } from './quality.js';
 
 const publicUser = row => ({id:row.id,username:row.username,displayName:row.display,
   canCreate:Boolean(row.can_create),isAdmin:Boolean(row.admin)});
@@ -92,6 +93,7 @@ function handle(db,method,p,input,header) {
   }
   const user=authenticate(db,header);
   if (method==='GET' && route==='me') return {user};
+  if (method==='GET' && route==='quality') return qualityReport(db,user);
   if (method==='POST' && route==='logout') {db.prepare('DELETE FROM sessions WHERE token=?').run(hashToken(header.slice(7))); return {ok:true};}
   if (method==='GET' && route==='users') {
     if (!user.canCreate) fail(403,'需要创建权限');

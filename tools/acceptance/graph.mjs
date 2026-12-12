@@ -13,6 +13,8 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const act=async(who,action,body)=>{c=(await api(path+'/'+action,who,{revision:c.revision,...body})).case;};
   for(const who of [a,b])await act(who,'cuts',{spans,submit:true});
   await act(reviewer,'unify',{spans,reason:'复核全部边界'});
+  for(const who of [a,b])await act(who,'elements',{props:example.props,submit:true});
+  await act(reviewer,'approve-elements',{});
   await act(b,'annotations',{props:example.props,rels:example.rels,submit:true});
   await act(a,'annotations',{props:example.props,rels:[],submit:false});
   const p=await pageFor(a,'cases');
