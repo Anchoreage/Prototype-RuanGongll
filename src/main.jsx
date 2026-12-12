@@ -7,9 +7,14 @@ import {NavigationGuard,canLeave} from './SharedUI';
 import CaseWorkspace from './CaseWorkspace';
 import {AccountForm,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
+import {AppearanceProvider,EditionBrand,StyleTrigger,useAppearance} from './Appearance';
 import './styles.css';
 import './caseFocus.css';
 import './theme.css';
+import './editions.css';
+import './editionHome.css';
+import './skinLearning.css';
+import './skinEditor.css';
 
 const TeachingWorkspace=React.lazy(()=>import('./TeachingWorkspace'));
 const Workbench=React.lazy(()=>import('./Workbench'));
@@ -45,6 +50,7 @@ function Dialog({title,children,onClose,drawer=false}) {
 function Navigation({active,go,user,onProfile}) {
   return <div className="rail-inner">
     <div className="rail-brand"><Icon name="scale" size={36}/><strong>论证研习</strong></div>
+    <EditionBrand/>
     <nav aria-label="主导航">
       {groups.map(([group,items])=>{
         const visible=items.filter(([key])=>key!=='users'||user?.isAdmin);
@@ -63,6 +69,7 @@ function Navigation({active,go,user,onProfile}) {
 }
 
 function App(){
+  const {theme}=useAppearance();
   const workspace=useWorkspace();
   const {state,change,replace,storageError}=workspace;
   const [token,session]=useCaseSession();
@@ -138,13 +145,17 @@ function App(){
   const profile=()=>user?setDialog('profile'):go('overview');
   const navigation=<Navigation active={active} go={go} user={user} onProfile={profile}/>;
   const mode=['draft','manage'].includes(subpage)?subpage:undefined;
-  return <div className={'studio'+(collapsed?' rail-compact':'')}>
+  const entry=!local&&!token;
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry':'')}>
     <aside className="studio-rail">{navigation}</aside>
     <div className="studio-body">
       <header className="studio-bar">
+        {entry && <EditionBrand/>}
         <button className="plain-action" aria-label="切换导航" title="切换导航"
           onClick={()=>matchMedia('(max-width: 900px)').matches?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
         <div className="studio-crumb"><span>研习空间　/　</span>{titles[page]}</div>
+        {entry && theme!=='classic' && <button className="plain-action entry-guide" onClick={()=>go('guide')}><Icon name="book" size={25}/>标注指南</button>}
+        <StyleTrigger/>
         <button className="plain-action studio-person" onClick={profile}>
           <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'账号登录'}</span><Icon name="chevron" size={15}/>
         </button>
@@ -152,13 +163,16 @@ function App(){
       <main><NavigationGuard value={guard}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
         {!local && (!token ? <div className="case-ui welcome">
-          <div className="welcome-copy">
+          {theme==='classic'?<div className="welcome-copy">
             <h1>法律论证标注</h1>
             <p>登录后查看分派给你的案件与教学任务，继续上次保存的进度。</p>
             <button className="button" onClick={()=>go('work')}><Icon name="pen"/>先做独立练习<Icon name="arrow"/></button>
             <small>使用课程示例，无需账号。练习进度保留在当前浏览器。</small>
-          </div>
-          <AccountForm onSession={session} teaching={page==='teaching'}/>
+          </div>:<div className="edition-poster">
+            <h1>法律论证<br/>标注系统</h1>
+            <span lang="en">LEGAL ARGUMENT ANNOTATION</span>
+          </div>}
+          <AccountForm onSession={session} teaching={page==='teaching'} onPractice={()=>go('work')}/>
         </div> : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button></div>
           : <p role="status">正在读取账号…</p>
           : page==='teaching' ? <TeachingWorkspace key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching'):null}/>
@@ -206,4 +220,4 @@ function App(){
     </Dialog>}
   </div>;
 }
-createRoot(document.getElementById('root')).render(<App/>);
+createRoot(document.getElementById('root')).render(<AppearanceProvider><App/></AppearanceProvider>);

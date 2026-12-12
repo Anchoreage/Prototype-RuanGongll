@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {caseRequest, STAGES} from './CaseApi';
 import CaseCut from './CaseCut';
 import Icon from './Icon';
+import {EditionBrand,StyleTrigger} from './Appearance';
 import {useUnsavedChanges} from './SharedUI';
 import {CaseControls} from './CaseControls';
 import CaseMembers from './CaseMembers';
@@ -147,6 +148,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
   }
   return <div className="case-detail case-focus">
     <header className="case-focus-bar">
+      <EditionBrand/>
       <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={()=>leave(onBack)}><Icon name="back"/>返回</button>
       {item && <>
         <h1 title={item.title}>{item.title}</h1>
@@ -155,6 +157,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
           onClick={()=>setInfo(!info)}>{!item.reviewerIds.length && item.creatorId===user.id?'补派裁定者':'案件信息'} · 指南 {item.guide.version}<Icon name="chevron" size={15}/></button>
       </>}
       <div className="case-actions focus-controls">
+        <StyleTrigger compact/>
         <button className="plain-action" title="刷新案件" aria-label="刷新案件" disabled={busy||!!conflict} onClick={reload}><Icon name="refresh"/></button>
         {onNext && <button className="plain-action" disabled={busy||!!conflict} onClick={()=>leave(onNext)}>下一条<Icon name="arrow" size={16}/></button>}
       </div>

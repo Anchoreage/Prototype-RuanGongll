@@ -48,12 +48,12 @@ export function Overview({cases,standards,user,go,createButtons,onOpen,busy,queu
     ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
     ['final','已定稿',cases.filter(c=>c.stage==='final').length,()=>go('cases/final')]
   ];
-  return <div className="dashboard">
-    <div className="case-bar"><h1>工作概览</h1>{createButtons}</div>
+  return <div className="dashboard account-overview">
+    <div className="case-bar overview-masthead"><h1>工作概览</h1><span lang="en" className="overview-caption">WORK OVERVIEW</span>{createButtons}</div>
     <div className="panel overview-numbers">
       {metrics.map(([icon,label,n,open])=><button key={label} onClick={open}>
         <span><Icon name={icon} size={32}/></span>
-        <div>{label}<strong>{n}</strong></div>
+        <div>{label}<strong className={n<10?'single-digit':undefined}>{n}</strong></div>
       </button>)}
     </div>
     <section className="panel overview-block">

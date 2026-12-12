@@ -9,6 +9,50 @@ function remembered(key){
 
 const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
 
+// Orthogonal routing in the structural edition uses the same empty column
+// gaps and ports as the curved layout. Give converging edges distinct turns
+// so a common vertical segment cannot make two unrelated links look joined.
+function displayEdges(layout){
+  const gaps=new Map(),manual=new Set();
+  const edges=layout.edges.map(edge=>{
+    const a=layout.points.get(edge.from),b=layout.points.get(edge.to);
+    const path=editorPath(edge,a,b);
+    const routed={...edge,path,elbow:path};
+    if(a.moved||b.moved){
+      manual.add(edge.from);manual.add(edge.to);
+      return routed;
+    }
+    const [first,...rest]=edge.points;
+    const commands=['M'+first.x+' '+first.y];
+    rest.forEach((point,index)=>{
+      const previous=edge.points[index];
+      if(previous.y!==point.y){
+        const [left,right]=previous.x<point.x?[previous,point]:[point,previous];
+        const gap=left.x+':'+right.x;
+        if(!gaps.has(gap))gaps.set(gap,[]);
+        const order=left.y<right.y?-left.y:left.y;
+        const slot=commands.length;
+        commands.push('');
+        gaps.get(gap).push({order,turn(t){
+          commands[slot]=' H'+(left.x+(right.x-left.x)*t)+' V'+point.y;
+        }});
+      }
+      commands.push(' H'+point.x);
+    });
+    routed.elbow=commands;
+    return routed;
+  });
+  for(const turns of gaps.values()){
+    turns.sort((a,b)=>a.order-b.order);
+    turns.forEach(({turn},i)=>turn(.14+.72*(i+1)/(turns.length+1)));
+  }
+  for(const edge of edges){
+    if(Array.isArray(edge.elbow))edge.elbow=edge.elbow.join('');
+    edge.style={'--elbow':'path("'+edge.elbow+'")'};
+  }
+  return {edges,manual};
+}
+
 function Overview({points,edges,bounds,offset,zoom,view,viewport,active}) {
   const {width,height}=bounds;
   function seek(e){
@@ -26,7 +70,7 @@ function Overview({points,edges,bounds,offset,zoom,view,viewport,active}) {
     onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId);seek(e);}}}
     onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))seek(e);}}>
     <g transform={'translate(0 '+offset+')'}>
-      {edges.map((e,i)=><path key={i} d={e.path}/>)}
+      {edges.map((e,i)=><path key={i} d={e.path} style={e.style}/>)}
       {Array.from(points.values(),({node,x,y,hw,hh})=><rect key={node.id} x={x-hw} y={y-hh}
         width={2*hw} height={2*hh} rx={node.kind==='prop'?5:hh} className={node.id===active?'active':''}/>)}
     </g>
@@ -58,7 +102,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible,sele
   const layout=useMemo(()=>placedLayout(base,positions),[base,positions]);
   const {points,width}=layout;
   const height=Math.max(layout.height,view.height),offset=(height-layout.height)/2;
-  const edges=useMemo(()=>layout.edges.map(e=>({...e,path:editorPath(e,points.get(e.from),points.get(e.to))})),[layout,points]);
+  const {edges,manual}=useMemo(()=>displayEdges(layout),[layout]);
   const bounds={width,height};
   const plane=useRef(null),drag=useRef(null),suppressClick=useRef(false);
   const marker='graph-arrow-'+useId().replace(/[^a-z0-9_-]/gi,'');
@@ -159,15 +203,16 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible,sele
           <defs><marker id={marker} markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto">
             <path d="M0 0 L8 4 L0 8Z" fill="context-stroke"/>
           </marker></defs>
-          {edges.map(({from,to,owner,type,arrow,path},i)=>{
+          {edges.map(({from,to,owner,type,arrow,path,style},i)=>{
             const highlighted=owner===editingId || (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
             return <path key={i} className={'ge-edge edge-'+type+(highlighted?' is-active':trace?' ge-dim':'')} d={path}
+              style={style}
               markerEnd={arrow?'url(#'+marker+')':undefined}/>;
           })}
           {guides?.x!=null && <path className="ge-align" d={'M'+guides.x+' '+(-offset)+'v'+height}/>}
           {guides?.y!=null && <path className="ge-align" d={'M0 '+guides.y+'h'+width}/>}
           {Array.from(points.values(),({x,y,hw,hh,node})=><g key={node.id} role="button" data-graph-node={node.id} data-node-id={node.id}
-            data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')}
+            data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')+(manual.has(node.id)||hh>=30?' keep-ports':'')}
             transform={'translate('+x+' '+y+')'} aria-label={'图节点 '+node.number}
             aria-description={node.kind==='prop'?text.slice(node.start,node.end):node.label}
             tabIndex={0} aria-pressed={selected.includes(node.id)} aria-current={node.id===active||undefined}

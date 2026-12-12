@@ -51,6 +51,7 @@ export async function runBrowserCheck(scenario) {
       p.on('pageerror',err=>errors.push(err.message));
       p.on('console',m=>{if(m.type()==='error' && !m.location().url.startsWith('https://fonts.googleapis.com/') && !m.text().startsWith('Failed to load resource:')) errors.push(m.text());});
       await p.goto(base+'/#'+hash);
+      if(actor===null)return p;
       await field(p,'用户名').fill(actor.username);
       await field(p,'密码').fill(actor.password);
       await button(p,'登录').click();
