@@ -6,7 +6,7 @@ import './graphEditor.css';
 const grouped=type=>type==='J'||type==='I';
 const makeId=()=>globalThis.crypto?.randomUUID?.() || 'rel-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 
-export default function GraphEditor({props,rels,text='',guide,onChange,readOnly=false}) {
+export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange,readOnly=false}) {
   const [mode,setMode]=useState('create'),[editingId,setEditingId]=useState(null);
   const [type,setType]=useState('S'),[sources,setSources]=useState([]),[target,setTarget]=useState(null),[part,setPart]=useState('source');
   const [error,setError]=useState(''),[message,setMessage]=useState('');
@@ -78,7 +78,7 @@ export default function GraphEditor({props,rels,text='',guide,onChange,readOnly=
         {multi && <p>已选成员　{names(sources)}</p>}
       </>}
     {nodes.length>0 && <p className="graph-editor-key">矩形 p 表示命题，圆角 r 表示关系。S、A、M 的箭头按起点到终点排列，J、I 通过无向线连接成员。</p>}
-    {nodes.length ? <GraphCanvas nodes={nodes} text={text} selected={[...sources,...(target?[target]:[])]} editingId={editingId} disabled={readOnly} directed={!multi} onPick={pick} onConnect={connect}/>
+    {nodes.length ? <GraphCanvas key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} selected={[...sources,...(target?[target]:[])]} editingId={editingId} disabled={readOnly} directed={!multi} onPick={pick} onConnect={connect}/>
       : <p>先给原文片段标注命题标签，即可在图中建立关系。</p>}
     {error && <p className="graph-editor-error" role="alert">{error}</p>}
     {message && <p className="graph-editor-message" role="status">{message}</p>}

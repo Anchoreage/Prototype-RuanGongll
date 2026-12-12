@@ -45,9 +45,36 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function cut(actor) {
     const p=await pageFor(actor,'cases');
     await open(p);
-    for (const [start,end] of [[0,first.length],[first.length+1,text.length]]) {
-      await select(p,'裁判理由原文',start,end);
-      await button(p,'加入所选片段').click();
+    const ranges=[[0,first.length],[first.length+1,text.length]];
+    async function add() {
+      for (const [start,end] of ranges) {
+        await select(p,'裁判理由原文',start,end);
+        await button(p,'加入所选片段').click();
+      }
+    }
+    await add();
+    const marks=p.locator('.marked-mirror mark');
+    assert.deepEqual(await marks.allTextContents(),[first,second]);
+    assert.equal(await marks.nth(1).getAttribute('data-number'),'p2');
+    await button(p,'定位片段 2').click();
+    assert.deepEqual(await field(p,'裁判理由原文').evaluate(el=>[el.selectionStart,el.selectionEnd]),ranges[1]);
+    if (actor===a) {
+      const separator=p.getByRole('separator',{name:'调整原文栏宽度'});
+      const width=async()=>Number(await separator.getAttribute('aria-valuenow'));
+      const initial=await width();
+      await separator.press('ArrowLeft');
+      assert.equal(await width(),initial-1);
+      await captureEvidence(p.locator('.panes-cut'),'原文高亮与定位');
+      await button(p,'合并片段 1 与 2').click();
+      assert.deepEqual(await marks.allTextContents(),[text]);
+      await button(p,'移除片段 1').click();
+      assert.equal(await marks.count(),0);
+      await p.reload();
+      await open(p);
+      assert.equal(await width(),initial-1);
+      await separator.press('Enter');
+      assert.equal(await width(),initial);
+      await add();
     }
     await post(p,'提交独立切割',path+'/cuts');
     return p;
@@ -108,6 +135,25 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   for(const [p,reverse] of [[x,true],[y,false]]) {
     await button(p,'刷新案件').click();
     await field(p,'关系类型').selectOption('S');
+    if (reverse) {
+      const pane=p.locator('.panes-graph');
+      assert.deepEqual(await pane.locator('.marked-prose mark').allTextContents(),[first,second]);
+      const handle=pane.getByRole('separator',{name:'调整论证图栏宽度'});
+      await handle.scrollIntoViewIfNeeded();
+      const before=Number(await handle.getAttribute('aria-valuenow'));
+      const rect=await handle.boundingBox(),left=rect.x+rect.width/2,top=rect.y+rect.height/2;
+      await p.mouse.move(left,top);
+      await p.mouse.down();
+      await p.mouse.move(left-40,top,{steps:5});
+      await p.mouse.up();
+      assert.ok(Number(await handle.getAttribute('aria-valuenow'))<before);
+      await handle.press('Enter');
+      await p.setViewportSize({width:390,height:840});
+      assert.ok(await handle.isHidden());
+      assert.equal(await pane.evaluate(el=>getComputedStyle(el).flexDirection),'column');
+      await p.setViewportSize({width:1365,height:920});
+      await handle.waitFor();
+    }
     await field(p,'起点').selectOption({index:reverse?2:1});
     await field(p,'终点').selectOption({index:reverse?1:2});
     await button(p,'加入关系').click();
@@ -123,5 +169,6 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await x.getByText('我的提交与定稿对照',{exact:true}).waitFor();
   assert.match(await x.locator('main').innerText(),/S\(p1, p2\)/);
   assert.match(await x.locator('main').innerText(),/S\(p2, p1\)/);
+  await captureEvidence(x.getByRole('table',{name:'我的提交与定稿对照'}).locator('../..'),'我的提交与定稿对照');
   console.log('PASS  文书范围重选、两人切割、要素草稿与定向退回、关系提交、定稿和个人对照');
 });
