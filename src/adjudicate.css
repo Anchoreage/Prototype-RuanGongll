@@ -9,8 +9,8 @@
 }
 .case-ui .rv-panel { grid-template-columns:minmax(0,1fr); scroll-margin-top:140px; }
 .rv-panel h2,.rv-panel h3,.rv-review h3 { font-family:var(--serif,'Songti SC',serif); font-weight:600; }
-.rv-panel h2 { font-size:22px; }
-.rv-panel h3,.rv-review h3 { font-size:17px; }
+.rv-panel h2 { font-size:var(--section-title); }
+.rv-panel h3,.rv-review h3 { font-size:16px; }
 .rv-review { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; container:review / inline-size; }
 .rv-line,.rv-nav,.rv-selectors,.rv-filters { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
 .rv-line { justify-content:space-between; }

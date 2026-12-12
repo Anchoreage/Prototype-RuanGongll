@@ -17,13 +17,14 @@ html[data-theme]:not([data-theme="classic"]) {
   }
   & .case-focus-bar h1 {
     min-width:0;flex:1 1 auto;max-width:none;border-color:var(--rule);
-    font:800 clamp(18px,1.6vw,28px)/1.4 var(--ui-font);padding-inline:clamp(8px,1vw,17px);
+    font:700 var(--editor-title)/1.4 var(--ui-font);padding-inline:clamp(8px,1vw,14px);
+    -webkit-text-stroke:0;
   }
   & .case-focus-bar :is(.focus-info,.plain-action) { color:var(--ink) }
   & .case-focus-bar .plain-action:hover { background:var(--green-soft);color:var(--green) }
   & .case-focus-bar .edition-brand {
     display:flex;align-items:center;flex:none;gap:.4em;
-    font:800 clamp(18px,1.55vw,26px)/1.3 var(--ui-font);
+    font:700 var(--editor-title)/1.3 var(--ui-font);-webkit-text-stroke:0;
   }
   & .case-focus-bar .edition-brand .edition-symbol { color:var(--green);width:1.65em }
   & .case-focus-bar .save-state.dirty { color:var(--amber) }
@@ -45,7 +46,7 @@ html[data-theme]:not([data-theme="classic"]) {
   }
   & .case-ui .version-editor :is(.marked-original,.annotation-pane)>h3,
   & .graph-editor .ge-heading h3 {
-    font-family:var(--ui-font);font-weight:800;color:var(--ink);
+    font-family:var(--ui-font);font-weight:700;color:var(--ink);
   }
   & .version-editor :is(.marked-original,.annotation-pane)>h3,
   & .graph-editor .ge-heading { border-color:var(--rule) }
@@ -89,11 +90,11 @@ html[data-theme]:not([data-theme="classic"]) {
   }
   & .version-editor .unit-locate { color:var(--ink);border-radius:0 }
   & .version-editor .unit-locate b {
-    background:var(--ed-tint);font:700 15px/1.45 var(--mono);color:var(--green);border-radius:0;
+    background:var(--ed-tint);font:600 14px/1.45 var(--mono);color:var(--green);border-radius:0;
   }
   & .version-editor .unit-label {
     color:var(--ink);border-radius:0;background:var(--subtle);border-color:var(--border);
-    flex:none;max-width:43%;font:600 14px/1.5 var(--mono);overflow-wrap:anywhere;white-space:normal;
+    flex:none;max-width:43%;font:600 13px/1.5 var(--mono);overflow-wrap:anywhere;white-space:normal;
   }
   & .case-ui .version-editor :is(.case-unit,.version-relations li):is(:hover,[aria-current=true]) {
     background:var(--green-soft);border-radius:0;
@@ -112,7 +113,7 @@ html[data-theme]:not([data-theme="classic"]) {
     --rv-green:var(--green);--rv-line:var(--border);--rv-head:var(--subtle);
     --rv-muted:var(--muted);color:var(--ink);
   }
-  & :is(.rv-panel,.rv-review) :is(h2,h3) { font-family:var(--ui-font);font-weight:800 }
+  & :is(.rv-panel,.rv-review) :is(h2,h3) { font-family:var(--ui-font);font-weight:700 }
   & :is(.rv-nav button,.rv-swap,.rv-filters button,.rv-selectors select) {
     border-color:var(--ed-line);color:var(--ink);background:var(--surface);border-radius:0;
   }
@@ -221,7 +222,7 @@ html:root[data-theme="vision"] {
     font:700 .95em var(--mono);border-color:transparent;background:var(--surface);
   }
   & .case-focus .workflow-steps [aria-current] b { background:var(--green);color:var(--on-accent) }
-  & .case-focus .workflow-steps li[aria-current] { color:var(--green);font-weight:800 }
+  & .case-focus .workflow-steps li[aria-current] { color:var(--green);font-weight:700 }
   & .case-ui .version-editor :is(.marked-original,.annotation-pane)>h3,& .graph-editor .ge-heading {
     border-color:var(--green);background:linear-gradient(110deg,var(--surface) 50%,var(--ed-tint));
   }
@@ -242,7 +243,6 @@ html:root[data-theme="vision"] {
       radial-gradient(circle at 1px 1px,var(--ed-point) 1px,transparent 1px) 0 0/16px 16px,
       linear-gradient(to top,var(--ed-tint),var(--surface) 36%);
   }
-  & .rv-panel h2,& .rv-review h3 { font-weight:800 }
   & .rv-table thead { background:var(--green-soft) }
   & .rv-table thead th { border-bottom-color:var(--green) }
 }
@@ -300,28 +300,26 @@ html:root[data-theme="structure"] {
 
   & .case-focus .case-focus-bar {
     background:var(--paper);border-bottom:4px solid var(--ink);
-    font-weight:700;min-height:61px;
+    font-weight:600;min-height:56px;
   }
   & .case-focus .case-focus-bar h1 {
-    border-inline:2px solid var(--ink);font-weight:900;font-size:clamp(18px,1.82vw,31px);
+    border-inline:2px solid var(--ink);font-weight:750;
   }
   & .case-focus .case-focus-bar .edition-brand {
     padding-right:1vw;border-right:2px solid var(--ink);
-    font-size:clamp(18px,1.9vw,31px);-webkit-text-stroke:.035em;
   }
   & .case-focus-bar .save-state:not(.dirty) { color:var(--ink) }
   & .case-focus-bar .focus-info { font-size:14px }
   & .case-focus-bar>strong { display:none }
   & .case-focus .workflow-steps {
-    margin:0 -6px 3px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+    margin:0 -6px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
     align-items:stretch;padding:0;border-block:1.5px solid var(--ink);
     background:var(--paper);counter-reset:phase;
   }
   & .case-focus .workflow-steps li {
-    position:relative;display:flex;justify-content:center;gap:clamp(5px,1vw,17px);
-    color:var(--ink);min-height:clamp(40px,3.1vw,54px);
-    font:800 clamp(14px,1.32vw,23px)/1.35 var(--ui-font);counter-increment:phase;
-    -webkit-text-stroke:.018em;
+    position:relative;display:flex;justify-content:center;gap:clamp(5px,.7vw,11px);
+    color:var(--ink);min-height:38px;
+    font:700 clamp(14px,.95vw,15px)/1.35 var(--ui-font);counter-increment:phase;
   }
   & .case-focus .workflow-steps li b {
     display:inline-block;width:auto;height:auto;font-size:0;border:0;
@@ -330,7 +328,7 @@ html:root[data-theme="structure"] {
   & .case-focus .workflow-steps b>svg { display:none }
   & .case-focus .workflow-steps li b::before {
     content:counter(phase,decimal-leading-zero);
-    font:900 clamp(16px,1.55vw,25px)/1 var(--mono);letter-spacing:-.055em;
+    font:700 15px/1 var(--mono);letter-spacing:-.03em;
   }
   & .case-focus .workflow-steps li:not(:last-child)::after {
     content:"";display:block;position:absolute;inset:auto -9px 0 auto;
@@ -359,7 +357,7 @@ html:root[data-theme="structure"] {
     & .case-focus .workflow-steps li b::before { font-size:13px }
   }
   & .case-focus .annotation-session:has(.panes-graph) .version-editor {
-    --graph-editor-height:max(460px,calc(100dvh - 230px));
+    --graph-editor-height:max(460px,calc(100dvh - 194px));
   }
   & .version-editor { border:0;background:var(--paper) }
   & .version-editor .pane-viewport { border:1px solid var(--ink);border-block-width:3px }
@@ -371,14 +369,13 @@ html:root[data-theme="structure"] {
   & .version-editor .pane-separator:is(:hover,:focus-visible) { background-color:var(--green-soft) }
   & .case-ui .version-editor :is(.marked-original,.annotation-pane)>h3,
   & .graph-editor .ge-heading {
-    min-height:54px;background:var(--paper);padding:8px 9px;
+    min-height:48px;background:var(--paper);padding:6px 9px;
     display:flex;align-items:center;border-bottom:2px solid var(--ink);
   }
   & .case-ui .version-editor :is(.marked-original,.annotation-pane)>h3,
   & .graph-editor .ge-heading h3 {
     display:flex;align-items:center;min-width:0;
-    font:900 clamp(19px,1.72vw,29px)/1.2 var(--ui-font);gap:.45em;
-    -webkit-text-stroke:.023em;
+    font:750 var(--editor-heading)/1.3 var(--ui-font);gap:.45em;
   }
   & .case-ui .version-editor :is(.marked-original,.annotation-pane)>h3::before,
   & .graph-editor .ge-heading h3::before,& .case-focus .case-box>h2:not(.case-sr)::before,
@@ -388,18 +385,18 @@ html:root[data-theme="structure"] {
   }
   & .case-ui .version-editor .marked-prose {
     padding:0;border-radius:0;font-family:var(--serif);
-    font-size:clamp(15px,1.06vw,19px);line-height:1.44;color:var(--ink);
+    font-size:var(--editor-prose);line-height:1.5;color:var(--ink);
   }
   & .case-ui .version-editor .marked-prose mark {
-    --number-col:clamp(40px,3.75vw,65px);
-    margin:0;min-height:54px;padding:10px 8px 10px calc(var(--number-col) + 11px);
+    --number-col:clamp(40px,3vw,50px);
+    margin:0;min-height:44px;padding:8px 8px 8px calc(var(--number-col) + 10px);
     border-bottom:1px solid var(--ed-line);color:var(--ink);background:transparent;
     border-radius:0;box-shadow:none;
   }
   & .case-ui .version-editor .marked-prose mark::before {
     inset:0 auto 0 0;display:grid;place-items:center;width:var(--number-col);
     border-right:1px solid var(--ed-line);color:var(--ink);
-    font:800 clamp(15px,1.27vw,21px)/1 var(--mono);
+    font:700 14px/1 var(--mono);
   }
   & .case-ui .version-editor .marked-prose mark:is(:hover,[data-related]) {
     box-shadow:inset 3px 0 var(--green);background:var(--ed-tint);
@@ -408,19 +405,19 @@ html:root[data-theme="structure"] {
     box-shadow:inset 4px 0 var(--green);background:var(--ed-emphasis);
   }
   & .case-ui .version-editor .marked-prose mark:is([aria-current],[data-related])::before { color:var(--red) }
-  & .version-tabs { margin:10px 5px;max-width:none }
+  & .version-tabs { margin:7px 5px;max-width:none }
   & .version-tabs button {
-    border-color:var(--ink);font-size:clamp(15px,1.23vw,21px);font-weight:800;background:var(--paper);
+    border-color:var(--ink);font-size:14px;font-weight:700;background:var(--paper);
   }
   & .version-tabs button[aria-pressed=true] { color:var(--paper);background:var(--ink);border-color:var(--ink) }
   & .case-ui .version-editor :is(.case-unit-list,.version-relations) {
     margin:0 4px;border-top-color:var(--ed-line);
   }
   & .case-ui .version-editor .case-unit:has(.unit-label) {
-    min-height:55px;padding:0;gap:0;border-color:var(--ed-line);
+    min-height:46px;padding:0;gap:0;border-color:var(--ed-line);
   }
   & .case-ui .version-editor .version-relations li {
-    min-height:55px;padding:0;gap:5px;border-color:var(--ed-line);
+    min-height:46px;padding:0;gap:5px;border-color:var(--ed-line);
   }
   & .version-editor .version-relations .unit-locate { align-self:stretch;padding:0 }
   & .version-editor .version-relations .unit-locate b {
@@ -434,11 +431,11 @@ html:root[data-theme="structure"] {
   }
   & .version-editor .unit-locate :is(b,.unit-label) {
     display:grid;place-items:center;padding:4px;border:0;color:var(--ink);max-width:none;
-    font:800 clamp(14px,1.14vw,19px)/1.35 var(--mono);background:transparent;
+    font:700 14px/1.35 var(--mono);background:transparent;
   }
   & .version-editor .case-unit:has(.unit-label) :is(b,.unit-label) { border-right:1px solid var(--border) }
   & .version-editor .case-unit .unit-text {
-    align-self:center;margin:7px 8px;font-size:clamp(14px,1.02vw,17px);
+    align-self:center;margin:6px 8px;font-size:14px;
     font-family:var(--serif);font-weight:500;line-height:1.44;
   }
   & .case-ui .version-editor :is(.case-unit,.version-relations li)[aria-current=true] {
@@ -447,11 +444,11 @@ html:root[data-theme="structure"] {
   & .case-ui .version-editor [aria-current=true] .unit-locate :is(b,.unit-label,.unit-text,code) {
     color:var(--red);background:transparent;
   }
-  & .case-ui .version-editor .version-form { padding:9px 5px;border:0 }
+  & .case-ui .version-editor .version-form { padding:7px 5px;border:0 }
   & .case-ui .version-editor .version-form>summary {
     display:flex;align-items:center;justify-content:space-between;gap:8px;
     padding:7px 15px 7px 0;background:var(--green);color:var(--on-accent);
-    font:800 clamp(15px,1.22vw,21px)/1.45 var(--ui-font);
+    font:700 14px/1.45 var(--ui-font);min-height:36px;
   }
   & .version-form>summary::before { content:"";width:2.9em;height:1.45em;background:var(--ed-bars) }
   & .version-form>summary::after {
@@ -460,10 +457,10 @@ html:root[data-theme="structure"] {
   }
   & .version-form[open]>summary::after { transform:rotate(90deg) }
   & .version-summary {
-    border-block:3px solid var(--ink);padding:6px 11px;margin-top:13px;
-    color:var(--ink);font:700 clamp(14px,1.17vw,19px)/1.5 var(--ui-font);
+    border-block:3px solid var(--ink);padding:4px 11px;margin-top:9px;
+    color:var(--ink);font:600 14px/1.5 var(--ui-font);
   }
-  & .version-summary>span:first-child { font-size:1.2em;font-weight:900 }
+  & .version-summary>span:first-child { font-size:15px;font-weight:700 }
   & .version-summary>span:first-child::before { margin-right:.6em;vertical-align:-.26em }
   & .version-summary details:not([open]) { padding-inline:1.5vw;border-inline:1.5px solid var(--ink) }
   & .version-summary summary { color:var(--ink) }
@@ -475,7 +472,7 @@ html:root[data-theme="structure"] {
   /* Square registers and a red selection distinguish edit controls from the
      publication diagram, which always retains the colors in its SVG. */
   & .graph-editor,& .ge-toolbar,& .ge-zoom,& .ge-overview { background:var(--paper) }
-  & .ge-toolbar { gap:0;flex-wrap:wrap;padding:9px 7px }
+  & .ge-toolbar { gap:0;flex-wrap:wrap;padding:6px 7px }
   & .ge-toolbar .ge-button,& .ge-toolbar select.ge-type,& .ge-zoom .ge-button {
     border:1px solid var(--ink);margin-left:-1px;color:var(--ink);font-weight:700;background:var(--paper);
   }
@@ -483,7 +480,7 @@ html:root[data-theme="structure"] {
   & .ge-toolbar [aria-label="图上操作说明"] { margin-left:-1px }
   & .ge-toolbar select.ge-type { width:auto;min-width:78px;flex:1.8 }
   & .ge-tabs,& .ge-overview { border-color:var(--ink) }
-  & .ge-tabs .ge-button { font-size:clamp(13px,.98vw,17px);font-weight:700 }
+  & .ge-tabs .ge-button { font-size:14px;font-weight:600 }
   @container graph-space (min-width:520px) {
     & .ge-toolbar .ge-button { min-height:38px;padding-inline:7px;gap:.5em;font-size:14px }
     & .ge-toolbar select.ge-type { min-height:38px }
@@ -494,7 +491,7 @@ html:root[data-theme="structure"] {
     & .ge-toolbar [aria-label="吸附对齐"]::after { content:"吸附" }
   }
   @container graph-space (max-width:455px) {
-    & .graph-editor .ge-heading h3 { font-size:18px;gap:.35em }
+    & .graph-editor .ge-heading h3 { font-size:16px;gap:.35em }
     & .graph-editor .ge-heading h3::before { width:1.55em;height:1.1em }
     & .ge-tabs .ge-button { font-size:13px;padding-inline:6px }
   }
@@ -503,12 +500,11 @@ html:root[data-theme="structure"] {
     & .ge-tabs .ge-button { font-size:12px;padding-inline:5px }
   }
   @container annotation-column (max-width:295px) {
-    & .case-ui .version-editor .annotation-pane>h3 { font-size:18px }
-    & .version-editor .unit-locate :is(b,.unit-label) { font-size:14px }
+    & .case-ui .version-editor .annotation-pane>h3 { font-size:16px }
     & .version-editor .case-unit:has(.unit-label) .unit-locate {
       grid-template-columns:39px 48px minmax(0,1fr);
     }
-    & .version-tabs button { font-size:14px;padding-inline:3px }
+    & .version-tabs button { padding-inline:3px }
   }
   & .ge-zoom { padding:0;border:none;gap:0 }
   & :is(.ge-toolbar,.ge-zoom,.ge-heading) .ge-divider { display:none }
@@ -522,7 +518,7 @@ html:root[data-theme="structure"] {
   & .graph-editor-plane .edge-A { stroke:var(--green);stroke-dasharray:4 3 }
   & .graph-editor-plane .ge-edge.is-active { stroke-width:2.6 }
   & .graph-object rect { fill:var(--paper);rx:0;stroke:var(--ink);stroke-width:2.4 }
-  & .graph-object text { fill:var(--ink);font:800 15px/1 var(--ui-font) }
+  & .graph-object text { fill:var(--ink);font:700 14px/1 var(--ui-font) }
   & .graph-object.relation rect { fill:var(--paper);stroke:var(--ink);rx:9px;ry:9px }
   & .graph-object.relation:not(.keep-ports) rect { y:-35px;height:70px;rx:38px;ry:38px }
   & .graph-object[data-trace=unrelated] rect { fill:var(--paper);stroke:var(--ed-line) }

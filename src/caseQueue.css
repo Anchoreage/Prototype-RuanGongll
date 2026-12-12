@@ -1,8 +1,8 @@
-.dashboard { display:grid;gap:clamp(16px,1.55vw,26px);grid-template-columns:minmax(0,1fr);font-size:clamp(14px,1vw,17px) }
+.dashboard { display:grid;gap:clamp(16px,1.55vw,26px);grid-template-columns:minmax(0,1fr);font-size:14px }
 .dashboard>.case-bar { padding:4px 2px 0 8px }
 .dashboard>.case-bar .button { min-height:42px;padding-inline:18px;font-size:inherit }
-.dashboard h2 { font-size:clamp(21px,1.55vw,26px) }
-.overview-numbers { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:clamp(14px,1.35vw,23px) 0 }
+.dashboard h2 { font-size:var(--section-title) }
+.overview-numbers { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:clamp(12px,1.1vw,18px) 0 }
 .overview-numbers button {
   display:flex;gap:clamp(12px,1.55vw,28px);align-items:center;padding:0 clamp(15px,3vw,52px);
   text-align:left;background:white;border:0;white-space:nowrap;min-width:0;
@@ -10,8 +10,8 @@
 .overview-numbers button+button { border-left:1px solid var(--border) }
 .overview-numbers button:hover { color:var(--green) }
 .overview-numbers button:hover>span { background:#dbece3 }
-.overview-numbers button>span { display:grid;place-items:center;color:var(--green);background:#edf6f0;width:clamp(48px,4.5vw,74px);aspect-ratio:1;border-radius:10px }
-.overview-numbers strong { display:block;font:700 clamp(30px,2.4vw,40px)/1.12 var(--serif);margin-top:4px }
+.overview-numbers button>span { display:grid;place-items:center;color:var(--green);background:#edf6f0;width:clamp(44px,3.6vw,56px);aspect-ratio:1;border-radius:10px }
+.overview-numbers strong { display:block;font:700 clamp(23px,1.8vw,28px)/1.12 var(--serif);margin-top:4px }
 .overview-block { padding:14px clamp(12px,1.26vw,22px) 18px }
 .overview-block>.case-bar { margin:0 2px 12px }
 .studio-table { overflow:auto;max-width:100% }
@@ -53,7 +53,7 @@
   .dashboard>.case-bar .button { min-height:38px;padding-inline:12px }
   .overview-numbers { grid-template-columns:1fr 1fr;row-gap:18px }
   .overview-numbers button:nth-child(3) { border:0 }
-  .overview-numbers strong { font-size:25px }
+  .overview-numbers strong { font-size:21px }
   .overview-numbers button>span { width:40px }
   .overview-numbers svg { width:24px }
   .case-ui .directory { padding:12px }
@@ -64,7 +64,7 @@
   .mobile-order { display:block }
   .dashboard .studio-table tr { display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;border-top:1px solid var(--border);padding:10px 2px }
   .dashboard .studio-table td { padding:0;border:0;font-size:13px;color:var(--muted);width:auto }
-  .dashboard .studio-table td:first-child { width:100%;font-size:15px;color:var(--ink) }
+  .dashboard .studio-table td:first-child { width:100%;font-size:14px;color:var(--ink) }
   .dashboard .studio-table td:last-child { margin-left:auto }
   .table-title { gap:7px }
 }

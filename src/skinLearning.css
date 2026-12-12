@@ -126,7 +126,7 @@ html[data-theme]:not([data-theme='classic']) {
   /* 练习流程和指南 */
   & .workflow-journey li { color:var(--muted) }
   & .workflow-journey .stage-number {
-    font:600 15px var(--mono);
+    font:600 14px var(--mono);
     border:1px solid var(--border);
     border-radius:var(--learn-radius);
     background:var(--surface);
