@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
 import {button,field,runBrowserCheck} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
@@ -8,13 +9,15 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const raw='正文\r\n本院认为，'+expected+'\n依照有关规定，判决如下：\n附文。';
   const file={name:'合同纠纷.txt',mimeType:'text/plain',buffer:Buffer.from(raw)};
   await button(p,'创建案件').click();
-  if(process.env.QA_DOCUMENTS){
+  {
+    const fixtures=process.env.QA_DOCUMENTS || fileURLToPath(new URL('../../tests/fixtures',import.meta.url));
     for(const [name,end] of [['参考案例.docx','法院依法作出如上判决。'],['十页合成文书.pdf','第10页末句，应按照约定履行。']]){
-      await field(p,'从文书导入').setInputFiles(process.env.QA_DOCUMENTS+'/'+name);
+      const start=performance.now();
+      await field(p,'从文书导入').setInputFiles(fixtures+'/'+name);
       await p.waitForFunction(name=>document.querySelector('[aria-label="文书来源"]')?.value===name,name);
       const text=await field(p,'裁判理由').inputValue();
       assert.ok(text.endsWith(end),text.slice(-60));
-      console.log(name,text.length);
+      console.log(name,text.length,'UTF-16 units',Math.round(performance.now()-start),'ms');
     }
   }
   await field(p,'从文书导入').setInputFiles(file);

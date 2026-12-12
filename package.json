@@ -4,7 +4,15 @@
   "private": true,
   "type": "module",
   "engines": {"node": "^22.13.0 || >=24.0.0"},
-  "scripts": {"start": "node tools/serve.cjs", "dev": "vite --host 127.0.0.1", "build": "vite build", "preview": "vite preview --host 127.0.0.1", "test": "node --test"},
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test",
+    "test:browser": "node tools/acceptance/run.mjs",
+    "check:deps": "node tools/analyze_dependencies.mjs --check"
+  },
   "dependencies": {"react": "^19.1.1", "react-dom": "^19.1.1", "fflate": "^0.8.2", "pdfjs-dist": "6.2.108"},
   "devDependencies": {"vite": "^7.1.7"}
 }
