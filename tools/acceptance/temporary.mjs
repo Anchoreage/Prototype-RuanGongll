@@ -41,6 +41,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   for (const start of [0,4,6]) await add(start);
   await click('完成切割，开始标注');
   for (const [i,label] of ['SF','SF','SF','SM'].entries()) await field(p,'p'+(i+1)+' 标签').selectOption(label);
+  await p.getByText('表单建关系',{exact:true}).click();
   await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({index:4});
   await click('加入关系');await click('返回修改切割');
   await click('恢复题面原文');

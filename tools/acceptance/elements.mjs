@@ -30,16 +30,18 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(t,'使用所选文字').click();
   assert.equal(await field(t,'裁判理由').inputValue(),second);
   await button(t,'恢复初始范围').click();
+  await button(t,'下一步，分派人员').click();
   for(const [name,actor] of [['标注员 A',a],['标注员 B',b],['裁定者',reviewer]]) {
     await field(t,name).selectOption(actor.id);
   }
+  await button(t,'下一步，核对分派').click();
   const created=await post(t,'创建并分配','/cases');
   assert.equal(created.text,text);
   assert.ok(!created.original);
   const path='/cases/'+created.id;
   const read=async actor=>(await api(path,actor)).case;
   async function open(p) {
-    await button(p,'打开案件').click();
+    await p.locator('[data-open-case]').click();
     await p.getByRole('heading',{name:created.title,exact:true}).waitFor();
   }
   async function cut(actor) {
@@ -134,7 +136,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
 
   for(const [p,reverse] of [[x,true],[y,false]]) {
     await button(p,'刷新案件').click();
-    await field(p,'关系类型').selectOption('S');
+    await p.getByText('表单建关系',{exact:true}).click();
+  await field(p,'关系类型').selectOption('S');
     if (reverse) {
       const pane=p.locator('.panes-graph');
       assert.deepEqual(await pane.locator('.marked-prose mark').allTextContents(),[first,second]);

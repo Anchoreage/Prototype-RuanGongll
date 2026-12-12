@@ -16,7 +16,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   }
   async function open(user) {
     const p=await pageFor(user,'cases');
-    await button(p,'打开案件').click();
+    await p.locator('[data-open-case]').click();
     await p.getByRole('heading',{name:title,exact:true}).waitFor();
     return p;
   }
@@ -28,6 +28,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   }
   for (const author of [a,b])await action(author,'cuts',{spans,submit:true});
   const leader=await open(owner);
+  await button(leader,'案件信息').click();
   await leader.getByText(/裁定者待分配/).first().waitFor();
   await button(leader,'调整参与人').click();
   for (const user of [first,second])await field(leader,'裁定者 '+user.username).check();

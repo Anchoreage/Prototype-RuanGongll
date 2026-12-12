@@ -50,10 +50,12 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   await captureEvidence(t.getByRole('heading',{name:'学生作业进度'}).locator('..'),'十案作业进度');
   console.log('PASS  十案逐一发布、分派给两名学生、十份独立标准反馈、进度区分已交与作答中');
 
-  await button(t,'案件协作').click();
+  await button(t,'案件管理').click();
   await button(t,'批量导入与分派').click();
   await field(t,'选择多份文书').setInputFiles(['甲案','乙案'].map(name=>({name:name+'.txt',mimeType:'text/plain',buffer:Buffer.from(name+'\n本院认为，双方已经达成合意。')})));
+  await button(t,'下一步，分派人员').click();
   for(const [name,value] of [['批量标注员 A',a.id],['批量标注员 B',b.id],['批量裁定者',teacher.id]])await field(t,name).selectOption(value);
+  await button(t,'下一步，核对分派').click();
   await button(t,'分派全部 2 份文书').click();
   await t.getByText('已分派 2 份文书。').waitFor();
   assert.equal((await api('/cases',a)).cases.length,2);

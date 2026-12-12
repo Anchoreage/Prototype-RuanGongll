@@ -20,14 +20,16 @@ for(const pages of [2,10])await runBrowserCheck(async({account,api,pageFor})=>{
   const elapsed=Math.round(performance.now()-begin);
   if(pages===10)assert.equal(text.length,9223);
   assert.ok(text.endsWith(pages===10?'第10页末句，应按照约定履行。':'第2页第30段，双方签署的合同已经履行，相关证明材料已提交。'));
+  await button(t,'下一步，分派人员').click();
   await field(t,'标注模式').selectOption('one');
   await field(t,'标注员 A').selectOption(a.id);await field(t,'裁定者').selectOption(teacher.id);
+  await button(t,'下一步，核对分派').click();
   const created=t.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/cases'));
   await button(t,'创建并分配').click();
   const item=(await (await created).json()).case;
   const spans=Array.from(text.matchAll(/[^。\s][^。]*。/gu),m=>({start:m.index,end:m.index+m[0].length}));
   assert.equal(spans.length,30*pages);
-  const p=await pageFor(a,'cases');await button(p,'打开案件').click();
+  const p=await pageFor(a,'cases');await p.locator('[data-open-case]').click();
   const source=field(p,'裁判理由原文');
   for(const span of [spans[0],spans.at(-1)]){
     await source.evaluate((el,{start,end})=>{el.focus();el.setSelectionRange(start,end);},span);
@@ -49,7 +51,7 @@ for(const pages of [2,10])await runBrowserCheck(async({account,api,pageFor})=>{
   await act(teacher,'finalize',{sourceUserId:a.id,reason:'长文负载测试，仅测试坐标及输出稳定性'});
   // The case account lives in session storage. Preferences may be blocked.
   await t.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError');}}));
-  await t.reload();await button(t,'打开案件').click();
+  await t.reload();await t.locator('[data-open-case]').click();
   await t.locator('.case-figures figure').nth(pages-1).waitFor();
   const stamp=performance.now(),dl=t.waitForEvent('download');
   await button(t,'下载定稿成果包').click();

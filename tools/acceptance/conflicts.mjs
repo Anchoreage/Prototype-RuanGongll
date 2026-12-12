@@ -30,7 +30,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   }
   async function open(actor){
     const p=await pageFor(actor,'cases');
-    await button(p,'打开案件').click();
+    await p.locator('[data-open-case]').click();
     await field(p,'裁判理由原文').waitFor();
     return p;
   }
@@ -56,6 +56,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await api('/teaching/assign',t,{userIds:[a.id],standardIds:[s.id]});
   await api(route+'/claim',a,{});
   for (const p of [x,y]){
+    if(p===y)p.once('dialog',d=>d.accept());
+    await button(p,'返回案件列表').click();
     await button(p,'教学任务').click();
     await button(p,'继续作业').click();
     await field(p,'裁判理由原文').waitFor();

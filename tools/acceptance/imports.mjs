@@ -29,6 +29,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await field(p,'裁判理由').inputValue(),'综上，合同有效。');
   await button(p,'恢复初始范围').click();
   assert.equal(await field(p,'裁判理由').inputValue(),expected);
+  p.once('dialog',d=>d.accept());
   await button(p,'教学任务').click();await button(p,'管理教学样例').click();
   await field(p,'批量选择文书或定稿文件').setInputFiles(file);
   await p.locator('summary').filter({hasText:'合同纠纷'}).click();

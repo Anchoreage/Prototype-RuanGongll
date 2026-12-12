@@ -20,10 +20,12 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(p,'发布新版本').click();
   await p.getByText(/已发布 v2.0/).waitFor();
   await button(p,'返回案件列表').click();await button(p,'创建案件').click();
-  await field(p,'指南版本').selectOption('v2.0');
   await field(p,'案件名称').fill('版本冻结验证');await field(p,'裁判理由').fill('甲已付款。债务已清偿。');
+  await button(p,'下一步，分派人员').click();
+  await field(p,'指南版本').selectOption('v2.0');
   await field(p,'标注模式').selectOption('one');
   await field(p,'标注员 A').selectOption(a.id);await field(p,'裁定者').selectOption(t.id);
+  await button(p,'下一步，核对分派').click();
   const created=p.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/cases'));
   await button(p,'创建并分配').click();
   const item=(await (await created).json()).case;
@@ -39,7 +41,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   }
   const spans=[{start:0,end:5},{start:5,end:item.text.length}];
   await act(a,'cuts',{spans,submit:true});await act(t,'unify',{spans});
-  const q=await pageFor(a,'cases');await button(q,'打开案件').click();
+  const q=await pageFor(a,'cases');await q.locator('[data-open-case]').click();
   await field(q,'p1 标签').selectOption('PAID');await field(q,'p2 标签').selectOption('SM');
   await button(q,'提交要素标注').click();
   await field(q,'p1 标签').waitFor({state:'detached'});
@@ -53,7 +55,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(q,'提交独立标注').click();await q.getByText(/独立标注已提交/).first().waitFor();
   revision=(await api(path,t)).case.revision;
   await act(t,'finalize',{sourceUserId:a.id,reason:'冻结版本检查'});
-  await p.reload();await button(p,'打开案件').click();
+  await p.reload();await p.locator('[data-open-case]').click();
   const dl=p.waitForEvent('download');await button(p,'下载定稿成果包').click();
   const zip=unzipSync(await readFile(await(await dl).path()));
   const record=JSON.parse(strFromU8(zip['result.json']));

@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import {button,field,captureEvidence,runBrowserCheck} from './session.mjs';
+
+await runBrowserCheck(async ({account,api,pageFor})=>{
+  const teacher=await account('裁定复核'),a=await account('审查甲'),b=await account('审查乙'),c=await account('审查丙');
+  const authors=[a,b,c];
+  const texts=['甲乙双方已签字。','双方已实际履行。','故本案合同成立。','甲主张合同未成立。'];
+  const text=texts.join('\n');
+  const spans=texts.map(s=>({start:text.indexOf(s),end:text.indexOf(s)+s.length}));
+  const directed=(id,type,start,target)=>({id,type,sources:[start],target});
+  const props=(prefix,labels)=>spans.map((span,i)=>({...span,id:prefix+(i+1),label:labels[i]}));
+  const versions=[
+    {props:props('a',['SF','SF','SM','SM']),rels:[directed('x','S','a1','a2'),directed('y','S','a1','a3')]},
+    {props:props('b',['GF','SF','SM','SM']),rels:[
+      directed('x','S','b2','b1'),{id:'y',type:'J',sources:['b2','b1'],target:null},
+      directed('z','S','y','b3'),directed('t','A','b4','z')]},
+    {props:props('c',['SF','IS','SM','SM']),rels:[]}
+  ];
+  let item=(await api('/cases',teacher,{title:'合同成立争议 · 三稿裁定',type:'普通裁判文书',text,
+    reviewerIds:[teacher.id],annotatorIds:authors.map(user=>user.id)})).case;
+  const path='/cases/'+item.id;
+  async function action(actor,name,input) {
+    item=(await api(path+'/'+name,actor,{...input,revision:item.revision})).case;
+  }
+  for(const actor of authors)await action(actor,'cuts',{spans,submit:true});
+  await action(teacher,'unify',{spans});
+  for(const [i,actor] of authors.entries())await action(actor,'elements',{props:versions[i].props,submit:true});
+  await action(teacher,'approve-elements',{});
+  for(const [i,actor] of authors.entries())await action(actor,'annotations',{...versions[i],submit:true});
+  assert.equal(item.stage,'review');
+  const page=await pageFor(teacher,'cases');
+  async function post(name,action) {
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api'+path+'/'+action),
+      button(page,name).click()
+    ]);
+    const result=await response.json();
+    assert.ok(response.ok(),name+' '+(result.error||response.status()));
+    item=result.case;
+  }
+  await page.locator('[data-open-case="'+item.id+'"]').first().click();
+  const table=page.getByRole('table',{name:'独立提交对照'});
+  await table.waitFor();
+  await field(page,'退回标注员 C 的关系稿').check();
+  assert.ok(await button(page,'退回关系并反馈').isDisabled());
+  await field(page,'裁定理由').fill('请复查没有关系的理由。');
+  await post('退回关系并反馈','return-annotations');
+  assert.equal(item.annotations[a.id].submitted,true);
+  assert.equal(item.annotations[b.id].submitted,true);
+  assert.equal(item.stage,'annotate');
+  await action(c,'annotations',{...versions[2],submit:true});
+  await button(page,'刷新案件').click();
+  await table.waitFor();
+
+  await field(page,'右侧版本').selectOption(c.id);
+  await button(page,'采纳版本 C 的 p2').click();
+  await page.locator('.rv-footer [role="alert"]').filter({hasText:'非命题'}).waitFor();
+  assert.equal(await page.locator('.rv-editor').count(),0);
+  await field(page,'右侧版本').selectOption(b.id);
+  await button(page,'互换左右版本').click();
+  assert.equal(await field(page,'左侧版本').inputValue(),b.id);
+  await button(page,'互换左右版本').click();
+  await field(page,'只看差异').check();
+  assert.equal(await table.locator('tbody tr').count(),6);
+  await button(page,'采用版本 A').click();
+  await button(page,'采纳版本 B 的 p1').click();
+  assert.equal(await field(page,'p1 标签').inputValue(),'GF');
+  await button(page,'撤销上次采纳').click();
+  await button(page,'下一处差异').click();
+  assert.equal(await table.locator('tr[aria-current=true]').getAttribute('data-kind'),'direction');
+  assert.deepEqual(await page.locator('.rv-original mark').allTextContents(),texts.slice(0,2));
+  const images=page.locator('.rv-figure img');
+  assert.equal(await images.count(),2);
+  for(const url of await images.evaluateAll(list=>list.map(img=>img.src)))assert.match(decodeURIComponent(url),/#a15812/);
+  await page.locator('.rv-review').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await captureEvidence(page.locator('.rv-review'),'裁定方向差异与原文图示');
+  await button(page,'采纳版本 B 的 r1').click();
+  await button(page,'定位 r4 单方关系').click();
+  await button(page,'采纳版本 B 的 r4').click();
+  assert.equal(await field(page,'p1 标签').inputValue(),'SF');
+  await page.setViewportSize({width:390,height:840});
+  assert.ok(await page.locator('.rv-review').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1365,height:920});
+  await field(page,'裁定理由').fill('采用甲的要素和独有支持关系，采纳乙的方向与反对关系。');
+  await post('确认定稿并锁定','finalize');
+  assert.equal(item.stage,'final');
+  assert.equal(item.final.choice,'relabel');
+  assert.equal(item.final.sourceUserId,null);
+  assert.deepEqual(item.final.props,versions[0].props);
+  const [first,second,joint,support,attack]=item.final.rels;
+  assert.equal(item.final.rels.length,5);
+  assert.deepEqual(first,directed('x','S','a2','a1'));
+  assert.deepEqual(second,versions[0].rels[1]);
+  assert.equal(joint.type,'J');
+  assert.deepEqual(joint.sources,['a1','a2']);
+  assert.deepEqual(support,directed(support.id,'S',joint.id,'a3'));
+  assert.deepEqual(attack,directed(attack.id,'A','a4',support.id));
+  assert.deepEqual((await api(path,teacher)).case.final,item.final);
+  console.log('PASS  三稿互换、定向退回、差异定位、无效要素拦截、跨稿采纳与嵌套重标');
+});

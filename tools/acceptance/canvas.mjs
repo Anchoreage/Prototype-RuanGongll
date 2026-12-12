@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
+import {runBrowserCheck,button,captureEvidence} from './session.mjs';
+
+await runBrowserCheck(async ({api,account,pageFor})=>{
+  const reviewer=await account('画布裁定者'),writer=await account('画布标注员');
+  let current=(await api('/cases',reviewer,{title:sample.title,type:'普通裁判文书',text:sample.text,
+    annotatorIds:[writer.id],reviewerId:reviewer.id})).case;
+  const path='/cases/'+current.id;
+  async function post(who,action,body){
+    current=(await api(path+'/'+action,who,{...body,revision:current.revision})).case;
+  }
+  const spans=sample.props.map(({start,end})=>({start,end}));
+  await post(writer,'cuts',{spans,submit:true});
+  await post(reviewer,'unify',{spans});
+  await post(writer,'elements',{props:sample.props,submit:true});
+  await post(reviewer,'approve-elements',{});
+  await post(writer,'annotations',{props:sample.props,rels:sample.rels,submit:false});
+  const p=await pageFor(writer,'cases');
+  await p.locator('[data-open-case]').click();
+  const editor=p.getByRole('region',{name:'图上编辑关系'});
+  const node=n=>button(editor,'图节点 '+n);
+  const surface=editor.locator('.graph-editor-scroll');
+  await node('p4').hover();
+  const p4=sample.props[3];
+  assert.ok((await editor.getByRole('tooltip').textContent()).includes(sample.text.slice(p4.start,p4.end)));
+  await node('p4').press('Enter');
+  assert.equal(await node('p4').getAttribute('data-trace'),'current');
+  assert.equal(await node('r1').getAttribute('data-trace'),'downstream');
+  assert.equal(await node('p10').getAttribute('data-trace'),'unrelated');
+  await node('p4').press('Escape');
+  await button(editor,'选择图中关系修改').click();
+  await node('r1').press('Enter');
+  assert.equal(await node('p4').getAttribute('data-trace'),'upstream');
+  assert.equal(await node('r2').getAttribute('data-trace'),'downstream');
+  await node('r1').press('Escape');
+  await surface.press('f');
+  assert.ok(await surface.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1));
+  await surface.press('0');await button(editor,'100%').waitFor();
+  const overview=editor.locator('.ge-overview');
+  await surface.evaluate(el=>el.scrollTo(0,0));
+  await overview.press('ArrowRight');
+  assert.ok(await surface.evaluate(el=>el.scrollLeft)>0);
+  await button(editor,'吸附对齐').click();
+  assert.equal(await button(editor,'吸附对齐').getAttribute('aria-pressed'),'false');
+  await surface.press('l');
+  await button(editor,'返回连线').waitFor();
+  await surface.press('l');
+  await button(editor,'指南标准图').click();
+  await editor.getByRole('img',{name:'论证图 1'}).waitFor();
+  await button(editor,'下一幅论证图').click();
+  await editor.getByRole('img',{name:'论证图 2'}).waitFor();
+  await button(editor,'编辑视图').click();
+  await button(editor,'全屏').click();
+  await button(editor,'退出全屏').waitFor();
+  await button(editor,'适应画布').click();
+  await captureEvidence(editor,'全屏编辑视图');
+  await button(editor,'退出全屏').click();
+  await button(editor,'全屏').waitFor();
+  await node('r1').waitFor();
+  const snapshot=(await api(path,writer)).case;
+  assert.deepEqual(snapshot.annotations[writer.id].rels,sample.rels);
+  assert.equal(snapshot.revision,current.revision);
+  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图与全屏保留草稿');
+});

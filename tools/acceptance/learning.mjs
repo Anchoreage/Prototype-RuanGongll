@@ -35,7 +35,7 @@ async function markFact(p,span) {
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('学习练习验收'),'cases');
   await p.getByRole('heading',{name:'我的案件'}).waitFor();
-  await button(p,'学习工作台').click();
+  await button(p,'独立练习').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   const start=button(p,'开始试标');
   assert.ok(await start.isDisabled());

@@ -7,7 +7,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const annotators=[await account('甲'),await account('乙')];
   await finalizeExample({api,teacher,annotators,example});
   const t=await pageFor(teacher,'cases');
-  await button(t,'打开案件').click();
+  await t.locator('[data-open-case]').click();
   assert.ok(await button(t,'确认发布教学标准').isDisabled());
   await t.getByRole('checkbox',{name:/已核对定稿/}).check();
   await button(t,'确认发布教学标准').click();
@@ -23,6 +23,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   }
   await button(p,'完成切割，开始标注').click();
   for(const [index,label] of ['GM-L','SF','GM-L'].entries()) await field(p,'p'+(index+1)+' 标签').selectOption(label);
+  await p.getByText('表单建关系',{exact:true}).click();
   const source=field(p,'起点'), target=field(p,'终点');
   await source.selectOption({index:2});await target.selectOption({index:3});
   await button(p,'加入关系').click();

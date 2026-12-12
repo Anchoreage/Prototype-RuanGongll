@@ -18,7 +18,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await act(b,'annotations',{props:example.props,rels:example.rels,submit:true});
   await act(a,'annotations',{props:example.props,rels:[],submit:false});
   const p=await pageFor(a,'cases');
-  await button(p,'打开案件').click();
+  await p.locator('[data-open-case]').click();
   const editor=p.getByRole('region',{name:'图上编辑关系'});
   const node=name=>editor.getByRole('button',{name:'图节点 '+name,exact:true});
   async function drag(from,to){
@@ -59,7 +59,8 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await captureEvidence(editor,'图上改关系');
   await captureEvidence(p.locator('.panes-graph'),'原文标注图示三栏');
   await button(p,'保存标注草稿').click();await p.getByText('标注草稿已保存。',{exact:true}).waitFor();
-  await p.reload();await button(p,'打开案件').click();
+  await p.reload();await p.locator('[data-open-case]').click();
+  await button(p,'关系 1').click();
   await p.locator('.case-list code').filter({hasText:'S(p7, p8)'}).waitFor();
   assert.equal(await node('r1').getAttribute('data-node-id'),id);
   assert.equal(await at(),moved);
@@ -68,7 +69,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await button(p,'提交独立标注').click();
   await p.getByText(/独立标注已提交/).first().waitFor();
   const t=await pageFor(reviewer,'cases');
-  await button(t,'打开案件').click();await button(t,'采用版本 A').click();
+  await t.locator('[data-open-case]').click();await button(t,'采用版本 A').click();
   await t.getByLabel('裁定理由',{exact:true}).fill('课程图编辑验收，保留甲的端点修改');
   await button(t,'确认定稿并锁定').click();
   await button(t.locator('.diagram-view').first(),'放大').click();

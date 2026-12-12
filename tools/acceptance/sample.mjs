@@ -23,7 +23,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await act(a,'annotations',{props,rels,submit:true});
   await act(b,'annotations',{props,rels:rels.slice(0,-1),submit:true});
   const t=await pageFor(reviewer,'cases');
-  await button(t,'打开案件').click();await button(t,'采用版本 A').click();
+  await t.locator('[data-open-case]').click();await button(t,'采用版本 A').click();
   await field(t,'裁定理由').fill('对照修订版指南表 10 与图示，采纳甲的完整关系，保留 p11 对 p13 的支持。此案为自动化流程验收样例。');
   await button(t,'确认定稿并锁定').click();
   await t.getByRole('heading',{name:'定稿与导出'}).waitFor();
@@ -44,7 +44,9 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await field(t,'从文书导入').setInputFiles({name,mimeType:'application/zip',buffer:bytes});
   await t.waitForFunction(title=>document.querySelector('[aria-label="案件名称"]')?.value===title,title);
   assert.equal(await field(t,'裁判理由').inputValue(),text);
+  await button(t,'下一步，分派人员').click();
   for(const [name,actor] of [['标注员 A',a],['标注员 B',b],['裁定者',reviewer]])await field(t,name).selectOption(actor.id);
+  await button(t,'下一步，核对分派').click();
   await button(t,'创建并分配').click();
   await t.getByRole('heading',{name:'审查切割结果'}).waitFor();
   const {cases}=await api('/cases',reviewer);

@@ -10,6 +10,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     buffer:Buffer.from((i===2?'【裁判要旨】\n双方合意。\n【裁判理由】\n':'本院认为，')+'双方已签字。')
   }));
   await field(creator,'选择多份文书').setInputFiles(files);
+  await button(creator,'下一步，分派人员').click();
   await field(creator,'按案例类型分派').check();
   for (const [name,id] of [['普通裁判文书标注员 A',a.id],['普通裁判文书标注员 B',b.id],['普通裁判文书裁定者',owner.id]]) {
     await field(creator,name).selectOption(id);
@@ -19,6 +20,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await field(creator,'参考案例标注模式').selectOption('one');
   await field(creator,'参考案例标注员 A').selectOption(a.id);
   await field(creator,'参考案例裁定者').selectOption('later');
+  await button(creator,'下一步，核对分派').click();
   await button(creator,'分派全部 3 份文书').click();
   await creator.getByText('已分派 3 份文书。').waitFor();
   const list=async user=>(await api('/cases',user)).cases;
