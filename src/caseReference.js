@@ -1,3 +1,4 @@
+import {guideSnapshot} from './guideSchema.js';
 import {validateRelations} from './annotationRules.js';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -18,8 +19,10 @@ export function validCaseMetadata(value) {
 // Older v1 exports only recorded the reviewer and the submitted versions.
 // Keep their IDs even when an optional provenance list is incomplete.
 export function finalParticipants(record) {
-  const {creatorId,sourceMembers=[],final}=record;
+  const {creatorId,sourceMembers=[],final,memberHistory=[]}=record;
   return [...new Set([final.reviewerId,...final.submittedVersions.map(v=>v.userId),
+    ...(record.reviewerIds||[]),...(record.formerMemberIds||[]),
+    ...memberHistory.flatMap(h=>[...h.before.annotatorIds,...h.before.reviewerIds]),
     ...(creatorId ? [creatorId] : []),...sourceMembers])];
 }
 
@@ -27,6 +30,40 @@ function guideCodes(list) {
   if (!Array.isArray(list) || list.some(item => !object(item) || !text(item.code,100) || !text(item.name,500))) return null;
   const codes = new Set(list.map(item => item.code));
   return codes.size === list.length ? codes : null;
+}
+
+const validId=id=>text(id,100) && id===id.trim();
+const idList=ids=>Array.isArray(ids) && ids.every(validId) && new Set(ids).size===ids.length;
+const validTeam=team=>object(team) && idList(team.annotatorIds) && team.annotatorIds.length &&
+  idList(team.reviewerIds) && !team.annotatorIds.some(id=>team.reviewerIds.includes(id));
+const sameList=(a,b)=>a.length===b.length && a.every((id,i)=>id===b[i]);
+function checkMembers(record,authors) {
+  const {reviewerIds=[record.final.reviewerId],formerMemberIds=[],memberHistory=[]}=record;
+  const boundary=record.boundaryDecision;
+  if (!idList(reviewerIds) || !reviewerIds.includes(record.final.reviewerId) ||
+      !idList(formerMemberIds) || !Array.isArray(memberHistory)) return '历史案成员或裁定者无效。';
+  let team={annotatorIds:[...authors],reviewerIds};
+  let revision=record.final.version;
+  const historicalReviewers=new Set(reviewerIds),historicAuthors=new Set(authors);
+  if (!validTeam(team)) return '历史标注者与裁定者重叠。';
+  for (const h of [...memberHistory].reverse()) {
+    if(!object(h) || !validTeam(h.before) || !validTeam(h.after) ||
+        !sameList(h.after.annotatorIds,team.annotatorIds) || !sameList(h.after.reviewerIds,team.reviewerIds) ||
+        !positive(h.revision) || h.revision>=revision || !timestamp(h.at) || !text(h.reason,5000) ||
+        !validId(h.actorId) || (record.creatorId && h.actorId!==record.creatorId))
+      return '历史成员变更记录无效。';
+    for (const id of h.before.reviewerIds) historicalReviewers.add(id);
+    for (const id of h.before.annotatorIds) historicAuthors.add(id);
+    team=h.before;revision=h.revision;
+  }
+  if ([...historicalReviewers].some(id=>historicAuthors.has(id)) ||
+      !historicalReviewers.has(boundary.reviewerId) ||
+      (record.elementDecision!=null && !historicalReviewers.has(record.elementDecision.reviewerId)))
+    return '历史裁定者与参与记录不一致。';
+  const cuts=boundary.annotatorIds??[...authors];
+  if (!idList(cuts) || cuts.some(id=>!historicAuthors.has(id)) || [...authors].some(id=>!cuts.includes(id)) ||
+      (cuts.length===1)!==(boundary.agreement===null)) return '历史提交人数与边界裁定记录不一致。';
+  return null;
 }
 
 function reviewHistory(record) {
@@ -38,7 +75,7 @@ function reviewHistory(record) {
     return '历史边界裁定记录缺失或无效。';
   }
   if (!object(final) || !text(final.reason,5000) || !timestamp(final.at) || !positive(final.version) ||
-      final.reviewerId !== boundary.reviewerId || !text(final.reviewerName,100) || final.guideVersion !== record.guide.version) {
+      !validId(final.reviewerId) || !text(final.reviewerName,100) || final.guideVersion !== record.guide.version) {
     return '历史定稿的裁定者、理由、版本或时间无效。';
   }
   const versions = final.submittedVersions;
@@ -46,7 +83,9 @@ function reviewHistory(record) {
       versions.some(v => !object(v) || !text(v.userId,100) || v.userId === final.reviewerId ||
         !positive(v.version) || v.version >= final.version || !timestamp(v.at))) return '历史定稿的提交版本引用无效。';
   const authors = new Set(versions.map(v => v.userId));
-  if (authors.size !== versions.length || (authors.size === 1) !== (boundary.agreement === null)) return '历史提交人数与边界裁定记录不一致。';
+  if (authors.size !== versions.length) return '历史提交标注者重复。';
+  const error=checkMembers(record,authors);
+  if (error) return error;
   if (final.choice === 'accept' && authors.has(final.sourceUserId)) return null;
   if (final.choice === 'relabel' && final.sourceUserId === null) return null;
   return '历史定稿的采用版本或重标方式无效。';
@@ -76,7 +115,7 @@ function annotations(record, labels, relationTypes) {
         !r.sources.every(validCaseNodeId) || !(r.target === null || validCaseNodeId(r.target))) return '历史论证关系的类型、成员或目标无效。';
   }
   if (final.identityPolicy!==undefined && final.identityPolicy!=='closure-v1') return '历史同一关系处理版本无效。';
-  return validateRelations(final.props,final.rels,{stored:final.identityPolicy===undefined});
+  return validateRelations(final.props,final.rels,{guide:record.guide,stored:final.identityPolicy===undefined});
 }
 
 // Validate the exact coordinate convention and versioned snapshot used by both the browser and the API.
@@ -85,7 +124,6 @@ export function validateCaseReference(record) {
   if (record.offsetEncoding !== 'UTF-16' || record.interval !== '[start,end)') return '历史定稿未使用 UTF-16 半开字符区间。';
   if (!text(record.caseId,100) || !text(record.title,500) || !text(record.type,80) ||
       !text(record.text,1_000_000) || !validCaseMetadata(record.metadata)) return '历史定稿的案件编号、文书信息或原文无效。';
-  const validId=id=>text(id,100) && id===id.trim();
   if (record.creatorId!==undefined && !validId(record.creatorId)) return '历史定稿的创建者无效。';
   const members=record.sourceMembers;
   if (members!==undefined && (!Array.isArray(members) || !members.every(validId) ||
@@ -95,5 +133,11 @@ export function validateCaseReference(record) {
   const subtypes = guideCodes(record.guide.subtypes);
   const relations = guideCodes(record.guide.relations);
   if (!tags?.size || !subtypes || !relations?.size || [...subtypes].some(code => tags.has(code))) return '历史指南中的标签或关系定义无效。';
+  try {
+    const checked=guideSnapshot(record.guide);
+    if(checked.subtypes.some((t,i)=>t.base!==record.guide.subtypes[i].base &&
+        (record.guide.subtypes[i].base!=null || t.code.split('-')[0]!==t.base)))
+      return '历史子标签与上级定义不一致。';
+  } catch(error){return '历史指南无效。'+error.message;}
   return reviewHistory(record) || annotations(record,new Set([...tags,...subtypes]),relations);
 }

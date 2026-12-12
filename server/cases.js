@@ -67,17 +67,27 @@ export function annotation(c, input, submit) {
         r.sources.some(s=>typeof s!=='string') || (r.target!=null && typeof r.target!=='string')) fail(400,'关系格式错误');
     return {id:node(r.id),type:r.type,sources:r.sources.slice(),target:r.target??null};
   });
-  const error = validateRelations(props,rels);
+  const error = validateRelations(props,rels,{guide:c.guide});
   if (error) fail(400,error);
   // Preserve authored IDs across draft saves. Removing an I group before
   // submission must restore earlier references, even after a browser refresh.
-  return submit ? {props,rels:canonicalizeRelations(props,rels),identityPolicy:'closure-v1'} : {props,rels};
+  return submit ? {props,rels:canonicalizeRelations(props,rels,c.guide),identityPolicy:'closure-v1'} : {props,rels};
 }
-export function newCase(input, actor, known) {
+const reviewers=c=>c.reviewerIds ?? (c.reviewerId ? [c.reviewerId] : []);
+function participants(input,known) {
+  const {annotatorIds,reviewerIds=[input.reviewerId]}=input;
+  if (!Array.isArray(annotatorIds) || !annotatorIds.length || new Set(annotatorIds).size!==annotatorIds.length)
+    fail(400,'请指定不同的标注者');
+  if (!Array.isArray(reviewerIds) || new Set(reviewerIds).size!==reviewerIds.length)
+    fail(400,'请指定不同的裁定者，暂不分配时传空列表');
+  if (![...annotatorIds,...reviewerIds].every(id=>typeof id==='string' && known?.has(id))) fail(400,'参与者不存在');
+  if (reviewerIds.some(id=>annotatorIds.includes(id))) fail(400,'同案裁定者应独立于标注者');
+  return {annotatorIds:[...annotatorIds],reviewerIds:[...reviewerIds]};
+}
+
+export function newCase(input, actor, known, guide=DEFAULT_GUIDE) {
   if (!actor.canCreate) fail(403,'需要创建权限');
-  if (!Array.isArray(input.annotatorIds) || !input.annotatorIds.length || new Set(input.annotatorIds).size!==input.annotatorIds.length) fail(400,'请指定不同的标注者');
-  if (![...input.annotatorIds,input.reviewerId].every(id=>known.has(id))) fail(400,'参与者不存在');
-  if (input.annotatorIds.includes(input.reviewerId)) fail(400,'同案裁定者应独立于标注者');
+  const team=participants(input,known);
   const title=string(input.title,'文书名称',500);
   // Keep raw offsets in the submitted document. Trimming here would shift every anchor.
   string(input.text,'裁判理由',1_000_000);
@@ -85,24 +95,29 @@ export function newCase(input, actor, known) {
   if (input.metadata!=null && !validCaseMetadata(input.metadata)) fail(400,'案件信息须为文本字段');
   return {
     id:randomUUID(), title, text:input.text, type, metadata:input.metadata||{}, createdAt:now(),
-    creatorId:actor.id, annotatorIds:input.annotatorIds.slice(), reviewerId:input.reviewerId,
-    guide:structuredClone(DEFAULT_GUIDE), stage:'cut', revision:1, round:1,
+    creatorId:actor.id, ...team, reviewerId:team.reviewerIds[0]??null,
+    formerMemberIds:[],memberHistory:[],memberArchives:[],
+    guide:structuredClone(guide), stage:'cut', revision:1, round:1,
     cuts:{}, annotations:{}, unified:[], history:[], feedback:'', agreement:null, boundaryDecision:null,
     elements:{},elementHistory:[],elementRound:1,annotationHistory:[],annotationRound:1,
     final:null, downloads:[]
   };
 }
-export const member=(c,id)=>id===c.creatorId || id===c.reviewerId || c.annotatorIds.includes(id);
+export const member=(c,id)=>id===c.creatorId || reviewers(c).includes(id) || c.annotatorIds.includes(id);
 export function summary(c) {
   const {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,createdAt}=c;
-  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,createdAt};
+  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt};
 }
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
-  const {reference,...visible}=c;
-  if (user.id===c.reviewerId) {
-    if (c.stage==='final') return c;
+  const {reference,memberArchives=[],...visible}=c;
+  visible.reviewerIds=reviewers(c);
+  if (reviewers(c).includes(user.id)) {
     const submitted=versions=>Object.fromEntries(Object.entries(versions).filter(([,v])=>v.submitted));
+    // Archived private drafts must not become visible when the case is finalized.
+    visible.memberArchives=memberArchives.map(h=>({...h,cuts:submitted(h.cuts),
+      elements:submitted(h.elements),annotations:submitted(h.annotations)}));
+    if (c.stage==='final') return reference ? {...visible,reference} : visible;
     return {...visible,cuts:submitted(c.cuts),elements:submitted(c.elements||{}),annotations:submitted(c.annotations)};
   }
   const own=map=>Object.hasOwn(map,user.id)?{[user.id]:map[user.id]}:{};
@@ -114,7 +129,7 @@ export function view(c,user) {
     history:c.history.map(h=>({...h,cuts:own(h.cuts)})),
     downloads:user.id===c.creatorId?c.downloads:c.downloads.filter(d=>d.userId===user.id)};
 }
-function isReviewer(c,user) { if (c.reviewerId!==user.id) fail(403,'仅指定裁定者可执行此操作'); }
+function isReviewer(c,user) { if (!reviewers(c).includes(user.id)) fail(403,'仅指定裁定者可执行此操作'); }
 function isAnnotator(c,user) { if (!c.annotatorIds.includes(user.id)) fail(403,'仅本案标注者可执行此操作'); }
 function atStage(c,stage) { if (c.stage!==stage) fail(409,'案件已进入其他阶段，请刷新查看'); }
 
@@ -139,7 +154,64 @@ const versions=(c,kind)=>c.annotatorIds.map(userId=>({
   userId,version:c[kind][userId].version,at:c[kind][userId].at
 }));
 
-export function apply(c,action,input,user) {
+function updateMembers(c,input,user,known) {
+  if (user.id!==c.creatorId || !user.canCreate) fail(403,'仅有创建权限的案件创建者可调整参与人');
+  const before={annotatorIds:c.annotatorIds,reviewerIds:reviewers(c)};
+  const after=participants({
+    annotatorIds:input.annotatorIds===undefined?before.annotatorIds:input.annotatorIds,
+    reviewerIds:input.reviewerIds===undefined && input.reviewerId===undefined ? before.reviewerIds : input.reviewerIds,
+    reviewerId:input.reviewerId
+  },known);
+  const historical=[...(c.memberHistory||[]).map(h=>h.before),before];
+  if(historical.some(h=>h.annotatorIds.some(id=>after.reviewerIds.includes(id)) ||
+    h.reviewerIds.some(id=>after.annotatorIds.includes(id)))) fail(400,'本案标注者和裁定者不能互换角色');
+  const added=after.annotatorIds.filter(id=>!before.annotatorIds.includes(id));
+  const removed=before.annotatorIds.filter(id=>!after.annotatorIds.includes(id));
+  // Keep retained authors in the same relative order, even if a multi-select
+  // returned the names in a different order.
+  after.annotatorIds=[...before.annotatorIds.filter(id=>!removed.includes(id)),...added];
+  if (!added.length && !removed.length && JSON.stringify(before.reviewerIds)===JSON.stringify(after.reviewerIds))
+    fail(400,'未调整参与人');
+  const reason=string(input.reason,'人员变更原因');
+  const reopened=!!(added.length && c.boundaryDecision);
+  if(reopened && input.confirmReopen!==true) fail(409,'新增标注者需要归档旧稿并重开切割轮次，请确认');
+  const entry={before,after,reason,reopened,stage:c.stage,round:c.round,at:now(),
+    actorId:user.id,actorName:user.displayName,revision:c.revision+1};
+  (c.memberHistory??=[]).push(entry);
+  c.formerMemberIds=[...new Set([...(c.formerMemberIds||[]),...removed,
+    ...before.reviewerIds.filter(id=>!after.reviewerIds.includes(id))])];
+  if (c.boundaryDecision && !c.boundaryDecision.annotatorIds) c.boundaryDecision.annotatorIds=[...before.annotatorIds];
+  Object.assign(c,after,{reviewerId:after.reviewerIds[0]??null});
+  // Changing only the reviewers never invalidates a completed decision.
+  if (!added.length && !removed.length) return;
+  if (reopened || removed.length) {
+    const archive=map=>Object.fromEntries(Object.entries(map||{}).filter(([id])=>reopened||removed.includes(id)));
+    (c.memberArchives??=[]).push(structuredClone({revision:entry.revision,
+      cuts:archive(c.cuts),elements:archive(c.elements),annotations:archive(c.annotations),
+      ...(reopened ? {unified:c.unified,boundaryDecision:c.boundaryDecision,elementDecision:c.elementDecision,
+        elementHistory:c.elementHistory||[],annotationHistory:c.annotationHistory||[]} : {})}));
+  }
+  for (const id of removed) {
+    delete c.cuts[id];delete c.elements?.[id];delete c.annotations[id];
+  }
+  if (reopened) {
+    // Added authors must cut independently. Retained authors need not redo a
+    // valid cut. Downstream labels and relations belong to the old boundaries.
+    Object.assign(c,{stage:'cut',round:c.round+1,agreement:null,feedback:'',unified:[],boundaryDecision:null,
+      elements:{},elementDecision:null,elementHistory:[],elementRound:1,annotations:{},annotationHistory:[],annotationRound:1});
+  }
+  if (c.stage==='cut' || c.stage==='unify') {
+    const ready=c.annotatorIds.every(id=>c.cuts[id]?.submitted);
+    c.stage=ready?'unify':'cut';
+    c.agreement=ready?cutAgreement(c.annotatorIds.map(id=>c.cuts[id])):null;
+  } else if (c.stage==='elements' && c.annotatorIds.every(id=>c.elements[id]?.submitted)) {
+    c.stage='elementReview';
+  } else if (c.stage==='annotate' && c.annotatorIds.every(id=>c.annotations[id]?.submitted)) {
+    c.stage='review';
+  }
+}
+
+export function apply(c,action,input,user,known) {
   if (!member(c,user.id)) fail(404,'案件不存在');
   if (action==='downloads') {
     atStage(c,'final');
@@ -150,6 +222,7 @@ export function apply(c,action,input,user) {
   if (input.revision!==c.revision) fail(409,'版本已变化。请保留本地草稿，刷新案件后再提交。');
   if (c.stage==='final') fail(409,'输出阶段已锁定，需重标请创建新任务');
   switch (action) {
+    case 'members': updateMembers(c,input,user,known); break;
     case 'cuts': {
       isAnnotator(c,user); atStage(c,'cut');
       if (c.cuts[user.id]?.submitted) fail(409,'本轮切割已提交');
@@ -165,7 +238,7 @@ export function apply(c,action,input,user) {
     case 'return-cuts': {
       isReviewer(c,user); atStage(c,'unify');
       c.feedback=string(input.reason,'反馈理由'); c.history.push({round:c.round,cuts:structuredClone(c.cuts),
-        agreement:c.agreement,reason:c.feedback,reviewerId:user.id,at:now()});
+        agreement:c.agreement,reason:c.feedback,reviewerId:user.id,reviewerName:user.displayName,at:now()});
       c.round++;
       for (const cut of Object.values(c.cuts)) cut.submitted=false;
       c.agreement=null; c.stage='cut'; break;
@@ -174,7 +247,7 @@ export function apply(c,action,input,user) {
       isReviewer(c,user); atStage(c,'unify');
       if (c.agreement!==null && c.agreement<=0.8) fail(409,'一致性须严格超过 80%，请反馈后重新切割');
       c.unified=ranges(input.spans,c.text,true);
-      c.boundaryDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),agreement:c.agreement,
+      c.boundaryDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),agreement:c.agreement,annotatorIds:[...c.annotatorIds],
         method:c.agreement===null?'单版本人工审查':AGREEMENT_METHOD,round:c.round,reason:input.reason?string(input.reason,'边界裁定理由'):''};
       c.elements={};c.elementHistory=[];c.elementRound=1;
       c.stage='elements'; break;

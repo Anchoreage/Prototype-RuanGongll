@@ -30,8 +30,8 @@ function diagram(nodes,width,positions) {
     }
     usedRows.add(row);
     points.set(node.id,{x:Math.round(width*0.74),y:firstY+row*rowHeight,node});
-    for(const id of node.sources)edges.push({from:id,to:node.id,owner:node.id,type:node.type,directed:!['J','I'].includes(node.type)});
-    if(node.target)edges.push({from:node.id,to:node.target,owner:node.id,type:node.type,directed:true});
+    for(const id of node.sources)edges.push({from:id,to:node.id,owner:node.id,type:node.base||node.type,directed:!['J','I'].includes(node.base||node.type)});
+    if(node.target)edges.push({from:node.id,to:node.target,owner:node.id,type:node.base||node.type,directed:true});
   }
   for(const [id,position] of positions){
     const point=points.get(id);
@@ -145,7 +145,7 @@ export default function GraphCanvas({layoutKey,nodes,text,selected,editingId,dis
           onClick={e=>{if(moving)return;if(e.detail>0 && suppressClick.current){suppressClick.current=false;return;}if(!disabled&&!e.currentTarget.closest('fieldset:disabled'))onPick(node.id);}}>
           <title>{node.number+' · '+(node.kind==='prop'?node.label+' · '+text.slice(node.start,node.end):node.label)}</title>
           <rect x="-38" y="-16" width="76" height="32" rx={node.kind==='relation'?16:4}/>
-          <text x="0" y="5" textAnchor="middle">{node.number+' · '+(node.kind==='prop'?node.label:node.type)}</text>
+          <text x="0" y="5" textAnchor="middle" textLength={node.number.length+(node.kind==='prop'?node.label:node.type).length>7?68:undefined} lengthAdjust="spacingAndGlyphs">{node.number+' · '+(node.kind==='prop'?node.label:node.type)}</text>
         </g>)}
       </svg>
     </div>

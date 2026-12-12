@@ -76,3 +76,4 @@
 .case-ui .case-comparison { max-height:30rem; overflow:auto; }
 .case-ui .case-comparison thead { position:sticky; top:0; }
 .case-ui mark { background:#ffedc8; color:#63400e; border-radius:3px; }
+.case-ui .teaching-lock { display:block; min-width:0; margin:0; padding:0; border:0; }

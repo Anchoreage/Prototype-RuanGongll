@@ -1,3 +1,4 @@
+import {relationBase} from './annotationRules.js';
 import React,{useEffect,useMemo,useState} from 'react';
 import {editGraphRelation,removeGraphRelation,graphEditorNodes} from './graphEditing';
 import GraphCanvas from './GraphCanvas';
@@ -10,9 +11,9 @@ export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange
   const [mode,setMode]=useState('create'),[editingId,setEditingId]=useState(null);
   const [type,setType]=useState('S'),[sources,setSources]=useState([]),[target,setTarget]=useState(null),[part,setPart]=useState('source');
   const [error,setError]=useState(''),[message,setMessage]=useState('');
-  const nodes=useMemo(()=>graphEditorNodes(props,rels),[props,rels]);
+  const nodes=useMemo(()=>graphEditorNodes(props,rels,guide),[props,rels,guide]);
   const byId=useMemo(()=>new Map(nodes.map(n=>[n.id,n])),[nodes]);
-  const multi=grouped(type);
+  const multi=grouped(relationBase(type,guide));
   function reset(which='create'){
     setMode(which);setEditingId(null);setSources([]);setTarget(null);setPart('source');setError('');setMessage('');
   }
@@ -25,13 +26,13 @@ export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange
     setMode('edit');setEditingId(r.id);setType(r.type);setSources([...r.sources]);setTarget(r.target);setPart('target');setError('');setMessage('');
   }
   function changeType(next){
-    if(grouped(next)!==multi){setSources([]);setTarget(null);setPart('source');}
+    if(grouped(relationBase(next,guide))!==multi){setSources([]);setTarget(null);setPart('source');}
     setType(next);setError('');setMessage('');
   }
   function commit(nextSources=sources,nextTarget=target){
     if(readOnly || mode==='pick')return;
     const id=mode==='edit'?editingId:makeId();
-    const result=editGraphRelation(props,rels,{id,type,sources:nextSources,target:multi?null:nextTarget});
+    const result=editGraphRelation(props,rels,{id,type,sources:nextSources,target:multi?null:nextTarget},guide);
     if(result.error){setMessage('');setError(result.error);return;}
     onChange(result.rels);
     const number='r'+(result.rels.findIndex(r=>r.id===id)+1);
@@ -40,7 +41,7 @@ export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange
   }
   function remove(){
     if(readOnly || !editingId)return;
-    const result=removeGraphRelation(props,rels,editingId);
+    const result=removeGraphRelation(props,rels,editingId,guide);
     if(result.error){setMessage('');setError(result.error);return;}
     onChange(result.rels);reset();setMessage('已移除关系。');
   }

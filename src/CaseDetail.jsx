@@ -1,6 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {caseRequest, STAGES} from './CaseApi';
 import CaseCut from './CaseCut';
+import CaseMembers from './CaseMembers';
+import {GuideRules} from './GuideLibrary';
 import CaseElements,{ElementHistory} from './CaseElements';
 import CaseComparison from './CaseComparison';
 import DraftConflict from './DraftConflict';
@@ -24,18 +26,18 @@ function FinalCase({item, user, busy, onDownload}) {
     <dl className="case-meta"><dt>裁定者</dt><dd>{result.reviewerName}</dd><dt>裁定时间</dt><dd>{new Date(result.at).toLocaleString('zh-CN')}</dd>
       <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
     {result.expertOpinion && <p>专家复核意见　{result.expertOpinion}</p>}
-    {item.annotations?.[user.id] ? <CaseComparison title="我的提交与定稿对照" text={item.text}
-      reference={result} submitted={item.annotations[user.id]}/> : <VersionView version={result} text={item.text}/>}
-    <Figures props={result.props} rels={result.rels}/>
+    {item.annotations?.[user.id] ? <CaseComparison guide={item.guide} title="我的提交与定稿对照" text={item.text}
+      reference={result} submitted={item.annotations[user.id]}/> : <VersionView guide={item.guide} version={result} text={item.text}/>}
+    <Figures guide={item.guide} props={result.props} rels={result.rels}/>
     <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
     <div className="case-actions"><button className="button primary" disabled={busy} onClick={exportBundle}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
     {exporting && <div className="case-actions" role="status"><progress aria-label="成果包生成进度"/>正在生成成果包…</div>}
     {!!item.downloads?.length && <details><summary>下载记录（{item.downloads.length}）</summary><ul className="case-list">{item.downloads.map((d,i)=>
       <li key={i}><span>{d.filename}</span><small>{d.displayName} · {new Date(d.at).toLocaleString('zh-CN')}</small></li>)}</ul></details>}
-    {user.id===item.reviewerId && item.reference && <details><summary>导入时的历史定稿</summary>
+    {item.reviewerIds.includes(user.id) && item.reference && <details><summary>导入时的历史定稿</summary>
       {referenceError ? <p className="case-warning">历史快照无法展示。{referenceError}</p> : <>
         <p>{item.reference.title} · {item.reference.guide?.version}</p><p>该快照供裁定后核对。</p>
-        <VersionView version={item.reference.final} text={item.reference.text}/>
+        <VersionView guide={item.reference.guide} version={item.reference.final} text={item.reference.text}/>
       </>}
     </details>}
   </section>;
@@ -44,7 +46,7 @@ function FinalCase({item, user, busy, onDownload}) {
 const draftFor=(item,userId,stage)=>stage==='cut' ? item.cuts[userId] :
   stage==='elements' ? item.elements?.[userId] : item.annotations[userId];
 
-export default function CaseDetail({id,token,user,onBack,onExpired}) {
+export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
   const [item,setItem]=useState(null);
   const [conflict,setConflict]=useState(null);
   const draftRef=useRef(null);
@@ -52,10 +54,11 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
   const working=useRef(false);
+  const editing=useRef(false);
   const path='/cases/'+encodeURIComponent(id);
   function report(e) {
     if(e.status===401)onExpired();
-    else setError(e.message);
+    else {if(e.status===404){setItem(null);setConflict(null);}setError(e.message);}
   }
   async function refresh(signal,local) {
     const result=await caseRequest(path,token,'GET',undefined,signal);
@@ -99,8 +102,9 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
          latest.stage!==item.stage || !latest.annotatorIds.includes(user.id))throw e;
       result=await send(latest.revision);
     }
+    if(action!=='members' || result.case.stage!==item.stage)editing.current=false;
     setItem(result.case);
-    setMessage(({cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',
+    setMessage(({members:'参与人已更新。',cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',
       elements:payload.submit?'要素标注已提交。':'要素草稿已保存。','approve-elements':'要素复核已通过。',
       'return-elements':'已向所选标注员退回要素。','return-annotations':'已向所选标注员退回关系。',
       annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
@@ -117,28 +121,43 @@ export default function CaseDetail({id,token,user,onBack,onExpired}) {
       throw Error('文件已生成，下载记录保存失败。'+e.message);
     }
   });
-  const role=item && (item.reviewerId===user.id?'裁定者':item.annotatorIds.includes(user.id)?'标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(user.id)):'创建者');
+  function leave(next) {
+    if((conflict || editing.current) && !window.confirm('案件仍有未保存的修改，确认放弃这些修改并离开吗？'))return;
+    if(next===onNext)run(next);
+    else next();
+  }
+  const role=item && (item.reviewerIds.includes(user.id)?'裁定者':item.annotatorIds.includes(user.id)?'标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(user.id)):'创建者');
   return <div className="case-detail">
-    <div className="case-bar"><button className="button" disabled={busy} onClick={onBack}>返回案件列表</button>
+    <div className="case-bar"><div className="case-actions">
+      <button className="button" disabled={busy} onClick={()=>leave(onBack)}>返回案件列表</button>
+      {onNext && <button className="button" disabled={busy||!!conflict} onClick={()=>leave(onNext)}>下一条</button>}
+      </div>
       <button className="button" disabled={busy||!!conflict} onClick={()=>run(()=>refresh())}>刷新案件</button></div>
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {item ? <>
-      {conflict && <DraftConflict title={item.title} text={item.text} local={conflict.local} remote={conflict.remote}
-        onReload={()=>{setItem(conflict.latest);setConflict(null);setError('');}}/>}
+      {conflict && <DraftConflict guide={item.guide} title={item.title} text={item.text} local={conflict.local} remote={conflict.remote}
+        onReload={()=>{editing.current=false;setItem(conflict.latest);setConflict(null);setError('');}}/>}
       <section className="panel case-box"><h2>{item.title}</h2><p>{item.type} · {role} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
         <ol className="case-stages">{Object.entries(STAGES).map(([key,label])=><li key={key} aria-current={key===item.stage?'step':undefined}>{label}</li>)}</ol>
+        <GuideRules guide={item.guide}/>
+        <CaseMembers key={item.revision} item={item} user={user} act={act} token={token} busy={busy||!!conflict}/>
         {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
+        {item.history?.map(h=><details key={h.round}><summary>第 {h.round} 轮切割退回记录</summary>
+          <p>{h.reviewerName||h.reviewerId} · {new Date(h.at).toLocaleString('zh-CN')}　{h.reason}</p></details>)}
         {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'单人试标':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
         {item.elementDecision && <details><summary>要素复核记录</summary>
           <p>第 {item.elementDecision.round} 轮 · {item.elementDecision.reviewerName} · {new Date(item.elementDecision.at).toLocaleString('zh-CN')}</p>
           <p>{item.elementDecision.reason||'已通过'}</p></details>}
         {item.annotationHistory?.map(h=><details key={h.round}><summary>第 {h.round} 轮关系退回记录</summary>
           <p>{h.reviewerName} · {new Date(h.at).toLocaleString('zh-CN')}　{h.reason}</p>
-          {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView version={v} text={item.text}/></div>)}</details>)}
+          {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView guide={item.guide} version={v} text={item.text}/></div>)}</details>)}
       </section>
       {item.elementDecision && <ElementHistory item={item} user={user}/>}
-      <fieldset style={{display:'contents'}} disabled={item.stage!=='final' && (busy||!!conflict)}>
+      <fieldset style={{display:'contents'}} disabled={item.stage!=='final' && (busy||!!conflict)}
+        onChangeCapture={()=>{if(item.stage!=='final')editing.current=true;}}
+        onClickCapture={e=>{if(item.stage!=='final' && e.target.closest('button'))editing.current=true;}}
+        onPointerDownCapture={e=>{if(e.target.closest('[data-graph-node]'))editing.current=true;}}>
       {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round+'-'+(item.cuts[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={item.stage+'-'+(item.annotations[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>

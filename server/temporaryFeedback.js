@@ -16,7 +16,7 @@ export function workingCopy(original,attempt,input) {
 }
 
 export function compareWorkingCopy(standard,answer,copy) {
-  if (!copy.text) return compareTeachingAnswer(standard.text,standard.final,answer);
+  if (!copy.text) return compareTeachingAnswer(standard.text,standard.final,answer,standard.guide);
   const positions=transferSpans(answer.props,copy.textRuns);
   const display=new Map();
   let cursor=0;
@@ -29,7 +29,7 @@ export function compareWorkingCopy(standard,answer,copy) {
     // teacher span, even as a nested endpoint. Preserve the student's order.
     return {...p,start:cursor,end:cursor};
   });
-  const feedback=compareTeachingAnswer(standard.text,standard.final,{...answer,props:projected});
+  const feedback=compareTeachingAnswer(standard.text,standard.final,{...answer,props:projected},standard.guide);
   for (const row of feedback.elements) if (row.actual) Object.assign(row.actual,display.get(row.actual.id));
   return feedback;
 }

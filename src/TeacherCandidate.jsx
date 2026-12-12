@@ -35,7 +35,7 @@ function History({path,versions,token,report}) {
     {historical && <div className="case-subpanel"><div className="case-bar"><h3>版本 {historical.version} 快照</h3><button className="case-link" onClick={()=>setHistorical(null)}>收起快照</button></div>
       <p>{historical.title} · 指南 {historical.guide.version}</p>
       {historical.instructions && <p>{historical.instructions}</p>}
-      <VersionView version={historical} text={historical.text}/><Figures props={historical.props} rels={historical.rels}/>
+      <VersionView version={historical} text={historical.text}/><Figures guide={historical.guide} props={historical.props} rels={historical.rels}/>
     </div>}
   </section>;
 }
@@ -69,7 +69,7 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
   }
   function editSpans(spans){
     const next=versionFromSpans(spans,version);
-    if(validateRelations(next.props,next.rels)){setError('该片段已被关系引用，请先在标签与关系中移除其依赖。');return;}
+    if(validateRelations(next.props,next.rels,{guide:candidate.guide})){setError('该片段已被关系引用，请先在标签与关系中移除其依赖。');return;}
     editVersion(next);
   }
   async function update(action) {
@@ -90,14 +90,14 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
     {candidate ? <>
       <section className="panel case-box"><h2>核校教学候选</h2><p>{candidate.type} · 指南 {candidate.guide.version} · {candidate.latestVersion?'最新版本 '+candidate.latestVersion:'待首次发布'}</p>
         <SourceNotes c={candidate}/>
-        <fieldset disabled={busy} className="teaching-editor">
+        <fieldset disabled={busy} className="teaching-lock"><div className="teaching-editor">
           <label>候选标题<input aria-label="候选标题" value={title} maxLength={500} onChange={e=>{changed();setTitle(e.target.value);}}/></label>
           <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
           <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>setPhase('cut')}>校正切割</button>
             <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
           {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor item={candidate} version={version} setVersion={editVersion}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')}>保存候选校正</button></div>
-        </fieldset>
+        </div></fieldset>
       </section>
       <section className="panel case-box"><h2>逐案确认发布</h2>
         <p>发布前核对原文来源、完整切割、所有标签和关系。分派任务时选择具体版本。</p>

@@ -2,7 +2,7 @@ import React,{useState,useRef} from 'react';
 import Icon from './Icon';
 import {readDocumentText} from './caseDocument.js';
 import {DEFAULT_GUIDE,validateGuide,isPropositionLabel} from './data';
-export function downloadJSON(value,name){const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+import {downloadJSON} from './downloadJSON.js';
 export default function Guide({guide,teacher,onActivate,notify}){
  const [candidate,setCandidate]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[fileName,setFileName]=useState('');const fileRef=useRef(null);
  async function importFile(file){if(!file)return;setError('');setCandidate(null);setFileName(file.name);if(file.size>8*1024*1024){setError('文件超过8 MB，请使用较小文件。');return;}setBusy(true);try{

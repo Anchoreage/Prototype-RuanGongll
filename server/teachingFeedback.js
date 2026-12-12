@@ -62,10 +62,10 @@ function compareElements(expected,actual) {
   return rows;
 }
 
-export function compareTeachingAnswer(text,standard,answer) {
+export function compareTeachingAnswer(text,standard,answer,guide=standard.guide) {
   const stdNumbers=numbering(standard.props,standard.rels), answerNumbers=numbering(answer.props,answer.rels);
   const elements=compareElements(orderedElements(text,standard.props,stdNumbers),orderedElements(text,answer.props,answerNumbers));
-  const relations=compareRelations(standard,answer);
+  const relations=compareRelations(standard,answer,guide);
   const count=(rows,status)=>rows.filter(row=>row.status===status).length;
   const labelCorrect=count(elements,'correct');
   return {

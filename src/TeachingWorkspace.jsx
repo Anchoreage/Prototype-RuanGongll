@@ -1,3 +1,4 @@
+import {GuideRules} from './GuideLibrary';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccountForm,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
@@ -27,7 +28,7 @@ function AttemptEditor({record,busy,save}) {
     for (const prop of next.props) if (ids.has(prop.id) && !version.props.includes(prop)) {
       prop.id='unit-'+crypto.randomUUID();
     }
-    const problem=validateRelations(next.props,next.rels);
+    const problem=validateRelations(next.props,next.rels,{guide:standard.guide});
     if(problem){
       setError('该片段仍被引用。请先在标注步骤移除依赖它的关系。');
       return;
@@ -38,13 +39,13 @@ function AttemptEditor({record,busy,save}) {
     setError('');
     if(nextPhase==='annotate' && !version.props.length){setError('请先框选至少一个片段。');return;}
     if(submit && version.props.some(p=>!p.label)){setError('请先为每个片段选择标签。');return;}
-    const problem=validateRelations(version.props,version.rels);
+    const problem=validateRelations(version.props,version.rels,{guide:standard.guide});
     if(problem){setError(problem);return;}
     if(await save({...version,...(attempt.text ? {text} : {}),phase:nextPhase,submit}))setPhase(nextPhase);
   }
   return <section className="panel case-box">
     <h2>{phase==='cut'?'独立切割':'学生标注'}</h2>
-    <fieldset disabled={busy} className="teaching-editor">
+    <fieldset disabled={busy} className="teaching-lock"><div className="teaching-editor">
       {editing ? <TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
         cancel={()=>setEditing('')} save={save}/> : phase==='cut' ? <>
         <div className="case-bar">
@@ -65,7 +66,7 @@ function AttemptEditor({record,busy,save}) {
         <><button className="button" onClick={()=>persist('cut')}>返回修改切割</button>
           <button className="button primary" onClick={()=>persist('annotate',true)}>提交作业并查看反馈</button></>}
       </div>}
-    </fieldset>
+    </div></fieldset>
   </section>;
 }
 
@@ -112,9 +113,10 @@ function Assignment({id,token,onExit,onBack}) {
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {standard ? <>
-      {conflict && <DraftConflict title={standard.title} text={standard.text} local={conflict.local}
+      {conflict && <DraftConflict guide={standard.guide} title={standard.title} text={standard.text} local={conflict.local}
         remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setConflict(null);}}/>}
       <section className="panel case-box"><h2>{standard.title}</h2><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
+        <GuideRules guide={standard.guide}/>
         {standard.instructions && <p className="case-original">{standard.instructions}</p>}
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : <p>{standard.claimRestriction}</p>)}
       </section>

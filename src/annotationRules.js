@@ -1,8 +1,24 @@
 // Offsets and displayed p-numbers always refer to the entire, ordered element list.
-const propositionLabels = new Set(['SF','GF','SM','GM','SM-C','GM-L','GM-I','GM-U','GM-M','GM-O']);
-export const isPropositionLabel = label => propositionLabels.has(label);
+const propositionLabels = new Set(['SF','GF','SM','GM']);
+const builtinChildren = new Set(['SM-C','GM-L','GM-I','GM-U','GM-M','GM-O']);
 const directed = new Set(['S','A','M']);
 const unordered = new Set(['J','I']);
+
+// Only the case's guide can introduce a new code. Never infer semantics from
+// an arbitrary prefix or from a "base" supplied inside an annotation row.
+export function labelBase(code,guide) {
+  const entry=guide?.subtypes?.find(item=>item.code===code) ?? guide?.tags?.find(item=>item.code===code);
+  const label=entry?.base ?? code;
+  return builtinChildren.has(label) ? label.slice(0,2) : label;
+}
+export const isPropositionLabel = (label,guide) => propositionLabels.has(labelBase(label,guide));
+
+export function relationBase(code,guide) {
+  const entry=guide?.relations?.find(item=>item.code===code);
+  if (guide?.relations && !entry) return null;
+  const type=entry?.base ?? code;
+  return directed.has(type) || unordered.has(type) ? type : null;
+}
 
 export function numbering(props, rels) {
   const map = Object.create(null);
@@ -13,7 +29,7 @@ export function numbering(props, rels) {
 
 // Compute the closure once, independent of relation order. All members, including
 // those connected by overlapping I rows, share the last element in text order.
-export function identityIndex(props,rels) {
+export function identityIndex(props,rels,guide) {
   const order = new Map([...props].sort((a,b) => a.start-b.start || a.end-b.end).map((p,i) => [p.id,i]));
   const representative = new Map();
   function root(id) {
@@ -23,7 +39,7 @@ export function identityIndex(props,rels) {
     return parent;
   }
   for (const r of rels) {
-    if (r.type !== 'I' || !Array.isArray(r.sources)) continue;
+    if (relationBase(r.type,guide) !== 'I' || !Array.isArray(r.sources)) continue;
     const members = r.sources.filter(id => order.has(id)).map(root);
     if (!members.length) continue;
     const last = members.reduce((a,b) => order.get(a) > order.get(b) ? a : b);
@@ -32,8 +48,8 @@ export function identityIndex(props,rels) {
   return {order,root};
 }
 
-function canonicalizer(props, rels, graph=rels) {
-  const {order,root} = identityIndex(props,rels);
+function canonicalizer(props, rels, guide, graph=rels) {
+  const {order,root} = identityIndex(props,rels,guide);
   const byId = new Map(graph.map(r => [r.id,r]));
   const cache = new Map();
   function firstPosition(id, path=new Set()) {
@@ -50,29 +66,30 @@ function canonicalizer(props, rels, graph=rels) {
     return first;
   }
   return r => {
-    const normalize = id => r.type === 'I' ? id : root(id);
+    const base=relationBase(r.type,guide);
+    const normalize = id => base === 'I' ? id : root(id);
     const sources = r.sources.map(normalize);
-    if (r.type === 'I') sources.sort((a,b) => order.get(a)-order.get(b));
-    if (r.type === 'J') sources.sort((a,b) => firstPosition(a)-firstPosition(b) || String(a).localeCompare(String(b)));
+    if (base === 'I') sources.sort((a,b) => order.get(a)-order.get(b));
+    if (base === 'J') sources.sort((a,b) => firstPosition(a)-firstPosition(b) || String(a).localeCompare(String(b)));
     return {...r,sources,target:r.target == null ? null : normalize(r.target)};
   };
 }
 
-export function canonicalizeRelation(r, props, rels=[]) {
-  return canonicalizer(props,rels)(r);
+export function canonicalizeRelation(r, props, rels=[], guide) {
+  return canonicalizer(props,rels,guide)(r);
 }
 
-export function canonicalizeRelations(props, rels) {
-  return rels.map(canonicalizer(props,rels));
+export function canonicalizeRelations(props, rels, guide) {
+  return rels.map(canonicalizer(props,rels,guide));
 }
 
 // New drafts are displayed by effective endpoint. A frozen historical answer or
 // export must continue showing the literal IDs recorded in that version.
-export function expressionFormatter(props, rels, {stored=false}={}) {
+export function expressionFormatter(props, rels, {stored=false,guide}={}) {
   const nums = numbering(props,rels);
   const byId = new Map(rels.map(r => [r.id,r]));
   const rendered = new Map();
-  const canonical = canonicalizer(props,stored ? [] : rels,rels);
+  const canonical = canonicalizer(props,stored ? [] : rels,guide,rels);
   function render(ref, path) {
     if (rendered.has(ref)) return rendered.get(ref);
     if (path.has(ref)) return '[循环]';
@@ -93,26 +110,28 @@ export function expression(id, props, rels, options) {
   return expressionFormatter(props,rels,options)(id);
 }
 
-function checkEndpoints(r, prop, rel, legacy=false) {
-  if (!r || (!directed.has(r.type) && !unordered.has(r.type))) return '请选择有效的关系类型。';
+function checkEndpoints(r, prop, rel, guide, legacy=false) {
+  const type=relationBase(r.type,guide);
+  const referencedType=id=>relationBase(rel.get(id)?.type,guide);
+  if (!type) return '请选择有效的关系类型。';
   if (!Array.isArray(r.sources) || !r.sources.length || r.sources.some(id => !prop.has(id) && !rel.has(id))) return '请选择有效的起点或成员。';
-  if (directed.has(r.type) && r.sources.length !== 1) return '有向关系须选择一个起点，多个前提请先建立组合 J。';
-  if (directed.has(r.type) && ((!prop.has(r.target) && !rel.has(r.target)) || r.sources.includes(r.target))) return '请选择不同于起点的有效终点。';
-  if (unordered.has(r.type) && (r.sources.length < 2 || r.target != null)) return '组合或同一关系至少需要两个成员，且没有终点。';
+  if (directed.has(type) && r.sources.length !== 1) return '有向关系须选择一个起点，多个前提请先建立组合 J。';
+  if (directed.has(type) && ((!prop.has(r.target) && !rel.has(r.target)) || r.sources.includes(r.target))) return '请选择不同于起点的有效终点。';
+  if (unordered.has(type) && (r.sources.length < 2 || r.target != null)) return '组合或同一关系至少需要两个成员，且没有终点。';
   if (new Set(r.sources).size !== r.sources.length) return '关系成员不能重复。';
   const refs = r.target == null ? r.sources : [...r.sources,r.target];
-  if (refs.some(id => prop.has(id) && !isPropositionLabel(prop.get(id).label))) return '非命题或待定要素不能参与论证关系。';
-  if (!legacy && refs.some(id => rel.get(id)?.type === 'I')) return '同一关系建立后，请使用组内最大序号的命题继续标注。';
-  if (r.type === 'S' && !prop.has(r.target)) return '支持关系的终点须为命题。';
-  if (r.type === 'A' && rel.has(r.target) && !['S','A'].includes(rel.get(r.target).type)) return '反对关系可指向命题、已有支持关系或转折论证中的反对关系。';
-  if (r.type === 'I' && r.sources.some(id => !prop.has(id))) return '同一关系只能连接命题。';
-  if (r.type === 'M') {
+  if (refs.some(id => prop.has(id) && !isPropositionLabel(prop.get(id).label,guide))) return '非命题或待定要素不能参与论证关系。';
+  if (!legacy && refs.some(id => referencedType(id) === 'I')) return '同一关系建立后，请使用组内最大序号的命题继续标注。';
+  if (type === 'S' && !prop.has(r.target)) return '支持关系的终点须为命题。';
+  if (type === 'A' && rel.has(r.target) && !['S','A'].includes(referencedType(r.target))) return '反对关系可指向命题、已有支持关系或转折论证中的反对关系。';
+  if (type === 'I' && r.sources.some(id => !prop.has(id))) return '同一关系只能连接命题。';
+  if (type === 'M') {
     const source = r.sources[0];
     const target = prop.get(r.target);
-    const individual = id => ['SF','SM'].includes(prop.get(id)?.label?.slice(0,2));
-    if (!['GM','GF'].includes(target?.label?.slice(0,2))) return '匹配的终点须为一般规范或一般事实判断。';
+    const individual = id => ['SF','SM'].includes(labelBase(prop.get(id)?.label,guide));
+    if (!['GM','GF'].includes(labelBase(target?.label,guide))) return '匹配的终点须为一般规范或一般事实判断。';
     if (prop.has(source) && !individual(source)) return '匹配的起点须为个别判断。';
-    if (rel.has(source) && (rel.get(source).type !== 'J' || !rel.get(source).sources.every(individual))) return '匹配的组合起点须由个别判断组成。';
+    if (rel.has(source) && (referencedType(source) !== 'J' || !rel.get(source).sources.every(individual))) return '匹配的组合起点须由个别判断组成。';
   }
   return null;
 }
@@ -121,7 +140,7 @@ function signature(r) {
   return JSON.stringify([r.type,r.sources,r.target]);
 }
 
-export function checkRelation(r, props, rels=[]) {
+export function checkRelation(r, props, rels=[], guide) {
   if (!r) return '请选择有效的关系类型。';
   // The expression parser assigns a permanent ID only after successful validation.
   let candidate=r;
@@ -131,10 +150,10 @@ export function checkRelation(r, props, rels=[]) {
     while (ids.has(id)) id+='_';
     candidate={...r,id};
   }
-  return validateRelations(props,[...rels,candidate]);
+  return validateRelations(props,[...rels,candidate],{guide});
 }
 
-export function validateRelations(props, rels, {legacy=false,stored=false}={}) {
+export function validateRelations(props, rels, {legacy=false,stored=false,guide}={}) {
   if (!Array.isArray(props) || !Array.isArray(rels)) return '要素与关系列表须为数组。';
   const ids = new Set();
   for (const item of [...props,...rels]) {
@@ -157,16 +176,17 @@ export function validateRelations(props, rels, {legacy=false,stored=false}={}) {
   }
   if (rels.some(r => cyclic(r.id,new Set()))) return '关系包含循环引用。';
   for (const r of rels) {
-    const error = checkEndpoints(r,prop,byId,legacy);
+    const error = checkEndpoints(r,prop,byId,guide,legacy);
     if (error) return error;
   }
   if (legacy) return null;
 
   // Only read-only snapshots can use the old chronological identity semantics.
   // Never reuse this mode to validate a draft, edit, submission or new standard.
-  const normalized = stored && rels.some(r=>r.type==='I')
-    ? rels.map((r,i)=>canonicalizer(props,rels.slice(0,i),rels)(r))
-    : canonicalizeRelations(props,rels);
+  const isIdentity=r=>relationBase(r.type,guide)==='I';
+  const normalized = stored && rels.some(isIdentity)
+    ? rels.map((r,i)=>canonicalizer(props,rels.slice(0,i),guide,rels)(r))
+    : canonicalizeRelations(props,rels,guide);
   const resolved = new Map(normalized.map(r => [r.id,r]));
   // J and M can make the conclusion one of its own premises after a merge.
   // Keep attacks against a relation distinct from attacks against its target.
@@ -175,12 +195,12 @@ export function validateRelations(props, rels, {legacy=false,stored=false}={}) {
     if (visited.has(id)) return false;
     visited.add(id);
     const r=resolved.get(id);
-    if (!r || (r.type!=='J' && r.type!=='M')) return false;
+    if (!r || !['J','M'].includes(relationBase(r.type,guide))) return false;
     return r.target===target || r.sources.some(source=>containsPremise(source,target,visited));
   }
   let seen = new Set();
   for (const [index,r] of normalized.entries()) {
-    const error = checkEndpoints(r,prop,resolved);
+    const error = checkEndpoints(r,prop,resolved,guide);
     if (error) return error;
     if (!stored && prop.has(r.target) && containsPremise(r.sources[0],r.target,new Set())) {
       return '关系终点不能同时是其组合或匹配前提中的命题。';
@@ -188,14 +208,14 @@ export function validateRelations(props, rels, {legacy=false,stored=false}={}) {
     const key = signature(r);
     if (seen.has(key)) return '这个关系已存在。';
     seen.add(key);
-    if (stored && r.type === 'I') {
+    if (stored && isIdentity(r)) {
       const earlier = normalized.slice(0,index+1);
-      const canonical = canonicalizer(props,earlier,normalized);
+      const canonical = canonicalizer(props,earlier,guide,normalized);
       seen = new Set(earlier.map(existing => signature(canonical(existing))));
     }
   }
   if (!stored) {
-    const identities=normalized.filter(r=>r.type==='I');
+    const identities=normalized.filter(isIdentity);
     // A link already implied by the remaining identity links is redundant.
     // Checking each against the rest also handles a later I that subsumes an
     // earlier one, without making the result depend on insertion order.
@@ -203,7 +223,7 @@ export function validateRelations(props, rels, {legacy=false,stored=false}={}) {
     for (const r of identities) for (const id of r.sources) counts.set(id,(counts.get(id)||0)+1);
     for (const r of identities) {
       if (r.sources.some(id=>counts.get(id)===1)) continue;
-      const {root}=identityIndex(props,identities.filter(other=>other!==r));
+      const {root}=identityIndex(props,identities.filter(other=>other!==r),guide);
       if (r.sources.every(id=>root(id)===root(r.sources[0]))) return '这个同一关系已存在于其他同一组中。';
     }
   }

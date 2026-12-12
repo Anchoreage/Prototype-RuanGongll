@@ -9,7 +9,7 @@ export function caseParticipants(db,c) {
     if (current.final) {
       for (const id of finalParticipants(current)) members.add(id);
       for (const id of current.annotatorIds || []) members.add(id);
-      for (const id of current.formerMemberIds || []) members.add(id);
+      for (const id of current.reviewerIds || []) members.add(id);
     }
     const ref=current.reference;
     if (!ref || seen.has(ref.caseId)) break;

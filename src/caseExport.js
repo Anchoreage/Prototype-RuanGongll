@@ -1,3 +1,4 @@
+import {guideText,labelPath} from './guideSchema.js';
 import { strToU8, zipSync } from 'fflate';
 import { expressionFormatter, numbering } from './annotationRules.js';
 import { buildGraphFigures } from './caseGraph.js';
@@ -19,6 +20,9 @@ export function finalRecord(snapshot) {
   if (snapshot.reference) for (const id of finalParticipants(snapshot.reference)) sourceMembers.add(id);
   return {schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
     ...(snapshot.creatorId ? {creatorId:snapshot.creatorId} : {}),sourceMembers:[...sourceMembers],
+    ...(snapshot.reviewerIds?{reviewerIds:snapshot.reviewerIds}:{}),
+    ...(snapshot.formerMemberIds?{formerMemberIds:snapshot.formerMemberIds}:{}),
+    ...(snapshot.memberHistory?{memberHistory:snapshot.memberHistory}:{}),
     caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,
     argumentRoles:deriveArgumentRoles(snapshot.final,snapshot.guide),
     guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,
@@ -42,10 +46,9 @@ function worksheet(rows) {
 
 export function makeWorkbook(record) {
   const {props,rels}=record.final, nums=numbering(props,rels);
-  const format=expressionFormatter(props,rels,{stored:true});
+  const format=expressionFormatter(props,rels,{stored:true,guide:record.guide});
   const elements=[...props].sort((a,b)=>a.start-b.start);
   const roles=new Map(deriveArgumentRoles(record.final,record.guide).map(r=>[r.id,r]));
-  const labelPath = label => record.guide.subtypes?.some(s=>s.code===label) ? [label.split('-')[0],label] : [label,''];
   // A sparse incidence matrix also represents relations whose endpoints are relations.
   const sheets={
     '案件与裁定':[['字段','内容'],['案件',record.title],['案件编号',record.caseId],['指南',record.guide.version],
@@ -53,10 +56,10 @@ export function makeWorkbook(record) {
       ...(record.elementDecision?[['要素复核人',record.elementDecision.reviewerName],['要素复核时间',record.elementDecision.at],
         ['要素复核轮次',record.elementDecision.round],['要素复核意见',record.elementDecision.reason]]:[]),
       ['专家复核意见',record.final.expertOpinion],...Object.entries(record.metadata||{})],
-    '要素':[['编号','稳定 ID','起点 UTF-16','终点（不含）','一级标签','子类型','原文','自动推导角色','推导依据'],
+    '要素':[['编号','稳定 ID','起点 UTF-16','终点（不含）','一级标签','二级标签','三级标签','原文','自动推导角色','推导依据'],
       ...elements.map(p=>{
         const row=roles.get(p.id);
-        return [nums[p.id],p.id,p.start,p.end,...labelPath(p.label),record.text.slice(p.start,p.end),
+        return [nums[p.id],p.id,p.start,p.end,...labelPath(record.guide,p.label),record.text.slice(p.start,p.end),
           row?.role || '',row ? roleEvidence(row,nums) : ''];
       })],
     '关系':[['编号','稳定 ID','类型','成员或起点','终点','公式'],...rels.map(r=>[nums[r.id],r.id,r.type,r.sources.map(id=>nums[id]).join('、'),nums[r.target]||'',format(r.id)])],
@@ -99,6 +102,7 @@ async function addFigures(files,figures) {
 export async function downloadCaseBundle(snapshot,name) {
   const record=finalRecord(snapshot);
   const files={'result.json':toJson(record),'案件标注.xlsx':makeWorkbook(record),'指南/规则快照.json':toJson(record.guide)};
+  files['指南/本案标注指南.txt']=strToU8(guideText(record.guide));
   if (record.guide.version==='v1.2') {
     const response=await fetch('/guides/法律论证结构标注与图示指南-v1.2.docx');
     if (!response.ok) throw Error('无法读取随包指南，请检查本地服务后重试。');

@@ -1,0 +1,142 @@
+import React,{useEffect,useState} from 'react';
+import {caseRequest} from './CaseApi';
+import {DEFAULT_GUIDE} from './data';
+import {guideSnapshot} from './guideSchema';
+import {downloadJSON} from './downloadJSON.js';
+
+function useGuides(token){
+  const [guides,setGuides]=useState([DEFAULT_GUIDE]);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    caseRequest('/guides',token,'GET',undefined,ctrl.signal).then(result=>setGuides(result.guides))
+      .catch(e=>{if(!ctrl.signal.aborted)setError(e.message);});
+    return ()=>ctrl.abort();
+  },[token]);
+  return {guides,setGuides,error,setError};
+}
+
+export function GuideRules({guide}){
+  return <details><summary>查看标注指南 · {guide.version}</summary>
+    <h3>{guide.name}</h3>
+    {guide.publishedBy && <p>{guide.publishedBy} · {new Date(guide.publishedAt).toLocaleString('zh-CN')} · 基于 {guide.basedOn}</p>}
+    {guide.notes && <p className="case-original">{guide.notes}</p>}
+    <dl className="case-meta">
+      {[...guide.tags,...guide.subtypes,...guide.relations].map((t,i)=><React.Fragment key={i}>
+        <dt>{t.code}</dt><dd><strong>{t.name}</strong>　{t.parent?'上级 '+t.parent:t.base?'基础关系 '+t.base:''}
+          {t.description && <div>{t.description}</div>}{t.example && <small>{t.example}</small>}</dd>
+      </React.Fragment>)}
+    </dl>
+    <button className="case-link" type="button" onClick={()=>downloadJSON(guide,'指南-'+guide.version+'.json')}>下载规则快照</button>
+  </details>;
+}
+
+function Select({guides,value,onChange,title}){
+  return <label>{title}<select aria-label={title} value={value} onChange={e=>onChange(e.target.value)}>
+    {guides.map(g=><option key={g.version} value={g.version}>{g.version} · {g.name}</option>)}
+  </select></label>;
+}
+
+export function GuideSelector({token,value,onChange}){
+  const {guides,error}=useGuides(token);
+  return <div className="case-detail">
+    <Select guides={guides} title="指南版本" value={value} onChange={onChange}/>
+    <GuideRules guide={guides.find(g=>g.version===value)||DEFAULT_GUIDE}/>
+    {error && <p role="alert" className="case-error">{error}</p>}
+  </div>;
+}
+
+function Definition({entry,group,guide,change,remove}){
+  const sub=group==='subtypes',relation=group==='relations';
+  const fixed=!sub && DEFAULT_GUIDE[group].some(t=>t.code===entry.code);
+  const title=entry.code+' · '+entry.name;
+  const parents=[...guide.tags,...guide.subtypes.filter(t=>t.code!==entry.code && guide.tags.some(p=>p.code===t.parent))];
+  return <details className="case-subpanel">
+    <summary>{title}{sub?'　上级 '+entry.parent:entry.base?'　沿用 '+entry.base:''}</summary>
+    <div className="case-people">
+      <label>名称<input value={entry.name} maxLength={100} onChange={e=>change({name:e.target.value})}/></label>
+      {sub && <label>上级标签<select value={entry.parent} disabled={DEFAULT_GUIDE.subtypes.some(t=>t.code===entry.code)} onChange={e=>change({parent:e.target.value})}>
+        {parents.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}</select></label>}
+      {relation && !fixed && <label>基础关系<select value={entry.base} onChange={e=>change({base:e.target.value})}>
+        {DEFAULT_GUIDE.relations.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}</select></label>}
+    </div>
+    <label>定义<textarea rows={2} maxLength={1000} value={entry.description||''} onChange={e=>change({description:e.target.value})}/></label>
+    <label>示例<input maxLength={1000} value={entry.example||''} onChange={e=>change({example:e.target.value})}/></label>
+    {!fixed && <button type="button" className="case-link" onClick={remove}>从新版本移除 {entry.code}</button>}
+  </details>;
+}
+
+function blank(guide){return {...guideSnapshot(guide),basedOn:guide.version,version:'',notes:''};}
+
+export function GuideLibrary({token,onBack}){
+  const {guides,setGuides,error,setError}=useGuides(token);
+  const [draft,setDraft]=useState(()=>blank(DEFAULT_GUIDE));
+  const [code,setCode]=useState(''),[name,setName]=useState(''),[parent,setParent]=useState('SF');
+  const [relation,setRelation]=useState(false);
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const base=guides.find(g=>g.version===draft.basedOn);
+  const parents=[...draft.tags,...draft.subtypes.filter(t=>draft.tags.some(p=>p.code===t.parent))];
+  function edit(patch){setError('');setMessage('');setDraft({...draft,...patch});}
+  function add(){
+    const group=relation?'relations':'subtypes';
+    const entry={code:code.trim(),name:name.trim(),...(relation?{base:parent}:{parent})};
+    const list=[...draft[group],entry];
+    try{
+      guideSnapshot({...draft,[group]:list,version:'preview'});
+      edit({[group]:list});setCode('');setName('');setMessage('已加入 '+entry.code+' · '+entry.name+'。发布后可用于新任务。');
+    }catch(e){setError(e.message);}
+  }
+  function remove(group,entry){
+    if(group==='subtypes' && draft.subtypes.some(t=>t.parent===entry.code)){
+      setError('请先调整此标签的下级标签。');return;
+    }
+    if(parent===entry.code)setParent('SF');
+    edit({[group]:draft[group].filter(t=>t!==entry)});
+  }
+  async function publish(){
+    setError('');setMessage('');setBusy(true);
+    try{
+      const {guide}=await caseRequest('/guides',token,'POST',{...guideSnapshot(draft),basedOn:draft.basedOn});
+      setGuides([guides[0],guide,...guides.slice(1)]);
+      setDraft(blank(guide));setMessage('已发布 '+guide.version+'，可在创建案件或批量分派时选用。');
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  return <section className="panel case-box">
+    <div className="case-bar"><h2>案件标注指南</h2><button className="button" disabled={busy} onClick={onBack}>返回案件列表</button></div>
+    <p>已发布版本只读。选择基础版本后修改副本，发布新版本供后续任务使用。已有案件及教学标准保留创建时的快照。</p>
+    <fieldset className="teaching-editor" disabled={busy}>
+      <div className="case-people">
+        <Select guides={guides} title="基础版本" value={draft.basedOn} onChange={v=>{
+          edit(blank(guides.find(g=>g.version===v)));setParent(relation?'S':'SF');
+        }}/>
+        <label>新版本号<input aria-label="新版本号" placeholder="例如 v1.3" maxLength={60} value={draft.version} onChange={e=>edit({version:e.target.value})}/></label>
+      </div>
+      <GuideRules guide={base}/>
+      <label>指南名称<input value={draft.name} onChange={e=>edit({name:e.target.value})}/></label>
+      <label>版本说明<textarea rows={2} value={draft.notes} onChange={e=>edit({notes:e.target.value})}/></label>
+      <div className="case-subpanel">
+        <h3>扩展标签与关系</h3>
+        <p>子标签继承一级性质，最多三级。扩展关系沿用基础关系的端点限制和图元，按各自代码评分。</p>
+        <div className="case-people">
+          <label>类别<select aria-label="扩展类别" value={relation?'relation':'label'} onChange={e=>{
+            const r=e.target.value==='relation';setRelation(r);setParent(r?'S':'SF');
+          }}><option value="label">子标签</option><option value="relation">关系</option></select></label>
+          <label>{relation?'基础关系':'上级标签'}<select aria-label="继承规则" value={parent} onChange={e=>setParent(e.target.value)}>
+            {(relation?DEFAULT_GUIDE.relations:parents).map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}</select></label>
+          <label>新增代码<input maxLength={20} value={code} placeholder={relation?'例如 E':'例如 SF-E'} onChange={e=>setCode(e.target.value.toUpperCase())}/></label>
+          <label>新增名称<input value={name} maxLength={100} onChange={e=>setName(e.target.value)}/></label>
+        </div>
+        <div className="case-actions"><button className="button" disabled={!code||!name} onClick={add}>加入新版本</button></div>
+      </div>
+      {[['tags','一级标签'],['subtypes','二级与三级标签'],['relations','论证关系']].map(([group,title])=>
+        <details key={group}><summary>{title} · {draft[group].length} 项，展开编辑</summary>
+          {draft[group].map(entry=><Definition key={entry.code} entry={entry} guide={draft} group={group}
+            change={patch=>edit({[group]:draft[group].map(t=>t===entry?{...entry,...patch}:t)})}
+            remove={()=>remove(group,entry)}/>)}
+        </details>)}
+      {error && <p className="case-error" role="alert">{error}</p>}
+      {message && <p className="case-success" role="status">{message}</p>}
+      <div className="case-actions"><button type="button" className="button primary" disabled={busy||!draft.version} onClick={publish}>发布新版本</button></div>
+    </fieldset>
+  </section>;
+}

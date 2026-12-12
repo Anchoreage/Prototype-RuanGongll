@@ -92,7 +92,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   const ready=item.stage==='unify';
   const eligible=item.annotatorIds.length===1 || (item.agreement!==null && item.agreement>0.8);
   return <section className="panel case-box"><h2>审查切割结果</h2>
-    {ready && <p>{item.agreement==null?'单人案例由裁定者审查切割。':'切割一致性 '+(item.agreement*100).toFixed(1)+'%。双人一致性须超过 80% 才可统一。'}</p>}
+    {ready && <p>{item.agreement==null?'单人案例由裁定者审查切割。':'切割一致性 '+(item.agreement*100).toFixed(1)+'%。任意两人一致性须超过 80% 才可统一。'}</p>}
     <div className="case-columns">{entries.map(({id,name,cut})=><div className="case-subpanel" key={id}><h3>{name}</h3>
       {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name}的切割</button>}</>:<p>等待提交。</p>}
     </div>)}</div>

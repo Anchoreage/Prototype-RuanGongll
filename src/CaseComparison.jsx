@@ -1,13 +1,13 @@
 import React,{useMemo,useState} from 'react';
 import {compareRelations} from './relationComparison';
 
-export default function CaseComparison({text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交'}) {
+export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交'}) {
   const [only,setOnly]=useState(false);
   const {rows,relations}=useMemo(()=>{
     const original=new Map(submitted.props.map(p=>[p.start,p]));
     const rows=reference.props.map((p,i)=>({number:i+1,...p,actual:original.get(p.start)?.label}));
-    return {rows,relations:compareRelations(reference,submitted)};
-  },[reference,submitted]);
+    return {rows,relations:compareRelations(reference,submitted,guide)};
+  },[reference,submitted,guide]);
   const labels=rows.filter(p=>p.label!==p.actual);
   const diffs=relations.filter(r=>r.status!=='correct');
   const changed=labels.length+diffs.length;

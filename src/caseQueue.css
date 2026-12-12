@@ -1,0 +1,22 @@
+.case-ui .case-queue {
+  display:flex;
+  gap:12px 24px;
+  flex-wrap:wrap;
+  align-items:center;
+  padding:12px 16px;
+  border:1px solid var(--border);
+  border-radius:6px;
+  background:#f5f8f5;
+}
+.case-ui .case-queue label { display:flex; align-items:center; gap:10px; }
+.case-ui .case-queue select { width:auto; max-width:min(45vw,20em); }
+.case-ui .case-queue .case-actions { margin-left:auto; }
+.case-ui .case-todo {
+  display:inline-block;
+  background:#e7f3eb;
+  color:#24513c;
+  font-size:12px;
+  margin-left:10px;
+  padding:2px 8px;
+  border-radius:4px;
+}

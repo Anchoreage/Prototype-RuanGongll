@@ -5,7 +5,7 @@ import ArgumentGraph from './ArgumentGraph';
 import GraphEditor from './GraphEditor';
 import {editGraphRelation} from './graphEditing';
 import {canonicalizeRelations} from './annotationRules';
-import {downloadJSON} from './Guide';
+import {downloadJSON} from './downloadJSON.js';
 import Workflow from './Workflow';
 import GuideLearning from './GuideLearning';
 

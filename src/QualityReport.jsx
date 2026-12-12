@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {dimensions,qualitySummary} from './qualityMetrics';
-import {downloadJSON} from './Guide';
+import {downloadJSON} from './downloadJSON.js';
 import './quality.css';
 
 const fields=Object.keys(dimensions);

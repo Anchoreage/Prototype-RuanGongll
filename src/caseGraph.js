@@ -1,4 +1,4 @@
-import { identityIndex, isPropositionLabel, numbering } from './annotationRules.js';
+import { identityIndex, isPropositionLabel, numbering, relationBase } from './annotationRules.js';
 import { layoutFigure } from './graphLayout.js';
 
 const ink = '#244d42';
@@ -7,14 +7,16 @@ const xml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<'
 // Build drawing nodes independently of the stored relation IDs: the guide
 // deliberately uses one visual node for M(J(...), p) and for aliases under I.
 export function buildGraphFigures(props, rels, guide) {
-  const types=new Map((guide?.relations||[]).map(r=>[r.code,r.base||r.code]));
-  const labels=new Map([...(guide?.tags||[]),...(guide?.subtypes||[])].map(p=>[p.code,p.base||p.code]));
-  rels=rels.map(r=>({...r,type:types.get(r.type)||r.type}));
+  rels=rels.map(r=>{
+    const type=relationBase(r.type,guide);
+    if (!type) throw Error('论证图含指南未定义的关系。');
+    return {...r,type};
+  });
   const names = numbering(props, rels);
   const nodes = new Map(), relationById = new Map(rels.map(r => [r.id, r]));
   const {root}=identityIndex(props,rels);
   for (const p of [...props].sort((a,b) => a.start-b.start)) {
-    if (!isPropositionLabel(labels.get(p.label)||p.label)) continue;
+    if (!isPropositionLabel(p.label,guide)) continue;
     const id = root(p.id);
     if (!nodes.has(id)) nodes.set(id, {id, type:'prop', caption:[], memberIds:[]});
     nodes.get(id).caption.push(names[p.id]);

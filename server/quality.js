@@ -6,7 +6,7 @@ const methods=[
   '标注员之间按案两两比较，每对计一次。单人案件无同伴样本。与定稿对照时，每份提交各计一次。',
   '一致率为 Dice 系数，即 2 × 匹配数 ÷ 双方条目数之和。汇总时先合计条目数。双方均为空或缺少提交凭据时不计入有效样本。',
   '切割比较末轮提交的 UTF-16 半开区间，与定稿对照时使用统一边界。此处的汇总值不用于裁定，统一切割仍要求案内两两最低一致率超过 80%。',
-  '标签按区间和完整标签代码匹配。采用通过复核的要素稿，旧案使用已提交标注稿。关系按端点区间、类型、方向和嵌套逐条匹配，重叠同一组合并计一次。',
+  '标签按区间和完整标签代码匹配。采用通过复核的要素稿，旧案使用已提交标注稿。关系按端点区间、完整代码、方向和嵌套逐条匹配，代码相同且重叠的同一组合并计一次。',
   '按北京时间的定稿月份分组。退回记录仅统计有对应已提交稿件的轮次，不重复计入一致率。各项分歧每侧最多列三例。'
 ];
 
@@ -28,8 +28,8 @@ function spans(left,right,labels) {
   return metric(a.size,b.size,a.size-extra.length,extra,only(b,a));
 }
 
-function compare(a,b) {
-  const rows=compareRelations(a.annotation,b.annotation);
+function compare(a,b,guide) {
+  const rows=compareRelations(a.annotation,b.annotation,guide);
   const matched=rows.filter(row=>row.status==='correct').length;
   const examples=side=>rows.filter(row=>row.status!=='correct' && row[side])
     .map(row=>row[side].number+' '+row[side].expression);
@@ -65,9 +65,9 @@ function caseReport(c,id) {
 
   const peer=[];
   for (let i=0;i<entries.length;i++) {
-    for (let j=i+1;j<entries.length;j++) peer.push(compare(entries[i],entries[j]));
+    for (let j=i+1;j<entries.length;j++) peer.push(compare(entries[i],entries[j],c.guide));
   }
-  const final=entries.map(e=>compare(e,{name:'定稿',cuts:c.unified,labels:c.final.props,annotation:c.final}));
+  const final=entries.map(e=>compare(e,{name:'定稿',cuts:c.unified,labels:c.final.props,annotation:c.final},c.guide));
   const returns=(history,field)=>(history||[]).filter(h=>entries.some(e=>
     (!h.targets || h.targets.includes(e.author)) && h[field]?.[e.author]?.submitted)).length;
 

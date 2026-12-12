@@ -87,7 +87,7 @@ export const REVIEW_CHECKS = [
  {code:'relations',name:'关系结构',description:'已检查关系方向、端点及嵌套结构'},
 ];
 export function emptyReviewChecks(){return Object.fromEntries(REVIEW_CHECKS.map(x=>[x.code,false]));}
-export function reviewComplete(state){return state.stage==='revision'&&REVIEW_CHECKS.every(x=>state.reviewChecks?.[x.code]===true)&&!validateRelations(state.props,state.rels);}
+export function reviewComplete(state){return state.stage==='revision'&&REVIEW_CHECKS.every(x=>state.reviewChecks?.[x.code]===true)&&!validateRelations(state.props,state.rels,{guide:state.guide});}
 export function freshAttempt(guided=true, guide=DEFAULT_GUIDE, caseKey=guide.tags.some(t => t.code === 'Non-O') ? 'guide-v1.2' : 'legacy') {
   const revised = caseKey === 'guide-v1.2';
   const props = revised ? GUIDE_EXAMPLE.props.slice(0,5) : STANDARD_PROPS.slice(0,3);
@@ -123,7 +123,7 @@ export function feedback(state){
    const hint = TAGS.find(t => p.label === t.code || p.label.startsWith(t.code+'-'))?.description;
    return {id:'p'+(i+1),text:text.slice(p.start,p.end),expected:p.label,actual:exact?.label||overlap?.label||'未标注',status:!exact?(overlap?'边界不同':'缺少要素'):exact.label===p.label?'正确':'标签不同',hint};
  });
- const relationRows=compareRelations({props:standardProps,rels:standardRels},state);
+ const relationRows=compareRelations({props:standardProps,rels:standardRels},state,state.guide);
  const expectedR=relationRows.filter(row=>row.expected).map(({expected,status})=>({id:expected.id,expected:expected.expression,correct:status==='correct'}));
  const extras=state.props.filter(p=>!standardProps.some(s=>s.start===p.start&&s.end===p.end)).length;
  const extraR=relationRows.filter(row=>row.status==='extra').length;

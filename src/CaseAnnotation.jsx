@@ -1,3 +1,4 @@
+import {relationBase} from './annotationRules.js';
 import React, {useMemo, useState} from 'react';
 import {expression, isPropositionLabel, numbering, validateRelations} from './data';
 import {editGraphRelation,removeGraphRelation} from './graphEditing';
@@ -37,21 +38,22 @@ function RelationForm({guide,version,onChange}) {
   const [target,setTarget]=useState('');
   const [error,setError]=useState('');
   const nums=numbering(props,rels);
-  const unordered=['J','I'].includes(type);
-  const validElements=props.filter(p=>isPropositionLabel(p.label));
-  const nodes=type==='I'?validElements:[...validElements,...rels];
+  const base=relationBase(type,guide);
+  const unordered=['J','I'].includes(base);
+  const validElements=props.filter(p=>isPropositionLabel(p.label,guide));
+  const nodes=base==='I'?validElements:[...validElements,...rels];
   function add() {
     const candidate={id:globalThis.crypto?.randomUUID?.() || 'rel-'+Date.now()+'-'+Math.random().toString(36).slice(2),type,sources:unordered?members:[first],target:unordered?null:target};
-    const result=editGraphRelation(props,rels,candidate);
+    const result=editGraphRelation(props,rels,candidate,guide);
     if(result.error){setError(result.error);return;}
     onChange(result.rels);setError('');setMembers([]);setFirst('');setTarget('');
   }
   function remove(id) {
-    const result=removeGraphRelation(props,rels,id);
+    const result=removeGraphRelation(props,rels,id,guide);
     if(result.error){setError(result.error);return;}
     setError('');setMembers([]);setFirst('');setTarget('');onChange(result.rels);
   }
-  function nodeName(n) {return n.type ? nums[n.id]+' · '+expression(n.id,props,rels) : nums[n.id]+' · '+n.label;}
+  function nodeName(n) {return n.type ? nums[n.id]+' · '+expression(n.id,props,rels,{guide}) : nums[n.id]+' · '+n.label;}
   return <div><h3>论证关系</h3>
     <div className="case-people"><label>关系类型<select aria-label="关系类型" value={type} onChange={e=>{setType(e.target.value);setError('');setMembers([]);setFirst('');setTarget('');}}>
       {guide.relations.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
@@ -61,7 +63,7 @@ function RelationForm({guide,version,onChange}) {
     </div>
     <button className="button" type="button" onClick={add}>加入关系</button>
     {error && <p className="case-error" role="alert">{error}</p>}
-    <ul className="case-list">{rels.map(r=><li key={r.id}><code>{nums[r.id]} · {expression(r.id,props,rels)}</code><button type="button" className="case-link" onClick={()=>remove(r.id)}>移除关系</button></li>)}</ul>
+    <ul className="case-list">{rels.map(r=><li key={r.id}><code>{nums[r.id]} · {expression(r.id,props,rels,{guide})}</code><button type="button" className="case-link" onClick={()=>remove(r.id)}>移除关系</button></li>)}</ul>
   </div>;
 }
 
@@ -70,7 +72,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   const [labelError,setLabelError]=useState('');
   function label(id,value) {
     const props=version.props.map(p=>p.id===id?{...p,label:value}:p);
-    const problem=validateRelations(props,version.rels);
+    const problem=validateRelations(props,version.rels,{guide:item.guide});
     if(problem){
       setLabelError(problem+' 请先移除依赖此标签的关系。');
       return;
@@ -109,7 +111,7 @@ function Annotation({item,user,act,busy,draftRef}) {
     setError('');
     if(final && version.props.some(p=>!p.label)){setError('请先为每一个统一片段选择标签。');return;}
     const props=version.props.filter(p=>p.label);
-    const problem=validateRelations(props,version.rels);
+    const problem=validateRelations(props,version.rels,{guide:item.guide});
     if(problem){setError(problem);return;}
     act('annotations',{props,rels:version.rels,submit:final});
   }
@@ -135,7 +137,7 @@ function Adjudicate({item,user,act,busy}) {
     if(!source){setError('请选择一个标注版本或重新标注。');return;}
     if(source==='custom'){
       if(version.props.some(p=>!p.label)){setError('重标版本须为每个片段赋予标签。');return;}
-      const problem=validateRelations(version.props,version.rels);
+      const problem=validateRelations(version.props,version.rels,{guide:item.guide});
       if(problem){setError(problem);return;}
     }
     setError('');
@@ -152,7 +154,7 @@ function Adjudicate({item,user,act,busy}) {
       <button className="case-link" onClick={()=>{setVersion(versionFromSpans(item.unified,item.annotations[id]));setSource('custom');setError('');}}>以此版本重标</button></div>
     </div>)}</div>
     {item.annotatorIds.slice(1).map((id,i)=><details key={id}><summary>对照版本 A 和 {String.fromCharCode(66+i)}</summary>
-      <CaseComparison text={item.text} reference={item.annotations[item.annotatorIds[0]]} submitted={item.annotations[id]}
+      <CaseComparison guide={item.guide} text={item.text} reference={item.annotations[item.annotatorIds[0]]} submitted={item.annotations[id]}
         title="独立提交对照" referenceTitle="版本 A" submittedTitle={'版本 '+String.fromCharCode(66+i)}/>
     </details>)}
     <button type="button" className="button" onClick={()=>{setSource('custom');setVersion(versionFromSpans(item.unified));setError('');}}>从空白版本重标</button>

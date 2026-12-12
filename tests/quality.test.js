@@ -115,3 +115,16 @@ test('三人两两比较，同一组不同写法和关系顺序按相同端点�
   assert.equal(report.cases[0].peer[0].relations.score,1);
   assert.equal(report.peer.metrics.relations.score,0.5);
 });
+
+test('跨案质控使用案件自身的指南，动态同一组合并计分且不同关系原码保留分歧',t=>{
+  const c=fixture();
+  c.guide={version:'v2',relations:[{code:'S'},{code:'PROOF',base:'S'},{code:'ALIAS',base:'I'}]};
+  c.final.guideVersion='v2';
+  c.final.rels=[relation('a','ALIAS',['p1','p4','p5']),relation('b','PROOF',['p5'],'p3')];
+  c.annotations['author-1'].rels=[relation('s','PROOF',['p1'],'p3'),relation('i','ALIAS',['p1','p4']),relation('j','ALIAS',['p4','p5'])];
+  c.annotations['author-2'].rels=[relation('c','S',['p5'],'p3'),relation('d','ALIAS',['p1','p4','p5'])];
+  const report=qualityReport(database(t,c),{id:'owner'});
+  assert.equal(report.peer.metrics.relations.score,0.5);
+  assert.equal(report.final.metrics.relations.score,0.75);
+  assert.deepEqual(report.cases[0].peer[0].relations.leftOnly,['r1 PROOF(p1, p3)']);
+});

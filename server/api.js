@@ -10,6 +10,8 @@ import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
 import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
 import { caseParticipants } from './caseParticipants.js';
+import {caseTodo} from '../src/caseQueue.js';
+import {getGuide,guideSchema,guidesRequest} from './guides.js';
 import { qualityReport } from './quality.js';
 
 const publicUser = row => ({id:row.id,username:row.username,displayName:row.display,
@@ -32,6 +34,7 @@ function open(dir) {
     CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     ${teachingSchema}
     ${caseBatchSchema}
+    ${guideSchema}
   `);
   try { transact(db,()=>initializeClassroom(db)); }
   catch(error) {db.close();throw error;}
@@ -108,7 +111,11 @@ function handle(db,method,p,input,header) {
     db.prepare('UPDATE users SET can_create=? WHERE id=?').run(Number(input.canCreate),row.id);
     return {user:{...publicUser(row),canCreate:input.canCreate}};
   }
-  if (route==='case-batches' && method==='POST') return transact(db,()=>createCaseBatch(db,user,input));
+  if (route==='guides') {
+    const request=()=>guidesRequest(db,method,user,input);
+    return method==='GET' ? request() : transact(db,request);
+  }
+  if (route==='case-batches' && method==='POST') return transact(db,()=>createCaseBatch(db,user,input,getGuide(db,input.guideVersion)));
   if (p[0]==='teaching') {
     if (!user.canCreate) fail(403,'教师管理需要创建权限');
     const handleClassroom=()=>classroomRequest(db,method,p.slice(1),input,user);
@@ -121,11 +128,11 @@ function handle(db,method,p,input,header) {
   if (p[0]!=='cases') fail(404,'接口不存在');
   if (p.length===1 && method==='GET') {
     return {cases:db.prepare('SELECT data FROM cases ORDER BY rowid DESC').all()
-      .map(r=>JSON.parse(r.data)).filter(c=>member(c,user.id)).map(summary)};
+      .map(r=>JSON.parse(r.data)).filter(c=>member(c,user.id)).map(c=>({...summary(c),todo:caseTodo(c,user),guideVersion:c.guide.version}))};
   }
   if (p.length===1 && method==='POST') return transact(db,()=>{
     const ids=new Set(db.prepare('SELECT id FROM users').all().map(r=>r.id));
-    const c=newCase(input,user,ids);
+    const c=newCase(input,user,ids,getGuide(db,input.guideVersion));
     if (input.reference!=null) {
       if (Buffer.byteLength(JSON.stringify(input.reference))>3*1024*1024) fail(400,'回导参考记录超过 3 MB');
       const error = validateCaseReference(input.reference);
@@ -147,7 +154,8 @@ function handle(db,method,p,input,header) {
   if (method==='POST' && p.length===3) return transact(db,()=>{
     const c=get();
     if (p[2]==='publish-standard') return publishStandard(db,c,user,input);
-    apply(c,p[2],input,user);
+    const known=p[2]==='members' ? new Set(db.prepare('SELECT id FROM users').all().map(r=>r.id)) : undefined;
+    apply(c,p[2],input,user,known);
     db.prepare('UPDATE cases SET data=? WHERE id=?').run(JSON.stringify(c),c.id);
     return detail(c);
   });

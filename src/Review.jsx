@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {REVIEW_ITEMS} from './data';
 import {validateExpression} from './relationExpression';
 import {loadReviewRecords,saveReviewRecord,appendDecision} from './reviewRecords';
-import {downloadJSON} from './Guide';
+import {downloadJSON} from './downloadJSON.js';
 import Icon from './Icon';
 
 const DEFAULT_ACTOR='教师 / 裁定者（演示）';
@@ -59,7 +59,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
   if(!actor.trim()){setError(latest?'请填写修改人。':'请填写裁定人。');return;}
   if(latest&&!changeReason.trim()){setError('请填写修改原因，原定稿将作为历史版本保留。');return;}
   let result=choice==='A'?item.a:choice==='B'?item.b:custom;
-  try{result=validateExpression(result,item.props);}catch(e){setError(e.message);return;}
+  try{result=validateExpression(result,item.props,guide);}catch(e){setError(e.message);return;}
   const next=appendDecision(record,{choice,result,reason:reason.trim(),guideVersion:guide.version,guideName:guide.name,decidedAt:new Date().toISOString(),actor:actor.trim(),changeReason:latest?changeReason.trim():null},item);
   if(!persist(next))return;
   setEditing(false);setDirty(false);
