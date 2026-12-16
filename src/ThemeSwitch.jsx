@@ -81,11 +81,16 @@ export function ThemeToggle(){
     if(!open)return;
     const activeItem=menu.current?.querySelector('[aria-checked=true]') || menu.current?.querySelector('[role=menuitemradio]');
     activeItem?.focus({preventScroll:true});
-    function onDown(e){
+    // A button press can blur the previous item before click without focusing a new one.
+    function closeIfOutside(e){
       if(wrap.current && !wrap.current.contains(e.target))setOpen(false);
     }
-    document.addEventListener('pointerdown',onDown);
-    return ()=>document.removeEventListener('pointerdown',onDown);
+    document.addEventListener('pointerdown',closeIfOutside);
+    document.addEventListener('focusin',closeIfOutside);
+    return ()=>{
+      document.removeEventListener('pointerdown',closeIfOutside);
+      document.removeEventListener('focusin',closeIfOutside);
+    };
   },[open]);
 
   function onKeyDown(e){
@@ -109,8 +114,7 @@ export function ThemeToggle(){
     }
   }
 
-  return <div className="theme-picker" ref={wrap} onKeyDown={onKeyDown}
-    onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setOpen(false);}}>
+  return <div className="theme-picker" ref={wrap} onKeyDown={onKeyDown}>
     <button
       ref={trigger}
       type="button"

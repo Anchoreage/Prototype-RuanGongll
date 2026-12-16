@@ -15,6 +15,37 @@ async function selectTheme(p,key,name){
   await p.locator('html[data-theme="'+key+'"]').waitFor();
   await button(p,'切换展示主题，当前为'+name).waitFor();
 }
+
+async function checkThemeMenu(p){
+  const toggle=p.getByRole('button',{name:/切换展示主题/});
+  const menu=p.getByRole('menu',{name:'选择展示主题'});
+  await p.setViewportSize(phone);
+  await toggle.click();
+  const modern=menu.getByRole('menuitemradio',{name:/现代法科/});
+  // Some browsers blur the active option without focusing the button being pressed.
+  await modern.evaluate(item=>item.addEventListener('mousedown',event=>{
+    event.preventDefault();
+    document.activeElement.blur();
+  },{once:true}));
+  await modern.click();
+  await menu.waitFor({state:'hidden'});
+  assert.equal(await toggle.getAttribute('aria-label'),'切换展示主题，当前为现代法科','选项按下时失焦也应完成切换');
+  await p.reload();
+  await button(p,'切换展示主题，当前为现代法科').waitFor();
+  await button(p,'进入协作工作台').waitFor();
+  await toggle.click();
+  await p.keyboard.press('End');
+  assert.ok(await menu.getByRole('menuitemradio',{name:/先锋法理/}).evaluate(el=>document.activeElement===el));
+  await p.keyboard.press('Tab');
+  await menu.waitFor({state:'hidden'});
+  await toggle.click();
+  await p.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  assert.ok(await toggle.evaluate(el=>document.activeElement===el));
+  await toggle.click();
+  await p.locator('.studio-bar').click({position:{x:2,y:2}});
+  await menu.waitFor({state:'hidden'});
+}
 async function checkWidth(p,label){
   const extra=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   assert.ok(extra<=1,label+' 横向溢出 '+extra+'px');
@@ -45,6 +76,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await visitor.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','showcase'));
   await visitor.reload();
   await button(visitor,'先做独立练习').waitFor();
+  await checkThemeMenu(visitor);
   await field(visitor,'用户名').fill('访客试填');
   for(const [key,name] of themes){
     await visitor.setViewportSize(desktop);
