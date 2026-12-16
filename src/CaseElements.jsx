@@ -1,3 +1,4 @@
+import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
 import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
 import {HeaderActions,useMarkDirty} from './CaseControls';
@@ -78,14 +79,15 @@ function ElementEditor({item,previous,busy,act,draftRef}) {
     setError('');
     act('elements',{props:labeled,submit});
   }
+  useAnnotationKeys({onSave:()=>{if(!busy)save(false);}});
   return <section className="panel case-box annotation-session">
     <h2>要素标注 · 第 {item.elementRound||1} 轮</h2>
     {previous?.feedback && <p className="case-warning">裁定者反馈　{previous.feedback}</p>}
     <p>已标注 {labeled.length} / {version.props.length}。依据统一边界选择标签，复核通过后再建立关系。</p>
-    <VersionEditor item={item} version={version} setVersion={v=>{setVersion(v);setError('');markDirty();}} elementsOnly/>
+    <VersionEditor item={item} version={version} setVersion={v=>{setVersion(v);setError('');markDirty();}} elementsOnly busy={busy}/>
     {error && <p className="case-error" role="alert">{error}</p>}
     <HeaderActions>
-      <button className="button" disabled={busy} onClick={()=>save(false)}>保存要素草稿</button>
+      <button className="button" disabled={busy} onClick={()=>save(false)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存要素草稿</button>
       <button className="button primary" disabled={busy} onClick={()=>save(true)}>提交要素标注</button>
     </HeaderActions>
   </section>;

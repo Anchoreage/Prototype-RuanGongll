@@ -216,3 +216,14 @@ html[data-theme="avantgarde"] .rv-table thead,
 html[data-theme="avantgarde"] .rv-table thead th { background:var(--ink); color:var(--on-accent); }
 html[data-theme="avantgarde"] .rv-panel .rv-footer { box-shadow:none; border-top:2px solid var(--border); }
 html[data-theme="avantgarde"] .rv-filters button[aria-pressed=true] { border-color:var(--border); box-shadow:var(--ag-shadow); }
+.rv-mode {
+  display:inline-flex;gap:3px;padding:3px;background:var(--rv-head);
+  border:1px solid var(--rv-line);border-radius:var(--radius);
+}
+.rv-mode button {
+  font:600 13px/1.4 var(--ui-font);padding:7px 11px;
+  border:none;border-radius:min(4px,var(--radius));color:var(--ink);background:transparent;
+}
+.rv-mode button[aria-pressed=true] { color:var(--on-accent);background:var(--accent) }
+.rv-mode button[aria-pressed=false]:hover { color:var(--accent);background:var(--surface) }
+.rv-return,.rv-opinions { scroll-margin-block:140px 96px }

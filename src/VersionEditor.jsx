@@ -1,12 +1,12 @@
+import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
 import {labelBase,relationBase} from './annotationRules.js';
 import {makeId} from './makeId.js';
 import React, {useMemo, useState} from 'react';
 import {expression, isPropositionLabel, numbering, validateRelations} from './data';
 import {editGraphRelation,removeGraphRelation} from './graphEditing';
-import {buildGraphFigures} from './caseGraph';
 import {AdjustableWorkspace,MarkedText} from './MarkedText';
 import ArgumentRoles from './ArgumentRoles.jsx';
-import DiagramView from './DiagramView';
+import DiagramView,{useDiagramFigures} from './DiagramView';
 import GraphEditor from './GraphEditor';
 import {useMarkDirty} from './CaseControls';
 
@@ -18,7 +18,7 @@ export function versionFromSpans(spans,saved) {
 }
 
 export function Figures({props,rels,guide}) {
-  const figures=useMemo(()=>buildGraphFigures(props,rels,guide),[props,rels,guide]);
+  const figures=useDiagramFigures(props,rels,guide);
   return figures.length ? <div className="case-figures">{figures.map((f,i)=><DiagramView key={i} index={i} figure={f}/>)}</div> : null;
 }
 
@@ -69,7 +69,7 @@ function reveal(element) {
   if(top<0 || top+element.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
 }
 
-export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false}) {
+export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false}) {
   const {guide}=item;
   const {props,rels}=version;
   const [labelError,setLabelError]=useState('');
@@ -106,6 +106,12 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     setLabelError('');focus(id);markDirty();
     setVersion({...version,props:next});
   }
+  const canLabel=!busy && !labelsLocked && tab==='props';
+  function quickLabel(value){
+    if(!activeProp || !labels.some(t=>t.code===value))return false;
+    if(activeProp.label!==value)label(activeProp.id,value);
+  }
+  useAnnotationKeys({onLabel:canLabel?quickLabel:null});
   function relations(next) {
     const changed=next.find((r,i)=>r!==rels[i]);
     setLabelError('');markDirty();
@@ -159,6 +165,10 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
         onChange={relations}/>}/>
     <div className="version-summary">
       <span>{props.length} 个要素{!elementsOnly && ' · '+rels.length+' 条关系'}</span>
+      {!labelsLocked && tab==='props' && <span className="label-keys">
+        {activeProp?'已选 '+nums[activeProp.id]:'点选片段后按键'}
+        {LABEL_KEYS.map((code,i)=>labels.some(t=>t.code===code) && <kbd key={code} data-label-base={code}>{i+1} {code}</kbd>)}
+      </span>}
       {!elementsOnly && !!rels.length && <ArgumentRoles version={version} guide={guide}/>}
       <span>{missing?'还有 '+missing+' 个要素待标注':labelsLocked?'要素已复核并锁定':'已完成全部标签'}</span>
     </div>

@@ -1,5 +1,7 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {classroomExample,lectureModel,premiseLeaves} from './lectureModel.js';
+import {GUIDE_EXAMPLE} from './data';
+import {caseRequest} from './CaseApi';
 import Icon from './Icon';
 import GraphCanvas from './GraphCanvas';
 import './graphEditor.css';
@@ -64,7 +66,54 @@ function Timeline({steps,index,choose}){
   </div>;
 }
 
-export default function LectureRoom({lesson=classroomExample,focusId,showMap,close}){
+// The two public lessons never require a login. Further choices are limited
+// to the signed-in participant's finalized cases and loaded only on request.
+function LessonPicker({current,token,value,onChange}){
+  const [cases,setCases]=useState([]);
+  const [status,setStatus]=useState('');
+  const pending=useRef(null);
+  useEffect(()=>{
+    if(!token)return;
+    const ctrl=new AbortController();
+    caseRequest('/cases',token,'GET',undefined,ctrl.signal).then(data=>{
+      if(!ctrl.signal.aborted)setCases(data.cases.filter(c=>c.stage==='final'));
+    }).catch(()=>{if(!ctrl.signal.aborted)setStatus('无法载入我的定稿');});
+    return ()=>{ctrl.abort();pending.current?.abort();};
+  },[token]);
+  async function choose(key){
+    pending.current?.abort();
+    setStatus('');
+    const example={current,printing:classroomExample,course:GUIDE_EXAMPLE}[key];
+    if(example){onChange({key,lesson:example});return;}
+    const ctrl=new AbortController();
+    pending.current=ctrl;
+    setStatus('正在读取定稿…');
+    try{
+      const {case:item}=await caseRequest('/cases/'+encodeURIComponent(key),token,'GET',undefined,ctrl.signal);
+      if(ctrl.signal.aborted)return;
+      if(!item.final?.rels.length){setStatus('这份定稿没有可讲解的关系');return;}
+      setStatus('');
+      const {props,rels}=item.final;
+      onChange({key,lesson:{stored:true,title:item.title,text:item.text,guide:item.guide,props,rels}});
+    }catch{if(!ctrl.signal.aborted)setStatus('无法读取定稿，请刷新后再试');}
+  }
+  return <span className="lesson-choice">
+    <select aria-label="讲解案例" value={value} onChange={e=>choose(e.target.value)}>
+      {current && <option value="current">当前论证图 · {current.title||'当前稿件'}</option>}
+      <option value="printing">{classroomExample.title}</option>
+      <option value="course">余某、徐某劳务合同纠纷 · 课程指南</option>
+      {!!cases.length && <optgroup label="我的定稿">
+        {cases.map(c=><option value={c.id} key={c.id}>{c.title}</option>)}
+      </optgroup>}
+    </select>
+    {status && <small role="status">{status}</small>}
+  </span>;
+}
+
+export default function LectureRoom({lesson:current,course,token,focusId,showMap,close}){
+  const [choice,setChoice]=useState(()=>current?{key:'current'}:
+    course?{key:'course',lesson:GUIDE_EXAMPLE}:{key:'printing',lesson:classroomExample});
+  const lesson=choice.key==='current'?current:choice.lesson;
   const model=useMemo(()=>lectureModel(lesson),[lesson]);
   const {steps,byId,indices}=model;
   // Keep the current relation when a draft changes order. If it disappears,
@@ -107,6 +156,11 @@ export default function LectureRoom({lesson=classroomExample,focusId,showMap,clo
       }
     };
   },[]);
+  function changeLesson(next){
+    setChoice(next);
+    setStepId(null);setRevealedId(null);setFocus(null);setSpot(false);setMap(false);
+    surface.current.focus({preventScroll:true});
+  }
   function select(i){
     if(!Number.isInteger(i) || i<0 || i>=steps.length)return;
     setStepId(steps[i].id);setFocus(steps[i].id);setRevealedId(null);
@@ -153,7 +207,7 @@ export default function LectureRoom({lesson=classroomExample,focusId,showMap,clo
       return;
     }
 
-    if(!step)return;
+    if(!step || e.target.closest('select'))return;
     if(map)graph.current?.keyboard(e);
     if(e.defaultPrevented)return;
     switch(e.key.toLowerCase()){
@@ -183,7 +237,7 @@ export default function LectureRoom({lesson=classroomExample,focusId,showMap,clo
     onKeyDown={keys} onCancel={e=>{e.preventDefault();close();}}>
     <header className="lesson-head">
       <strong><Icon name="scale" size={28}/>课堂讲解</strong>
-      <span title={lesson?.title}>{lesson?.title||'论证图'}</span>
+      <LessonPicker current={current} token={token} value={choice.key} onChange={changeLesson}/>
       {(step || projecting) && <button onClick={project} aria-pressed={projecting}><Icon name="projector" size={20}/>{projecting?'结束放映':'放映'}</button>}
       <button onClick={close} aria-label="退出讲解" title="退出讲解 (Esc)"><Icon name="close" size={21}/><span>退出讲解</span></button>
     </header>
@@ -199,7 +253,7 @@ export default function LectureRoom({lesson=classroomExample,focusId,showMap,clo
     <div className="lesson-surface" tabIndex={-1} ref={surface} data-spot={!!step && spot} onPointerMove={moveSpot} onPointerDown={moveSpot}>
       {!step?<p className="lesson-empty" role="status">{model.message}</p>
       :map?<div className="graph-editor lesson-map">
-        <GraphCanvas ref={graph} nodes={model.nodes} text={model.text} guide={model.guide} visible disabled
+        <GraphCanvas key={choice.key} ref={graph} nodes={model.nodes} text={model.text} guide={model.guide} visible disabled
           selected={[]} focusId={focus} onPick={pick} fitOnResize/>
       </div>:<ReasoningStep step={step} model={model} shown={shown} key={step.id}
         onReveal={()=>{surface.current.focus({preventScroll:true});toggleReveal();}} visit={id=>select(indices.get(id))}/>}

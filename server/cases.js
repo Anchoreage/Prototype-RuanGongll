@@ -80,7 +80,7 @@ function participants(input,known) {
     fail(400,'请指定不同的标注者');
   if (!Array.isArray(reviewerIds) || new Set(reviewerIds).size!==reviewerIds.length)
     fail(400,'请指定不同的裁定者，暂不分配时传空列表');
-  if (![...annotatorIds,...reviewerIds].every(id=>typeof id==='string' && known?.has(id))) fail(400,'参与者不存在');
+  if (![...annotatorIds,...reviewerIds].every(id=>typeof id==='string' && known?.has(id))) fail(400,'参与者不存在或已停用，请刷新后重新选择');
   if (reviewerIds.some(id=>annotatorIds.includes(id))) fail(400,'同案裁定者应独立于标注者');
   return {annotatorIds:[...annotatorIds],reviewerIds:[...reviewerIds]};
 }
@@ -157,11 +157,14 @@ const versions=(c,kind)=>c.annotatorIds.map(userId=>({
 function updateMembers(c,input,user,known) {
   if (user.id!==c.creatorId || !user.canCreate) fail(403,'仅有创建权限的案件创建者可调整参与人');
   const before={annotatorIds:c.annotatorIds,reviewerIds:reviewers(c)};
+  // An existing disabled member may be retained while another role changes.
+  // After removal only an active account can be added back.
+  const eligible=new Set([...known,...before.annotatorIds,...before.reviewerIds]);
   const after=participants({
     annotatorIds:input.annotatorIds===undefined?before.annotatorIds:input.annotatorIds,
     reviewerIds:input.reviewerIds===undefined && input.reviewerId===undefined ? before.reviewerIds : input.reviewerIds,
     reviewerId:input.reviewerId
-  },known);
+  },eligible);
   const historical=[...(c.memberHistory||[]).map(h=>h.before),before];
   if(historical.some(h=>h.annotatorIds.some(id=>after.reviewerIds.includes(id)) ||
     h.reviewerIds.some(id=>after.annotatorIds.includes(id)))) fail(400,'本案标注者和裁定者不能互换角色');

@@ -92,10 +92,6 @@ function highlighted(figures,node,types,{paper,line,ink}) {
       const arrow=path.nextElementSibling;
       if(arrow?.localName==='polygon')arrow.setAttribute('fill',line);
     }
-    // Use neutral ink for context so an inline preview never inherits the
-    // publication export's fixed green in a blue or red workspace.
-    for(const shape of doc.querySelectorAll('[stroke="#244d42"]'))shape.setAttribute('stroke',ink);
-    for(const shape of doc.querySelectorAll('[fill="#244d42"]'))shape.setAttribute('fill',ink);
     // Keep a single relation and its two endpoints in view together.
     // Larger diagrams retain a readable lower bound and keyboard scrolling.
     const compact=groups.length<=2 && relations.length<=1;
@@ -113,7 +109,7 @@ export function ReviewFigure({version,node,title,guide}) {
     const ids=new Set(node.related);
     const rels=node.sources?version.rels.filter(r=>ids.has(r.id)||relationBase(r.type,guide)==='I'):version.rels;
     const types=new Map(rels.map(r=>[r.id,relationBase(r.type,guide)]));
-    return highlighted(buildGraphFigures(version.props,rels,guide),node,types,previewInk[theme]);
+    return highlighted(buildGraphFigures(version.props,rels,guide,previewInk[theme].ink),node,types,previewInk[theme]);
   },[version,node,guide,theme]);
   function center(e) {
     const img=e.currentTarget, box=img.parentElement;

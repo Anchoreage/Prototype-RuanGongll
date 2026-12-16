@@ -36,8 +36,8 @@
   --disabled-ink:#586660;
   --green-soft:#e7f3ed;
   --ink:#202b28;
-  --border:#d7e1dc;
-  --muted:#50635b;
+  --border:#c2d1ca;
+  --muted:#43574e;
   --amber:#95611b;
   --red:#913b35;
   --radius:8px;
@@ -83,10 +83,7 @@ input,select,textarea { border-color:var(--border);border-radius:5px }
 .rail-inner nav button { width:100%;white-space:nowrap;padding:10px;gap:10px;font-size:14px;border-radius:7px }
 .rail-inner nav button svg { width:19px;height:19px }
 .rail-inner nav button[aria-current] { color:var(--green);font-weight:600;background:var(--green-soft) }
-.rail-inner .rail-person { margin-top:auto;border-top:1px solid var(--border);border-radius:0;padding:14px 12px;gap:12px;font-size:14px }
-.rail-person svg:first-child { border-radius:50%;padding:4px;background:var(--green-soft) }
-.rail-person svg:last-child { margin-left:auto }
-.rail-person span,.studio-person span { white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:10em }
+.studio-person span { white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:10em }
 .studio-body { min-width:0 }
 .studio-bar { background:white;display:flex;align-items:center;border-bottom:1px solid var(--border);min-height:54px;font-size:14px;gap:20px;padding:0 18px }
 .studio-crumb span { color:var(--muted) }
@@ -159,10 +156,10 @@ html[data-theme=classic] .overview-numbers button:is(:hover,:focus-visible)>span
 .navigation-sheet .rail-brand { display:none }
 .navigation-sheet .dialog-heading { display:flex;justify-content:space-between;padding:16px;margin:0 }
 .navigation-sheet::backdrop,.dialog::backdrop { background:var(--backdrop) }
-body:has(dialog[open]) { overflow:hidden }
+body:has(dialog:modal) { overflow:hidden }
 @media (min-width:901px) {
   .studio.rail-compact { grid-template-columns:72px minmax(0,1fr) }
-  .rail-compact .studio-rail :is(h2,strong,span,.rail-person svg:last-child) { display:none }
+  .rail-compact .studio-rail :is(h2,strong,span) { display:none }
   .rail-compact .studio-rail :is(button,.rail-brand) { justify-content:center;padding-inline:0 }
 }
 @media (max-width:900px) {
@@ -232,4 +229,26 @@ html[data-theme] .button:disabled,html[data-theme] .button.primary:disabled {
 .studio .workflow-journey small { font-size:13px }
 @media (max-width:700px){
   .studio .workflow-journey small { font-size:12px }
+}
+
+/* 访客首页导航 */
+.studio.is-showcase { display:block }
+.is-showcase .studio-body>main { margin-inline:auto }
+.is-showcase .entry-name { display:block;white-space:nowrap;font:750 19px var(--ui-font);color:var(--ink);margin-right:auto }
+.is-showcase .studio-bar { gap:clamp(8px,1.2vw,20px);padding-inline:var(--gutter) }
+.is-showcase .studio-bar .lecture-launch { margin:0;border:1px solid var(--accent);color:var(--accent);background:var(--subtle) }
+.is-showcase .guest-practice { font-weight:600;white-space:nowrap }
+@media(max-width:650px){
+  .studio.is-showcase .studio-bar { gap:8px;padding-inline:10px }
+  .is-showcase .entry-name { font-size:16px }
+  .studio.is-showcase .studio-bar .lecture-launch { padding:6px;border-color:transparent }
+  .is-showcase .guest-practice { font-size:13px;padding:5px 0 }
+  .is-showcase .guest-practice svg { display:none }
+}
+@media(max-width:330px){
+  .is-showcase .entry-name { display:none }
+  .is-showcase .guest-practice { margin-right:auto }
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-theme] .button,html[data-theme] .theme-toggle,html[data-theme] .theme-menu-item { transition:none }
 }

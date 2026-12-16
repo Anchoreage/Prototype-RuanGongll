@@ -5,7 +5,7 @@ import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
-async function markFact(p,span) {
+async function markFact(p,span,keyboard=false) {
   const content=p.locator('.workbench .case-content');
   const sentence=example.text.slice(span.start,span.end);
   const selected=await content.evaluate((el,{start,end})=>{
@@ -26,32 +26,61 @@ async function markFact(p,span) {
   assert.equal(selected,sentence);
   await content.dispatchEvent('mouseup');
   await content.locator('mark[data-selection-preview]').waitFor();
-  assert.equal(await p.locator('.assistant-panel .selected-text').textContent(),sentence);
-  await p.locator('.assistant-panel .radio-option').filter({hasText:'(SF)'}).getByRole('radio').check();
-  await button(p,'保存要素').click();
-  await p.locator('.proposition-list').getByText(sentence,{exact:true}).waitFor();
+  assert.equal(await p.locator('.practice-fields .selected-text').textContent(),sentence);
+  if(keyboard){
+    await content.focus();
+    for(const [key,label] of [['4','GM'],['3','GF'],['2','SM'],['1','SF']]){
+      await p.keyboard.press(key);
+      await p.locator('.practice-props .unit-label').filter({hasText:new RegExp('^'+label+'$')}).waitFor();
+      assert.equal(await field(p,'要素标签').inputValue(),label);
+    }
+  }else{
+    await field(p,'要素标签').selectOption('SF');
+    await button(p,'保存要素').click();
+  }
+  await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
 }
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('学习练习验收'),'cases');
   await p.getByRole('heading',{name:'案件管理'}).waitFor();
+  await p.setViewportSize({width:1280,height:720});
   await button(p,'独立练习').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   const start=button(p,'开始试标');
   assert.ok(await start.isDisabled());
+  assert.ok(await start.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'训练页首屏可见开始试标');
+  assert.equal(await field(p,'演示角色').count(),0);
   await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
   await start.click();
 
   const formal=button(p,'完成试标，开始正式标注');
   assert.ok(await formal.isDisabled());
-  await markFact(p,example.props[4]);
+  await p.locator('.workbench .graph-editor').waitFor();
+  assert.equal(await p.locator('.workbench .graph-editor').count(),1);
+  assert.equal(await p.locator('.graph-panel').count(),0);
+  assert.ok(await p.locator('.workbench').evaluate(el=>el.getBoundingClientRect().top<230),'投影首屏为标注留出空间');
+  assert.ok(await button(p,'保存要素').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'保存要素可见');
+  await markFact(p,example.props[4],true);
+  await p.setViewportSize({width:390,height:844});
+  const original=p.getByRole('tab',{name:'原文'});
+  await original.waitFor();
+  assert.equal(await original.getAttribute('aria-selected'),'true');
+  await p.getByRole('tab',{name:'要素'}).click();
+  await field(p,'要素标签').waitFor();
+  await p.getByRole('tab',{name:'论证图'}).click();
+  await button(p,'图节点 p1').waitFor();
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await p.setViewportSize({width:1280,height:720});
+  await original.waitFor({state:'detached'});
   await formal.click();
   await p.getByText(/已保留试标：1 个命题、0 个关系/).waitFor();
-  assert.equal(await p.locator('.proposition-list .prop-main').count(),0);
+  assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
   const revise=button(p,'进入复核修订');
   assert.ok(await revise.isDisabled());
   await markFact(p,example.props[6]);
   await markFact(p,example.props[7]);
+  await captureEvidence(p.locator('body'),'独立练习投影');
   await revise.click();
 
   const checks=p.locator('.review-checks').getByRole('checkbox');
@@ -74,15 +103,20 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(p,'关系构建').click();
   assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'false');
   assert.equal(await button(p,'关系构建').getAttribute('aria-pressed'),'true');
-  const assistant=p.locator('.assistant-panel');
+  const assistant=p.locator('.practice-assistant');
   await field(assistant,'关系类型').selectOption('S');
-  await assistant.getByRole('radio',{name:/^p1 ·/}).check();
+  await field(assistant,'起点').selectOption({index:1});
   await field(assistant,'终点').selectOption({index:1});
   await button(assistant,'建立关系').click();
-  const formula=p.locator('.graph-panel .relation-list').getByText('S(p1, p2)',{exact:true});
+  const formula=p.locator('.practice-relations').getByText('S(p1, p2)',{exact:true});
   await formula.waitFor();
   assert.ok(await submit.isDisabled());
   assert.equal(await p.locator('.review-checks input:checked').count(),0);
+  await p.keyboard.press('Control+s');
+  await p.getByText('草稿已保存到当前浏览器。',{exact:true}).waitFor();
+  assert.ok(await p.evaluate(()=>!document.body.dispatchEvent(new KeyboardEvent('keydown',{
+    key:'s',metaKey:true,bubbles:true,cancelable:true
+  }))),'⌘ S 由编辑器接管');
   await button(p,'保存标注草稿').click();
   await p.reload();
   await p.getByText(/已恢复上次保存的练习，当前为“复核修订”/).waitFor();
@@ -110,5 +144,5 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.deepEqual(result.trialResult.props.map(x=>x.start),[example.props[4].start]);
   assert.deepEqual(result.props.map(x=>x.start),[example.props[6].start,example.props[7].start]);
   assert.equal(result.rels.length,1);
-  console.log('PASS  学习工作台指南确认、独立试标、正式选区、关系修改重置复核、草稿恢复、提交反馈与锁定');
+  console.log('PASS  投影首屏、独立试标、1–4 赋标签、窄屏页签、关系修改重置复核、Ctrl / ⌘ S 保存、提交反馈与锁定');
 });

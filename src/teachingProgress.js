@@ -7,6 +7,7 @@ export function taskStatus(standard) {
 export function progressRows(data) {
   const standards=new Map(data.standards.map(s=>[s.id,s]));
   const students=new Map(data.students.map(s=>[s.id,s]));
+  for (const s of data.inactiveStudents||[]) students.set(s.id,{...s,disabled:true});
   return data.assignments.map(a=>({
     ...a,student:students.get(a.userId),standard:standards.get(a.standardId),
     latest:a.submittedAt || a.updatedAt || a.assignedAt

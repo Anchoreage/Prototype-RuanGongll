@@ -6,7 +6,7 @@ const routeFromLocation=titles=>{
   const [page,id,extra]=hash.split('/');
   if(!Object.hasOwn(titles,page) || extra!==undefined)return 'overview';
   if(!id)return page;
-  if(page==='overview' && id==='lecture')return hash;
+  if(page==='overview' && (id==='lecture'||id==='course'))return hash;
   if((page==='cases'||page==='teaching') && /^[\w-]+$/.test(id))return hash;
   return page;
 };

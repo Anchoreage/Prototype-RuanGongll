@@ -79,10 +79,10 @@ test('本人可重开编辑草稿，拒绝不实编辑和过期写入，教师�
   t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
-    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT);
+    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0);
     ${teachingSchema}`);
   initializeClassroom(db);
-  for (const id of ['teacher','student','other']) db.prepare('INSERT INTO users VALUES (?,?,?)').run(id,id,id);
+  for (const id of ['teacher','student','other']) db.prepare('INSERT INTO users(id,username,display) VALUES (?,?,?)').run(id,id,id);
   db.prepare('INSERT INTO teaching_standards VALUES(?,NULL,1,?)').run('sample',JSON.stringify(standard));
   const call=(id,action,data={})=>teachingRequest(db,action?'POST':'GET',
     action?['standards','sample',action]:['standards','sample'],data,{id});

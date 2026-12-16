@@ -1,3 +1,4 @@
+import {useAnnotationKeys} from './useAnnotationKeys';
 import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
@@ -85,6 +86,7 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
     }catch(e){report(e);}
     finally{pending.current=false;setBusy(false);}
   }
+  useAnnotationKeys({onSave:candidate?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
   return <div className="case-detail">
     <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button></div>
     {error && <p role="alert" className="case-error">{error}</p>}
@@ -97,8 +99,8 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
           <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
           <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>setPhase('cut')}>校正切割</button>
             <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor item={candidate} version={version} setVersion={editVersion}/>}
-          <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')}>保存候选校正</button></div>
+          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor item={candidate} version={version} setVersion={editVersion} busy={busy}/>}
+          <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>
       </section>
       <section className="panel case-box"><h2>逐案确认发布</h2>

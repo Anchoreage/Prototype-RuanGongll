@@ -3,9 +3,10 @@ import {createRoot} from 'react-dom/client';
 import {useWorkspace} from './useWorkspace';
 import {freshAttempt,reviewComplete} from './data';
 import Icon from './Icon';
+import Dialog from './Dialog';
 import {NavigationGuard,canLeave} from './SharedUI';
 import CaseWorkspace from './CaseWorkspace';
-import {AccountForm,useCaseSession} from './CaseAccount';
+import {AccountEditor,AccountForm,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
 import {useHashRoute} from './useHashRoute';
@@ -19,10 +20,9 @@ import {ThemeProvider,ThemeToggle,useTheme} from './ThemeSwitch';
 import './themeSwitch.css';
 import './legalTechTheme.css';
 import './avantGardeTheme.css';
+import './account.css';
 
-const LegalTechShowcase=React.lazy(()=>import('./LegalTechShowcase'));
-
-const ShowcaseSummary=React.lazy(()=>import('./LegalTechShowcase').then(m=>({default:m.ShowcaseSummary})));
+import LegalTechShowcase,{ShowcaseIntro} from './LegalTechShowcase';
 const TeachingWorkspace=React.lazy(()=>import('./TeachingWorkspace'));
 const Workbench=React.lazy(()=>import('./Workbench'));
 const Guide=React.lazy(()=>import('./Guide'));
@@ -60,22 +60,7 @@ function ReasoningSample(){
   </figure>;
 }
 
-function Dialog({title,children,onClose,drawer=false}) {
-  const ref=useRef(null);
-  useEffect(()=>{
-    const dialog=ref.current;
-    dialog.showModal();
-    return ()=>dialog.close();
-  },[]);
-  return <dialog ref={ref} className={drawer?'navigation-sheet':'dialog'} aria-label={title} onCancel={e=>{e.preventDefault();onClose();}}
-    onClick={e=>{if(e.target===ref.current && drawer)onClose();}}>
-    <div className="dialog-heading"><h2>{title}</h2>
-      <button className="icon-button" aria-label="关闭" onClick={onClose}><Icon name="close"/></button>
-    </div>{children}
-  </dialog>;
-}
-
-function Navigation({active,go,user,onProfile}) {
+function Navigation({active,go,user}) {
   const sections=user?groups:[
     ['免登录练习',groups.flatMap(([,items])=>items).filter(([key])=>localPages.includes(key))],
     ['登录后使用',groups.flatMap(([,items])=>items).filter(([key])=>!localPages.includes(key)&&key!=='users')]
@@ -94,9 +79,6 @@ function Navigation({active,go,user,onProfile}) {
         </section>;
       })}
     </nav>
-    {user && <button className="rail-person" onClick={onProfile} aria-label="账号信息">
-      <Icon name="user" size={30}/><span>{user.displayName||user.username}</span><Icon name="chevron" size={16}/>
-    </button>}
   </div>;
 }
 
@@ -104,13 +86,14 @@ function App(){
   const {theme}=useTheme();
   const workspace=useWorkspace();
   const {state,change,replace,storageError}=workspace;
-  const [token,session]=useCaseSession();
+  const [token,session,isCurrentSession]=useCaseSession();
   const [user,setUser]=useState(null);
+  const [accountBusy,setAccountBusy]=useState(false);
   const [accountError,setAccountError]=useState('');
   const [retry,setRetry]=useState(0);
   const [collapsed,setCollapsed]=useState(false);
   const [role,setRole]=useState('student');
-  const [toast,setToast]=useState('');
+  const [toast,setToast]=useState(null);
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
   const guard=useRef(null);
@@ -130,16 +113,18 @@ function App(){
   },[dialog]);
   const active=({guides:'guide'})[page]||page;
   function notify(msg){
-    setToast(msg);clearTimeout(timer.current);
-    timer.current=setTimeout(()=>setToast(''),3800);
+    setToast({message:msg,hash:location.hash});clearTimeout(timer.current);
+    timer.current=setTimeout(()=>setToast(null),3800);
   }
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   useEffect(()=>{
     if(!token)return;
     const ctrl=new AbortController();
     setAccountError('');
-    caseRequest('/me',token,'GET',undefined,ctrl.signal).then(({user})=>setUser(user)).catch(e=>{
-      if(ctrl.signal.aborted)return;
+    caseRequest('/me',token,'GET',undefined,ctrl.signal).then(({user})=>{
+      if(!ctrl.signal.aborted && isCurrentSession())setUser(user);
+    }).catch(e=>{
+      if(ctrl.signal.aborted || !isCurrentSession())return;
       if(e.status===401)exit();
       else setAccountError(e.message);
     });
@@ -150,9 +135,32 @@ function App(){
   }
   async function logout(){
     if(!canLeave(guard))return;
-    try{await caseRequest('/logout',token,'POST',{});}
-    catch(e){if(e.status!==401){notify(e.message);return;}}
+    setAccountBusy(true);
+    try {await caseRequest('/logout',token,'POST',{});}
+    catch(e){if(e.status!==401)throw e;}
+    finally {setAccountBusy(false);}
+    if(!isCurrentSession())return;
     guard.current='';exit();go('overview',{replace:true});
+  }
+  async function saveAccount(kind,data){
+    const password=kind==='password';
+    if(password && !canLeave(guard))return;
+    setAccountBusy(true);
+    try{
+      const result=password
+        ? await caseRequest('/me/password',token,'POST',data)
+        : await caseRequest('/me',token,'PATCH',data);
+      if(!isCurrentSession())return;
+      if(password)session(result.token);
+      setUser(result.user);
+      setDialog(null);
+      notify(password?'密码已修改，其他会话已退出。':'个人资料已保存。');
+    }catch(e){
+      if(!isCurrentSession())return;
+      if(e.status!==401)throw e;
+      exit();
+      notify('登录已失效，请重新登录。');
+    }finally{setAccountBusy(false);}
   }
   function restart(){setDialog('restart');}
   function doRestart(){
@@ -175,32 +183,48 @@ function App(){
       elapsedSeconds:Math.floor((now.getTime()-s.startedAt)/1000)}));
     go('feedback');notify('练习已提交，反馈已生成。');
   }
-  const profile=()=>user?setDialog('profile'):go('overview');
+  const notice=toast?.hash===location.hash?toast.message:'';
+  const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
+  const entry=!local&&!token;
+  const lectureRoute=page==='overview' && (subpage==='lecture'||subpage==='course');
+  const illustrated=page==='overview' && theme!=='classic';
+  const showcase=entry && illustrated;
+  const profile=()=>user?setDialog('profile'):navigate('overview');
   const loginRef=useRef(null);
-  function showLogin(){
-    const anchor=loginRef.current;
-    if(!anchor)return;
-    anchor.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
-    anchor.querySelector('input')?.focus({preventScroll:true});
+  const trialRef=useRef(null);
+  function startTrial(){
+    const trial=trialRef.current;
+    trial?.querySelector('.lt-statute-prose')?.focus({preventScroll:true});
+    trial?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   function navigate(next){
     go(next);
-    if(!token && !localPages.includes(next))requestAnimationFrame(showLogin);
+    if(!token && !localPages.includes(next))requestAnimationFrame(()=>{
+      loginRef.current?.querySelector('input')?.focus();
+    });
   }
-  const navigation=<Navigation active={active} go={navigate} user={user} onProfile={profile}/>;
+  const navigation=<Navigation active={active} go={navigate} user={user}/>;
   const mode=['draft','manage'].includes(subpage)?subpage:undefined;
-  const entry=!local&&!token;
-  const illustrated=theme!=='classic';
-  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry':'')+(openId && user?' has-case':'')}>
-    <aside className="studio-rail">{navigation}</aside>
+  const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
+  if(user?.mustChangePassword)return <main className="account-gate">
+    <section className="panel">
+      <header><h1><Icon name="lock" size={21}/>设置新密码</h1><ThemeToggle/></header>
+      {editor}
+    </section>
+  </main>;
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry':'')+(showcase?' is-showcase':'')+(openId && user?' has-case':'')}>
+    {!showcase && <aside className="studio-rail">{navigation}</aside>}
     <div className="studio-body">
       <header className="studio-bar">
         {entry && <strong className="entry-name">论证研习</strong>}
+        {showcase ? <button className="plain-action guest-practice" onClick={()=>go('work')}>
+          <Icon name="pen" size={17}/>免登录练习
+        </button> : <>
         <button className="plain-action" aria-label="切换导航" title="切换导航"
           onClick={()=>matchMedia('(max-width: 900px)').matches?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
-        <div className="studio-crumb"><span>研习空间　/　</span>{titles[page]}</div>
-        <LectureLaunch key={route==='overview/lecture'?'lecture':page} startOpen={route==='overview/lecture'}
-            onLeave={route==='overview/lecture'?()=>go('overview',{replace:true}):undefined}/>
+        <div className="studio-crumb"><span>研习空间　/　</span>{titles[page]}</div></>}
+        <LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} course={subpage==='course'} token={user?token:null}
+            onLeave={lectureRoute?()=>go('overview',{replace:true}):undefined}/>
         <ThemeToggle/>
         {!entry && <button className="plain-action studio-person" aria-label={user?.displayName||user?.username||'账号登录'} onClick={profile}>
           <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'账号登录'}</span><Icon name="chevron" size={15}/>
@@ -210,9 +234,8 @@ function App(){
         <ErrorBoundary resetKey={route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
         {!local && (!token ? <div className={illustrated?'case-ui lt-showcase':'case-ui welcome'}>
-          {illustrated && <LegalTechShowcase onPractice={()=>go('work')} onLogin={showLogin}/>}
-          <div className={illustrated?'lt-bottom-grid':'welcome-grid'}>
-            {illustrated ? <ShowcaseSummary/> :
+          <div className={illustrated?'lt-hero':'welcome-grid'}>
+            {illustrated ? <ShowcaseIntro onLecture={()=>go('overview/course')} onTrial={startTrial}/> :
               <div className="welcome-copy">
                 <h1>法律论证标注</h1>
                 <p>从裁判理由中划出命题，标记它们之间的推理关系。</p>
@@ -220,25 +243,25 @@ function App(){
                 <button className="button" onClick={()=>go('work')}><Icon name="pen"/>先做独立练习<Icon name="arrow"/></button>
                 <small>使用课程示例，无需账号。练习进度保留在当前浏览器。</small>
               </div>}
-            <div ref={loginRef} className={illustrated?'lt-login-anchor':'login-anchor'}>
+            <section ref={loginRef} aria-label="账号登录" className={illustrated?'lt-login-anchor':'login-anchor'}>
               <AccountForm onSession={session} teaching={page==='teaching'}/>
-            </div>
+            </section>
           </div>
+          {illustrated && <LegalTechShowcase onPractice={()=>go('work')} trialRef={trialRef}/>}
         </div> : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button></div>
           : <p role="status">正在读取账号…</p>
           : page==='teaching' ? <TeachingWorkspace key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null}/>
           : <CaseWorkspace key={token} token={token} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
-        {local && <div className="practice-bar">
+        {(page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>
           <select aria-label="演示角色" value={role} onChange={e=>setRole(e.target.value)}>
             <option value="student">学生</option><option value="teacher">教师 / 裁定者</option>
           </select>
           {page==='guide' && user?.canCreate && <button className="button" onClick={()=>go('guides')}>管理案件指南</button>}
-          {page==='work' && state.stage!=='training' && <button className="button primary" onClick={save}><Icon name="save"/>保存标注草稿</button>}
         </div>}
         {local && storageError && <p className="error" role="alert">当前浏览器无法保存草稿，请导出标注备份。</p>}
-        {page==='work' && <Workbench key={state.startedAt} workspace={workspace} onGuide={()=>go('guide')}
+        {page==='work' && <Workbench key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
           onSubmit={()=>reviewComplete(state)?setDialog('submit'):notify('请完成复核修订中的三项检查。')}
           onRestart={restart} notify={notify}/>}
         {page==='guide' && <Guide guide={state.guide} teacher={role==='teacher'} notify={notify} onActivate={activateGuide}/>}
@@ -248,13 +271,10 @@ function App(){
         </ErrorBoundary>
       </NavigationGuard></main>
     </div>
-    {toast && <div role="status" className="toast"><Icon name="check"/>{toast}</div>}
+    {notice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
-    {dialog==='profile' && user && <Dialog title="账号信息" onClose={()=>setDialog(null)}>
-      <p>{user.displayName}（{user.username}）</p>
-      <p>{user.isAdmin?'管理员':user.canCreate?'案件创建者':'标注与学习账号'}</p>
-      <div className="dialog-actions"><button className="button" onClick={logout}>退出案件账号</button></div>
-    </Dialog>}
+    {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy} tools={<ThemeToggle/>}
+      onClose={()=>setDialog(null)}>{editor}</Dialog>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>
       <p>将清空本次标注，使用当前指南开启新的独立练习。需要保留结果时，请先导出标注。</p>
       <div className="dialog-actions">

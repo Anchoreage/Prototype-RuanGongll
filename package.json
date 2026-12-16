@@ -8,6 +8,8 @@
   },
   "scripts": {
     "start": "node tools/serve.cjs",
+    "demo:account": "node tools/demo-account.mjs",
+    "demo:data": "node tools/demo-data.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",

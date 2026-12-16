@@ -1,3 +1,4 @@
+import {useAnnotationKeys} from './useAnnotationKeys';
 import {GuideRules} from './GuideLibrary';
 import {makeId} from './makeId.js';
 import React, {useEffect, useRef, useState} from 'react';
@@ -47,6 +48,7 @@ function AttemptEditor({record,busy,save}) {
     if(problem){setError(problem);return;}
     if(await save({...version,...(attempt.text ? {text} : {}),phase:nextPhase,submit}))setPhase(nextPhase);
   }
+  useAnnotationKeys({onSave:editing?null:()=>{if(!busy)persist(phase);}});
   return <section className="panel case-box">
     <div className="case-bar"><h2>{phase==='cut'?'独立切割':'学生标注'}</h2>
       <ol className="teach-steps" aria-label="作答步骤">
@@ -67,10 +69,10 @@ function AttemptEditor({record,busy,save}) {
         <SpanEditor text={text} spans={version.props} onChange={changeSpans}/>
       </> : <>
         <p>为自己切分的片段逐一选择标签，并建立论证关系。提交后可查看与教师标准的逐项对照。</p>
-        <VersionEditor item={{...standard,text}} version={version} setVersion={setVersion}/>
+        <VersionEditor item={{...standard,text}} version={version} setVersion={setVersion} busy={busy}/>
       </>}
       {error && <p className="case-error" role="alert">{error}</p>}
-      {!editing && <div className="case-actions"><button className="button" onClick={()=>persist(phase)}>保存作业草稿</button>
+      {!editing && <div className="case-actions"><button className="button" onClick={()=>persist(phase)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存作业草稿</button>
         {phase==='cut' ? <button className="button primary" disabled={!version.props.length} onClick={()=>persist('annotate')}>完成切割，开始标注</button> :
         <><button className="button" onClick={()=>persist('cut')}>返回修改切割</button>
           <button className="button primary" onClick={()=>persist('annotate',true)}>提交作业并查看反馈</button></>}

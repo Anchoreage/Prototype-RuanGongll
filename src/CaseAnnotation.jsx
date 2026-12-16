@@ -1,3 +1,4 @@
+import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useState} from 'react';
 import {validateRelations} from './data';
 import {versionFromSpans,VersionEditor,VersionView,Figures} from './VersionEditor';
@@ -18,13 +19,14 @@ function Annotation({item,user,act,busy,draftRef}) {
     if(problem){setError(problem);return;}
     act('annotations',{props,rels:version.rels,submit:final});
   }
+  useAnnotationKeys({onSave:previous?.submitted?null:()=>{if(!busy)submit(false);}});
   if(previous?.submitted) return <section className="panel case-box"><h2>你的标注已提交</h2><VersionView guide={item.guide} version={previous} text={item.text}/></section>;
   return <section className="panel case-box annotation-session"><h2 className="case-sr">独立标注</h2>
     {previous?.feedback && <p className="case-warning">裁定者反馈　{previous.feedback}</p>}
     {!item.elementDecision && <p className="case-hint">旧版案件可同时编辑标签和关系。</p>}
-    <VersionEditor item={item} actorId={user.id} version={version} setVersion={setVersion} labelsLocked={!!item.elementDecision}/>
+    <VersionEditor item={item} actorId={user.id} version={version} setVersion={setVersion} busy={busy} labelsLocked={!!item.elementDecision}/>
     {error && <p role="alert" className="case-error">{error}</p>}
-    <HeaderActions><button className="button" disabled={busy} onClick={()=>submit(false)}>保存标注草稿</button><button className="button primary" disabled={busy} onClick={()=>submit(true)}>提交独立标注</button></HeaderActions>
+    <HeaderActions><button className="button" disabled={busy} onClick={()=>submit(false)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存标注草稿</button><button className="button primary" disabled={busy} onClick={()=>submit(true)}>提交独立标注</button></HeaderActions>
   </section>;
 }
 

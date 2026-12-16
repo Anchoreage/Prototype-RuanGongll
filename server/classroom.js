@@ -4,6 +4,7 @@ import {validateCaseReference,validCaseMetadata} from '../src/caseReference.js';
 import {annotation,fail,ranges,string} from './cases.js';
 import {SAMPLE_CANDIDATES} from './sampleCatalog.js';
 import {caseParticipants} from './caseParticipants.js';
+import {activeUserIds} from './userDirectory.js';
 
 export function initializeClassroom(db) {
   // Early public-only databases required a case FK even for a teacher-authored sample.
@@ -214,17 +215,14 @@ function candidateAction(db,c,action,input,user) {
   saveCandidate(db,c);
   return {candidate:candidateDetail(c),standard:entry};
 }
-function userChoices(db,user) {
-  return db.prepare('SELECT id,username,display AS displayName FROM users WHERE id<>? ORDER BY display,username').all(user.id);
-}
 function uniqueIds(ids) {
   if (!Array.isArray(ids) || !ids.length || ids.some(v=>typeof v!=='string' || !v)) fail(400,'请选择标准版本与学生');
   return [...new Set(ids)];
 }
 function assign(db,user,input) {
   const versions=uniqueIds(input.standardIds).map(id=>versionById(db,id,user));
-  const ids=uniqueIds(input.userIds), people=new Set(userChoices(db,user).map(u=>u.id));
-  if (ids.some(id=>!people.has(id))) fail(400,'所选学生不存在或为发布人本人');
+  const ids=uniqueIds(input.userIds), people=activeUserIds(db);
+  if (ids.some(id=>id===user.id || !people.has(id))) fail(400,'所选学生不存在、已停用或为发布人本人，请刷新分派与进度');
   const at=now(), insert=db.prepare('INSERT OR IGNORE INTO teaching_assignments VALUES(?,?,?,?)');
   let created=0;
   for (const s of versions) for (const id of ids) {
@@ -244,7 +242,11 @@ function progress(db,user) {
     json_extract(a.data,'$.updatedAt') AS updatedAt,json_extract(a.data,'$.submittedAt') AS submittedAt
     FROM teaching_assignments x LEFT JOIN teaching_attempts a ON a.standard_id=x.standard_id AND a.user_id=x.user_id
     WHERE x.assigned_by=? ORDER BY x.rowid`).all(user.id);
-  return {standards,students:userChoices(db,user),assignments};
+  const students=db.prepare('SELECT id,username,display AS displayName FROM users WHERE id<>? AND disabled=0 ORDER BY display,username').all(user.id);
+  // Preserve attribution for prior assignments without exposing other disabled accounts.
+  const inactiveStudents=db.prepare(`SELECT id,username,display AS displayName FROM users WHERE disabled=1
+    AND id IN (SELECT user_id FROM teaching_assignments WHERE assigned_by=?)`).all(user.id);
+  return {standards,students,inactiveStudents,assignments};
 }
 export function classroomRequest(db,method,path,input,user) {
   const [section,id,action,versionId]=path;

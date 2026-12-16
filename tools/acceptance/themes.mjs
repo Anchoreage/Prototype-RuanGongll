@@ -1,20 +1,9 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,checkEntry,entrySizes,field,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
-const themes=[['classic','经典原版'],['legaltech','现代法科'],['avantgarde','先锋法理']];
 const desktop={width:1440,height:900};
 const phone={width:390,height:844};
-
-async function selectTheme(p,key,name){
-  const toggle=p.getByRole('button',{name:/切换展示主题/});
-  await toggle.click();
-  const choices=p.getByRole('menuitemradio');
-  assert.deepEqual(await choices.locator('strong').allTextContents(),themes.map(t=>t[1]));
-  await choices.filter({hasText:name}).click();
-  await p.locator('html[data-theme="'+key+'"]').waitFor();
-  await button(p,'切换展示主题，当前为'+name).waitFor();
-}
 
 async function checkThemeMenu(p){
   const toggle=p.getByRole('button',{name:/切换展示主题/});
@@ -32,7 +21,7 @@ async function checkThemeMenu(p){
   assert.equal(await toggle.getAttribute('aria-label'),'切换展示主题，当前为现代法科','选项按下时失焦也应完成切换');
   await p.reload();
   await button(p,'切换展示主题，当前为现代法科').waitFor();
-  await button(p,'进入协作工作台').waitFor();
+  await checkEntry(p);
   await toggle.click();
   await p.keyboard.press('End');
   assert.ok(await menu.getByRole('menuitemradio',{name:/先锋法理/}).evaluate(el=>document.activeElement===el));
@@ -45,6 +34,70 @@ async function checkThemeMenu(p){
   await toggle.click();
   await p.locator('.studio-bar').click({position:{x:2,y:2}});
   await menu.waitFor({state:'hidden'});
+}
+async function jumpToSandbox(p){
+  await button(p,'试标裁判理由').click();
+  await p.waitForFunction(()=>{
+    const first=document.querySelector('.lt-statute-prose mark');
+    const r=first?.getBoundingClientRect();
+    return r && r.top>=0 && r.bottom<=innerHeight;
+  });
+}
+async function checkSandbox(p,key){
+  await jumpToSandbox(p);
+  const panel=p.getByRole('group',{name:'裁判理由试标'});
+  const json=async()=>JSON.parse(await panel.locator('pre').innerText());
+  const prose=panel.locator('.lt-statute-prose');
+  const first=prose.locator('mark').first();
+  const baseline=await json();
+  assert.equal(await prose.textContent(),example.text.slice(example.props[6].start,example.props[8].end));
+  assert.deepEqual(baseline.props.map(s=>s.label),['SF','SF','SM']);
+  assert.deepEqual(baseline.rels,[example.rels[3]]);
+  assert.equal(await panel.locator('.lt-support code').innerText(),'S(p7, p8)');
+  if(key==='avantgarde'){
+    assert.ok(await first.evaluate(mark=>{
+      const style=getComputedStyle(mark);
+      return style.borderLeftWidth==='0px' && style.borderTopWidth==='0px' && style.boxShadow.includes('inset');
+    }),'先锋原文只使用色底和下划线');
+  }
+  for(const [i,label] of ['SF','SM','GF','GM'].entries()){
+    const hotkey=String(i+1);
+    assert.ok((await panel.locator('[aria-keyshortcuts="'+hotkey+'"]').innerText()).includes(label));
+    await first.click();
+    await p.keyboard.press(hotkey);
+    const draft=await json();
+    assert.equal(draft.props[0].label,label);
+    assert.equal(await first.getAttribute('data-label-base'),label);
+    assert.equal(draft.rels.length,label==='SF'?1:0,'改动原命题时不再展示示例推理');
+  }
+  await button(panel,'重置').click();
+  // Select a partial phrase through nested text. Badge text must not alter coordinates.
+  await first.locator('.lt-tag-head').evaluate(el=>{
+    const range=document.createRange();
+    range.selectNodeContents(el);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
+  });
+  await panel.locator('.lt-tag-btn').first().click();
+  const partial=await json();
+  assert.equal(partial.props[0].text,baseline.props[0].text.slice(0,4));
+  assert.equal(partial.props[0].end,4);
+  assert.equal(partial.rels.length,0);
+  await button(panel,'重置').click();
+  assert.deepEqual(await json(),baseline);
+  await first.press('Enter');
+  await button(panel,'移除标注').click();
+  assert.equal((await json()).rels.length,0);
+  await button(panel,'重置').click();
+  const preview=p.locator('.lt-window');
+  const rules=preview.getByRole('button',{name:/合同义务/});
+  await rules.click();
+  await rules.press('4');
+  assert.equal(await preview.locator('mark[data-label-base="GM"]:not(.is-dim)').count(),3,'法条 GM-L 应按一般规范筛选');
+  await button(preview,'全部').click();
+  await preview.getByRole('button',{name:/四类命题示例/}).click();
+  await p.evaluate(()=>scrollTo(0,0));
 }
 async function checkWidth(p,label){
   const extra=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
@@ -78,10 +131,12 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await button(visitor,'先做独立练习').waitFor();
   await checkThemeMenu(visitor);
   await field(visitor,'用户名').fill('访客试填');
+  await field(visitor,'密码').fill('draft-password');
   for(const [key,name] of themes){
     await visitor.setViewportSize(desktop);
     await selectTheme(visitor,key,name);
     assert.equal(await field(visitor,'用户名').inputValue(),'访客试填');
+    assert.equal(await field(visitor,'密码').inputValue(),'draft-password');
     if(key==='classic'){
       const sample=visitor.locator('.reasoning-sample');
       await sample.locator('button[data-label-base=SM]').click();
@@ -90,21 +145,35 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.equal(await sample.locator('mark[data-lit=true]').getAttribute('data-label-base'),'SF');
     }else{
       await visitor.locator('.lt-sandbox-json pre').waitFor();
-      assert.match(await visitor.locator('.lt-sandbox-hint').innerText(),/上方条文/);
+      assert.match(await visitor.locator('.lt-sandbox-hint').innerText(),/拖选原文/);
+      assert.equal(await visitor.locator('.studio-rail').count(),0);
+      await checkSandbox(visitor,key);
+      assert.ok(await visitor.locator('.lt-metrics-card').evaluate(card=>
+        card.firstElementChild.getBoundingClientRect().top-card.getBoundingClientRect().top<40),'样例内容靠顶部');
+      assert.ok(await button(visitor,'登录').evaluate(submit=>
+        submit.offsetWidth>submit.parentElement.clientWidth/2),'登录按钮占主位');
       if(key==='avantgarde')assert.doesNotMatch(await visitor.locator('.lt-showcase').innerText(),/荧光笔|棉纸/);
       const fonts=await visitor.evaluate(async()=> (await document.fonts.load('500 13px "Workspace Mono"','1234')).length);
       assert.ok(fonts>0,'应能从本机加载等宽数字');
       await shot(visitor,name+'访客首页');
     }
-    for(const width of [1440,1280,1024,390,320]){
-      await visitor.setViewportSize({width,height:820});
+    await visitor.evaluate(()=>scrollTo(0,0));
+    for(const [width,height] of entrySizes){
+      await visitor.setViewportSize({width,height});
       await checkWidth(visitor,name+'首页 '+width);
+      await checkEntry(visitor);
+      if(width===390 || width===1280)await shot(visitor,name+'首页登录'+width);
       if(key==='classic')continue;
       assert.ok(await visitor.locator('.lt-sandbox-json pre').evaluate(
         el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight>90),'输出必须可读且没有横向截断');
       const inks=await visitor.locator('.lt-tag-btn kbd').evaluateAll(keys=>
         keys.filter(el=>el.clientWidth>0 || el.getClientRects().length).map(el=>getComputedStyle(el).backgroundColor));
       assert.equal(new Set(inks).size,4,name+' '+width+'px 应保留四色键帽');
+      if(width===390 || width===1280){
+        await jumpToSandbox(visitor);
+        await shot(visitor,name+'首页试标'+width);
+        await visitor.evaluate(()=>scrollTo(0,0));
+      }
     }
   }
   await visitor.close();
@@ -203,6 +272,12 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       await button(p,'独立练习').click();
       await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
       await button(p,'开始试标').click();
+      const notice=p.locator('.version-summary .practice-notice');
+      await notice.waitFor();
+      assert.match(await notice.innerText(),/试标结果单独保存/);
+      assert.equal(await p.locator('.toast').count(),0,'练习页的提示不应盖住底栏');
+      await button(p,'开始新的独立练习').click();
+      await button(p,'确认开始').click();
       assert.ok(await p.locator('.toast').evaluate(el=>{
         const style=getComputedStyle(el);
         return style.borderRadius==='0px' && style.borderTopWidth==='2px';
@@ -210,5 +285,5 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     }
     await p.close();
   }
-  console.log('PASS  主题回退、首页样卡与四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
+  console.log('PASS  主题回退、案例试标与推理关系、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
 });

@@ -18,6 +18,7 @@ def git_files(*args):
 fonts = {Path("public/fonts/jetbrains-mono-latin-500-normal.woff2"), Path("public/fonts/OFL-JetBrainsMono.txt")}
 tracked = git_files("--cached")
 pending = git_files("--others", "--exclude-standard", "--", "src", "tests", "tools/acceptance",
+                    "server/accounts.js", "server/userDirectory.js", "tools/demo-account.mjs", "tools/demo-data.mjs",
                     "eslint.config.js", "docs/验收截图")
 sources = {
     path for path in tracked | pending | fonts

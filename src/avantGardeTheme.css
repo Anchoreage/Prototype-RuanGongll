@@ -35,6 +35,10 @@ html[data-theme="avantgarde"] {
   --ink:var(--ink-industrial);
   --muted:#4A4843;
   --brand:var(--ink-industrial);
+  --tone-sf:#1E3A8A;--lt-entity-bg:#DBEAFE;
+  --tone-sm:#7F1D1D;--lt-oblig-bg:#FEE2E2;
+  --tone-gf:#78350F;--lt-cond-bg:#FEF3C7;
+  --tone-gm:#312E81;--lt-conseq-bg:#E0E7FF;
   --accent:var(--vision-cobalt);
   --graph-wire:var(--ink-industrial);
   --summary-ink:var(--ink-industrial);
@@ -190,12 +194,6 @@ html[data-theme="avantgarde"] .rail-inner nav button[aria-current] {
   background:var(--ink-industrial);color:#FFFFFF;border-color:var(--ink-industrial);
   box-shadow:3px 3px 0 var(--construct-crimson);
 }
-html[data-theme="avantgarde"] .rail-person {
-  border-top:2px solid var(--ink-industrial);
-}
-html[data-theme="avantgarde"] .rail-person svg:first-child {
-  border-radius:0;background:var(--vision-cobalt);color:#FFFFFF;
-}
 html[data-theme="avantgarde"] .studio-bar {
   background:var(--surface-crisp);border-bottom:2px solid var(--ink-industrial);
   position:sticky;top:0;z-index:20;
@@ -212,7 +210,7 @@ html[data-theme="avantgarde"] .lecture-launch:hover {
 }
 
 /* ==========================================================================
-   Semantic Annotation Palette — 1.5px Solid Frame/Underline (Orthogonal 0deg)
+   Semantic annotation palette
    ========================================================================== */
 html[data-theme="avantgarde"] .case-content,
 html[data-theme="avantgarde"] .marked-original .marked-prose {
@@ -220,23 +218,15 @@ html[data-theme="avantgarde"] .marked-original .marked-prose {
   background:#FFFFFF;box-shadow:none;transform:none;
 }
 html[data-theme="avantgarde"] .case-content mark {
-  border-radius:0;padding:1px 4px;box-decoration-break:clone;-webkit-box-decoration-break:clone;
-  box-shadow:none;
+  border:0;border-radius:0;padding:1px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone;
+  box-shadow:inset 0 -2px currentColor;
 }
-html[data-theme="avantgarde"] .case-content mark.mark-SF {
-  background:#DBEAFE;color:#1E3A8A;border:1.5px solid #1E40AF;
-}
-html[data-theme="avantgarde"] .case-content mark.mark-SM {
-  background:#FEE2E2;color:#7F1D1D;border:1.5px solid #B91C1C;
-}
-html[data-theme="avantgarde"] .case-content mark.mark-GF {
-  background:#FEF3C7;color:#78350F;border:1.5px solid #B45309;
-}
-html[data-theme="avantgarde"] .case-content mark.mark-GM {
-  background:#E0E7FF;color:#312E81;border:1.5px solid #4338CA;
-}
+html[data-theme="avantgarde"] .case-content mark.mark-SF { background:var(--lt-entity-bg);color:var(--tone-sf) }
+html[data-theme="avantgarde"] .case-content mark.mark-SM { background:var(--lt-oblig-bg);color:var(--tone-sm) }
+html[data-theme="avantgarde"] .case-content mark.mark-GF { background:var(--lt-cond-bg);color:var(--tone-gf) }
+html[data-theme="avantgarde"] .case-content mark.mark-GM { background:var(--lt-conseq-bg);color:var(--tone-gm) }
 html[data-theme="avantgarde"] .case-content mark.selected {
-  outline:2px solid var(--ink-industrial);outline-offset:1px;
+  outline:0;box-shadow:inset 0 -4px currentColor;
 }
 
 /* ==========================================================================
@@ -246,10 +236,9 @@ html[data-theme="avantgarde"] .lt-showcase {
   max-width:1320px;gap:44px;padding:8px 0 56px;color:var(--ink-industrial);
 }
 
-/* Poster hero with perspective rays confined to the demo. */
+/* Poster hero with perspective rays behind the login form. */
 html[data-theme="avantgarde"] .lt-hero {
   position:relative;overflow:hidden;
-  grid-template-columns:minmax(0,.93fr) minmax(0,1.27fr);
   padding:clamp(26px,3vw,42px);
   background:var(--surface-crisp);
   border:2px solid var(--ink-industrial);
@@ -257,7 +246,7 @@ html[data-theme="avantgarde"] .lt-hero {
 }
 /* Vanishing-point perspective rays (opacity 0.08) */
 html[data-theme="avantgarde"] .lt-hero::before {
-  content:"";position:absolute;inset:0 0 0 44%;pointer-events:none;z-index:0;opacity:.08;
+  content:"";position:absolute;inset:0 0 0 52%;pointer-events:none;z-index:0;opacity:.08;
   background:
     repeating-conic-gradient(from -15deg at 10% 108%,#111111 0deg 1.2deg,transparent 1.2deg 11deg),
     linear-gradient(90deg,#111111 1px,transparent 1px) 0 0 / 48px 48px;
@@ -321,12 +310,13 @@ html[data-theme="avantgarde"] .lt-statute-prose {
 }
 /* Exact Semantic Annotation Palette in Sandbox & Preview */
 html[data-theme="avantgarde"] .case-ui mark.lt-hl {
-  border-radius:0;background-image:none;box-shadow:none;padding:1px 5px;
+  border-radius:0;background-image:none;box-shadow:none;padding:1px 2px;
   animation:none;
 }
 html[data-theme="avantgarde"] .case-ui mark.lt-hl:not(.lt-draft) {
-  background:var(--tag-bg);color:var(--tag-ink);border:1.5px solid currentColor;
+  background:var(--type-soft);color:var(--type-ink);border:0;box-shadow:inset 0 -2px currentColor;
 }
+html[data-theme="avantgarde"] .lt-support code { color:var(--vision-cobalt) }
 html[data-theme="avantgarde"] .lt-tag-tail::after {
   border-radius:0;background:transparent;color:inherit;border:0;
   border-left:1px solid currentColor;padding:0 1px 0 4px;box-shadow:none;
@@ -499,7 +489,8 @@ html[data-theme="avantgarde"] .overview-numbers {
   border:2px solid var(--ink-industrial);box-shadow:var(--ag-shadow);
 }
 html[data-theme="avantgarde"] .overview-numbers strong {
-  font-family:var(--display-font);font-size:clamp(26px,2vw,32px);font-weight:900;color:var(--vision-cobalt);
+  font-family:system-ui,sans-serif;font-size:clamp(26px,2vw,32px);font-weight:900;
+  font-variant-numeric:tabular-nums;color:var(--vision-cobalt);-webkit-text-stroke:.35px;
 }
 html[data-theme="avantgarde"] .studio-table th,
 html[data-theme="avantgarde"] .teaching-table thead {
@@ -617,7 +608,7 @@ html[data-theme="avantgarde"] .lt-json-sync { color:#fff }
 html[data-theme="avantgarde"] .lt-json-sync::before { background:#ff5454;box-shadow:none;border-radius:0 }
 html[data-theme="avantgarde"] .lt-json-head code { color:#b4caff }
 @media (max-width:1100px) {
-  html[data-theme="avantgarde"] .lt-hero { grid-template-columns:minmax(0,1fr);padding:clamp(14px,3vw,24px) }
+  html[data-theme="avantgarde"] .lt-hero { padding:clamp(14px,3vw,24px) }
   html[data-theme="avantgarde"] .lt-hero::before { inset:0 0 0 auto;width:24px }
   html[data-theme="avantgarde"] .lt-hero::after { display:none }
   html[data-theme="avantgarde"] .lt-tri-tree { border-right:0;border-bottom:2px solid var(--ink-industrial) }

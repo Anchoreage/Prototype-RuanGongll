@@ -1,15 +1,17 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {caseForAttempt,SUBTYPES,FLOW_STAGES,numbering,validateRelations,isPropositionLabel} from './data';
 import Icon from './Icon';
-import ArgumentGraph from './ArgumentGraph';
+import {AdjustableWorkspace} from './MarkedText';
+import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
 import GraphEditor from './GraphEditor';
 import {editGraphRelation} from './graphEditing';
-import {canonicalizeRelations,expressionFormatter,relationBase} from './annotationRules';
+import {canonicalizeRelations,expressionFormatter,labelBase,relationBase} from './annotationRules';
 import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
+import './practice.css';
 
-function renderCaseText(caseText,props,active,selection,nums) {
+function renderCaseText(caseText,props,active,selection,nums,guide) {
   const draft=active?null:selection;
   const spans=draft?[...props,draft]:props;
   const boundaries=[...new Set([0,caseText.length,...spans.flatMap(p=>[p.start,p.end])])].sort((a,b)=>a-b);
@@ -19,8 +21,9 @@ function renderCaseText(caseText,props,active,selection,nums) {
     const pending=draft && draft.start<=start && draft.end>=end;
     const text=caseText.slice(start,end);
     if(!prop && !pending)return text;
-    const classes=prop?'mark-'+prop.label.slice(0,2)+(prop.id===active?' selected':''):'';
-    return <mark key={start} data-proposition-id={prop?.id} data-selection-preview={pending?'true':undefined}
+    const base=prop&&labelBase(prop.label,guide);
+    const classes=prop?'mark-'+base+(prop.id===active?' selected':''):'';
+    return <mark key={start} data-proposition-id={prop?.id} data-label-base={base} aria-current={prop?.id===active||undefined} data-selection-preview={pending?'true':undefined}
       className={classes+(pending?' draft-selection':'')}
       title={pending?'待保存选区':nums[prop.id]+' · '+prop.label}>{text}</mark>;
   });
@@ -50,7 +53,7 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
   const grouped=base==='J'||base==='I';
   const options=[
     ...sorted.filter(p=>isPropositionLabel(p.label,guide)),
-    ...rels.filter(r=>relationBase(r.type,guide)!=='I')
+    ...(base==='I'?[]:rels.filter(r=>relationBase(r.type,guide)!=='I'))
   ];
   const available=new Set(options.map(p=>p.id));
   const sources=draft.type===type?draft.sources.filter(x=>available.has(x)):[];
@@ -58,30 +61,36 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
   const describe=p=>nums[p.id]+' · '+(p.type?format(p.id):caseText.slice(p.start,p.end));
 
   function pickSource(id,checked) {
-    let next=[id];
+    let next=id?[id]:[];
     if(grouped)next=checked?[...sources,id]:sources.filter(x=>x!==id);
     setDraft({type,sources:next,target:next.includes(target)?'':target});
   }
 
-  return <div className="assistant-content">
-    <label className="field-title">关系类型
+  return <div className="practice-fields">
+    <label className="practice-field">关系类型
       <select aria-label="关系类型" disabled={submitted} value={type}
         onChange={e=>setDraft({type:e.target.value,sources:[],target:''})}>
         {relations.map(r=><option key={r.code} value={r.code}>{r.name} · {r.code}</option>)}
       </select>
     </label>
-    <p className="relation-hint">{relation.description}</p>
-    <fieldset disabled={submitted}>
-      <legend>{grouped?'选择至少两个成员':'选择一个起点'}</legend>
-      <div className="endpoint-list">
+    <p>{relation.description}</p>
+    {grouped?<fieldset disabled={submitted}>
+      <legend>选择至少两个成员</legend>
+      <div className="practice-endpoints">
         {options.map(p=><label key={p.id}>
-          <input type={grouped?'checkbox':'radio'} name="source" checked={sources.includes(p.id)}
+          <input type="checkbox" name="source" checked={sources.includes(p.id)}
             onChange={e=>pickSource(p.id,e.target.checked)}/>
           <span>{describe(p)}</span>
         </label>)}
       </div>
-    </fieldset>
-    {!grouped && <label className="field-title">终点
+    </fieldset>:<label className="practice-field">起点
+      <select aria-label="起点" disabled={submitted} value={sources[0]||''}
+        onChange={e=>pickSource(e.target.value)}>
+        <option value="">请选择起点</option>
+        {options.map(p=><option key={p.id} value={p.id}>{describe(p)}</option>)}
+      </select>
+    </label>}
+    {!grouped && <label className="practice-field">终点
       <select aria-label="终点" disabled={submitted} value={target}
         onChange={e=>setDraft({type,sources,target:e.target.value})}>
         <option value="">请选择终点</option>
@@ -93,21 +102,21 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
       onClick={()=>onSave({id:makeId(),type,sources,target:grouped?null:target})}>
       <Icon name="plus"/>建立关系
     </button>
-    <div className="learning-tip">
-      <strong><Icon name="info"/>结构提示</strong>
+    <details className="practice-tip">
+      <summary>结构提示</summary>
       <p>多个前提缺一不可时，先建立组合 J，再将组合节点作为匹配或支持的起点。反对关系也可指向已有支持关系。</p>
-    </div>
+    </details>
   </div>;
 }
 
-export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify}) {
+export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked,stage}=state;
   const {title,text:caseText}=caseForAttempt(state);
   const [selection,setSelection]=useState(null);
   const [active,setActive]=useState(null);
   const [label,setLabel]=useState('SF');
-  const [subtype,setSubtype]=useState('GM-L');
+  const [relationFocus,setRelationFocus]=useState(null);
   const [tab,setTab]=useState('proposition');
   const [error,setError]=useState('');
   const [draft,setDraft]=useState({type:'S',sources:[],target:''});
@@ -119,17 +128,43 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
   const structureError=locked?null:validateRelations(props,rels,{guide});
   const currentStage=FLOW_STAGES.find(s=>s.code===stage);
   const subtypes=guide.subtypes||SUBTYPES;
-  const subtypeName=label==='GM'?'一般规范子类型':'个别规范子类型';
+  const labels=[...guide.tags,...subtypes];
+  const chosen=labels.find(t=>t.code===label);
+  const base=labelBase(label,guide);
+  const training=stage==='training';
+  const list=useRef(null);
+  const relations=useRef(null);
+
+  useAnnotationKeys({
+    onSave:!training&&!locked?onSave:null,
+    onLabel:!training&&!locked&&tab==='proposition'?quickLabel:null
+  });
+  useEffect(()=>{
+    const item=relationFocus?relations.current?.querySelector('[aria-current]'):list.current?.querySelector('[aria-current]');
+    item?.scrollIntoView({block:'nearest'});
+    const mark=content.current?.querySelector('[aria-current]');
+    if(mark && content.current.clientHeight){
+      const offset=mark.getBoundingClientRect().top-content.current.getBoundingClientRect().top;
+      if(offset<0 || offset+mark.offsetHeight>content.current.clientHeight)content.current.scrollTop+=offset-12;
+    }
+  },[active,relationFocus]);
 
   function resetSelection() {
     setSelection(null);
     setActive(null);
+    setRelationFocus(null);
     setError('');
     window.getSelection()?.removeAllRanges();
   }
   useEffect(()=>{
-    if(active && !props.some(p=>p.id===active))resetSelection();
+    if(!active)return;
+    const current=props.find(p=>p.id===active);
+    if(current)setLabel(current.label);
+    else resetSelection();
   },[props,active]);
+  useEffect(()=>{
+    if(relationFocus&&!rels.some(r=>r.id===relationFocus))setRelationFocus(null);
+  },[rels,relationFocus]);
 
   function switchTab(next) {
     setTab(next);
@@ -138,9 +173,18 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
   function selectProp(p) {
     setActive(p.id);
     setSelection({start:p.start,end:p.end});
-    setLabel(p.label.startsWith('GM')?'GM':p.label.startsWith('SM')?'SM':p.label);
-    setSubtype(p.label);
+    setRelationFocus(null);
+    setLabel(p.label);
     switchTab('proposition');
+  }
+  function focusNode(id) {
+    const prop=props.find(p=>p.id===id);
+    if(prop)selectProp(prop);
+    else {
+      resetSelection();
+      setRelationFocus(id);
+      if(id)switchTab('relation');
+    }
   }
   function pickText() {
     if(locked)return;
@@ -159,6 +203,7 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
     dragged.current=true;
     setSelection({start,end});
     setActive(null);
+    setRelationFocus(null);
     switchTab('proposition');
     selected.removeAllRanges();
   }
@@ -173,11 +218,12 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
     setTab('proposition');
     notify('在原文中拖选文字，开始创建命题。');
   }
-  function chooseLabel(code) {
+  function quickLabel(code) {
+    if(!selection || !guide.tags.some(t=>t.code===code))return false;
     setLabel(code);
-    setSubtype(code==='GM' && subtypes.some(s=>s.code==='GM-L')?'GM-L':code);
+    saveProp(code);
   }
-  function saveProp() {
+  function saveProp(finalLabel) {
     setError('');
     if(!selection){setError('请先在左侧原文中选择文字。');return;}
     if(locked)return;
@@ -186,17 +232,17 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
       setError('选区与 '+nums[collision.id]+' 重叠，请调整边界或编辑已有命题。');
       return;
     }
-    const finalLabel=['GM','SM'].includes(label) && subtype.startsWith(label+'-')?subtype:label;
+    if(active&&props.some(p=>p.id===active&&p.label===finalLabel))return;
     const item={id:active||makeId(),...selection,label:finalLabel};
     const nextProps=[...props.filter(p=>p.id!==active),item].sort((a,b)=>a.start-b.start);
     const invalid=validateRelations(nextProps,rels,{guide});
     if(invalid){setError('请先调整已有关系。'+invalid);return;}
     change(s=>({...s,props:nextProps}));
     setActive(item.id);
-    notify('要素已保存，编号按原文顺序更新。');
+    notify(finalLabel+' 要素已保存。');
   }
-  function clearEndpoints(type=draft.type) {
-    setDraft({type,sources:[],target:''});
+  function clearEndpoints() {
+    setDraft({type:draft.type,sources:[],target:''});
     setError('');
   }
   function deleteProp(p) {
@@ -207,19 +253,23 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
     clearEndpoints();
     notify('命题已删除'+(removed?'，同时删除 '+removed+' 个依赖关系':'')+'。');
   }
+  function updateRelations(next) {
+    const edited=next.length>=rels.length&&next.find((r,i)=>rels[i]!==r);
+    change(s=>({...s,rels:next}));
+    focusNode(edited?.id??null);
+    clearEndpoints();
+  }
   function addRelation(candidate) {
     const result=editGraphRelation(props,rels,candidate,guide);
     if(result.error){setError(result.error);return;}
-    change(s=>({...s,rels:result.rels}));
-    clearEndpoints(candidate.type);
+    updateRelations(result.rels);
     notify('关系已创建，论证图已更新。');
   }
   function deleteRelation(id) {
     const nextRels=removeWithDependents(rels,id);
     const invalid=validateRelations(props,nextRels,{guide});
     if(invalid){setError(invalid);return;}
-    change(s=>({...s,rels:nextRels}));
-    clearEndpoints();
+    updateRelations(nextRels);
     notify('关系及其依赖已删除。');
   }
   function exportResult() {
@@ -230,133 +280,113 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,notify})
     },'法律论证标注结果.json');
   }
 
-  return <>
-    <div className="page-heading">
-      <div><h1>{title}</h1><p>练习 01 · 从事实与规范出发，理解裁判理由</p></div>
-      {stage!=='training' && <div className="row">
-        <button className="button" onClick={onGuide}><Icon name="book"/>查看指南</button>
-      </div>}
-    </div>
-    {structureError && <p className="error" role="alert">旧稿需复核。{structureError} 请修改关系后再提交。</p>}
-    <Workflow workspace={workspace} onGuide={onGuide} onSubmit={onSubmit} resetSelection={resetSelection} notify={notify}/>
-    {workspace.restored && stage!=='training' && <div className="resume-note">
-      <span>已恢复上次保存的练习，当前为“{currentStage?.name}”阶段。</span>
-      <button className="text-button" onClick={onRestart}>从训练开始新练习<Icon name="arrow"/></button>
-    </div>}
-    {stage!=='training' && <>
-      <div className="exercise-toolbar">
-        <div>
-          <span className="status-dot"/>
-          {state.mode==='trial'?'独立试标 · 结果单独保留':'正式标注 · 提交后显示标准答案'}{locked?' · 已锁定':''}
-        </div>
-        <div className="row">
-          <button className="text-button" onClick={onRestart}>开始新的独立练习</button>
-          <button className="text-button" onClick={exportResult}><Icon name="download"/>导出标注</button>
-        </div>
+  return <div className={'practice-shell'+(training?' training':'')}>
+    <header className="practice-head">
+      <h1 title={title}>{title}</h1>
+      <div className="practice-actions">
+        <button className="button" aria-label={training?'阅读标注指南':'查看指南'} onClick={onGuide}>
+          <Icon name="book"/>指南 {guide.version}
+        </button>
+        {!training && <>
+          <button className="button" aria-label="开始新的独立练习" onClick={onRestart}><Icon name="refresh"/>重开</button>
+          <button className="button" aria-label="导出标注" onClick={exportResult}><Icon name="download"/>导出</button>
+          {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器 (Ctrl / ⌘ + S)"
+            aria-keyshortcuts="Control+s Meta+s" onClick={onSave}><Icon name="save"/>保存草稿</button>}
+        </>}
       </div>
-      <div className="workbench">
-        <section className="panel case-panel">
-          <div className="panel-heading">
-            <h2>裁判理由</h2><span>选中文字以创建要素</span>
-            <div className="row">
+    </header>
+    {structureError && <p className="error" role="alert">旧稿需复核。{structureError} 请修改关系后再提交。</p>}
+    <Workflow workspace={workspace} onSubmit={onSubmit} resetSelection={resetSelection} notify={notify}/>
+    {!training && <div className="case-ui practice-area">
+      <div className="version-editor workbench" onPointerDownCapture={e=>{
+        // Capture a touch selection before tapping the next pane collapses it.
+        if(e.target.closest('[role=tab]'))pickText();
+      }}>
+        <AdjustableWorkspace practice excerpt={selection&&caseText.slice(selection.start,selection.end)}
+          original={<section className="practice-original">
+            <header><h3>裁判理由原文</h3>
               <button className="icon-button" aria-label="撤销" title="撤销" disabled={!canUndo||locked} onClick={undo}>
                 <Icon name="undo"/>
               </button>
               <button className="icon-button" aria-label="重做" title="重做" disabled={!canRedo||locked} onClick={redo}>
                 <Icon name="redo"/>
               </button>
+            </header>
+            <div ref={content} className="case-content" tabIndex={0} role="region" aria-label="标注原文"
+              onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onKeyUp={pickText} onClick={clickText}>
+              {renderCaseText(caseText,sorted,active,selection,nums,guide)}
             </div>
-          </div>
-          <div ref={content} className="case-content" onMouseUp={pickText} onKeyUp={pickText} onClick={clickText}>
-            {renderCaseText(caseText,sorted,active,selection,nums)}
-          </div>
-          <div className="case-footnote">课程指南标注示例 · 字符范围使用原文索引</div>
-          <div className="selection-info">
-            <Icon name="info"/>
-            {selection?`已选择 ${selection.end-selection.start} 字 · 范围 [${selection.start}, ${selection.end})`:
-              '拖选一句或一段文字，保留完整判断。'}
-          </div>
-        </section>
-
-        <section className="panel proposition-panel">
-          <div className="panel-heading">
-            <h2>要素列表 <span className="count">{props.length}</span></h2>
-            <button className="text-button" disabled={locked} onClick={newProp}><Icon name="plus"/>新建</button>
-          </div>
-          <div className="proposition-list">
-            {sorted.map(p=><article key={p.id} className={'proposition '+(active===p.id?'active':'')}>
-              <button className="prop-main" onClick={()=>selectProp(p)}>
-                <span className={'prop-number type-'+p.label.slice(0,2)}>{nums[p.id]}</span>
-                <div>
-                  <span className={'tag type-'+p.label.slice(0,2)}>{p.label}</span>
-                  <span className="tag-name">{guide.tags.find(x=>p.label.startsWith(x.code))?.name}</span>
-                  <p>{caseText.slice(p.start,p.end)}</p>
+            <div className="practice-selection">
+              {selection?`已选 ${selection.end-selection.start} 字 · [${selection.start}, ${selection.end})`:
+                locked?'选择标记可查看原始要素':'选中完整判断，再到要素栏标注。'}
+              {selection&&!locked&&<span>{active?'点要素可修改标签':'在要素栏选择标签'}</span>}
+            </div>
+          </section>}
+          annotations={<>
+            <h3>要素与关系</h3>
+            <div className="version-tabs" role="group" aria-label="学习助手模式">
+              <button aria-pressed={tab==='proposition'} onClick={()=>switchTab('proposition')}>命题标注</button>
+              <button aria-pressed={tab==='relation'} onClick={()=>switchTab('relation')}>关系构建</button>
+            </div>
+            <div className="practice-assistant">
+              {error && <p className="error" role="alert">{error}</p>}
+              {tab==='proposition'?<>
+                <div className="practice-fields">
+                  <div className="selected-text">{selection?caseText.slice(selection.start,selection.end):'选中原文后，在这里标注要素。'}</div>
+                  <div className="practice-keys" role="group" aria-label="四类命题快捷键">
+                    {LABEL_KEYS.map((code,i)=>{
+                      const tag=guide.tags.find(t=>t.code===code);
+                      return tag&&<button key={code} type="button" data-label-base={code} aria-pressed={base===code}
+                        disabled={locked||!selection} onClick={()=>quickLabel(code)}
+                        aria-keyshortcuts={String(i+1)} title={tag.name+' · 直接保存'}><kbd>{i+1}</kbd>{code}</button>;
+                    })}
+                  </div>
+                  <select aria-label="要素标签" value={label} disabled={locked} data-label-base={base} onChange={e=>setLabel(e.target.value)}>
+                    {labels.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
+                  </select>
+                  <p className="practice-meaning">{chosen?.description||guide.tags.find(t=>t.code===base)?.description}</p>
+                  <button className="button primary full" disabled={locked||!selection||props.some(p=>p.id===active&&p.label===label)} onClick={()=>saveProp(label)}>
+                    <Icon name="check"/>保存要素
+                  </button>
                 </div>
-              </button>
-              <button className="icon-button delete" aria-label={'删除命题 '+nums[p.id]}
-                disabled={locked} onClick={()=>deleteProp(p)}><Icon name="trash" size={14}/></button>
-            </article>)}
-            {!sorted.length && <div className="empty">
-              <span>你的第一个命题</span><p>选中原文、判断类型，再保存。</p>
-            </div>}
-          </div>
-        </section>
-
-        <section className="panel assistant-panel">
-          <div className="panel-heading"><h2>学习助手</h2><Icon name="book"/></div>
-          <div className="tabs" role="group" aria-label="学习助手模式">
-            <button className={tab==='proposition'?'active':''} aria-pressed={tab==='proposition'}
-              onClick={()=>switchTab('proposition')}>命题标注</button>
-            <button className={tab==='relation'?'active':''} aria-pressed={tab==='relation'}
-              onClick={()=>switchTab('relation')}>关系构建</button>
-          </div>
-          {tab==='proposition'?<div className="assistant-content">
-            <div className="field-title">{active?'编辑 '+nums[active]:'命题内容'}</div>
-            <div className="selected-text">{selection?caseText.slice(selection.start,selection.end):'在左侧裁判理由中选择文字…'}</div>
-            <fieldset disabled={locked}>
-              <legend>标签选择</legend>
-              {guide.tags.map(t=><label className="radio-option" key={t.code}>
-                <input type="radio" name="tag" checked={label===t.code} onChange={()=>chooseLabel(t.code)}/>
-                <div><strong>{t.name} <small>({t.code})</small></strong><p>{t.description}</p></div>
-              </label>)}
-            </fieldset>
-            {['GM','SM'].includes(label) && <label className="field-title">{subtypeName}
-              <select aria-label={subtypeName} disabled={locked} value={subtype} onChange={e=>setSubtype(e.target.value)}>
-                {label==='SM'?<option value="SM">个别规范判断（SM）</option>:<option value="GM">一般规范判断（GM）</option>}
-                {subtypes.filter(s=>s.code.startsWith(label)).map(s=>
-                  <option key={s.code} value={s.code}>{s.name} · {s.code}</option>)}
-              </select>
-            </label>}
-            <button className="button primary full" disabled={locked} onClick={saveProp}>
-              <Icon name="check"/>保存要素
-            </button>
-            <div className="learning-tip">
-              <strong><Icon name="info"/>判断提示</strong>
-              <p>先问“描述了什么事实”，再问“作出了什么法律评价”。合同关系的认定属于 SM；“应当”常提示规范判断。</p>
+                <div className="practice-list-head"><strong>要素列表 · {sorted.length}</strong>
+                  {!locked && <button className="plain-action" onClick={newProp}><Icon name="plus" size={15}/>新建</button>}
+                </div>
+                <div ref={list} className="practice-props">
+                  {sorted.map(p=><div key={p.id} className="practice-item" aria-current={active===p.id||undefined} data-label-base={labelBase(p.label,guide)}>
+                    <button className="unit-locate" onClick={()=>selectProp(p)} title={caseText.slice(p.start,p.end)}>
+                      <b>{nums[p.id]}</b><span className="unit-label">{p.label}</span>
+                      <span className="unit-text">{caseText.slice(p.start,p.end)}</span>
+                    </button>
+                    <button className="icon-button" aria-label={'删除命题 '+nums[p.id]}
+                      disabled={locked} onClick={()=>deleteProp(p)}><Icon name="trash" size={15}/></button>
+                  </div>)}
+                </div>
+                {!sorted.length&&<p className="practice-first">先分清事实与法律评价。合同关系的认定属于个别规范判断。</p>}
+              </>:<RelationFields state={state} sorted={sorted} nums={nums} caseText={caseText} format={format}
+                draft={draft} setDraft={next=>{setDraft(next);setError('');}} onSave={addRelation}/>}
             </div>
-          </div>:<RelationFields state={state} sorted={sorted} nums={nums} caseText={caseText} format={format}
-            draft={draft} setDraft={next=>{setDraft(next);setError('');}} onSave={addRelation}/>}
-          {error && <p className="error" role="alert">{error}</p>}
-          {locked && <p className="muted assistant-content">已提交的练习保留原始结果。新建练习后可重新标注。</p>}
-        </section>
-
-        <section className="panel graph-panel">
-          <div className="panel-heading">
-            <h2>论证图示</h2>
-            <button className="text-button" onClick={()=>switchTab('relation')}><Icon name="plus"/>建立关系</button>
-          </div>
-          <ArgumentGraph props={props} rels={rels} selected={active} onSelect={selectProp}/>
-          <div className="relation-list">
-            {rels.map(r=><div key={r.id}>
-              <span>{nums[r.id]}</span><code>{format(r.id)}</code>
-              <button className="icon-button" aria-label={'删除关系 '+nums[r.id]} disabled={locked}
-                onClick={()=>deleteRelation(r.id)}><Icon name="trash" size={14}/></button>
-            </div>)}
-          </div>
-        </section>
+          </>}
+          graph={<div className="practice-graph">
+            <GraphEditor title={title} props={props} rels={rels} text={caseText} guide={guide}
+              readOnly={locked} focusId={relationFocus||active} onFocusNode={focusNode} onChange={updateRelations}/>
+            {!!rels.length&&<div className="practice-relations" ref={relations}>
+              {rels.map(r=><div key={r.id} className="practice-item" aria-current={relationFocus===r.id||undefined}>
+                <button className="unit-locate" onClick={()=>focusNode(r.id)}><b>{nums[r.id]}</b><code>{format(r.id)}</code></button>
+                <button className="icon-button" aria-label={'删除关系 '+nums[r.id]} disabled={locked}
+                  onClick={()=>deleteRelation(r.id)}><Icon name="trash" size={15}/></button>
+              </div>)}
+            </div>}
+          </div>}/>
+        <footer className="version-summary">
+          <span>{props.length} 个要素 · {rels.length} 条关系</span>
+          {!locked && <span role="status" className={notice?'practice-notice':'practice-key-help'}>
+            {notice||'选区后按 1–4 直接标注 · Ctrl / ⌘ + S 保存草稿'}
+          </span>}
+          <span>{locked?'已提交，标注已锁定':workspace.restored?`已恢复上次保存的练习，当前为“${currentStage?.name}”阶段。`:
+            workspace.storageError?'未保存，请导出备份':'草稿自动保存在本机'}</span>
+        </footer>
       </div>
-      <GraphEditor title={title} props={props} rels={rels} text={caseText} guide={guide}
-        readOnly={locked} onChange={next=>change(s=>({...s,rels:next}))}/>
-    </>}
-  </>;
+    </div>}
+  </div>;
 }

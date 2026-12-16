@@ -51,8 +51,8 @@ test('下一条按原导入顺序循环，跳过本案、他人任务和筛选�
 function database(t) {
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
-  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);"+
-    "INSERT INTO users VALUES ('owner'),('a'),('b'),('r'),('s');"+caseBatchSchema);
+  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,disabled INTEGER NOT NULL DEFAULT 0); CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);"+
+    "INSERT INTO users(id) VALUES ('owner'),('a'),('b'),('r'),('s');"+caseBatchSchema);
   return db;
 }
 const doc=type=>({title:type+'文书',type,text:'双方已签字。'});

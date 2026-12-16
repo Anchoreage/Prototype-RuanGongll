@@ -42,16 +42,21 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const table=page.getByRole('table',{name:'独立提交对照'});
   await table.waitFor();
   const sendBack=button(page.locator('.rv-return'),'退回关系并反馈');
+  assert.equal(await sendBack.count(),0);
+  await field(page,'裁定理由').fill('定稿理由不应发送给被退回的标注员。');
+  await button(page,'退回修正').click();
   assert.ok(await sendBack.isVisible());
   assert.ok(await sendBack.isDisabled());
-  await field(page,'裁定理由').fill('定稿理由不应发送给被退回的标注员。');
   await field(page,'退回标注员 C 的关系稿').check();
   assert.equal(await field(page,'裁定理由').inputValue(),'');
   assert.equal(await button(page,'确认定稿并锁定').count(),0);
   assert.ok(await button(page,'退回关系并反馈').isDisabled());
   await field(page,'裁定理由').fill('请复查没有关系的理由。');
   await field(page,'退回标注员 C 的关系稿').uncheck();
+  assert.ok(await sendBack.isDisabled());
+  await button(page,'定稿提交').click();
   assert.equal(await field(page,'裁定理由').inputValue(),'定稿理由不应发送给被退回的标注员。');
+  await button(page,'退回修正').click();
   await field(page,'退回标注员 C 的关系稿').check();
   assert.equal(await field(page,'裁定理由').inputValue(),'请复查没有关系的理由。');
   await post('退回关系并反馈','return-annotations');
@@ -93,7 +98,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await images.count(),2);
   for(const url of await images.evaluateAll(list=>list.map(img=>img.src))){
     const svg=decodeURIComponent(url);
-    assert.match(svg,/#a15812/);
+    assert.match(svg,/#294e89/);
     assert.match(svg,/>S<\/text>/);
   }
   for(const width of [1160,390,1365]){

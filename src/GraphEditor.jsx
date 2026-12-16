@@ -2,17 +2,16 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {relationBase} from './annotationRules.js';
 import {makeId} from './makeId.js';
 import {editGraphRelation,removeGraphRelation,graphEditorNodes} from './graphEditing';
-import {buildGraphFigures} from './caseGraph';
 import LectureLaunch from './LectureLaunch';
 import GraphCanvas from './GraphCanvas';
-import DiagramView from './DiagramView';
+import DiagramView,{useDiagramFigures} from './DiagramView';
 import {Tool,useGraphFullscreen} from './GraphTools';
 import './graphEditor.css';
 
 const grouped=type=>type==='J'||type==='I';
 
 function GuidePreview({props,rels,guide}) {
-  const figures=useMemo(()=>rels.length?buildGraphFigures(props,rels,guide):[],[props,rels,guide]);
+  const figures=useDiagramFigures(props,rels,guide);
   const [page,setPage]=useState(0);
   const index=Math.min(page,figures.length-1);
   if(!rels.length || !figures.length)return <p className="ge-empty">建立关系后可查看指南标准图。</p>;

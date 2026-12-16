@@ -245,3 +245,6 @@ html[data-theme=classic] .version-editor .marked-prose mark::before { color:var(
     .graph-editor .ge-heading .lecture-launch span { display:none }
   }
 }
+.label-keys { display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px }
+.label-keys kbd { color:var(--type-ink);background:var(--type-soft);padding:2px 5px;font:650 12px var(--ui-font);border-radius:min(var(--radius),4px) }
+@media(max-width:760px),(pointer:coarse){ .label-keys { display:none } }

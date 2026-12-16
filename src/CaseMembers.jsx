@@ -21,8 +21,14 @@ function TeamEditor({item,token,act,busy}) {
   const known=[...(item.memberHistory||[]).map(h=>h.before),item];
   const pastAuthors=new Set(known.flatMap(h=>h.annotatorIds));
   const pastReviewers=new Set(known.flatMap(h=>h.reviewerIds));
-  const names=new Map(users.map(u=>[u.id,u.displayName+'（'+u.username+'）']));
-  const selections=users.filter(u=>names.get(u.id).toLowerCase().includes(search.trim().toLowerCase()));
+  // The public picker omits disabled accounts; keep existing slots removable.
+  const directory=new Map(users.map(u=>[u.id,u]));
+  const slots=new Map(item.annotatorIds.map((id,i)=>[id,'标注员 '+(i<26?String.fromCharCode(65+i):i+1)]));
+  item.reviewerIds.forEach((id,i)=>slots.set(id,'裁定者 '+(i+1)));
+  const inactive=[...slots.keys()].filter(id=>!directory.has(id)||directory.get(id).disabled);
+  const roster=[...users.filter(u=>!u.disabled),...inactive.map(id=>directory.get(id)||{id,disabled:true})];
+  const names=new Map(roster.map(u=>[u.id,(u.username?u.displayName+'（'+u.username+'）':slots.get(u.id))+(u.disabled?' · 已停用':'')]));
+  const selections=roster.filter(u=>names.get(u.id).toLowerCase().includes(search.trim().toLowerCase()));
   const added=authors.filter(id=>!item.annotatorIds.includes(id));
   const removed=item.annotatorIds.filter(id=>!authors.includes(id));
   const changed=added.length || removed.length || reviewers.length!==item.reviewerIds.length ||
@@ -31,8 +37,8 @@ function TeamEditor({item,token,act,busy}) {
   function options(title,ids,setIds,others,pastOthers) {
     return <fieldset className="teaching-picks">
       <legend>{title}（{ids.length}）</legend>
-      <div>{selections.map(u=><label className="teaching-confirm" key={u.id}>
-        <input type="checkbox" aria-label={title+' '+u.username} checked={ids.includes(u.id)}
+      <div>{selections.filter(u=>!u.disabled||!pastOthers.has(u.id)).map(u=><label className="teaching-confirm" key={u.id}>
+        <input type="checkbox" aria-label={u.disabled?names.get(u.id):title+' '+u.username} checked={ids.includes(u.id)}
           disabled={others.includes(u.id)||pastOthers.has(u.id)} onChange={e=>{
             setIds(e.target.checked?[...ids,u.id]:ids.filter(id=>id!==u.id));
             setConfirm(false);
@@ -42,6 +48,7 @@ function TeamEditor({item,token,act,busy}) {
   }
   return <fieldset className="teaching-editor" disabled={busy}>
     <p>每案至少保留一名标注员。曾承担另一角色的账号不能换组。可暂缓分配裁定者，补派后即可继续审查。</p>
+    {inactive.length>0 && <p className="case-warning">已停用的成员无法继续作业。可取消勾选并安排替补，或保留原分派等待账号恢复。</p>}
     <label>筛选参与人<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="姓名或用户名"/></label>
     <div className="case-columns">
       {options('标注员',authors,setAuthors,reviewers,pastReviewers)}

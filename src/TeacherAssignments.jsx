@@ -25,7 +25,7 @@ export function SelectMany({title,items,selected,setSelected,label}) {
 }
 
 const views={details:'分派明细',standardId:'按作业汇总',userId:'按学生汇总'};
-const studentName=a=>a.student?.displayName || a.student?.username || a.userId;
+const studentName=a=>(a.student?.displayName || a.student?.username || a.userId)+(a.student?.disabled?' · 已停用':'');
 const standardName=a=>(a.standard?.title || a.standardId)+' · 版本 '+(a.standard?.version || '—');
 const recorded=a=>new Date(a.latest).toLocaleString('zh-CN',{hour12:false});
 
@@ -119,7 +119,10 @@ export default function TeacherAssignments({token,onExit}) {
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   async function load(signal){
     const next=await caseRequest(path,token,'GET',undefined,signal);
-    if(!signal?.aborted)setData(next);
+    if(signal?.aborted)return;
+    const active=new Set(next.students.map(s=>s.id));
+    setUserIds(previous=>previous.filter(id=>active.has(id)));
+    setData(next);
   }
   useEffect(()=>{
     const ctrl=new AbortController();

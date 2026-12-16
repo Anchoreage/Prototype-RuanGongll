@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {fail,newCase,string} from './cases.js';
+import {activeUserIds} from './userDirectory.js';
 import {validateCaseReference} from '../src/caseReference.js';
 
 export const caseBatchSchema = `
@@ -41,7 +42,7 @@ export function createCaseBatch(db,actor,input,guide) {
   }
   const types=documents.map((document,i)=>string(document?.type,'第 '+(i+1)+' 份文书的案例类型',80));
   const groups=teamsByType(input,new Set(types));
-  const people=new Set(db.prepare('SELECT id FROM users').all().map(u=>u.id));
+  const people=activeUserIds(db);
   const insert=db.prepare('INSERT INTO cases(id,data) VALUES(?,?)');
   const ids=[];
   for (const [i,document] of documents.entries()) {

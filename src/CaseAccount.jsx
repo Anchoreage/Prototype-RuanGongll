@@ -1,50 +1,153 @@
-import React, {useEffect,useState} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
+import Icon from './Icon';
 
 const SESSION = 'case-account-session';
+const DEMO = {username:'admin',password:'123456'};
+
 export function AccountForm({onSession,teaching=false}) {
   const [signup,setSignup] = useState(false);
-  const [initialized,setInitialized] = useState(null);
+  const [status,setStatus] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
+  const authRequest=useRef(null);
   useEffect(() => {
     const ctrl = new AbortController();
     caseRequest('/status',null,'GET',undefined,ctrl.signal).then(value => {
-      setInitialized(value.initialized);
+      setStatus(value);
       if (!value.initialized) setSignup(true);
     }).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      authRequest.current?.abort();
+    };
   },[]);
-  async function submit(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function submit(credentials) {
+    if(busy)return;
+    const ctrl=new AbortController();
+    authRequest.current=ctrl;
     setBusy(true); setError('');
     try {
-      const result = await caseRequest(signup?'/register':'/login',null,'POST',Object.fromEntries(form));
-      onSession(result.token);
-    } catch (e) {setError(e.message);}
-    finally {setBusy(false);}
+      const result = await caseRequest(signup?'/register':'/login',null,'POST',credentials,ctrl.signal);
+      if(!ctrl.signal.aborted)onSession(result.token);
+    } catch (e) {
+      if(ctrl.signal.aborted)return;
+      if(credentials===DEMO && e.status===401)setStatus({...status,demo:false});
+      setError(e.message);
+    } finally {setBusy(false);}
   }
   return <section className="panel case-box case-auth">
     <h2>{signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台'}</h2>
-    <p>{initialized===false?'首次注册的账号可以创建案件和分配任务。':teaching?'使用个人账号领取作业和查看反馈。':'两名标注员和一名裁定者分别使用自己的账号。'}</p>
-    <form onSubmit={submit}>
+    <p>{status?.initialized===false?'首次注册的账号可以创建案件和分配任务。':teaching?'使用个人账号领取作业和查看反馈。':'两名标注员和一名裁定者分别使用自己的账号。'}</p>
+    <form onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
       <label>用户名<input name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
       {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
-      <label>密码<input type="password" name="password" aria-label="密码" minLength={8} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required />
+      <label>密码<input type="password" name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required />
       </label>
       {error && <p className="case-error" role="alert">{error}</p>}
       <div className="case-actions"><button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
         <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button></div>
     </form>
+    {!signup && status?.demo && <aside className="account-demo" aria-label="课堂演示">
+      <div><strong>{DEMO.username} / {DEMO.password}</strong><small>可管理账号，仅限课堂演示。</small></div>
+      <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
+    </aside>}
   </section>;
+}
+
+function PasswordFields({user}){
+  const forced=user.mustChangePassword;
+  return <>
+    <input type="hidden" name="username" autoComplete="username" value={user.username}/>
+    <label>{forced?'临时密码':'当前密码'}
+      <input type="password" name="currentPassword" autoComplete="current-password" required maxLength={256}/>
+    </label>
+    <label>新密码
+      <input type="password" name="newPassword" autoComplete="new-password" required minLength={8} maxLength={256} placeholder="8–256 个字符"/>
+    </label>
+    <label>确认新密码
+      <input type="password" name="confirmPassword" autoComplete="new-password" required minLength={8} maxLength={256} placeholder="再次输入新密码"/>
+    </label>
+    <p className="account-tip">仅保留本次登录，其他会话将退出。
+      {user.demo && <strong>演示账号的快捷登录将关闭。</strong>}
+    </p>
+  </>;
+}
+
+export function AccountEditor({user,busy,onSave,onLogout}){
+  const forced=user.mustChangePassword;
+  const [password,setPassword]=useState(forced);
+  const [profile,setProfile]=useState(()=>({
+    displayName:user.displayName,organization:user.organization||'',bio:user.bio||''
+  }));
+  const [error,setError]=useState('');
+  const changed=Object.entries(profile).some(([name,value])=>value.trim()!==(user[name]||''));
+  function edit(e){
+    setProfile({...profile,[e.target.name]:e.target.value});
+  }
+  function select(next){
+    setPassword(next);
+    setError('');
+  }
+  async function submit(event){
+    event.preventDefault();
+    if(busy)return;
+    setError('');
+    try {
+      if(password){
+        const {currentPassword,newPassword,confirmPassword}=Object.fromEntries(new FormData(event.currentTarget));
+        if(newPassword===currentPassword)return setError('新密码不能与原密码相同。');
+        if(newPassword!==confirmPassword)return setError('两次输入的新密码不一致。');
+        await onSave('password',{currentPassword,newPassword});
+      }else{
+        if(!profile.displayName.trim())return setError('请输入显示名称。');
+        await onSave('profile',profile);
+      }
+    } catch(e){setError(e.message);}
+  }
+  return <div className="account-editor">
+    <div className="account-identity">
+      <span aria-hidden="true">{Array.from(user.displayName||user.username)[0]}</span>
+      <div><strong>{user.displayName}</strong><span>用户名 · {user.username}</span></div>
+      <b>{user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号'}</b>
+    </div>
+    {forced ? <p className="account-tip">管理员已重置你的密码。请在临时密码签发后 24 小时内设置新密码，再进入工作台。</p>
+      : <div className="account-modes" role="group" aria-label="账号设置">
+          <button type="button" disabled={busy} aria-pressed={!password} onClick={()=>select(false)}><Icon name="user" size={17}/>个人资料</button>
+          <button type="button" disabled={busy} aria-pressed={password} onClick={()=>select(true)}><Icon name="lock" size={16}/>修改密码</button>
+        </div>}
+    <form onSubmit={submit} aria-busy={busy} onInput={()=>{if(error)setError('');}}>
+      <fieldset disabled={busy}>
+        {password ? <PasswordFields user={user}/> : <>
+          <label>显示名称
+            <input name="displayName" autoComplete="name" maxLength={100} required value={profile.displayName} onChange={edit}/>
+          </label>
+          <label>班级或单位
+            <input name="organization" autoComplete="organization" maxLength={80} placeholder="选填" value={profile.organization} onChange={edit}/>
+          </label>
+          <label><span>个人简介<small aria-hidden="true">{profile.bio.length} / 200</small></span>
+            <textarea name="bio" aria-label="个人简介" rows={3} maxLength={200} placeholder="选填" value={profile.bio} onChange={edit}/>
+          </label>
+        </>}
+      </fieldset>
+      {error && <p role="alert" className="account-alert">{error}</p>}
+      <div className="account-actions">
+        <button type="button" className="button" disabled={busy} onClick={()=>onLogout().catch(e=>setError(e.message))}>退出案件账号</button>
+        <button type="submit" className="button primary" disabled={busy||(!password && !changed)}>
+          {busy?'请稍候…':password?'确认修改':'保存资料'}
+        </button>
+      </div>
+    </form>
+  </div>;
 }
 
 export function useCaseSession() {
   const [token,setToken]=useState(()=>{try{return sessionStorage.getItem(SESSION)||'';}catch{return '';}});
+  const active=useRef(token);
   function session(value) {
     try {if(value)sessionStorage.setItem(SESSION,value);else sessionStorage.removeItem(SESSION);}catch{/* A session can continue in memory. */}
+    active.current=value;
     setToken(value);
   }
-  return [token,session];
+  return [token,session,()=>active.current===token];
 }

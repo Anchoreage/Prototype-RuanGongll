@@ -83,7 +83,8 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current})
 const layouts={
   cut:{initial:[58],minimum:[30,30]},
   labels:{initial:[45],minimum:[30,30]},
-  graph:{initial:[30,48],minimum:[18,16,32]}
+  graph:{initial:[30,48],minimum:[18,16,32]},
+  practice:{initial:[32,60],minimum:[21,23,32]}
 };
 function storageKey(kind) { return 'argument-columns-v1-'+kind; }
 function loadLayout(kind) {
@@ -97,10 +98,11 @@ function loadLayout(kind) {
 }
 
 const paneNames=['原文','要素','论证图'];
-function Workspace({kind,original,annotations,graph,excerpt}) {
+function Workspace({kind,original,annotations,graph,excerpt,practice}) {
+  const layout=practice?'practice':kind;
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
-  const [active,setActive]=useState(2);
+  const [active,setActive]=useState(practice?0:2);
   const uid=React.useId();
   // Observe the actual pane width: editors can also be embedded in narrower
   // review layouts. Hidden panes stay mounted to keep drafts and selection.
@@ -126,8 +128,8 @@ function Workspace({kind,original,annotations,graph,excerpt}) {
     return {role:'tabpanel',id:uid+'-pane-'+i,'aria-labelledby':uid+'-tab-'+i,hidden:i!==active};
   }
 
-  const {initial,minimum}=layouts[kind];
-  const [edges,setEdges]=useState(()=>loadLayout(kind));
+  const {initial,minimum}=layouts[layout];
+  const [edges,setEdges]=useState(()=>loadLayout(layout));
   const [folded,setFolded]=useState([false,false]);
   useLayoutEffect(()=>{
     if(kind!=='graph')return;
@@ -156,7 +158,7 @@ function Workspace({kind,original,annotations,graph,excerpt}) {
   function apply(next,remember) {
     setEdges(next);
     if(remember) {
-      try {localStorage.setItem(storageKey(kind),JSON.stringify(next));} catch { /* session only */ }
+      try {localStorage.setItem(storageKey(layout),JSON.stringify(next));} catch { /* session only */ }
     }
   }
   function handle(i,name) {
@@ -215,7 +217,7 @@ function Workspace({kind,original,annotations,graph,excerpt}) {
     </div>
   </div>;
 }
-export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false}) {
+export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false,practice=false}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} kind={kind} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
+  return <Workspace key={kind} kind={kind} practice={practice} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

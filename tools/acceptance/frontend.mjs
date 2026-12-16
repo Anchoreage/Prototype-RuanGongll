@@ -125,7 +125,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await button(p,'授予创建权限').click();
   await button(p,'撤回创建权限').waitFor();
   assert.equal((await api('/me',other)).user.canCreate,true);
-  await button(p,'账号信息').click();
+  await button(p,writer.displayName).click();
   await button(p,'退出案件账号').click();
   await field(p,'用户名').waitFor();
   await verify(p);
@@ -133,7 +133,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await captureEvidence(p.locator('body'),'账号登录');
   await p.setViewportSize(mobile);
   await verify(p);
-  await button(p,'先做独立练习').click();
+  await button(p,'免登录练习').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   await verify(p);
   for(const name of ['标注指南','学习反馈']){

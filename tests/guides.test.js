@@ -15,7 +15,7 @@ function custom(version='T1'){
 }
 function database(t){
   const db=new DatabaseSync(':memory:');
-  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES ('author'), ('student');CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT NOT NULL);"+guideSchema+caseBatchSchema);
+  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,disabled INTEGER NOT NULL DEFAULT 0); INSERT INTO users(id) VALUES ('author'), ('student');CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT NOT NULL);"+guideSchema+caseBatchSchema);
   t.after(()=>db.close());
   return db;
 }

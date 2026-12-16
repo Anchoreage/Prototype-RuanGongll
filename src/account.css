@@ -1,0 +1,105 @@
+/* Shared profile dialog and temporary-password page. */
+.account-dialog.dialog,.account-gate>.panel {
+  width:min(480px,100%);padding:clamp(16px,4vw,26px);
+}
+.account-dialog.dialog { max-height:calc(100dvh - 32px);overscroll-behavior:contain }
+.account-gate {
+  min-height:100dvh;padding:clamp(14px,4vw,32px);
+  display:grid;place-items:center;
+}
+.account-gate h1,.account-dialog .dialog-heading h2 {
+  display:flex;align-items:center;gap:8px;font-size:19px;letter-spacing:0;
+}
+.account-gate header,.account-dialog .dialog-heading {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 18px;
+}
+.account-dialog .theme-picker { margin-left:auto }
+.account-dialog .theme-menu { right:-22px;max-width:calc(100vw - 100px) }
+.account-gate .theme-menu { max-width:calc(100vw - 72px) }
+.account-dialog .theme-toggle,.account-gate .theme-toggle { min-height:34px;font-size:13px;padding:5px 9px }
+.account-dialog .icon-button { min-width:32px;min-height:32px }
+.account-editor,.account-editor form,.account-editor fieldset {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;
+}
+.account-editor fieldset { margin:0;padding:0;border:0;gap:13px }
+.account-identity {
+  display:flex;align-items:center;gap:12px;padding:14px;
+  background:var(--subtle);border-radius:var(--radius);color:var(--ink);
+}
+.account-identity>span {
+  display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;
+  color:var(--on-accent);background:var(--brand);font-size:18px;font-weight:650;
+}
+.account-identity>div { display:grid;min-width:0;gap:1px }
+.account-identity strong { font-size:16px;overflow-wrap:anywhere }
+.account-identity div span { font-size:13px;color:var(--muted);overflow-wrap:anywhere }
+.account-identity>b { flex:none;margin-left:auto;font-size:13px;color:var(--brand) }
+.account-modes { display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--border) }
+.account-modes button {
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  background:transparent;color:var(--muted);padding:9px 4px;
+  border:0;border-bottom:2px solid transparent;margin-bottom:-1px;font-size:14px;
+}
+.account-modes button[aria-pressed=true] { color:var(--brand);border-color:var(--accent);font-weight:650 }
+.account-modes button:hover:not(:disabled) { background:var(--subtle) }
+.account-editor label { display:grid;gap:5px;min-width:0;font-size:14px;font-weight:550 }
+.account-editor label>span { display:flex;align-items:center;justify-content:space-between;gap:10px }
+.account-editor label small { color:var(--muted);font:12px var(--mono) }
+.account-editor :is(input,textarea) { width:100%;font-weight:400;line-height:1.5 }
+.account-editor :is(input,textarea)::placeholder { color:var(--muted);opacity:1 }
+.account-editor textarea { min-height:76px;max-height:32dvh }
+.account-editor .account-tip { color:var(--muted);font-size:13px;line-height:1.7 }
+.account-tip strong { color:var(--red);display:block }
+.account-alert { color:var(--red);font-weight:550;overflow-wrap:anywhere }
+.account-actions {
+  display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding-top:16px;border-top:1px solid var(--border);
+}
+.account-actions .button { min-width:110px }
+.account-demo {
+  display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;
+  padding-top:16px;border-top:1px solid var(--border);
+}
+.account-demo>div { display:grid;gap:4px }
+.account-demo strong { color:var(--brand);font:500 14px var(--mono) }
+.account-demo .button { font-size:13px;min-height:36px;padding:6px 12px }
+
+html[data-theme=legaltech] .account-identity { background:var(--green-soft) }
+html[data-theme=legaltech] .account-modes { border:0;border-radius:8px;padding:3px;gap:3px;background:var(--subtle) }
+html[data-theme=legaltech] .account-modes button { margin:0;border:0;border-radius:6px }
+html[data-theme=legaltech] .account-modes button[aria-pressed=true] {
+  background:var(--surface);box-shadow:0 1px 4px rgb(15 23 42 / .12);
+}
+html[data-theme=avantgarde] .account-identity {
+  background:var(--paper);border:2px solid var(--ink);border-left:5px solid var(--red);
+}
+html[data-theme=avantgarde] .account-identity>span { border-radius:0 }
+html[data-theme=avantgarde] .account-modes { border:2px solid var(--ink) }
+html[data-theme=avantgarde] .account-modes button { margin:0;border:0;font-weight:700 }
+html[data-theme=avantgarde] .account-modes button[aria-pressed=true] { background:var(--ink);color:var(--on-accent) }
+html[data-theme=avantgarde] .account-demo strong { color:var(--accent) }
+
+@media(max-width:470px) {
+  .account-dialog.dialog,.account-gate>.panel { padding:16px }
+  .account-dialog .dialog-heading,.account-gate header { margin-bottom:14px;gap:6px }
+  .account-gate h1,.account-dialog .dialog-heading h2 { font-size:17px }
+  .account-identity { padding:10px;gap:9px }
+  .account-identity>span { width:34px;height:34px;font-size:16px }
+  .account-identity>b { font-size:12px }
+  .account-actions .button { min-width:0;padding-inline:10px }
+  .account-editor :is(input,textarea) { font-size:16px }
+  .account-demo .button { flex:auto }
+}
+@media(max-width:315px) {
+  .account-actions .button { width:100% }
+}
+@media(max-height:670px) {
+  .account-editor,.account-editor form,.account-editor fieldset { gap:10px }
+  .account-dialog .dialog-heading,.account-gate header { margin-bottom:10px }
+  .account-actions { padding-top:10px }
+  .account-identity { padding-block:9px }
+  .account-editor textarea { min-height:65px;height:68px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .account-modes button { transition:background-color .16s,color .16s,border-color .16s }
+}

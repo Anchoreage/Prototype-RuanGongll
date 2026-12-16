@@ -1,8 +1,9 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {GuideLibrary} from './GuideLibrary';
 import {caseQueue,STAGES} from './caseQueue';
 import {caseRequest} from './CaseApi';
-import {Overview,CaseRows,People,reviewTodo} from './CaseTables';
+import {Overview,CaseRows,reviewTodo} from './CaseTables';
+import People from './People';
 import {Pages} from './SharedUI';
 import {pageOf} from './teachingProgress';
 import Icon from './Icon';
@@ -24,7 +25,10 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   const page=listRoute.split('/')[0];
   const [cases,setCases]=useState([]);
   const [standards,setStandards]=useState([]);
-  const [users,setUsers]=useState([]);
+  const [directory,setDirectory]=useState([]);
+  // Profile edits can arrive while the directory is still cached.
+  const users=useMemo(()=>directory.map(person=>person.id===user.id
+    ? {...person,displayName:user.displayName}:person),[directory,user.id,user.displayName]);
   const [create,setCreate]=useState('');
   const [notice,setNotice]=useState('');
   const [views,setViews]=useState({});
@@ -93,7 +97,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
       ]);
       if(generation!==latest.current)return;
       if(action==='refresh')onUser(me);
-      setCases(list.cases);setUsers(people.users);setStandards(tasks.standards);
+      setCases(list.cases);setDirectory(people.users);setStandards(tasks.standards);
       if(action==='next') {
         const [next]=caseQueue(list.cases.filter(match),'',openId);
         if(next)open(next.id,true);
@@ -116,17 +120,23 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     return ()=>{latest.current++;};
   },[token,listRoute,openId]);
   useEffect(()=>{setNotice('');},[listRoute]);
-  async function grant(person) {
+  async function updateAccount(id,change) {
     const generation=latest.current;
     setBusy(true);setError('');
     try {
-      await caseRequest('/users/'+encodeURIComponent(person.id),token,'PATCH',{canCreate:!person.canCreate});
+      const path='/users/'+encodeURIComponent(id);
+      const result=change==='reset-password'
+        ? await caseRequest(path+'/reset-password',token,'POST',{})
+        : await caseRequest(path,token,'PATCH',change);
       cache.current.delete('/users');
-      if(generation===latest.current)await load('refresh');
+      if(generation!==latest.current)return;
+      // Only the user record belongs in the list. A temporary password stays in the open dialog.
+      setDirectory(current=>current.map(person=>person.id===id?result.user:person));
+      return result;
     } catch(e){
       if(generation!==latest.current)return;
       if(e.status===401)onExit();
-      else setError(e.message);
+      else throw e;
     } finally{if(generation===latest.current)setBusy(false);}
   }
   function cancelCreate(){setCreate('');load('refresh');}
@@ -139,7 +149,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     if(page==='guides')return user.canCreate?<GuideLibrary token={token} onBack={()=>go('cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
     if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={onBack} onExpired={onExit} onNext={()=>load('next')}/>;
     if(create)return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
-      <CreateCase batch={create==='batch'} users={users} token={token} onCancel={cancelCreate} onCreate={async data=>{
+      <CreateCase batch={create==='batch'} users={users.filter(person=>!person.disabled)} token={token} onCancel={cancelCreate} onCreate={async data=>{
         const generation=latest.current;
         const batch=create==='batch';
         const result=await caseRequest(batch?'/case-batches':'/cases',token,'POST',data);
@@ -156,7 +166,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
       }}/>
     </React.Suspense>;
     if(busy && !cases.length && !users.length)return <p role="status">正在读取工作空间…</p>;
-    if(page==='users')return user.isAdmin ? <People users={users} busy={busy} onGrant={grant}/> : <p>仅管理员可以查看账号权限。</p>;
+    if(page==='users')return user.isAdmin ? <People users={users} busy={busy} onUpdate={updateAccount} onRefresh={()=>load('refresh')}/> : <p>仅管理员可以查看账号权限。</p>;
     if(overview)return <Overview {...{cases,standards,user,go,createButtons,busy,queue}} onOpen={open}/>;
     return <div className="dashboard">
       <div className="case-bar"><h1>{names[page]}</h1>

@@ -88,9 +88,21 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal((await post(t,'确认统一边界',path+'/unify')).stage,'elements');
 
   await button(x,'刷新案件').click();
-  await field(x,'p1 标签').selectOption('GF');
+  await x.locator('.marked-original mark').first().click();
+  for (const [key,label] of [['1','SF'],['2','SM'],['4','GM'],['3','GF']]){
+    await x.keyboard.press(key);
+    assert.equal(await field(x,'p1 标签').inputValue(),label);
+  }
+  await field(x,'p2 标签').focus();
+  await x.keyboard.press('1');
+  assert.equal(await field(x,'p2 标签').inputValue(),'');
   assert.equal(await field(x,'关系类型').count(),0);
-  const draft=await post(x,'保存要素草稿',path+'/elements');
+  const [saved]=await Promise.all([
+    x.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api'+path+'/elements'),
+    x.keyboard.press('Control+s')
+  ]);
+  assert.ok(saved.ok());
+  const draft=(await saved.json()).case;
   assert.equal(draft.elements[a.id].submitted,false);
   assert.ok(!(await read(reviewer)).elements[a.id]);
   await x.reload();

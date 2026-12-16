@@ -12,7 +12,7 @@ const VALID=new Set(THEMES.map(t=>t.key));
 function readTheme(){
   try{
     const saved=localStorage.getItem(STORAGE_KEY);
-    return VALID.has(saved)?saved:'classic';
+    return saved===null?'legaltech':VALID.has(saved)?saved:'classic';
   }catch{
     return 'classic';
   }
@@ -56,6 +56,8 @@ export function ThemeProvider({children}){
       const transition=document.startViewTransition(()=>{
         flushSync(()=>applyTheme(next));
       });
+      // Rotating or resizing during capture cancels the animation, but the new theme still applies.
+      transition.ready.catch(()=>{});
       transition.finished.catch(()=>{}).finally(()=>{
         document.documentElement.classList.remove('theme-wiping');
       });

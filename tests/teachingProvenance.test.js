@@ -36,10 +36,10 @@ function setup(t) {
   t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
-    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT);
+    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0);
     ${teachingSchema}`);
   initializeClassroom(db);
-  for (const id of actors) db.prepare('INSERT INTO users VALUES (?,?,?)').run(id,id,id);
+  for (const id of actors) db.prepare('INSERT INTO users(id,username,display) VALUES (?,?,?)').run(id,id,id);
   const store=c=>db.prepare('INSERT INTO cases VALUES (?,?)').run(c.id,JSON.stringify(c));
   const post=(path,data)=>classroomRequest(db,'POST',path.split('/'),data,teacher);
   const get=path=>classroomRequest(db,'GET',path.split('/'),{},teacher);

@@ -1,25 +1,26 @@
 import React,{useRef,useState} from 'react';
 import Icon from './Icon';
-import {useTheme} from './ThemeSwitch';
 import {STAGES} from './caseQueue';
-import {COURSE_CASE} from './courseCase';
+import {GUIDE_EXAMPLE,TAGS,expression} from './data';
+import {labelBase} from './annotationRules';
+import {LABEL_KEYS} from './useAnnotationKeys';
 import './legalTechShowcase.css';
 
-const STATUTE_TEXT='当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担继续履行、采取补救措施或者赔偿损失等违约责任。';
+const LABELS=LABEL_KEYS.map((code,i)=>({...TAGS.find(t=>t.code===code),key:String(i+1)}));
 
-const TAGS=[
-  {code:'ENTITY',key:'1',label:'法律主体',cls:'lt-tag-entity'},
-  {code:'OBLIG',key:'2',label:'义务 / 规范',cls:'lt-tag-oblig'},
-  {code:'COND',key:'3',label:'适用条件',cls:'lt-tag-cond'},
-  {code:'CONSEQ',key:'4',label:'法律后果',cls:'lt-tag-conseq'}
-];
-
-const INITIAL_SPANS=[
-  {id:'s1',start:0,end:5,code:'ENTITY'},
-  {id:'s2',start:5,end:26,code:'COND'},
-  {id:'s3',start:27,end:31,code:'OBLIG'},
-  {id:'s4',start:31,end:53,code:'CONSEQ'}
-];
+// The sandbox works in excerpt coordinates. Keep the guide's original IDs so
+// the visible relation matches the complete case in the workspace.
+function excerpt(first,last){
+  const entries=GUIDE_EXAMPLE.props.slice(first-1,last);
+  const offset=entries[0].start;
+  return {
+    text:GUIDE_EXAMPLE.text.slice(offset,entries.at(-1).end),
+    spans:entries.map(({id,label,start,end})=>({id,label,start:start-offset,end:end-offset}))
+  };
+}
+const {text:SAMPLE_TEXT,spans:INITIAL_SPANS}=excerpt(7,9);
+const SUPPORT=GUIDE_EXAMPLE.rels.find(r=>r.type==='S' && r.sources[0]===INITIAL_SPANS[0].id && r.target===INITIAL_SPANS[1].id);
+const FORMULA=expression(SUPPORT.id,GUIDE_EXAMPLE.props,GUIDE_EXAMPLE.rels);
 
 const STAGE_NOTES={
   cut:'两名标注员分别划分命题，系统记录每段文字在原文中的起止位置。',
@@ -31,46 +32,26 @@ const STAGE_NOTES={
   final:'锁定定稿，按需下载案件数据、表格、论证图和本案指南。'
 };
 
+const examples=LABELS.map(t=>t.example).join('');
 const PREVIEW_DOCS=[
   {
-    id:'c577',
-    title:'民法典第 577 条 · 违约责任',
-    source:'《中华人民共和国民法典》合同编 · 第 577 条',
-    text:STATUTE_TEXT,
-    spans:INITIAL_SPANS
+    id:'labels',title:'四类命题示例',source:'标注指南 · 类型示例',text:examples,
+    spans:LABELS.map(({code,example})=>{
+      const start=examples.indexOf(example);
+      return {id:code,label:code,start,end:start+example.length};
+    })
   },
-  {
-    id:'rules',
-    title:'课程案例 · 合同履行依据',
-    source:'裁判理由节选 · 合同履行依据',
-    text:COURSE_CASE.text.slice(0,77),
-    spans:[
-      {start:15,end:18,code:'ENTITY'},
-      {start:18,end:33,code:'OBLIG'},
-      {start:34,end:66,code:'COND'},
-      {start:67,end:76,code:'CONSEQ'}
-    ]
-  },
-  {
-    id:'case1',
-    title:'余某、徐某劳务合同纠纷',
-    source:'裁判理由节选 · 劳务报酬',
-    text:COURSE_CASE.text.slice(77,180),
-    spans:[
-      {start:4,end:9,code:'ENTITY'},
-      {start:18,end:27,code:'COND'},
-      {start:28,end:48,code:'OBLIG'},
-      {start:87,end:102,code:'CONSEQ'}
-    ]
-  }
+  {id:'rules',title:'合同义务',source:'余某、徐某案 · p1–p6',...excerpt(1,6)},
+  {id:'claim',title:'11,000 元欠款',source:'余某、徐某案 · p7–p9',...excerpt(7,9)},
+  {id:'rejection',title:'600 元争议',source:'余某、徐某案 · p10–p13',...excerpt(10,13)}
 ];
 
 function shortcut(e){
-  if(e.altKey || e.ctrlKey || e.metaKey)return;
-  return TAGS.find(t=>t.key===e.key);
+  if(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.repeat)return;
+  return LABELS.find(t=>t.key===e.key);
 }
 
-function renderMarkedText(text,spans,activeTag,draft,onRemove){
+function renderMarkedText(text,spans,activeTag,draft,onPick){
   const boundaries=[...new Set([
     0,text.length,
     ...spans.flatMap(s=>[s.start,s.end]),
@@ -83,35 +64,43 @@ function renderMarkedText(text,spans,activeTag,draft,onRemove){
     const isDraft=draft && draft.start<=start && draft.end>=end;
     const chunk=text.slice(start,end);
     if(!span && !isDraft)return chunk;
-    if(isDraft){
-      return <mark key={start+'-d'} className="lt-hl lt-draft">{chunk}</mark>;
-    }
-    const tag=TAGS.find(t=>t.code===span.code) || TAGS[0];
-    const dimmed=activeTag && activeTag!=='ALL' && activeTag!==span.code;
+    if(isDraft)return <mark key={start+'-d'} className="lt-hl lt-draft">{chunk}</mark>;
+    const code=labelBase(span.label);
+    const tag=LABELS.find(t=>t.code===code);
+    const dimmed=activeTag!=='ALL' && activeTag!==code;
     // Keep the last few characters and the badge together without changing
     // textContent or the UTF-16 offsets used by the selection range.
-    const badge=onRemove && end===span.end?tag.label:undefined;
+    const number=/^P\d+$/.test(span.id)?span.id.toLowerCase()+' ':'';
+    const badge=onPick && end===span.end?number+span.label:undefined;
     const tail=chunk.length>7?chunk.length-3:0;
     return <mark
       key={span.id+'-'+start}
-      className={'lt-hl '+tag.cls+(dimmed?' is-dim':'')}
-      title={onRemove?'点击移除「'+tag.label+'」':tag.label}
-      onClick={onRemove?()=>onRemove(span.id):undefined}>
+      data-label-base={code}
+      className={'lt-hl'+(dimmed?' is-dim':'')}
+      title={onPick?'点击改标 · '+tag.name:tag.name}
+      {...(onPick && {role:'button',tabIndex:0,onClick:e=>onPick(span,e.detail),
+        onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPick(span);}}})}>
       {tail>0 && <><span className="lt-tag-head">{chunk.slice(0,4)}</span>{chunk.slice(4,tail)}</>}
       <span className="lt-tag-tail" data-badge={badge}>{chunk.slice(tail)}</span>
     </mark>;
   });
 }
 
-function StatuteSandbox({framed}){
+function CaseSandbox(){
   const [spans,setSpans]=useState(INITIAL_SPANS);
   const [selected,setSelected]=useState(null);
   const [syncTick,setSyncTick]=useState(0);
   const [hint,setHint]=useState('');
-  const help='拖选上方条文，选'+(framed?'语义色框':'荧光笔')+'或按 1–4 键。';
+  const help='点选命题或拖选原文，按 1–4 键试标。';
+  const linked=INITIAL_SPANS.slice(0,2).every(p=>spans.some(s=>s.id===p.id && s.label===p.label));
   const textRef=useRef(null);
   const justDragged=useRef(false);
 
+  function pick(start,end){
+    setSelected({start,end});
+    setHint('按 1–4 键试标');
+    textRef.current.focus({preventScroll:true});
+  }
   function captureSelection(){
     const sel=window.getSelection();
     if(!sel || sel.isCollapsed || !textRef.current?.contains(sel.anchorNode) || !textRef.current?.contains(sel.focusNode))return;
@@ -121,41 +110,42 @@ function StatuteSandbox({framed}){
     before.setEnd(range.startContainer,range.startOffset);
     let start=before.toString().length;
     let end=start+range.toString().length;
-    while(start<end && /\s/.test(STATUTE_TEXT[start]))start++;
-    while(end>start && /\s/.test(STATUTE_TEXT[end-1]))end--;
-    if(start>=end || end>STATUTE_TEXT.length)return;
-    const picked=STATUTE_TEXT.slice(start,end);
+    while(start<end && /\s/.test(SAMPLE_TEXT[start]))start++;
+    while(end>start && /\s/.test(SAMPLE_TEXT[end-1]))end--;
+    if(start>=end || end>SAMPLE_TEXT.length)return;
     justDragged.current=true;
-    setSelected({start,end});
-    setHint('已选「'+picked.slice(0,12)+(picked.length>12?'…':'')+'」['+start+', '+end+')，选择标签或按 1–4 键。');
-    textRef.current.focus({preventScroll:true});
+    pick(start,end);
     sel.removeAllRanges();
   }
 
-  function applyTag(code){
+  function applyTag(label){
     if(!selected){
-      setHint('请先拖选上方条文，再选择标签。');
+      setHint('请先点选一个命题，或拖选上方原文。');
       return;
     }
-    const cleaned=spans.filter(s=>!(s.start<selected.end && s.end>selected.start));
-    const next=[...cleaned,{id:'s-'+Date.now(),start:selected.start,end:selected.end,code}]
-      .sort((a,b)=>a.start-b.start);
-    setSpans(next);
+    const {start,end}=selected;
+    const original=INITIAL_SPANS.find(s=>s.start===start && s.end===end);
+    const id=original?.id||'trial-'+start+'-'+end;
+    const cleaned=spans.filter(s=>s.start>=end || s.end<=start);
+    setSpans([...cleaned,{id,start,end,label}].sort((a,b)=>a.start-b.start));
     setSelected(null);
     setSyncTick(n=>n+1);
-    const tag=TAGS.find(t=>t.code===code);
-    setHint('已标为「'+tag.label+'」，JSON 已更新。');
+    setHint(label+' · '+LABELS.find(t=>t.code===label).name+'，已更新。');
   }
 
-  function removeSpan(id){
-    if(justDragged.current){justDragged.current=false;return;}
-    setSpans(prev=>prev.filter(s=>s.id!==id));
+  function clearSelection(){
     setSelected(null);
+    setHint('');
+  }
+  function removeSelected(){
+    setSpans(spans.filter(s=>s.start!==selected.start || s.end!==selected.end));
     setSyncTick(n=>n+1);
-    setHint('已移除标注，可重新拖选上方条文。');
+    setSelected(null);
+    setHint('已移除标注，可重新拖选原文。');
   }
 
   function onKeyDown(e){
+    if(e.key==='Escape' && selected)clearSelection();
     const tag=shortcut(e);
     if(tag && selected){
       e.preventDefault();
@@ -164,32 +154,42 @@ function StatuteSandbox({framed}){
   }
 
   const jsonPreview=JSON.stringify({
-    statute:'民法典 第577条',
-    annotations:spans.map(s=>({
-      label:s.code,
-      span:[s.start,s.end],
-      text:STATUTE_TEXT.slice(s.start,s.end)
-    }))
-  },null,2).replace(/\[\s+(\d+),\s+(\d+)\s+\]/g,'[$1, $2]');
+    props:spans.map(({id,label,start,end})=>({id,label,start,end,text:SAMPLE_TEXT.slice(start,end)})),
+    rels:linked?[SUPPORT]:[]
+  },null,2).replace(/\n +"(label|end)":/g,' "$1":');
 
-  return <div className="lt-sandbox" role="group" onKeyDown={onKeyDown} aria-label="法条标注沙盒">
+  return <div className="lt-sandbox" role="group" onKeyDown={onKeyDown} aria-label="裁判理由试标">
     <div className="lt-sandbox-bar">
       <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
-      <span>《民法典》第 577 条 · {framed?'语义框选沙盒':'荧光笔划词沙盒'}</span>
+      <span>余某、徐某案 · 裁判理由节选</span>
       <button type="button" className="lt-reset" onClick={()=>{setSpans(INITIAL_SPANS);setSelected(null);setSyncTick(n=>n+1);setHint('');}}>重置</button>
     </div>
     <div className="lt-sandbox-grid">
       <div className="lt-sandbox-left">
         <div ref={textRef} className="lt-statute-prose" tabIndex={0}
           onPointerDown={()=>{justDragged.current=false;}} onMouseUp={captureSelection} onTouchEnd={captureSelection}>
-          {renderMarkedText(STATUTE_TEXT,spans,'ALL',selected,removeSpan)}
+          {renderMarkedText(SAMPLE_TEXT,spans,'ALL',selected,(span,clicks)=>{
+            if(!clicks || !justDragged.current)pick(span.start,span.end);
+          })}
+        </div>
+        <div className="lt-support" aria-live="polite">
+          {linked?<><code>{FORMULA}</code><span>欠条与转账记录支持欠款事实。</span></>
+            :<span>原命题已改动。重置可恢复示例关系。</span>}
         </div>
         <div className="lt-tag-bar" role="group" aria-label="选择标注类型">
-          {TAGS.map(t=><button key={t.code} type="button" className="lt-tag-btn" aria-keyshortcuts={t.key} onClick={()=>applyTag(t.code)}>
-            <kbd className={t.cls}>{t.key}</kbd>{t.label}
+          {LABELS.map(t=><button key={t.code} type="button" className="lt-tag-btn" aria-keyshortcuts={t.key}
+            title={t.description} onClick={()=>applyTag(t.code)}>
+            <kbd data-label-base={t.code}>{t.key}</kbd><b>{t.code}</b>{t.name.slice(0,-2)}
           </button>)}
         </div>
-        <p className="lt-sandbox-hint" role="status">{hint||help}</p>
+        <div className="lt-sandbox-hint" role="status">
+          {hint||help}
+          {selected && <div>
+            {spans.some(s=>s.start===selected.start && s.end===selected.end) &&
+              <button type="button" className="lt-reset" onClick={removeSelected}>移除标注</button>}
+            <button type="button" className="lt-reset" onClick={clearSelection}>取消</button>
+          </div>}
+        </div>
       </div>
       <div className="lt-sandbox-json">
         <div className="lt-json-head">
@@ -198,15 +198,34 @@ function StatuteSandbox({framed}){
           <code>JSON</code>
         </div>
         <pre tabIndex={0} aria-label="结构化输出，可上下滚动" key={syncTick} className={syncTick?'lt-json-pulse':undefined}><code>{jsonPreview}</code></pre>
-        <small className="lt-json-foot">可上下滚动查看全部 {spans.length} 条标注</small>
+        <small className="lt-json-foot">{spans.length} 个命题 · {linked?1:0} 条关系 · 可滚动查看</small>
       </div>
     </div>
   </div>;
 }
 
-export default function LegalTechShowcase({onPractice,onLogin}){
-  const {theme}=useTheme();
-  const framed=theme==='avantgarde';
+export function ShowcaseIntro({onLecture,onTrial}){
+  return <div className="lt-hero-copy">
+    <span className="lt-eyebrow">论证研习 · 法律论证标注系统</span>
+    <h1>从裁判理由到论证图</h1>
+    <p>劳务报酬纠纷中，法院为何<span>支持 11,000 元</span>，却<span>驳回 600 元</span>？<br/>标出事实与规范，还原法院的推理。</p>
+    <div className="lt-hero-actions">
+      <button type="button" className="button" onClick={onTrial}>
+        试标裁判理由<Icon name="arrow"/>
+      </button>
+      <button type="button" className="button" onClick={onLecture}>
+        <Icon name="projector"/>查看课堂推演
+      </button>
+    </div>
+    <div className="lt-hero-meta">
+      <span>双人独立标注</span>
+      <span>1–4 键划词试标</span>
+      <span>JSON · Excel · SVG</span>
+    </div>
+  </div>;
+}
+
+export default function LegalTechShowcase({onPractice,trialRef}){
   const [activeTag,setActiveTag]=useState('ALL');
   const [activeDoc,setActiveDoc]=useState(PREVIEW_DOCS[0].id);
   const [activeStage,setActiveStage]=useState('cut');
@@ -220,27 +239,9 @@ export default function LegalTechShowcase({onPractice,onLogin}){
   }
 
   return <>
-    {/* 1. Hero: 左文右交互（划词沙盒） */}
-    <section className="lt-hero">
-      <div className="lt-hero-copy">
-        <span className="lt-eyebrow">论证研习 · 法律论证标注系统</span>
-        <h1>让法律条文与裁判说理<br/>结构清晰、可核验</h1>
-        <p>从原文中标出事实和判断，连接论证关系。两人独立标注后，裁定者可对照差异、锁定结果并导出论证图。</p>
-        <div className="lt-hero-actions">
-          <button type="button" className="button primary" onClick={onLogin}>
-            进入协作工作台<Icon name="arrow"/>
-          </button>
-          <button type="button" className="button" onClick={onPractice}>
-            <Icon name="pen"/>免登录独立练习
-          </button>
-        </div>
-        <div className="lt-hero-meta">
-          <span>双人独立标注</span>
-          <span>1–4 键{framed?'框选':'划词'}试标</span>
-          <span>JSON · Excel · SVG</span>
-        </div>
-      </div>
-      <StatuteSandbox framed={framed}/>
+    <section ref={trialRef} className="lt-trial-grid" aria-label="课程案例试标">
+      <CaseSandbox/>
+      <ShowcaseSummary/>
     </section>
 
     {/* 2. 核心工作台预览：三栏沉浸框 */}
@@ -248,42 +249,45 @@ export default function LegalTechShowcase({onPractice,onLogin}){
       <div className="lt-section-head">
         <div>
           <span className="lt-kicker">WORKSPACE PREVIEW</span>
-          <h2>法条与裁判理由对照阅读</h2>
+          <h2>辨认事实与规范</h2>
         </div>
-        <p>切换条文或案例，选一个标签，查看它在原文中的位置。</p>
+        <button type="button" className="button" onClick={onPractice}>
+          <Icon name="pen" size={16}/>免登录独立练习
+        </button>
       </div>
       <div className="lt-window" onKeyDown={filterShortcut}>
         <div className="lt-window-bar">
           <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
           <span>论证研习 · {currentDoc.source}</span>
           <div className="lt-window-pills">
-            {[{code:'ALL',label:'全部'},...TAGS].map(t=>
+            {[{code:'ALL'},...LABELS].map(t=>
               <button key={t.code} type="button" aria-pressed={activeTag===t.code} className={'lt-filter-pill'+(activeTag===t.code?' active':'')}
-                onClick={()=>setActiveTag(t.code)}>{t.label}</button>)}
+                onClick={()=>setActiveTag(t.code)}>{t.code==='ALL'?'全部':t.code}</button>)}
           </div>
         </div>
         <div className="lt-tri-grid">
           <aside className="lt-tri-tree">
-            <h3>法规与案卷目录</h3>
+            <h3>指南与案卷</h3>
             {PREVIEW_DOCS.map(d=><button key={d.id} type="button" aria-current={activeDoc===d.id?'true':undefined}
               className={activeDoc===d.id?'active':''} onClick={()=>setActiveDoc(d.id)}>
               <span>{d.title}</span><small>{d.spans.length}</small>
             </button>)}
           </aside>
           <div className="lt-tri-prose">
-            <h3>正文 · {framed?'档案纸衬线阅读':'棉纸衬线阅读'}</h3>
+            <h3>{currentDoc.id==='labels'?'指南例句':'裁判理由节选'}</h3>
             <p key={currentDoc.id} className="lt-serif-body">
-              {renderMarkedText(currentDoc.text,currentDoc.spans.map((s,i)=>({...s,id:currentDoc.id+'-'+i})),activeTag)}
+              {renderMarkedText(currentDoc.text,currentDoc.spans,activeTag)}
             </p>
-            <div className="lt-tri-foot">此处用四类标签演示划词，正式标注按案件指南区分事实判断和规范判断等要素。</div>
+            <div className="lt-tri-foot">{activeTag==='ALL'?'个别判断针对本案，一般判断适用于同类情形。':
+                currentDoc.spans.filter(s=>labelBase(s.label)===activeTag).length+' 处匹配 · '+LABELS.find(t=>t.code===activeTag).description}</div>
           </div>
           <aside className="lt-tri-panel">
-            <h3>{framed?'语义色框':'荧光笔色系'}与快捷键</h3>
+            <h3>按 1–4 键筛选命题</h3>
             <ul>
-              {TAGS.map(t=><li key={t.code} className={activeTag===t.code?'active':''}>
+              {LABELS.map(t=><li key={t.code} className={activeTag===t.code?'active':''}>
                 <button type="button" aria-pressed={activeTag===t.code} aria-keyshortcuts={t.key} onClick={()=>toggleFilter(t.code)}>
                   <kbd>{t.key}</kbd>
-                  <span className={'lt-chip '+t.cls}>{t.label}</span>
+                  <span className="lt-chip" data-label-base={t.code}>{t.name}</span>
                   <code>{t.code}</code>
                 </button>
               </li>)}
@@ -350,7 +354,7 @@ export default function LegalTechShowcase({onPractice,onLogin}){
   </>;
 }
 
-export function ShowcaseSummary(){
+function ShowcaseSummary(){
   return <div className="lt-metrics-card">
     <span className="lt-kicker">CASE STUDY · 课程样例</span>
     <h2>余某、徐某劳务合同纠纷</h2>

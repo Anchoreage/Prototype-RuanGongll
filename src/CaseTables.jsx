@@ -1,8 +1,7 @@
-import React,{useState} from 'react';
+import React from 'react';
 import Icon from './Icon';
 import {STAGES,caseRole} from './caseQueue';
-import {Pages} from './SharedUI';
-import {pageOf,progressNames,taskStatus} from './teachingProgress';
+import {progressNames,taskStatus} from './teachingProgress';
 import './overview.css';
 
 export const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && c.todo!=='补派裁定者');
@@ -86,23 +85,4 @@ export function Overview({cases,standards,user,go,createButtons,onOpen,busy,queu
        : <p className="table-empty">暂无待办。分派给你的切割、标注和裁定任务会出现在这里。</p>}
     </section>
   </div>;
-}
-
-export function People({users,busy,onGrant}) {
-  const [query,setQuery]=useState('');
-  const [page,setPage]=useState(1);
-  const info=pageOf(users.filter(u=>(u.username+' '+u.displayName).toLowerCase().includes(query.trim().toLowerCase())),page);
-  return <section className="panel case-box">
-    <div className="case-bar"><h1>人员与权限</h1>
-      <input type="search" aria-label="搜索人员" placeholder="搜索姓名或用户名" value={query} onChange={e=>{setPage(1);setQuery(e.target.value);}}/>
-    </div>
-    <p>创建者可以新建案件、分派人员和管理教学任务。案件中的具体角色由每次分派决定。</p>
-    <div className="studio-table"><table aria-label="人员与权限"><thead><tr><th>姓名</th><th>用户名</th><th>权限</th><th>操作</th></tr></thead>
-      <tbody>{info.items.map(u=><tr key={u.id}><td>{u.displayName || u.username}</td><td>{u.username}</td>
-        <td>{u.isAdmin?'管理员':u.canCreate?'创建者':'普通账号'}</td>
-        <td>{!u.isAdmin && <button className="link-action" disabled={busy} onClick={()=>onGrant(u)}>{u.canCreate?'撤回创建权限':'授予创建权限'}</button>}</td></tr>)}</tbody>
-    </table></div>
-    {!info.total && <p className="table-empty">没有符合条件的账号。</p>}
-    <Pages name="人员" info={info} onPage={setPage}/>
-  </section>;
 }

@@ -87,9 +87,6 @@ html[data-theme="legaltech"] .rail-inner nav button[aria-current] {
   background:#EAF2FE;color:var(--brand);font-weight:650;transform:none;
   box-shadow:inset 3px 0 var(--brand);
 }
-html[data-theme="legaltech"] .rail-person svg:first-child {
-  background:#F1F5F9;color:#1E3A5F;
-}
 html[data-theme="legaltech"] .studio-bar {
   background:#FFFFFF;
   border-bottom:1px solid #E2E8F0;position:sticky;top:0;z-index:20;
@@ -118,12 +115,12 @@ html[data-theme="legaltech"] .button:active:not(:disabled) {
   transform:translateY(0) scale(.985);
 }
 html[data-theme="legaltech"] .button.primary {
-  background:linear-gradient(180deg,#244673,var(--brand));
+  background:var(--brand) linear-gradient(180deg,#244673,var(--brand));
   color:var(--on-accent);border-color:var(--brand);font-weight:600;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 6px rgba(15,23,42,.18);
 }
 html[data-theme="legaltech"] .button.primary:hover:not(:disabled) {
-  color:var(--on-accent);background:linear-gradient(180deg,#2f598d,#233f69);
+  color:var(--on-accent);background:#233f69 linear-gradient(180deg,#2f598d,#233f69);
   border-color:#1E3A5F;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px -4px rgba(15,23,42,.26);
 }

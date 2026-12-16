@@ -1,6 +1,15 @@
-import React,{useLayoutEffect,useRef,useState} from 'react';
+import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useTheme} from './ThemeSwitch';
+import {buildGraphFigures} from './caseGraph';
 import {clamp} from './graphEditorLayout';
 import {Tool,useGraphFullscreen} from './GraphTools';
+
+// Only screen previews use the selected theme. Downloads use the guide palette.
+const diagramInk={legaltech:'#1e3a5f',avantgarde:'#111111'};
+export function useDiagramFigures(props,rels,guide){
+  const {theme}=useTheme();
+  return useMemo(()=>rels.length?buildGraphFigures(props,rels,guide,diagramInk[theme]):[],[props,rels,guide,theme]);
+}
 
 // The scroll position is physical. Content bounds and node positions stay in
 // unscaled diagram coordinates, also when a pane is resized or maximized.

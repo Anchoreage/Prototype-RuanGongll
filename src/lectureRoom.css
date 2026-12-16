@@ -225,3 +225,16 @@ dialog.lesson {
   .lesson .lesson-proof,.lesson[data-projecting=true] .lesson-proof {--copy:16px;padding:8px 14px}
   .lesson .lesson-proof .lesson-statement {padding:6px 10px}
 }
+
+.lesson .lesson-choice { display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-width:0;flex:1 }
+.lesson-choice select {
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:6px 28px 6px 10px;max-width:100%;width:auto;min-width:0;
+  color:var(--ink);text-overflow:ellipsis;font:600 clamp(14px,1.22vw,21px)/1.45 var(--read);
+}
+.lesson-choice small { color:var(--muted);font:500 13px/1.35 var(--ui-font) }
+html[data-theme=avantgarde] .lesson-choice select { border:2px solid currentColor }
+@media(max-width:640px){
+  .lesson .lesson-choice { order:5;flex:1 1 100%;border:0;padding:0 }
+  .lesson-choice select { width:100%;padding-block:4px }
+}

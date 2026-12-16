@@ -1,12 +1,13 @@
 import { identityIndex, isPropositionLabel, numbering, relationBase } from './annotationRules.js';
 import { layoutFigure } from './graphLayout.js';
 
-const ink = '#244d42';
+const publicationInk = '#244d42';
 const xml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));
 
 // Build drawing nodes independently of the stored relation IDs: the guide
 // deliberately uses one visual node for M(J(...), p) and for aliases under I.
-export function buildGraphFigures(props, rels, guide) {
+export function buildGraphFigures(props, rels, guide, ink=publicationInk) {
+  if(!/^#[0-9a-f]{6}$/i.test(ink))throw Error('图示颜色无效');
   rels=rels.map(r=>{
     const type=relationBase(r.type,guide);
     if (!type) throw Error('论证图含指南未定义的关系。');
@@ -55,12 +56,12 @@ export function buildGraphFigures(props, rels, guide) {
       visited.add(current);
       for (const other of neighbors.get(current)) ids.add(other);
     }
-    figures.push(draw([...ids].map(key => nodes.get(key)), edges.filter(edge => ids.has(edge.from))));
+    figures.push(draw([...ids].map(key => nodes.get(key)), edges.filter(edge => ids.has(edge.from)),ink));
   }
   return figures;
 }
 
-function draw(nodes, edges) {
+function draw(nodes, edges, ink) {
   const {width,height,positions,paths}=layoutFigure(nodes,edges);
   const parts = [`<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="论证图" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>`];
   for (const {from,to,arrow,points,type} of paths) {

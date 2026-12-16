@@ -65,7 +65,16 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await prepare('融资租赁合同纠纷二审民事判决书',student,owner,'elementReview');
   const review=await prepare('买卖合同纠纷一审民事判决书',owner,teacher,'review');
 
-  const p=await pageFor(owner,'overview');
+  async function classicPage(actor,hash){
+    const p=await pageFor(actor,hash);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    const theme=button(p,'切换展示主题，当前为现代法科');
+    await theme.click();
+    await p.getByRole('menuitemradio',{name:/经典原版/}).click();
+    await button(p,'切换展示主题，当前为经典原版').waitFor();
+    return p;
+  }
+  const p=await classicPage(owner,'overview');
   await p.setViewportSize(desktop);
   const dashboard=p.getByRole('heading',{name:'工作概览',exact:true});
   await dashboard.waitFor();
@@ -121,7 +130,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await p.setViewportSize(desktop);
   await button(p,'返回案件列表').click();
   await search.waitFor();
-  await button(p,'账号信息').click();
+  await button(p,owner.displayName).click();
   await button(p,'退出案件账号').click();
   await field(p,'用户名').fill('访客试填');
   assert.equal(await field(p,'用户名').inputValue(),'访客试填');
@@ -132,7 +141,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   assert.equal(await button(p,'人员与权限').count(),0);
 
   // Verify review and teaching state in separate sessions.
-  const t=await pageFor(teacher,'teaching/manage');
+  const t=await classicPage(teacher,'teaching/manage');
   await button(t,'任务分派与进度').waitFor();
   await rendered(t);
   await button(t,'裁定中心').click();
@@ -143,7 +152,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   assert.equal(await button(t,'采用版本 A').getAttribute('aria-pressed'),'true');
   assert.equal((await api('/cases/'+review.id,teacher)).case.revision,review.revision);
 
-  const s=await pageFor(student,'teaching/'+ids[0]);
+  const s=await classicPage(student,'teaching/'+ids[0]);
   const original=field(s,'裁判理由原文');
   await original.waitFor();
   await rendered(s);
