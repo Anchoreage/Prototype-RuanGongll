@@ -18,12 +18,11 @@ function parts(nodes) {
     if (r.target) connect(r.id,r.target,r,true);
   }
   const byId=new Map(nodes.map(n=>[n.id,n]));
-  const seen=new Set(),groups=[];
+  const seen=new Set(),groups=[],loose=[];
   for (const n of nodes) {
     if (seen.has(n.id)) continue;
     if (!adjacent.get(n.id).size) {
-      if (!groups.at(-1)?.loose) groups.push({loose:[]});
-      groups.at(-1).loose.push(n);
+      loose.push(n);
       continue;
     }
     const ids=new Set([n.id]);
@@ -34,37 +33,75 @@ function parts(nodes) {
     const boxes=Array.from(ids,id=>({id,caption:[nodeCaption(byId.get(id))]}));
     groups.push(layoutFigure(boxes,Array.from(ids).flatMap(id=>outgoing.get(id))));
   }
-  return {groups,byId};
+  return {groups,loose,byId};
 }
 
-export function editorLayout(nodes,viewportWidth) {
-  const {groups,byId}=parts(nodes);
-  viewportWidth=Math.max(viewportWidth,310,...nodes.map(n=>nodeCaption(n).length*10+48));
-  const width=Math.max(310,viewportWidth,...groups.map(g=>g.width?Math.ceil(g.width*1.16):0));
+// A long chain that would overflow a pane reads from top to bottom instead.
+// Transpose the ranked lanes as well as the ports, keeping labels horizontal.
+function project(group,available,vertical){
+  const sx=vertical?(available<500?0.36:0.41):clamp(available/group.width,1.1,1.46);
+  // On a vertical branch, each 62-unit lane must fit the widest label
+  // and leave at least 12 units between its box and the next one.
+  const sy=vertical?Math.max(1.7,...Array.from(group.positions.values(),p=>(p.hw+9)/31)):1.45;
+  return {
+    group,vertical,
+    width:vertical?group.height*sy:group.width*sx,
+    height:vertical?group.width*sx:group.height*sy,
+    map:(p,left,top)=>vertical?{x:left+p.y*sy,y:top+p.x*sx}:{x:left+p.x*sx,y:top+p.y*sy},
+    size:p=>vertical?{hw:Math.max(43,p.hw+3),hh:p.hw*sx}:{hw:p.hw*sx,hh:p.hh*sy}
+  };
+}
+
+export function editorLayout(nodes,viewportWidth,adaptive=true) {
+  const {groups,loose,byId}=parts(nodes);
+  const available=Math.max(viewportWidth,310,...nodes.map(n=>nodeCaption(n).length*10+30));
   const points=new Map(),edges=[];
-  let top=0;
-  for (const group of groups) {
-    if (group.loose) {
-      // Keep disconnected sentences in text order and ready to connect.
-      const cell=Math.max(130,...group.loose.map(n=>nodeCaption(n).length*10+48));
-      const count=Math.max(1,Math.min(5,Math.floor(viewportWidth/cell)));
-      const pitch=Math.min(190,viewportWidth/count);
-      group.loose.forEach((node,i)=>{
-        const row=Math.floor(i/count),n=Math.min(count,group.loose.length-row*count);
-        const x=viewportWidth/2+(i%count-(n-1)/2)*pitch;
-        points.set(node.id,{node,x,y:top+47+row*78,hw:Math.max(51,nodeCaption(node).length*5+13),hh:20});
-      });
-      top+=Math.ceil(group.loose.length/count)*78+12;
-    } else {
-      const sx=clamp(viewportWidth/group.width,1.16,1.46),sy=1.5;
-      const left=Math.max(0,(viewportWidth-group.width*sx)/2);
-      const map=p=>({x:left+p.x*sx,y:top+p.y*sy});
-      for (const [id,p] of group.positions) {
-        points.set(id,{...map(p),hw:p.hw*sx,hh:p.hh*sy,node:byId.get(id)});
-      }
-      for (const edge of group.paths) edges.push({...edge,points:edge.points.map(map)});
-      top+=group.height*sy;
+  const rows=[];
+  let width=available;
+  for(const group of groups){
+    let block=project(group,available,false);
+    if(adaptive && block.width>available){
+      const vertical=project(group,available,true);
+      if(vertical.width<block.width)block=vertical;
     }
+    // Pack adjacent independent components when there is enough space.
+    let row=rows.at(-1);
+    if(!row || row.width+block.width>available){
+      row={blocks:[],width:0,height:0};
+      rows.push(row);
+    }
+    row.blocks.push(block);
+    row.width+=block.width;
+    row.height=Math.max(row.height,block.height);
+    width=Math.max(width,row.width);
+  }
+  let top=0;
+  for(const row of rows){
+    let left=(width-row.width)/2;
+    for(const {group,vertical,map,size,width:blockWidth} of row.blocks){
+      for(const [id,p] of group.positions){
+        points.set(id,{...map(p,left,top),...size(p),node:byId.get(id)});
+      }
+      for(const edge of group.paths){
+        edges.push({...edge,vertical,points:edge.points.map(p=>map(p,left,top))});
+      }
+      left+=blockWidth;
+    }
+    top+=row.height;
+  }
+  // Collect unconnected propositions in one balanced grid in source order.
+  if(loose.length){
+    const cell=Math.max(100,...loose.map(n=>nodeCaption(n).length*9+28));
+    const capacity=Math.max(1,Math.min(6,Math.floor(available/cell)));
+    const nRows=Math.ceil(loose.length/capacity);
+    const count=Math.ceil(loose.length/nRows);
+    const pitch=Math.min(160,available/count);
+    loose.forEach((node,i)=>{
+      const row=Math.floor(i/count),n=Math.min(count,loose.length-row*count);
+      const x=width/2+(i%count-(n-1)/2)*pitch;
+      points.set(node.id,{node,x,y:top+36+row*58,hw:Math.max(43,nodeCaption(node).length*4.5+9),hh:18});
+    });
+    top+=nRows*58+16;
   }
   return {points,edges,width,height:top+8};
 }
@@ -106,7 +143,10 @@ export function editorPath(edge,a,b) {
   let path='M'+first.x+' '+first.y,previous=first;
   for (const p of rest) {
     const mid=(previous.x+p.x)/2;
-    path+=p.y===previous.y ? ' H'+p.x : ` C${mid} ${previous.y} ${mid} ${p.y} ${p.x} ${p.y}`;
+    if(edge.vertical){
+      const y=(previous.y+p.y)/2;
+      path+=p.x===previous.x ? ' V'+p.y : ` C${previous.x} ${y} ${p.x} ${y} ${p.x} ${p.y}`;
+    }else path+=p.y===previous.y ? ' H'+p.x : ` C${mid} ${previous.y} ${mid} ${p.y} ${p.x} ${p.y}`;
     previous=p;
   }
   return path;

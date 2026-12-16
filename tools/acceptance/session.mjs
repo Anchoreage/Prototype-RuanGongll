@@ -14,7 +14,11 @@ export const field=(p,name)=>p.getByLabel(name,{exact:true});
 export async function captureEvidence(locator,name) {
   if (!process.env.QA_EVIDENCE_DIR) return;
   await mkdir(process.env.QA_EVIDENCE_DIR,{recursive:true});
-  await locator.screenshot({path:join(process.env.QA_EVIDENCE_DIR,name+'.png'),animations:'disabled'});
+  // Sticky bars otherwise float over a scrolled section during full-height captures.
+  await locator.screenshot({
+    path:join(process.env.QA_EVIDENCE_DIR,name+'.png'),animations:'disabled',
+    style:'.studio-bar,.case-focus-bar { position:relative !important; top:auto !important }'
+  });
 }
 export async function runBrowserCheck(scenario) {
   const require=createRequire(import.meta.url);

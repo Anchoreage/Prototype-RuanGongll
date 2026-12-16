@@ -39,6 +39,22 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await surface.press('0');await button(editor,'100%').waitFor();
   const overview=editor.locator('.ge-overview');
   await surface.evaluate(el=>el.scrollTo(0,0));
+  for(const mode of ['empty','singular','throw']){
+    await overview.evaluate((el,mode)=>{
+      el.getScreenCTM=()=>mode==='empty'?null:mode==='singular'
+        ?new DOMMatrix([0,0,0,0,0,0]):{inverse(){throw new Error('不可逆矩阵');}};
+    },mode);
+    await overview.click({position:{x:75,y:35}});
+    assert.equal(await surface.evaluate(el=>el.scrollLeft+el.scrollTop),0);
+  }
+  await overview.evaluate(el=>{delete el.getScreenCTM;});
+  const labels=await editor.locator('.ge-toolbar .ge-short-label').allTextContents();
+  assert.deepEqual(labels,['选择','移动','连线','重置','吸附']);
+  // The whole graph now fits at 100% on a wide pane. Zoom in first so
+  // panning via the minimap can be verified even when no nodes were clipped.
+  await button(editor,'放大').click();
+  await button(editor,'125%').waitFor();
+  await surface.evaluate(el=>el.scrollTo(0,0));
   await overview.press('ArrowRight');
   assert.ok(await surface.evaluate(el=>el.scrollLeft)>0);
   await button(editor,'吸附对齐').click();
@@ -58,8 +74,43 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await button(editor,'退出全屏').click();
   await button(editor,'全屏').waitFor();
   await node('r1').waitFor();
+  const tab=name=>p.getByRole('tab',{name,exact:true});
+  const header=p.locator('.case-focus-bar');
+  for(const theme of ['classic','legaltech','avantgarde']){
+    await p.setViewportSize({width:1440,height:850});
+    await p.evaluate(theme=>localStorage.setItem('argument-showcase-theme-v1',theme),theme);
+    await p.reload();
+    await node('r1').waitFor();
+    assert.equal(await p.locator('html').getAttribute('data-theme'),theme);
+    assert.ok((await header.boundingBox()).height<70,'保存、提交和下一条应在同一行');
+
+    for(const [width,height] of [[320,640],[390,844]]){
+      await p.setViewportSize({width,height});
+      await tab('论证图').waitFor();
+      await p.waitForFunction(()=>{
+        const box=document.querySelector('.graph-editor-scroll');
+        return box?.clientWidth>0 && box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
+      });
+      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
+      assert.equal(await p.getByRole('tabpanel').count(),1);
+      assert.ok((await header.boundingBox()).height<110);
+      assert.ok((await p.locator('.case-focus .workflow-steps').boundingBox()).height<45);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
+    if(theme==='classic')await captureEvidence(p.locator('.case-focus'),'手机关系标注');
+    await node('p4').click();
+    await p.locator('.pane-excerpt').click();
+    await p.locator('mark[data-number="p4"][aria-current]').waitFor();
+    await tab('要素').click();
+    await p.locator('.case-unit[aria-current] b').getByText('p4',{exact:true}).waitFor();
+    await tab('论证图').click();
+    assert.equal(await node('p4').getAttribute('aria-pressed'),'true');
+    await node('p5').click();
+    assert.ok(await button(editor,'确认建立图上关系').isEnabled());
+    await button(editor,'取消图上操作').click();
+  }
   const snapshot=(await api(path,writer)).case;
   assert.deepEqual(snapshot.annotations[writer.id].rels,sample.rels);
   assert.equal(snapshot.revision,current.revision);
-  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图与全屏保留草稿');
+  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图、全屏及三主题手机页签保留选中端点');
 });

@@ -1,0 +1,227 @@
+/* Full-viewport projection, deliberately independent of the workspace columns. */
+body.lecture-open { overflow:hidden }
+dialog.lesson {
+  --sheet:var(--paper);--edge:var(--green);--strong:var(--green);--inverse:var(--on-accent);
+  --read:var(--ui-font);--gap:clamp(14px,2.3vw,48px);
+  --dot:var(--border);
+  --wire:clamp(24px,3.25vw,84px);
+  width:100%;height:100vh;height:100dvh;max-width:100%;max-height:100vh;max-height:100dvh;margin:0;
+  padding:0;border:0;overflow:hidden;background:var(--sheet);color:var(--ink);
+  font:500 16px/1.5 var(--ui-font);border-radius:0;isolation:isolate;
+}
+.lesson[open] { display:grid;grid-template-rows:auto auto minmax(0,1fr) auto }
+.lesson[data-empty=true] { grid-template-rows:auto minmax(0,1fr) }
+.lesson-empty { display:grid;place-items:center;height:100%;padding:var(--gap);text-align:center;color:var(--muted) }
+.lesson::backdrop { background:var(--paper) }
+.lesson :where(header,footer,.lesson-tools,.lesson-tools>div,.lesson-head strong) {
+  display:flex;align-items:center;
+}
+.lesson :is(.lesson-head,.lesson-footer,.lesson-tools) {
+  padding-inline:var(--gap);gap:clamp(8px,1.35vw,30px);min-width:0;
+}
+.lesson :where(.lesson-head,.lesson-footer,.lesson-tools,.lesson-proof) button {
+  display:inline-flex;gap:.5em;align-items:center;justify-content:center;white-space:nowrap;
+  border:1px solid transparent;background:none;padding:.48em .9em;min-height:38px;cursor:pointer;
+  color:inherit;font:600 clamp(14px,1.14vw,21px)/1.38 var(--read);border-radius:var(--radius);
+}
+.lesson :where(.lesson-head,.lesson-footer,.lesson-tools,.lesson-proof) button:hover:not(:disabled) {
+  background:var(--green-soft);color:var(--green)
+}
+.lesson button:focus-visible { outline:2px solid var(--green);outline-offset:3px }
+.lesson button:disabled { opacity:1;color:var(--muted);border-color:var(--border);background:var(--subtle);cursor:default;box-shadow:none }
+.lesson-head { border-bottom:1.5px solid var(--edge);min-height:54px;min-height:clamp(54px,7.6dvh,84px) }
+.lesson-head strong {
+  white-space:nowrap;gap:.7em;font:750 clamp(18px,1.65vw,30px)/1.2 var(--read)
+}
+.lesson-head strong svg { color:var(--green) }
+.lesson-head>span {
+  border-left:1px solid var(--edge);padding-left:var(--gap);margin-right:auto;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:650 clamp(15px,1.43vw,26px)/1.4 var(--read)
+}
+.lesson .lesson-head button { padding-inline:.65em }
+.lesson .lesson-head button[aria-pressed=true] { background:var(--strong);color:var(--inverse) }
+/* Leave the divider outside both hover and focus targets. */
+@media(min-width:721px) {
+  .lesson-head button+button { position:relative;margin-left:.9em }
+  .lesson-head button+button::before {
+    content:"";position:absolute;left:-.9em;top:50%;transform:translateY(-50%);
+    height:1.35em;width:1px;background:var(--edge);pointer-events:none;
+  }
+}
+.lesson-tools { padding-block:12px;padding-block:clamp(10px,2.35dvh,28px) }
+.lesson-tools>div { border:1px solid var(--edge);border-radius:var(--radius);flex:none }
+.lesson-tools>button { margin-left:auto }
+.lesson .lesson-tools button[aria-pressed=true],.lesson .lesson-footer .lesson-action {
+  background:var(--strong);color:var(--inverse);border-color:var(--strong)
+}
+.lesson .lesson-footer .lesson-action:hover { background:var(--green);border-color:var(--green);color:var(--on-accent);filter:brightness(.93) }
+.lesson-map-info { font-size:clamp(14px,1.2vw,21px);min-width:0;overflow:auto;max-height:4.5em;overflow-wrap:anywhere }
+.lesson-surface { position:relative;min-height:0;min-width:0;isolation:isolate;
+  background:radial-gradient(circle,var(--dot) .85px,transparent 1px) center / 24px 24px }
+.lesson-surface[data-spot=true]::after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:8;
+  background:radial-gradient(circle clamp(92px,12vw,250px) at var(--spot-x,50%) var(--spot-y,50%),transparent 80%,#0008 103%);
+}
+.lesson-surface[data-spot=true] {cursor:crosshair}
+.lesson-board {height:100%;overflow:auto;overscroll-behavior:contain;display:flex}
+.lesson-proof {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(92px,8.2vw,152px) minmax(0,1fr);
+  column-gap:calc(var(--wire) * 2);align-items:center;width:100%;margin:auto;
+  padding:clamp(24px,5vh,80px) clamp(28px,3vw,100px);font-family:var(--read);
+  --copy:clamp(20px,1.8vw,36px);--label:clamp(15px,1.22vw,23px);
+  --space:clamp(32px,7vh,96px);
+}
+.lesson-proof[data-many=true] { --space:24px;--copy:clamp(18px,1.55vw,32px) }
+/* References have their own row, so the wire crosses the centre of the
+   premises independently of the number or length of their citations. */
+.lesson-citations {grid-column:1;display:flex;min-width:0;flex-wrap:wrap;gap:4px 14px;margin-bottom:10px}
+.lesson-leaves {grid-column:1;display:flex;flex-direction:column;gap:var(--space);position:relative}
+.lesson-statement,.lesson .lesson-guess,.lesson .lesson-reference {
+  background:var(--sheet);border:1.5px solid var(--edge);border-radius:var(--radius);position:relative;
+  padding:.68em 1em .85em;font-size:var(--label);overflow-wrap:anywhere;white-space:normal;
+}
+.lesson-statement>div,.lesson .lesson-reference span {
+  padding:.02em 0 .36em;border-bottom:1px solid var(--edge);font-weight:650;overflow-wrap:anywhere
+}
+.lesson-statement p,.lesson-reference p { margin:.37em 0 0;font:650 var(--copy)/1.56 var(--read);text-align:left;text-wrap:balance }
+.lesson-statement::after,.lesson-joint::before,.lesson-joint::after {
+  content:"";position:absolute;top:50%;height:2px;background:var(--edge)
+}
+.lesson-leaves .lesson-statement::after { left:100%;width:calc(var(--wire) + 2px) }
+.lesson-leaves .lesson-statement:not(:only-child)::before {
+  content:"";position:absolute;left:calc(100% + var(--wire));width:2px;
+  top:calc(var(--space) * -.5 - 2px);bottom:calc(var(--space) * -.5 - 2px);background:var(--edge);
+}
+.lesson-leaves .lesson-statement:first-child:not(:only-child)::before { top:50% }
+.lesson-leaves .lesson-statement:last-child:not(:only-child)::before { bottom:calc(50% - 2px) }
+.lesson-joint {
+  display:grid;place-items:center;text-align:center;aspect-ratio:1;position:relative;
+  background:var(--green-soft);color:var(--green);border-radius:50%;box-shadow:inset 0 0 0 2px currentColor;
+  font-size:clamp(15px,1.23vw,24px);font-weight:700;padding:6px;overflow-wrap:anywhere
+}
+.lesson-joint::before { right:100%;width:calc(var(--wire) + 1px) }
+.lesson-joint::after { left:100%;width:calc(var(--wire)*2) }
+.lesson-joint span::before,.lesson-output::before {
+  content:"";position:absolute;right:100%;top:calc(50% - 6px);border-left:12px solid var(--edge);
+  border-block:7px solid transparent;z-index:1
+}
+.lesson-output { position:relative;min-width:0;isolation:isolate }
+.lesson-output .lesson-statement::after { display:none }
+.lesson .lesson-guess { width:100%;display:flex;flex-direction:column;border-style:dashed;gap:1.2em;padding:2em 1em }
+.lesson-guess span { font-size:calc(var(--copy)*.89) }
+.lesson-guess small { font:500 14px/1.5 var(--ui-font);color:var(--muted) }
+.lesson-guess kbd { font:inherit;margin-left:.3em;border:1px solid var(--border);padding:.1em .45em;border-radius:3px }
+.lesson-proof[data-shown=true] .lesson-output::after {
+  content:"";position:absolute;width:70%;aspect-ratio:1;top:50%;left:50%;
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:-1;
+  border:2px solid var(--dot);
+  outline:12px solid var(--green-soft);
+}
+.lesson-output .lesson-statement,.lesson .lesson-reference { border:3px solid var(--green) }
+.lesson .lesson-cite {display:flex;gap:.6em;flex-wrap:wrap;justify-content:start;text-align:left;color:var(--green);
+  white-space:normal;overflow-wrap:anywhere;padding:.3em 0 }
+.lesson-cite code {font:500 .95em/1.5 var(--ui-font);white-space:normal;text-align:left;overflow-wrap:anywhere}
+.lesson .lesson-reference { width:100%;padding:1em;flex-direction:column;align-items:stretch;color:var(--ink) }
+.lesson .lesson-reference p {margin:0}
+.lesson .lesson-map { height:100%;border:0;border-radius:0;min-height:0 }
+.lesson-footer { border-top:1.5px solid var(--edge);padding-block:clamp(14px,2.4vh,36px) }
+.lesson .lesson-footer>button { border:1px solid var(--edge);padding:.55em 1em;min-width:7.1em }
+.lesson-footer>button:first-child svg {transform:rotate(180deg)}
+.lesson-track { display:flex;position:relative;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:4px }
+.lesson .lesson-track button {
+  flex:1 0 36px;position:relative;padding:21px 0 0;font:600 clamp(13px,1vw,19px)/1.2 var(--mono);
+  background:none;isolation:isolate;border:0
+}
+.lesson .lesson-track button::before {
+  content:"";position:absolute;inset:8px 0 auto;height:1.5px;background:var(--edge);z-index:-1
+}
+.lesson .lesson-track button:first-child::before {left:50%}
+.lesson .lesson-track button:last-child::before {right:50%}
+.lesson .lesson-track button::after {
+  content:"";position:absolute;top:2px;width:10px;height:10px;background:var(--sheet);
+  border:1.5px solid var(--edge);border-radius:50%;box-sizing:content-box
+}
+.lesson .lesson-track button[aria-current] {color:var(--green)}
+.lesson .lesson-track button[aria-current]::after { background:var(--green);border-color:var(--green);transform:scale(1.28) }
+.lesson[data-projecting=true] .lesson-head {min-height:46px}
+.lesson[data-projecting=true] .lesson-tools,.lesson[data-projecting=true] .lesson-footer {padding-block:8px}
+.lesson[data-projecting=true] .lesson-proof {--copy:clamp(22px,1.95vw,40px)}
+.lesson-joint[data-relation=A] {background:var(--surface);color:var(--red)}
+
+
+@media (prefers-reduced-motion:no-preference){
+  .lesson[open] {animation:lesson-arrive .26s ease-out both}
+  .lesson .lesson-proof {animation:lesson-slide .32s cubic-bezier(.2,.72,.2,1) both}
+  .lesson .lesson-track button::after,.lecture-launch,.lesson button {transition:color .18s,background-color .18s,transform .22s}
+  .lesson .lesson-track button:hover::after {transform:scale(1.24)}
+  .lesson .lesson-proof[data-shown=true] .lesson-output>* { animation:lesson-arrive .32s ease-out both }
+  .lesson .lesson-proof[data-shown=true] .lesson-output::after {animation:lesson-pulse .56s ease-out both}
+}
+@keyframes lesson-arrive {from{opacity:0}to{opacity:1}}
+@keyframes lesson-slide {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes lesson-pulse {from{transform:translate(-50%,-50%) scale(.55);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
+@media(max-height:750px){
+  .lesson .lesson-tools,.lesson .lesson-footer {padding-block:9px}
+  .lesson .lesson-proof {--space:18px;padding-block:24px}
+  .lesson .lesson-proof[data-many=true] {--copy:18px}
+}
+@media(max-width:940px){
+  .lesson :is(.lesson-footer,.lesson-tools,.lesson-head) {gap:8px}
+  .lesson .lesson-footer>button { min-width:0;padding-inline:12px }
+  .lesson .lesson-proof {--wire:3vw;padding-inline:3vw}
+  .lesson .lesson-track button {flex-basis:30px}
+  .lesson-map-info {font-size:13px}
+}
+@media(max-width:720px) {
+  .lesson .lesson-head strong svg,.lesson-head button:last-child span,.lesson-guess kbd,.lesson .lesson-tools button>svg {display:none}
+  .lesson .lesson-tools {flex-wrap:wrap}
+  .lesson-map-info {order:3;width:100%}
+  .lesson .lesson-head {flex-wrap:wrap;padding-block:6px;gap:4px}
+  .lesson .lesson-head>span {order:5;border:0;padding:0;flex-basis:100%;font-size:13px;color:var(--muted)}
+  .lesson .lesson-head strong {margin-right:auto;font-size:16px}
+  .lesson .lesson-head button {min-height:36px;padding-inline:8px}
+  .lesson .lesson-proof,.lesson[data-projecting=true] .lesson-proof {
+    grid-template-columns:minmax(0,1fr);gap:20px;--space:8px;--label:14px;--copy:17px;padding:16px 20px
+  }
+  .lesson .lesson-citations {margin-bottom:-14px}
+  .lesson .lesson-proof .lesson-statement {padding:8px 12px}
+  .lesson .lesson-proof .lesson-statement p {margin:.25em 0 0;line-height:1.4}
+  .lesson .lesson-statement::after,.lesson .lesson-statement::before,.lesson-joint span::before {display:none}
+  .lesson .lesson-joint {justify-self:center;aspect-ratio:auto;border-radius:32px;min-width:112px;min-height:40px}
+  .lesson-joint::before,.lesson-joint::after {height:20px;width:2px;left:50%;right:auto;top:100%}
+  .lesson-joint::before {top:-20px}
+  .lesson-output::before {top:-10px;right:calc(50% - 5px);border:solid transparent;border-width:10px 5px 0;border-top-color:var(--edge)}
+  .lesson .lesson-guess {padding:16px 6px;gap:7px}
+  .lesson .lesson-output::after {display:none}
+  .lesson .lesson-footer {display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px;padding-block:6px 12px}
+  .lesson .lesson-footer>button {padding-inline:4px;gap:4px}
+  .lesson-footer .lesson-track {grid-column:1/-1;grid-row:1}
+  .lesson .lesson-track button {flex-basis:26px;min-height:32px;padding-top:18px}
+  .lesson .lesson-tools button {padding-inline:9px}
+  .lesson-surface[data-spot=true] {touch-action:none}
+}
+
+
+/* A programmatic focus target keeps the remote control active after a reveal. */
+.lesson .lesson-surface:focus { outline:none }
+.lesson .lesson-map .ge-overview {display:none}
+.lesson .lesson-map .ge-bottom {padding-block:6px}
+/* Use the outline and fill for hierarchy while keeping labels readable on a projector. */
+.lesson .lesson-map .graph-object text {font:650 17px/1 var(--ui-font)}
+.lesson .lesson-map .graph-object[data-trace="unrelated"] text {fill:var(--ink)}
+.lesson .lesson-map .graph-object[data-trace="unrelated"] rect {stroke:var(--muted)}
+.lesson .lesson-map .graph-editor-plane .ge-edge.ge-dim {opacity:.66}
+@media(min-width:721px) {
+  .lesson .lesson-citations .lesson-cite {font-size:clamp(14px,1.12vw,19px)}
+}
+@media(max-height:800px) and (min-width:721px) {
+  .lesson .lesson-proof[data-many=true] {--space:12px;--copy:clamp(17px,1.4vw,20px);padding-block:12px}
+  .lesson-proof[data-many=true] .lesson-statement {padding-block:.4em}
+  .lesson-proof[data-many=true] .lesson-statement p {margin-top:.24em;line-height:1.4}
+}
+@media(max-width:360px) {
+  .lesson .lesson-tools button {padding-inline:6px}
+  .lesson .lesson-footer>button {font-size:13px}
+  .lesson .lesson-proof,.lesson[data-projecting=true] .lesson-proof {--copy:16px;padding:8px 14px}
+  .lesson .lesson-proof .lesson-statement {padding:6px 10px}
+}

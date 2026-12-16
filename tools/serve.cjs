@@ -42,6 +42,9 @@ function serveStatic(pathname, res) {
 }
 
 async function start() {
+  if (!fs.existsSync(path.join(root,'index.html'))) {
+    throw Error('缺少 dist/index.html。请在源码目录依次执行 npm ci 和 npm run build，或使用完整离线包。');
+  }
   const {createCaseApi} = await import('../server/api.js');
   const api = createCaseApi();
   const server = http.createServer((req, res) => {

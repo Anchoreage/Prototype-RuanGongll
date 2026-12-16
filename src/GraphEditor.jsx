@@ -1,14 +1,15 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {relationBase} from './annotationRules.js';
+import {makeId} from './makeId.js';
 import {editGraphRelation,removeGraphRelation,graphEditorNodes} from './graphEditing';
 import {buildGraphFigures} from './caseGraph';
+import LectureLaunch from './LectureLaunch';
 import GraphCanvas from './GraphCanvas';
 import DiagramView from './DiagramView';
 import {Tool,useGraphFullscreen} from './GraphTools';
 import './graphEditor.css';
 
 const grouped=type=>type==='J'||type==='I';
-const makeId=()=>globalThis.crypto?.randomUUID?.() || 'rel-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 
 function GuidePreview({props,rels,guide}) {
   const figures=useMemo(()=>rels.length?buildGraphFigures(props,rels,guide):[],[props,rels,guide]);
@@ -26,7 +27,7 @@ function GuidePreview({props,rels,guide}) {
   </>;
 }
 
-export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange,readOnly=false,focusId,onFocusNode}) {
+export default function GraphEditor({title,layoutKey,props,rels,text='',guide,onChange,readOnly=false,focusId,onFocusNode}) {
   const root=useRef(null),canvas=useRef(null);
   const {full,button}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false);
@@ -124,6 +125,7 @@ export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange
   return <section ref={root} className={'graph-editor'+(full?' ge-full':'')} aria-label="图上编辑关系" onKeyDown={shortcut}>
     <header className="ge-heading">
       <h3>论证图</h3>
+      {!!rels.length && <LectureLaunch lesson={{title,nodes,text,guide}} focusId={focus} showMap/>}
       <div className="ge-tabs" role="group" aria-label="论证图视图">
         <Tool aria-pressed={!preview} onClick={()=>setPreview(false)}>编辑视图</Tool>
         <Tool aria-pressed={preview} onClick={()=>{setPreview(true);setHelp(false);}}>指南标准图</Tool>
@@ -133,14 +135,16 @@ export default function GraphEditor({layoutKey,props,rels,text='',guide,onChange
     <div className="ge-edit" hidden={preview}>
       <div className="ge-toolbar" role="group" aria-label="图上关系工具">
         {!readOnly && <>
-          <Tool icon="select" label="选择图中关系修改" title="选择图中关系修改 (E)" disabled={!rels.length}
+          <Tool icon="select" shortLabel="选择" label="选择图中关系修改" title="选择图中关系修改 (E)" disabled={!rels.length}
             aria-pressed={!moving && mode!=='create'} onClick={()=>reset('pick')}/>
-          <Tool icon="move" label={moving?'返回连线':'调整布局'} aria-pressed={moving} onClick={()=>{setMoving(!moving);setHelp(false);}}/>
-          <Tool icon="new" label="新建图上关系" title="新建图上关系 (C)" aria-pressed={!moving && mode==='create'} onClick={()=>reset()}/>
+          <Tool icon="move" shortLabel="移动" label={moving?'返回连线':'调整布局'} aria-pressed={moving}
+            onClick={()=>{setMoving(!moving);setHelp(false);}}/>
+          <Tool icon="new" shortLabel="连线" label="新建图上关系" title="新建图上关系 (C)"
+            aria-pressed={!moving && mode==='create'} onClick={()=>reset()}/>
           <i className="ge-divider"/>
         </>}
-        <Tool icon="reset" label="重置布局" disabled={!nodes.length} onClick={()=>canvas.current?.reset()}/>
-        {!readOnly && <Tool icon="align" label="吸附对齐" aria-pressed={snap} onClick={()=>setSnap(!snap)}/>}
+        <Tool icon="reset" shortLabel="重置" label="重置布局" disabled={!nodes.length} onClick={()=>canvas.current?.reset()}/>
+        {!readOnly && <Tool icon="align" shortLabel="吸附" label="吸附对齐" aria-pressed={snap} onClick={()=>setSnap(!snap)}/>}
         <i className="ge-divider"/>
         {readOnly ? <span className="ge-quiet">只读</span> : <select className="ge-type" aria-label="图上关系类型"
           disabled={moving || mode==='pick'} value={type} onChange={e=>changeType(e.target.value)}>

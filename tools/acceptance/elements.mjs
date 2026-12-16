@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {runBrowserCheck,button,field,captureEvidence} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
@@ -72,7 +73,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       await button(p,'移除片段 1').click();
       assert.equal(await marks.count(),0);
       await p.reload();
-      await open(p);
+      await p.getByRole('heading',{name:created.title,exact:true}).waitFor();
       assert.equal(await width(),initial-1);
       await separator.press('Enter');
       assert.equal(await width(),initial);
@@ -93,7 +94,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(draft.elements[a.id].submitted,false);
   assert.ok(!(await read(reviewer)).elements[a.id]);
   await x.reload();
-  await open(x);
+  await x.getByRole('heading',{name:created.title,exact:true}).waitFor();
   assert.equal(await field(x,'p1 标签').inputValue(),'GF');
   await field(x,'p2 标签').selectOption('SM');
   await post(x,'提交要素标注',path+'/elements');
@@ -152,8 +153,16 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       assert.ok(Number(await handle.getAttribute('aria-valuenow'))<before);
       await handle.press('Enter');
       await p.setViewportSize({width:390,height:840});
+      const tab=name=>p.getByRole('tab',{name,exact:true});
+      await tab('论证图').waitFor();
       assert.ok(await handle.isHidden());
-      assert.equal(await pane.evaluate(el=>getComputedStyle(el).flexDirection),'column');
+      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
+      await tab('要素').click();
+      assert.equal(await field(p,'关系类型').inputValue(),'S');
+      await tab('原文').click();
+      assert.ok(await pane.locator('.marked-original').isVisible());
+      await tab('原文').press('ArrowLeft');
+      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
       await p.setViewportSize({width:1365,height:920});
       await handle.waitFor();
     }
@@ -173,5 +182,50 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.match(await x.locator('main').innerText(),/S\(p1, p2\)/);
   assert.match(await x.locator('main').innerText(),/S\(p2, p1\)/);
   await captureEvidence(x.getByRole('table',{name:'我的提交与定稿对照'}).locator('../..'),'我的提交与定稿对照');
+  // Check a wrapped source in all three themes. Only the textarea may
+  // paint glyphs, and both layers must wrap at the same positions.
+  const sample=(await api('/cases',reviewer,{title:example.title,type:'普通裁判文书',
+    text:example.text,annotatorIds:[a.id],reviewerId:reviewer.id})).case;
+  const spans=example.props.slice(0,5).map(({start,end})=>({start,end}));
+  await api('/cases/'+sample.id+'/cuts',a,{revision:sample.revision,spans,submit:false});
+  const cutPage=await pageFor(a,'cases/'+sample.id);
+  const sourceField=field(cutPage,'裁判理由原文');
+  await sourceField.waitFor();
+  for(const [theme,name] of [['classic','经典原版'],['legaltech','现代法科'],['avantgarde','先锋法理']]){
+    await cutPage.evaluate(t=>localStorage.setItem('argument-showcase-theme-v1',t),theme);
+    await cutPage.reload();
+    await sourceField.waitFor();
+    assert.equal(await cutPage.locator('html').getAttribute('data-theme'),theme);
+    for(const [width,height] of [[1440,900],[390,844]]){
+      await cutPage.setViewportSize({width,height});
+      if(width===1440){
+        const complete=await cutPage.locator('.panes-cut .case-spans').evaluate(list=>{
+          const last=list.lastElementChild.getBoundingClientRect();
+          return list.scrollTop===0 && last.bottom<=list.getBoundingClientRect().bottom+1;
+        });
+        assert.ok(complete,name+' 首次展示五段切割结果时应完整显示末段操作');
+      }
+      await button(cutPage,'定位片段 5').click();
+      assert.equal(await cutPage.locator('.marked-mirror mark[data-located]').getAttribute('data-number'),'p5');
+      if(theme==='avantgarde'){
+        assert.equal(await sourceField.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+        assert.equal(await button(cutPage,'移除片段 5').evaluate(el=>getComputedStyle(el).boxShadow),'none');
+      }
+      const aligned=await sourceField.evaluate(input=>{
+        const mirror=input.previousElementSibling;
+        const box=el=>el.getBoundingClientRect();
+        const css=el=>getComputedStyle(el);
+        const metrics=['fontFamily','fontSize','fontWeight','lineHeight','padding','whiteSpace','letterSpacing','wordBreak'];
+        return metrics.every(key=>css(input)[key]===css(mirror)[key]) &&
+          [mirror,...mirror.querySelectorAll('mark')].every(el=>css(el).color==='rgba(0, 0, 0, 0)') &&
+          css(input).resize==='none' && box(input).x===box(mirror).x && box(input).y===box(mirror).y &&
+          input.clientWidth===mirror.clientWidth && Math.abs(input.scrollHeight-mirror.scrollHeight)<=1;
+      });
+      assert.ok(aligned,name+' '+width+'px 原文和高亮层必须重合且只显示一层文字');
+      assert.deepEqual(await sourceField.evaluate(el=>[el.selectionStart,el.selectionEnd]),[spans[4].start,spans[4].end]);
+      if(width===1440) await captureEvidence(cutPage.locator('.panes-cut'),name+'原文切割');
+    }
+  }
+  console.log('PASS  三主题原文高亮、窄屏与桌面换行及片段定位');
   console.log('PASS  文书范围重选、两人切割、要素草稿与定向退回、关系提交、定稿和个人对照');
 });

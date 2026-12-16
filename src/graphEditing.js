@@ -1,15 +1,15 @@
-import {canonicalizeRelation, canonicalizeRelations, expressionFormatter, isPropositionLabel, numbering, relationBase, validateRelations} from './annotationRules.js';
+import {canonicalizeRelation, canonicalizeRelations, expressionFormatter, isPropositionLabel, labelBase, numbering, relationBase, validateRelations} from './annotationRules.js';
 import {validCaseNodeId} from './caseReference.js';
 
 // The edit projection exposes every semantic object, even if the publication
 // diagram combines two objects (e.g. a J and M) or omits an isolated premise.
-export function graphEditorNodes(props,rels,guide) {
+export function graphEditorNodes(props,rels,guide,{stored=false}={}) {
   const numbers=numbering(props,rels);
-  const format=expressionFormatter(props,rels,{guide});
+  const format=expressionFormatter(props,rels,{guide,stored});
   const propositions=[...props].sort((a,b)=>a.start-b.start || a.end-b.end)
     .filter(p=>isPropositionLabel(p.label,guide))
-    .map(p=>({id:p.id,kind:'prop',number:numbers[p.id],label:p.label,start:p.start,end:p.end,members:[p.id]}));
-  const relations=canonicalizeRelations(props,rels,guide).map(r=>({
+    .map(p=>({id:p.id,kind:'prop',number:numbers[p.id],label:p.label,base:labelBase(p.label,guide),start:p.start,end:p.end,members:[p.id]}));
+  const relations=(stored?rels:canonicalizeRelations(props,rels,guide)).map(r=>({
     id:r.id,kind:'relation',number:numbers[r.id],label:format(r.id),type:r.type,base:relationBase(r.type,guide),
     sources:[...r.sources],target:r.target ?? null,members:r.target==null ? [...r.sources] : [...r.sources,r.target]
   }));

@@ -13,72 +13,123 @@ const QualityReport=React.lazy(()=>import('./QualityReport'));
 const CaseDetail=React.lazy(()=>import('./CaseDetail'));
 const CreateCase=React.lazy(()=>import('./CreateCase'));
 
-const names={cases:'我的案件',adjudication:'裁定中心',todo:'我的待办'};
+const names={cases:'案件管理',adjudication:'裁定中心',todo:'我的待办'};
+const cacheLifetimeMs=30_000;
 const initialFilters={type:'',stage:'',search:'',onlyTodo:false};
 
-export default function CaseWorkspace({token,user,onUser,onExit,page,finalOnly,go}) {
+const defaultView={filters:initialFilters,sort:{},current:1};
+const finalView={...defaultView,filters:{...initialFilters,stage:'final'}};
+
+export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId,origin,go,onBack}) {
+  const page=listRoute.split('/')[0];
   const [cases,setCases]=useState([]);
   const [standards,setStandards]=useState([]);
   const [users,setUsers]=useState([]);
-  const [openId,setOpenId]=useState(null);
   const [create,setCreate]=useState('');
   const [notice,setNotice]=useState('');
-  const [filters,setFilters]=useState({...initialFilters,stage:finalOnly?'final':''});
-  const [sort,setSort]=useState({});
-  const [current,setCurrent]=useState(1);
+  const [views,setViews]=useState({});
+  const view=views[listRoute] || (listRoute==='cases/final'?finalView:defaultView);
+  const {filters,sort,current}=view;
+  function updateView(patch,route=listRoute){
+    setViews(previous=>({...previous,[route]:{...view,...patch}}));
+  }
+  function setSort(sort){updateView({sort,current:1});}
+  function setCurrent(current){updateView({current});}
   const [busy,setBusy]=useState(true);
   const [error,setError]=useState('');
   const latest=useRef(0);
+  const cache=useRef(new Map());
+  const previousCase=useRef(openId);
   const overview=page==='overview';
   const review=page==='adjudication';
   const pending=page==='todo'||review;
   const {type,stage,search,onlyTodo}=filters;
   function match(c) {
     return (!review||reviewTodo(c)) && (!stage||stage===c.stage) &&
-      (!type||type===c.type) && c.title.toLowerCase().includes(search.trim().toLowerCase());
+      (!type||type===c.type) && String(c.title??'').toLowerCase().includes(search.trim().toLowerCase());
   }
   const queue=caseQueue(cases.filter(match));
   const visible=pending||onlyTodo ? queue : cases.filter(match);
-  const sorted=sort.key ? [...visible].sort((a,b)=>(sort.desc?-1:1)*a[sort.key].localeCompare(b[sort.key],'zh-CN',{numeric:true})) : visible;
+  const sorted=sort.key ? [...visible].sort((a,b)=>(sort.desc?-1:1)*String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'zh-CN',{numeric:true})) : visible;
   const info=pageOf(sorted,current);
   function filter(patch) {
-    setCurrent(1);setFilters({...filters,...patch});setNotice('');
+    const leaveFinal=listRoute==='cases/final' && 'stage' in patch && patch.stage!=='final';
+    updateView({current:1,filters:{...filters,...patch}},leaveFinal?'cases':listRoute);
+    if(leaveFinal)go('cases',{replace:true});
+    setNotice('');
+  }
+  // Share in-flight reads and short-lived results between lists. Returning
+  // from an editor, writing data or explicitly refreshing bypasses this cache.
+  function read(path){
+    const requests=cache.current;
+    const cached=requests.get(path);
+    if(cached && Date.now()<cached.expires)return cached.request;
+    const entry={expires:Infinity};
+    entry.request=caseRequest(path,token).then(result=>{
+      entry.expires=Date.now()+cacheLifetimeMs;
+      return result;
+    }).catch(error=>{
+      if(requests.get(path)===entry)requests.delete(path);
+      throw error;
+    });
+    requests.set(path,entry);
+    return entry.request;
+  }
+  function open(id,confirmed=false){
+    setNotice('');
+    go('cases/'+encodeURIComponent(id),{from:openId?origin:listRoute,replace:Boolean(openId),confirmed});
   }
   async function load(action) {
+    if(action)cache.current.clear();
     const generation=++latest.current;
     setBusy(true);setError('');
     try {
       const {user:me}=action==='refresh'?await caseRequest('/me',token):{user};
+      if(generation!==latest.current)return;
       const [list,people,tasks]=await Promise.all([
-        page==='users'?{cases:[]}:caseRequest('/cases',token),
-        (me.canCreate||me.isAdmin) && (overview||page==='cases'||page==='users')?caseRequest('/users',token):{users:[]},
-        overview?caseRequest('/standards',token):{standards:[]}
+        page==='users'?{cases:[]}:read('/cases'),
+        (me.canCreate||me.isAdmin) && (overview||page==='cases'||page==='users')?read('/users'):{users:[]},
+        overview?read('/standards'):{standards:[]}
       ]);
       if(generation!==latest.current)return;
       if(action==='refresh')onUser(me);
       setCases(list.cases);setUsers(people.users);setStandards(tasks.standards);
       if(action==='next') {
         const [next]=caseQueue(list.cases.filter(match),'',openId);
-        setOpenId(next?.id||null);setNotice(next?'':'当前筛选范围暂无其他待办。');
+        if(next)open(next.id,true);
+        else {
+          if(openId)go(listRoute,{replace:true,confirmed:true});
+          setNotice('当前筛选范围暂无其他待办。');
+        }
       }
     } catch(e) {
       if(generation===latest.current){if(e.status===401)onExit();else setError(e.message);}
     } finally {if(generation===latest.current)setBusy(false);}
   }
   useEffect(()=>{
-    if(page!=='guides'&&page!=='quality')load();
+    setCreate('');
+    setError('');
+    const returning=Boolean(previousCase.current && !openId);
+    previousCase.current=openId;
+    if(returning)cache.current.clear();
+    if(!openId && page!=='guides' && page!=='quality')load(returning?'refresh':undefined);
     return ()=>{latest.current++;};
-  },[token,page]);
+  },[token,listRoute,openId]);
+  useEffect(()=>{setNotice('');},[listRoute]);
   async function grant(person) {
+    const generation=latest.current;
     setBusy(true);setError('');
     try {
       await caseRequest('/users/'+encodeURIComponent(person.id),token,'PATCH',{canCreate:!person.canCreate});
-      await load();
-    } catch(e){if(e.status===401)onExit();else setError(e.message);}
-    finally{setBusy(false);}
+      cache.current.delete('/users');
+      if(generation===latest.current)await load('refresh');
+    } catch(e){
+      if(generation!==latest.current)return;
+      if(e.status===401)onExit();
+      else setError(e.message);
+    } finally{if(generation===latest.current)setBusy(false);}
   }
-  function open(id){setNotice('');setOpenId(id);window.scrollTo(0,0);}
-  function back(){setCreate('');setOpenId(null);load('refresh');}
+  function cancelCreate(){setCreate('');load('refresh');}
   const createButtons=user.canCreate && <div className="case-actions">
     <button className="button" disabled={busy} onClick={()=>{setNotice('');setCreate('batch');}}><Icon name="upload"/>批量导入与分派</button>
     <button className="button primary" disabled={busy} onClick={()=>{setNotice('');setCreate('single');}}><Icon name="plus"/>创建案件</button>
@@ -86,16 +137,24 @@ export default function CaseWorkspace({token,user,onUser,onExit,page,finalOnly,g
   function list(){
     if(page==='quality')return <QualityReport token={token} onExit={onExit} onBack={()=>go('cases')}/>;
     if(page==='guides')return user.canCreate?<GuideLibrary token={token} onBack={()=>go('cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
-    if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={back} onExpired={onExit} onNext={()=>load('next')}/>;
-    if(create)return <CreateCase batch={create==='batch'} users={users} token={token} onCancel={back} onCreate={async data=>{
-      if(create==='batch'){
-        const {ids}=await caseRequest('/case-batches',token,'POST',data);
-        setFilters(initialFilters);setCurrent(1);setNotice('已分派 '+ids.length+' 份文书。');back();
-        return;
-      }
-      const result=await caseRequest('/cases',token,'POST',data);
-      setCreate('');setFilters(initialFilters);setCurrent(1);open(result.case.id);
-    }}/>;
+    if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={onBack} onExpired={onExit} onNext={()=>load('next')}/>;
+    if(create)return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
+      <CreateCase batch={create==='batch'} users={users} token={token} onCancel={cancelCreate} onCreate={async data=>{
+        const generation=latest.current;
+        const batch=create==='batch';
+        const result=await caseRequest(batch?'/case-batches':'/cases',token,'POST',data);
+        cache.current.delete('/cases');
+        if(generation!==latest.current)return;
+        updateView({filters:listRoute==='cases/final'?finalView.filters:initialFilters,current:1});
+        if(batch){
+          setNotice('已分派 '+result.ids.length+' 份文书。');
+          cancelCreate();
+        }else{
+          setCreate('');
+          open(result.case.id,true);
+        }
+      }}/>
+    </React.Suspense>;
     if(busy && !cases.length && !users.length)return <p role="status">正在读取工作空间…</p>;
     if(page==='users')return user.isAdmin ? <People users={users} busy={busy} onGrant={grant}/> : <p>仅管理员可以查看账号权限。</p>;
     if(overview)return <Overview {...{cases,standards,user,go,createButtons,busy,queue}} onOpen={open}/>;
@@ -119,7 +178,6 @@ export default function CaseWorkspace({token,user,onUser,onExit,page,finalOnly,g
             onChange={e=>{
               const value=e.target.value;
               setSort(value?{key:value.slice(0,-1),desc:value.endsWith('1')}:{});
-              setCurrent(1);
             }}>
             <option value="">默认顺序</option>
             {Object.entries({title:'案件名称',type:'类型',stage:'阶段',createdAt:'创建日期'}).map(([key,label])=>
@@ -129,16 +187,16 @@ export default function CaseWorkspace({token,user,onUser,onExit,page,finalOnly,g
             <button className="button" disabled={busy || !queue.length} onClick={()=>load('next')}>下一条<Icon name="arrow"/></button>
           </div>
         </div>
-        {info.total ? <CaseRows items={info.items} user={user} busy={busy} onOpen={open} sort={sort} onSort={s=>{setSort(s);setCurrent(1);}}/>
-          : <p className="table-empty">{cases.length?'当前筛选范围没有匹配的案件。':'暂无可访问的案件。创建者完成分配后，相应案件会出现在这里。'}</p>}
+        {info.total ? <CaseRows items={info.items} user={user} busy={busy} onOpen={open} sort={sort} onSort={setSort}/>
+          : <p className="table-empty">{cases.length && (!review||cases.some(reviewTodo))?'当前筛选范围没有匹配的案件。':review?'暂无待裁定的案件。标注员提交后，可在这里对照不同版本。':'暂无可访问的案件。创建者完成分配后，相应案件会出现在这里。'}</p>}
         <Pages name="案件" info={info} onPage={setCurrent}/>
         <div className="case-bar">
           <span className="case-hint">共 {info.total} 件{pending?' · 按分派顺序处理待办':''}</span>
           <div className="case-actions">
-            {!pending && <button className="plain-action" onClick={()=>{setNotice('');load('refresh');}} disabled={busy}><Icon name="refresh"/>刷新列表</button>}
-            {review && <button className="plain-action" onClick={()=>go('review')}>裁定练习（本机示例）</button>}
-            <button className="plain-action" onClick={()=>go('quality')}>一致性与分歧</button>
-            {user.canCreate && !pending && <button className="plain-action" onClick={()=>go('guides')}>管理案件指南</button>}
+            {!pending && <button className="button" onClick={()=>{setNotice('');load('refresh');}} disabled={busy}><Icon name="refresh"/>刷新列表</button>}
+            {review && <button className="button" onClick={()=>go('review')}>裁定练习（本机示例）</button>}
+            <button className="button" onClick={()=>go('quality')}>一致性与分歧</button>
+            {user.canCreate && !pending && <button className="button" onClick={()=>go('guides')}>管理案件指南</button>}
           </div>
         </div>
       </section>

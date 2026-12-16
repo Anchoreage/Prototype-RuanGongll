@@ -1,4 +1,5 @@
-import {relationBase} from './annotationRules.js';
+import {labelBase,relationBase} from './annotationRules.js';
+import {makeId} from './makeId.js';
 import React, {useMemo, useState} from 'react';
 import {expression, isPropositionLabel, numbering, validateRelations} from './data';
 import {editGraphRelation,removeGraphRelation} from './graphEditing';
@@ -43,7 +44,7 @@ function RelationForm({guide,version,onChange}) {
   const validElements=props.filter(p=>isPropositionLabel(p.label,guide));
   const nodes=base==='I'?validElements:[...validElements,...rels];
   function add() {
-    const candidate={id:globalThis.crypto?.randomUUID?.() || 'rel-'+Date.now()+'-'+Math.random().toString(36).slice(2),type,sources:unordered?members:[first],target:unordered?null:target};
+    const candidate={id:makeId(),type,sources:unordered?members:[first],target:unordered?null:target};
     const result=editGraphRelation(props,rels,candidate,guide);
     if(result.error){setError(result.error);return;}
     onChange(result.rels);setError('');setMembers([]);setFirst('');setTarget('');
@@ -90,6 +91,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     return ids;
   },[rels,focusId]);
   const labels=[...guide.tags,...(guide.subtypes||[])];
+  const activeProp=props.find(p=>p.id===focusId);
   const missing=props.filter(p=>!p.label).length;
   React.useLayoutEffect(()=>reveal(selected.current),[focusId,tab]);
 
@@ -115,10 +117,11 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(result.error)setLabelError(result.error);
     else relations(result.rels);
   }
-  return <div className="version-editor">
+  return <div className="version-editor" data-graph={!elementsOnly}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
     <AdjustableWorkspace
-      original={<MarkedText text={item.text} spans={props} focusId={focusId} related={related} onLocate={focus}/>}
+      excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
+      original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} related={related} onLocate={focus}/>}
       annotations={<>
         <h3>{elementsOnly?'要素与标签':'要素与关系'}</h3>
         {!elementsOnly && <div className="version-tabs" role="group" aria-label="标注列表">
@@ -128,10 +131,11 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
         {tab==='props' ? <div className="case-unit-list">{props.map((p,i)=>{
           const text=item.text.slice(p.start,p.end);
           const name='p'+(i+1);
-          return <div className="case-unit" key={p.id} aria-current={focusId===p.id||undefined} ref={focusId===p.id?selected:null}>
-            <button type="button" className="unit-locate" title={text} onClick={()=>focus(p.id)}>
-              <b>{name}</b>{labelsLocked && <span className="unit-label" title={labels.find(t=>t.code===p.label)?.name}>{p.label}</span>}
-              <span className="unit-text">{text}</span>
+          const labelName=labels.find(t=>t.code===p.label)?.name;
+          return <div className="case-unit" key={p.id} data-label-base={labelBase(p.label,guide)} aria-current={focusId===p.id||undefined} ref={focusId===p.id?selected:null}>
+            <button type="button" className="unit-locate" title={text} aria-label={name+' '+p.label+' '+text} onClick={()=>focus(p.id)}>
+              <b>{name}</b>{labelsLocked && <><span className="unit-label">{p.label}</span><span>{labelName}</span></>}
+              <span className={labelsLocked?'unit-text unit-excerpt':'unit-text'}>{text}</span>
             </button>
             {!labelsLocked && <select value={p.label} onChange={e=>label(p.id,e.target.value)} onFocus={()=>focus(p.id)} aria-label={name+' 标签'}>
               <option value="">选择标签</option>{labels.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
@@ -150,7 +154,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
           <RelationForm guide={guide} version={version} onChange={relations}/>
         </details>}
       </>}
-      graph={elementsOnly?null:<GraphEditor {...version} text={item.text} guide={guide} focusId={focusId} onFocusNode={focus}
+      graph={elementsOnly?null:<GraphEditor {...version} title={item.title} text={item.text} guide={guide} focusId={focusId} onFocusNode={focus}
         layoutKey={actorId && item.id ? item.id+':'+actorId+':'+(item.round||1) : null}
         onChange={relations}/>}/>
     <div className="version-summary">

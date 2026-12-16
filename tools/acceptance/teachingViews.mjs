@@ -28,6 +28,11 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const t=await pageFor(teacher,'teaching/manage');
   await button(t,'任务分派与进度').click();
   await t.getByText('1 / 12 项已提交').waitFor();
+  const actionCell=t.locator('.teach-progress tbody tr').first().locator('td').last();
+  assert.ok(await actionCell.evaluate(cell=>{
+    const style=getComputedStyle(cell);
+    return style.borderLeftWidth==='0px' && style.verticalAlign==='middle';
+  }),'学生进度表应采用水平行线且操作居中');
   await button(t,'下一页').click();
   assert.equal(await t.locator('.teach-progress tbody tr').count(),2);
   await button(t,'按作业汇总').click();

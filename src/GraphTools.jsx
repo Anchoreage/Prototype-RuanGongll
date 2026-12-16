@@ -15,10 +15,11 @@ const symbols={
   check:'M4 12l5 5L20 6',prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7'
 };
 
-export function Tool({icon,label,title=label,children,...props}) {
-  return <button type="button" className="ge-button" aria-label={label} title={title} {...props}>
+export function Tool({icon,label,shortLabel,title=label,children,...props}) {
+  return <button type="button" className="ge-button" data-tool={icon} aria-label={label} title={title} {...props}>
     {icon && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={symbols[icon]}/></svg>}
+    {shortLabel && <span className="ge-short-label" aria-hidden="true">{shortLabel}</span>}
     {children}
   </button>;
 }

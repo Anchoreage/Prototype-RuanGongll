@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate';
+import { makeId } from './makeId.js';
 import { validateCaseReference, validCaseMetadata } from './caseReference.js';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -211,7 +212,7 @@ export async function readDocumentBatch(files,defaultType) {
   for (const file of files) {
     try {
       const doc=await readCaseDocument(file,defaultType);
-      result.push({...doc,key:crypto.randomUUID()});
+      result.push({...doc,key:makeId()});
     } catch (e) {throw Error(file.name+' · '+e.message);}
   }
   return result;

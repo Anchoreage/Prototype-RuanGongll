@@ -55,7 +55,10 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(q,'提交独立标注').click();await q.getByText(/独立标注已提交/).first().waitFor();
   revision=(await api(path,t)).case.revision;
   await act(t,'finalize',{sourceUserId:a.id,reason:'冻结版本检查'});
-  await p.reload();await p.locator('[data-open-case]').click();
+  const detailURL=p.url();
+  await p.reload();
+  await button(p,'返回案件列表').waitFor();
+  assert.equal(p.url(),detailURL);
   const dl=p.waitForEvent('download');await button(p,'下载定稿成果包').click();
   const zip=unzipSync(await readFile(await(await dl).path()));
   const record=JSON.parse(strFromU8(zip['result.json']));

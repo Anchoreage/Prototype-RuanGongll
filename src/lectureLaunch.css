@@ -1,0 +1,26 @@
+button.lecture-launch {
+  display:inline-flex;align-items:center;gap:7px;flex:none;padding:7px 10px;
+  font:600 14px/1.4 var(--ui-font);border:1px solid var(--green);border-radius:var(--radius);
+  color:var(--green);background:transparent;cursor:pointer;white-space:nowrap;
+}
+button.lecture-launch:hover { background:var(--green-soft) }
+.studio-bar .lecture-launch { margin-inline-start:auto;border-color:transparent }
+.ge-heading .lecture-launch { font-size:13px;padding:5px 8px;min-height:31px;gap:5px }
+@container graph-space (max-width:510px) {
+  .ge-heading .lecture-launch span { display:none }
+  .ge-heading .lecture-launch { padding:4px }
+}
+@media(max-width:760px) {
+  .studio-bar button.lecture-launch { padding-inline:1px;font-size:13px }
+  .studio-bar .lecture-launch span { display:none }
+}
+@media(max-width:365px){
+  .studio-bar .studio-person span { display:none }
+}
+.guide-learning+.stage-panel { margin-top:18px }
+@media(min-width:961px){
+  .studio .guide-learning .training-content { grid-template-columns:1.2fr 1fr;grid-template-rows:auto 1fr }
+  .studio .guide-learning .training-content>section:first-child { grid-column:1/-1 }
+  .studio .guide-learning .training-content>section:nth-child(2) { grid-column:1;grid-row:2 }
+  .studio .guide-learning .training-content>section:last-child { grid-column:2;grid-row:2 }
+}

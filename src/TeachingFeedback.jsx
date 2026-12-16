@@ -54,9 +54,17 @@ function Comparison({title,rows,relation=false,filter,term,onLocate}) {
     if(filter==='differences' ? r.status==='correct' : (filter && r.status!==filter))return false;
     return [r.expected,r.actual].some(n=>n && containsTerm(term,n.number,n.expression,n.text,n.label));
   });
-  const info=pageOf(visible,page);
+  const pageSize=10;
+  const info=pageOf(visible,page,pageSize);
+  const offset=(info.page-1)*pageSize;
   return <section className="teach-comparison">
-    <div className="case-bar"><h3>{title}</h3><small>显示 {info.total} / {rows.length} 项</small></div>
+    <div className="case-bar">
+      <h3>{title}</h3>
+      <small aria-live="polite">
+        {info.total>0 && <>第 {offset+1}–{offset+info.items.length} 项 · </>}
+        {info.total===rows.length ? '共 '+rows.length+' 项' : '筛选命中 '+info.total+' 项，共 '+rows.length+' 项'}
+      </small>
+    </div>
     {info.total ? <div className="teaching-table"><table aria-label={title}>
       <thead><tr><th scope="col">核对结果</th><th scope="col">教师标准</th><th scope="col">我的提交</th><th scope="col">原文</th></tr></thead>
       <tbody>{info.items.map((r,i)=>{

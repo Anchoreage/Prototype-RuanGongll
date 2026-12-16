@@ -1,4 +1,5 @@
 import {useUnsavedChanges} from './SharedUI';
+import {makeId} from './makeId.js';
 import React,{useState} from 'react';
 import CaseTeam,{assignment,emptyTeam} from './CaseTeam';
 import {GuideSelector} from './GuideLibrary';
@@ -31,7 +32,7 @@ export default function CreateCase({users,token,batch,onCreate,onCancel}) {
   const [docs,setDocs]=useState(batch?[]:[{title:'',text:'',source:'',metadata:{},type:defaultType}]);
   const [changed,setChanged]=useState(false);
   const allowBack=useUnsavedChanges(changed,'还有未提交的文书与分派设置，确认放弃并离开吗？');
-  const [requestId,setRequestId]=useState(()=>crypto.randomUUID());
+  const [requestId,setRequestId]=useState(makeId);
   const [type,setType]=useState(defaultType);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -43,7 +44,7 @@ export default function CreateCase({users,token,batch,onCreate,onCancel}) {
   const counts=new Map();
   for(const doc of docs)counts.set(doc.type,(counts.get(doc.type)||0)+1);
   // Keep the idempotency key for retries and back/forward navigation.
-  const change=set=>next=>{setChanged(true);set(next);setRequestId(crypto.randomUUID());setError('');};
+  const change=set=>next=>{setChanged(true);set(next);setRequestId(makeId());setError('');};
   const update=change(setDocs);
   const teams=byType?[...counts.keys()].map(key=>[key,groups.get(key)||team]):[['',team]];
   async function read(files) {

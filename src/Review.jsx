@@ -4,6 +4,7 @@ import {validateExpression} from './relationExpression';
 import {loadReviewRecords,saveReviewRecord,appendDecision} from './reviewRecords';
 import {downloadJSON} from './downloadJSON.js';
 import Icon from './Icon';
+import './adjudicate.css';
 
 const DEFAULT_ACTOR='教师 / 裁定者（演示）';
 const formatTime=value=>value?new Date(value).toLocaleString('zh-CN'):'未记录';
@@ -86,7 +87,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
      {latest&&<label className="field-title">修改原因 <span className="muted">必填</span><textarea aria-label="修改原因" value={changeReason} onChange={e=>field(setChangeReason,e.target.value)} placeholder="说明为什么需要修订本次定稿…" rows="3"/></label>}
     </div>
     <p className="draft-status" role="status">{dirty?'有未保存的修改，切换前请保存草稿':draft?`草稿已保存 · ${formatTime(draft.savedAt)}`:'可先保存草稿，再继续填写或锁定结果'}</p>
-    <div className="row decision-actions"><div className="row">{latest&&<button className="text-button" onClick={cancelRevision}>取消修订</button>}<button className="button" onClick={saveDraft}><Icon name="save"/>保存裁定草稿</button></div><button className="button primary" onClick={commit}><Icon name="check"/>{latest?'提交修订并锁定':'确认裁定并定稿'}</button></div>
+    <div className="row decision-actions"><div className="row">{latest&&<button className="button" onClick={cancelRevision}>取消修订</button>}<button className="button" onClick={saveDraft}><Icon name="save"/>保存裁定草稿</button></div><button className="button primary" onClick={commit}><Icon name="check"/>{latest?'提交修订并锁定':'确认裁定并定稿'}</button></div>
    </div>}
    {error&&<p className="error" role="alert">{error}</p>}
    {latest&&<details className="version-history"><summary>版本历史 · 共 {record.versions.length} 个定稿版本</summary>{record.versions.map(v=><VersionRecord key={v.version} version={v}/>)}</details>}
@@ -95,9 +96,11 @@ function DecisionCase({item,record,guide,onSave,notify}){
  </>;
 }
 
-export default function Review({teacher,guide,notify}){
+export default function Review({teacher,guide,notify,onSwitchRole}){
  const [index,setIndex]=useState(0);
- const [records,setRecords]=useState(()=>loadReviewRecords(localStorage));
+ const [records,setRecords]=useState(()=>{
+  try{return loadReviewRecords(localStorage);}catch{return {};}
+ });
  const item=REVIEW_ITEMS[index];
  const finished=REVIEW_ITEMS.every(x=>records[x.id]?.versions.length);
  function save(record){
@@ -108,12 +111,21 @@ export default function Review({teacher,guide,notify}){
   downloadJSON({schemaVersion:2,decisions},'关系裁定结果.json');
  }
  return <>
-  <div className="page-heading"><div><h1>关系裁定</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!teacher||!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
+  <div className="page-heading"><div><h1>裁定练习</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!teacher||!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
   <p className="muted">固定教学演示案例 · p1 至 p6 使用本页六命题节选的编号 · 共2处待复核关系</p>
-  {!teacher?<div className="empty page-empty"><Icon name="scale" size={40}/><h2>教师与裁定者工作区</h2><p>请在右上角切换演示角色。学生在提交后通过“学习反馈”查看自己的差异。</p></div>:<div className="review-layout">
+  {!teacher?<section className="panel review-preview">
+   <div className="review-preview-bar">
+    <div><h2>体验教师裁定</h2><p>切换演示角色后可选用任一版本，或重标关系并填写理由。练习记录仅保存在本机。</p></div>
+    <button className="button primary" type="button" onClick={onSwitchRole}><Icon name="scale"/>切换为教师 / 裁定者</button>
+   </div>
+   <h3>{item.title}</h3><p>{item.text}</p>
+   <div className="review-preview-options">
+    {['A','B'].map(key=><div key={key}><b>版本 {key}</b><code>{item[key.toLowerCase()]}</code></div>)}
+   </div>
+  </section>:<div className="review-layout">
    <aside className="panel review-index"><h2>复核清单</h2>{REVIEW_ITEMS.map((x,n)=>{
     const record=records[x.id];const latest=record?.versions.at(-1);
-    return <button className={index===n?'active':''} key={x.id} onClick={()=>setIndex(n)}><span>0{n+1}</span><div><strong>{x.title}</strong><small>{latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定'}</small></div>{latest&&<Icon name="check"/>}</button>;
+    return <button className={index===n?'active':''} aria-current={index===n?'true':undefined} key={x.id} onClick={()=>setIndex(n)}><span>0{n+1}</span><div><strong>{x.title}</strong><small>{latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定'}</small></div>{latest&&<Icon name="check"/>}</button>;
    })}<p>原始版本与每次定稿均保留。申请修改后创建修订草稿，填写依据再锁定新版本。</p></aside>
    <div><DecisionCase key={item.id} item={item} record={records[item.id]} guide={guide} onSave={save} notify={notify}/></div>
   </div>}

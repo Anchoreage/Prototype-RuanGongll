@@ -5,6 +5,10 @@ import {captureEvidence,runBrowserCheck,finalizeExample,button,field} from './se
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const teacher=await account('验收教师'), student=await account('独立学生');
   const annotators=[await account('甲'),await account('乙')];
+  const empty=await pageFor(student,'teaching');
+  await empty.getByRole('link',{name:'去独立练习'}).click();
+  await empty.waitForURL(/#work$/);
+  await empty.close();
   await finalizeExample({api,teacher,annotators,example});
   const t=await pageFor(teacher,'cases');
   await t.locator('[data-open-case]').click();
@@ -43,6 +47,16 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   assert.equal(attempt.feedback.summary.relations.expected,10);
   assert.equal(attempt.feedback.summary.relations.extra,1);
   assert.equal(await p.getByRole('button',{name:'提交作业并查看反馈'}).count(),0);
+  const items=p.locator('.teach-comparison').first();
+  await items.getByText('第 1–10 项 · 共 13 项').waitFor();
+  assert.equal(await items.locator('tbody tr').count(),10);
+  await button(items,'下一页').click();
+  await items.getByText('第 11–13 项 · 共 13 项').waitFor();
+  assert.equal(await items.locator('tbody tr').count(),3);
+  await button(items,'上一页').click();
+  const search=await field(p,'搜索反馈').boundingBox();
+  const filter=await field(p,'核对结果').boundingBox();
+  assert.ok(Math.abs(search.y-filter.y)<4,'反馈搜索与筛选应同行');
   await captureEvidence(p.getByRole('heading',{name:'逐项反馈'}).locator('..'),'逐项反馈');
   await p.setViewportSize({width:390,height:844});
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

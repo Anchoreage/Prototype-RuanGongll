@@ -15,7 +15,7 @@ export default {
     fs:{strict:true,deny:[
       // Setting fs.deny replaces Vite's defaults.
       '.env','.env.*','*.{crt,pem}','**/.git/**',
-      '**/server/**','**/deliverables/**','**/reference/**','**/.qa/**','**/.publish/**',
+      '**/archive/**','**/server/**','**/deliverables/**','**/reference/**','**/.qa/**','**/.publish/**',
       '*.sqlite','*.sqlite-*'
     ]}
   },

@@ -14,7 +14,7 @@ export function SelectMany({title,items,selected,setSelected,label}) {
     {items.length ? <>
       <div className="teach-pick-bar">
         {searchable && <input type="search" aria-label={'搜索'+title} placeholder={'搜索'+title} value={term} onChange={e=>setTerm(e.target.value)}/>}
-        <button type="button" className="case-link" disabled={!visible.size} onClick={toggleAll}>{every?'取消全选':'全选'}{searchable && term?'当前结果':title}</button>
+        <button type="button" className="button" disabled={!visible.size} onClick={toggleAll}>{every?'取消全选':'全选'}{searchable && term?'当前结果':title}</button>
       </div>
       <div className="teach-pick-list">{filtered.map(x=><label className="teaching-confirm" key={x.id}><input type="checkbox" checked={selected.includes(x.id)}
         onChange={e=>setSelected(e.target.checked?[...selected,x.id]:selected.filter(id=>id!==x.id))}/>{label(x)}</label>)}
@@ -83,7 +83,7 @@ function ProgressList({rows}) {
           <option value="">全部状态</option>
           {['assigned','draft','submitted'].map(k=><option value={k} key={k}>{progressNames[k]}</option>)}
         </select>
-        {(status || term) && <button className="case-link" onClick={()=>{setTerm('');change(setStatus,'');}}>清空筛选</button>}
+        {(status || term) && <button className="button" onClick={()=>{setTerm('');change(setStatus,'');}}>清空筛选</button>}
       </div>
     </div>
     {!detail && (status || term) && <p className="case-hint">列出包含匹配记录的分组。完成率按该组全部定向分派计算。</p>}

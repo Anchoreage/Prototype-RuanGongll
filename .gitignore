@@ -14,3 +14,5 @@ deliverables/法律论证标注系统项目原型/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+/dist/
+/deliverables/法律论证标注系统项目原型.zip

@@ -41,9 +41,19 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await page.locator('[data-open-case="'+item.id+'"]').first().click();
   const table=page.getByRole('table',{name:'独立提交对照'});
   await table.waitFor();
+  const sendBack=button(page.locator('.rv-return'),'退回关系并反馈');
+  assert.ok(await sendBack.isVisible());
+  assert.ok(await sendBack.isDisabled());
+  await field(page,'裁定理由').fill('定稿理由不应发送给被退回的标注员。');
   await field(page,'退回标注员 C 的关系稿').check();
+  assert.equal(await field(page,'裁定理由').inputValue(),'');
+  assert.equal(await button(page,'确认定稿并锁定').count(),0);
   assert.ok(await button(page,'退回关系并反馈').isDisabled());
   await field(page,'裁定理由').fill('请复查没有关系的理由。');
+  await field(page,'退回标注员 C 的关系稿').uncheck();
+  assert.equal(await field(page,'裁定理由').inputValue(),'定稿理由不应发送给被退回的标注员。');
+  await field(page,'退回标注员 C 的关系稿').check();
+  assert.equal(await field(page,'裁定理由').inputValue(),'请复查没有关系的理由。');
   await post('退回关系并反馈','return-annotations');
   assert.equal(item.annotations[a.id].submitted,true);
   assert.equal(item.annotations[b.id].submitted,true);
@@ -62,7 +72,17 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(page,'互换左右版本').click();
   await field(page,'只看差异').check();
   assert.equal(await table.locator('tbody tr').count(),6);
-  await button(page,'采用版本 A').click();
+  const adoptA=button(page,'采用版本 A');
+  const styleKey=btn=>btn.evaluate(async el=>{
+    await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
+    const style=getComputedStyle(el);
+    return [style.backgroundColor,style.backgroundImage,style.color];
+  });
+  const initial=await styleKey(adoptA);
+  assert.notDeepEqual(initial,await styleKey(button(page,'以此版本重标').first()),'采用和重标操作需要区分');
+  await adoptA.click();
+  assert.equal(await adoptA.getAttribute('aria-pressed'),'true');
+  assert.notDeepEqual(initial,await styleKey(adoptA),'选中版本后需要显示确认状态');
   await button(page,'采纳版本 B 的 p1').click();
   assert.equal(await field(page,'p1 标签').inputValue(),'GF');
   await button(page,'撤销上次采纳').click();
@@ -71,11 +91,23 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual(await page.locator('.rv-original mark').allTextContents(),texts.slice(0,2));
   const images=page.locator('.rv-figure img');
   assert.equal(await images.count(),2);
-  for(const url of await images.evaluateAll(list=>list.map(img=>img.src)))assert.match(decodeURIComponent(url),/#a15812/);
+  for(const url of await images.evaluateAll(list=>list.map(img=>img.src))){
+    const svg=decodeURIComponent(url);
+    assert.match(svg,/#a15812/);
+    assert.match(svg,/>S<\/text>/);
+  }
+  for(const width of [1160,390,1365]){
+    await page.setViewportSize({width,height:920});
+    assert.ok(await images.evaluateAll(nodes=>nodes.every(img=>{
+      const box=img.parentElement;
+      return box.clientWidth>0 && box.scrollWidth<=box.clientWidth;
+    })),width+'px 下单关系差异图应完整显示且没有水平滚动条');
+  }
   await page.locator('.rv-review').evaluate(el=>el.scrollIntoView({block:'center'}));
   await captureEvidence(page.locator('.rv-review'),'裁定方向差异与原文图示');
   await button(page,'采纳版本 B 的 r1').click();
   await button(page,'定位 r4 单方关系').click();
+  assert.match(decodeURIComponent(await images.last().getAttribute('src')),/>A<\/text>/);
   await button(page,'采纳版本 B 的 r4').click();
   assert.equal(await field(page,'p1 标签').inputValue(),'SF');
   await page.setViewportSize({width:390,height:840});
@@ -96,5 +128,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual(support,directed(support.id,'S',joint.id,'a3'));
   assert.deepEqual(attack,directed(attack.id,'A','a4',support.id));
   assert.deepEqual((await api(path,teacher)).case.final,item.final);
+  const practice=await pageFor(null,'review');
+  await button(practice,'切换为教师 / 裁定者').click();
+  await practice.getByRole('heading',{name:'复核清单'}).waitFor();
+  assert.equal(await field(practice,'演示角色').inputValue(),'teacher');
   console.log('PASS  三稿互换、定向退回、差异定位、无效要素拦截、跨稿采纳与嵌套重标');
 });

@@ -1,5 +1,7 @@
 import React from 'react';
 const symbols={
+  lock:<><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></>,
+  projector:<><rect x="2" y="3" width="20" height="14" rx="1.5"/><path d="M12 17v4M6 21h12"/><path d="M10 7v6l5-3z" fill="currentColor"/></>,
   menu:<path d="M3 5h18M3 12h18M3 19h18"/>,
   home:<path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/>,
   todo:<><rect x="4" y="4" width="16" height="18" rx="2"/><path d="M8 2v4m8-4v4m-8 7 3 3 5-6"/></>,

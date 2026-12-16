@@ -21,6 +21,15 @@ function matches(c,mode,filters) {
   return !difference || c[mode].some(pair=>differs(pair[difference]));
 }
 
+function DateField({label,value,onChange}){
+  return <label>{label}
+    <span className="quality-date">
+      <input type="date" lang="zh-CN" aria-label={label} value={value} onChange={onChange}/>
+      {!value && <span aria-hidden="true">年 / 月 / 日</span>}
+    </span>
+  </label>;
+}
+
 function ScoreBar({metric,field}) {
   return metric.score===null ? <small>无有效样本</small> :
     <div className={'quality-track '+field} aria-hidden="true"><span style={{width:percentage(metric.score)}}/></div>;
@@ -147,13 +156,13 @@ export default function QualityReport({token,onExit,onBack}) {
           <label>案件名称<input type="search" value={filters.title} onChange={set('title')} placeholder="搜索案件"/></label>
           <label>案例类型<select aria-label="案例类型" value={filters.type} onChange={set('type')}><option value="">全部类型</option>{options('type')}</select></label>
           <label>指南版本<select aria-label="指南版本" value={filters.guide} onChange={set('guide')}><option value="">全部版本</option>{options('guideVersion')}</select></label>
-          <label>定稿起日<input type="date" value={filters.start} onChange={set('start')}/></label>
-          <label>定稿止日<input type="date" value={filters.end} onChange={set('end')}/></label>
+          <DateField label="定稿起日" value={filters.start} onChange={set('start')}/>
+          <DateField label="定稿止日" value={filters.end} onChange={set('end')}/>
           <label>分歧类型<select aria-label="分歧类型" value={filters.difference} onChange={set('difference')}><option value="">全部案件</option>
             {fields.map(k=><option key={k} value={k}>{dimensions[k]}有分歧</option>)}</select></label>
         </div>
         <div className="case-bar"><p aria-live="polite">{summary.cases} 件已定稿 · 其中单人 {summary.single} 件 · {summary.pairs} 对比较</p>
-          <button className="case-link" onClick={()=>{setFilters(blank);setPage(1);}}>清空筛选</button>
+          <button className="button" onClick={()=>{setFilters(blank);setPage(1);}}>清空筛选</button>
         </div>
         {!filtered.length && <p role="status">{filters.end && filters.start>filters.end?'定稿起日不能晚于止日。':'没有符合筛选条件的案件。'}</p>}
       </section>

@@ -1,14 +1,16 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
+import {labelBase} from './annotationRules.js';
 import './markedText.css';
 
 // Keep the text nodes identical to the original, including all gaps and
 // whitespace. Numbering is painted by CSS and never counts towards offsets.
-function Runs({text,spans,focusId,related,onLocate}) {
+function Runs({text,spans,focusId,related,onLocate,guide,current}) {
   const content=[];
   let last=0;
   for (const [index,{start,end,label,id}] of spans.entries()) {
     if (start>last) content.push(text.slice(last,start));
     content.push(<mark key={start} data-number={'p'+(index+1)} data-start={start} data-end={end}
+      data-label-base={label?labelBase(label,guide):undefined} data-located={start===current||undefined}
       {...(onLocate && {role:'button',tabIndex:0,'aria-current':focusId===id||undefined,'data-related':related?.has(id)||undefined,
         onClick:()=>onLocate(id),onKeyDown:e=>{
           if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(id);}
@@ -20,7 +22,7 @@ function Runs({text,spans,focusId,related,onLocate}) {
   return content;
 }
 
-export function MarkedText({text,spans,focusId,related,onLocate}) {
+export function MarkedText({text,spans,focusId,related,onLocate,guide}) {
   const prose=useRef(null);
   useLayoutEffect(()=>{
     if(!focusId)return;
@@ -32,7 +34,7 @@ export function MarkedText({text,spans,focusId,related,onLocate}) {
   },[focusId,related]);
   return <div className="marked-original">
     <h3>裁判理由原文</h3>
-    <div ref={prose} className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans} focusId={focusId} related={related} onLocate={onLocate}/></div>
+    <div ref={prose} className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans} guide={guide} focusId={focusId} related={related} onLocate={onLocate}/></div>
   </div>;
 }
 export default MarkedText;
@@ -40,12 +42,14 @@ export default MarkedText;
 // A read-only textarea supplies the browser's native selection semantics. A
 // non-interactive backdrop uses its client box (excluding the scrollbar), not
 // its outer width, so resizing cannot shift a highlighted boundary.
-export function SelectableText({text,spans,inputRef,mirrorRef,onLocate}) {
+export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current}) {
   useLayoutEffect(()=>{
     const field=inputRef.current, mirror=mirrorRef.current;
     function sync() {
-      mirror.style.width=field.clientWidth+'px';
-      mirror.style.height=field.clientHeight+'px';
+      // The mirror sets the content height. Only match the usable width,
+      // which can shrink by the native scrollbar on long documents.
+      const scrollbar=field.offsetWidth-field.clientWidth;
+      mirror.style.width='calc(100% - '+scrollbar+'px)';
       mirror.scrollTop=field.scrollTop;
       mirror.scrollLeft=field.scrollLeft;
     }
@@ -63,7 +67,7 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate}) {
   return <label>裁判理由原文
     <span className="marked-field">
       <span aria-hidden="true" ref={mirrorRef} className="marked-prose marked-mirror">
-        <Runs text={text} spans={spans}/>{text.endsWith('\n')?'\u200b':null}
+        <Runs text={text} spans={spans} current={current}/>{text.endsWith('\n')?'\u200b':null}
       </span>
       <textarea aria-label="裁判理由原文" className="case-source" rows={10} ref={inputRef}
         readOnly value={text} onClick={pick} onScroll={e=>{
@@ -79,7 +83,7 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate}) {
 const layouts={
   cut:{initial:[58],minimum:[30,30]},
   labels:{initial:[45],minimum:[30,30]},
-  graph:{initial:[31,56],minimum:[18,20,32]}
+  graph:{initial:[30,48],minimum:[18,16,32]}
 };
 function storageKey(kind) { return 'argument-columns-v1-'+kind; }
 function loadLayout(kind) {
@@ -92,10 +96,63 @@ function loadLayout(kind) {
   return initial;
 }
 
-function Workspace({kind,original,annotations,graph}) {
+const paneNames=['原文','要素','论证图'];
+function Workspace({kind,original,annotations,graph,excerpt}) {
+  const grid=useRef(null),drag=useRef(null);
+  const [compact,setCompact]=useState(false);
+  const [active,setActive]=useState(2);
+  const uid=React.useId();
+  // Observe the actual pane width: editors can also be embedded in narrower
+  // review layouts. Hidden panes stay mounted to keep drafts and selection.
+  useLayoutEffect(()=>{
+    if(kind!=='graph')return;
+    const box=grid.current.parentElement;
+    const measure=()=>setCompact(box.clientWidth<876);
+    const observer=new ResizeObserver(measure);
+    observer.observe(box);
+    measure();
+    return ()=>observer.disconnect();
+  },[kind]);
+  function tabKey(e,i){
+    const last=paneNames.length-1;
+    const next={ArrowLeft:i?i-1:last,ArrowRight:i===last?0:i+1,Home:0,End:last}[e.key];
+    if(next==null)return;
+    e.preventDefault();
+    setActive(next);
+    e.currentTarget.parentElement.children[next].focus();
+  }
+  function panel(i){
+    if(!compact)return {};
+    return {role:'tabpanel',id:uid+'-pane-'+i,'aria-labelledby':uid+'-tab-'+i,hidden:i!==active};
+  }
+
   const {initial,minimum}=layouts[kind];
   const [edges,setEdges]=useState(()=>loadLayout(kind));
-  const grid=useRef(null),drag=useRef(null);
+  const [folded,setFolded]=useState([false,false]);
+  useLayoutEffect(()=>{
+    if(kind!=='graph')return;
+    // A selection made on the map while a pane was folded could not scroll
+    // the hidden list. Bring that item back without scrolling the document.
+    for(const pane of grid.current.querySelectorAll('.marked-prose,.case-unit-list,.version-relations')){
+      if(!pane.clientHeight)continue;
+      const item=pane.querySelector('[aria-current],[data-related]');
+      if(!item)continue;
+      const top=item.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+      if(top<0 || top+item.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
+    }
+  },[kind,folded,compact,active]);
+  function toggle(i,label) {
+    if(kind!=='graph'||compact)return null;
+    const name=(folded[i]?'展开':'收起')+label+'栏';
+    return <button type="button" className="pane-toggle" aria-label={name} title={name}
+      aria-expanded={!folded[i]} onClick={()=>setFolded(before=>before.map((v,j)=>j===i?!v:v))}>
+      <svg viewBox="0 0 20 20" width="18" height="18" stroke="currentColor" fill="none" strokeWidth="1.5"
+        strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+        <path d="M3 3v14M16 4l-6 6 6 6"/>
+      </svg>
+      {folded[i] && <span>{label}</span>}
+    </button>;
+  }
   function apply(next,remember) {
     setEdges(next);
     if(remember) {
@@ -131,17 +188,34 @@ function Workspace({kind,original,annotations,graph}) {
       onPointerMove={e=>move(e,false)} onPointerUp={e=>move(e,true)}
       onPointerCancel={()=>{drag.current=null;}}/>;
   }
-  const columns=[...edges,100].map((p,i)=>'minmax(0,'+(p-(edges[i-1]||0))+'fr)').join(' 12px ');
+  // A folded column lends its width to the graph. Keep both editors mounted
+  // so a half-completed relation form survives opening and closing a column.
+  const columns=edges.map((p,i)=>{
+    if(folded[i])return '36px 0px';
+    const fraction=(p-(edges[i-1]||0))/100;
+    return `minmax(0,calc((100% - ${edges.length*12}px) * ${fraction})) 12px`;
+  }).concat('minmax(0,1fr)').join(' ');
   return <div className="pane-viewport">
-    <div ref={grid} className={'adjustable-panes panes-'+kind} style={{gridTemplateColumns:columns}}>
-      <div className="workspace-pane original-pane">{original}</div>
-      {handle(0,'调整原文栏宽度')}
-      <div className="workspace-pane annotation-pane">{annotations}</div>
-      {kind==='graph' && <>{handle(1,'调整论证图栏宽度')}<div className="workspace-pane diagram-pane">{graph}</div></>}
+    {compact && <>
+      <div className="pane-tabs" role="tablist" aria-label="标注工作区">
+        {paneNames.map((name,i)=><button type="button" role="tab" key={name}
+          id={uid+'-tab-'+i} aria-controls={uid+'-pane-'+i} aria-selected={active===i}
+          tabIndex={active===i?0:-1} onKeyDown={e=>tabKey(e,i)} onClick={()=>setActive(i)}>{name}</button>)}
+      </div>
+      {active===2 && excerpt && <button type="button" className="pane-excerpt" onClick={()=>{
+        setActive(0);
+        document.getElementById(uid+'-tab-0')?.focus();
+      }}><span>{excerpt}</span>查看原文</button>}
+    </>}
+    <div ref={grid} className={'adjustable-panes panes-'+kind} style={compact?undefined:{gridTemplateColumns:columns}}>
+      <div {...panel(0)} className="workspace-pane original-pane" data-folded={folded[0]||undefined}>{toggle(0,'原文')}{original}</div>
+      {!compact && handle(0,'调整原文栏宽度')}
+      <div {...panel(1)} className="workspace-pane annotation-pane" data-folded={folded[1]||undefined}>{toggle(1,'要素与关系')}{annotations}</div>
+      {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} className="workspace-pane diagram-pane">{graph}</div></>}
     </div>
   </div>;
 }
-export function AdjustableWorkspace({original,annotations,graph,cut=false}) {
+export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} kind={kind} original={original} annotations={annotations} graph={graph}/>;
+  return <Workspace key={kind} kind={kind} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

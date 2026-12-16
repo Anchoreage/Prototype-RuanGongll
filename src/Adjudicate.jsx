@@ -4,6 +4,7 @@ import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
 import {adoptReviewRow} from './reviewComparison';
 import {validateRelations} from './annotationRules';
+import Icon from './Icon';
 import './adjudicate.css';
 
 const letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
@@ -18,6 +19,7 @@ export default function Adjudicate({item,user,act,busy}) {
   const [expertOpinion,setExpertOpinion]=useState('');
   const [reason,setReason]=useState('');
   const [targets,setTargets]=useState([]);
+  const [returnReason,setReturnReason]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const top=useRef(null),editor=useRef(null),opinion=useRef(null);
@@ -103,14 +105,16 @@ export default function Adjudicate({item,user,act,busy}) {
           <details><summary>核对版本 {name(id)} 的论证图</summary>
             <Figures props={v.props} rels={v.rels} guide={item.guide}/></details>
           <div className="case-actions">
-            <button type="button" className={'button'+(chosen===id?' primary':'')} aria-pressed={chosen===id}
-              onClick={()=>choose(id)}>采用版本 {name(id)}</button>
-            <button className="case-link" type="button" onClick={()=>replace(v)}>以此版本重标</button>
+            <button type="button" className={'button rv-adopt'+(chosen===id?' primary':'')} aria-pressed={chosen===id}
+              onClick={()=>choose(id)}>
+              <Icon name={chosen===id?'check':'judge'} size={16}/>采用版本 {name(id)}
+            </button>
+            <button className="button" type="button" onClick={()=>replace(v)}>以此版本重标</button>
           </div>
         </div>;
       })}
     </div>
-    <div className="rv-line">
+    <div className="rv-line rv-restart">
       <div className="case-actions">
         <button type="button" className="button" onClick={()=>replace()}>从空白版本重标</button>
         {draft && !editing && <button className="button" type="button" onClick={()=>choose('custom')}>继续编辑重标稿</button>}
@@ -130,31 +134,44 @@ export default function Adjudicate({item,user,act,busy}) {
             setTargets(e.target.checked?[...returning,id]:returning.filter(x=>x!==id));feedback();markDirty();
           }}/>退回标注员 {name(id)} 的关系稿</label>)}
       </div>
-      {returning.length>0 && <p className="rv-note">退回意见将发送给勾选的标注员，其余提交保持锁定。</p>}
+      {returning.length>0 && <label className="rv-return-reason">裁定理由（退回意见）
+        <textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={returnReason}
+          placeholder="写明需要修改的关系及理由" onChange={e=>setReturnReason(e.target.value)}/>
+      </label>}
+      <div className="rv-line">
+        <p className="rv-note" aria-live="polite">{returning.length
+          ? '将退回 '+returning.length+' 份关系稿，其余提交保持锁定。取消勾选可继续定稿。'
+          : '勾选需修改的关系稿并填写退回意见，再提交反馈。'}</p>
+        <button type="button" className={'button'+(returning.length?' primary':'')}
+          disabled={!returning.length || !returnReason.trim()}
+          onClick={()=>act('return-annotations',{targets:returning,reason:returnReason})}>退回关系并反馈</button>
+      </div>
     </fieldset>
-    <div className="rv-opinions">
+    {!returning.length && <div className="rv-opinions">
       <label>裁定理由<textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={reason}
-        placeholder={returning.length?'写明需要修改的关系及理由':'说明采纳、修订或重标的依据'} onChange={e=>setReason(e.target.value)}/></label>
-      {!returning.length && <label>专家复核意见（选填，随定稿导出）<textarea rows={3} maxLength={5000}
-        value={expertOpinion} onChange={e=>setExpertOpinion(e.target.value)}/></label>}
-    </div>
+        placeholder="说明采纳、修订或重标的依据" onChange={e=>setReason(e.target.value)}/></label>
+      <label>专家复核意见（选填，随定稿导出）<textarea rows={3} maxLength={5000}
+        value={expertOpinion} onChange={e=>setExpertOpinion(e.target.value)}/></label>
+    </div>}
     <div className="rv-footer">
       {error && <p className="case-error" role="alert">{error}</p>}
       <div className="rv-line">
         <div className="case-actions">
           <strong>{returning.length?'退回 '+returning.length+' 份':sourceLabel}</strong>
           {notice && <span role="status">{notice}</span>}
-          {last && <button type="button" className="case-link" onClick={undo}>撤销上次采纳</button>}
-          {editing && <button type="button" className="case-link"
+          {last && <button type="button" className="button" onClick={undo}>撤销上次采纳</button>}
+          {editing && <button type="button" className="button"
             onClick={()=>editor.current?.scrollIntoView({block:'start'})}>查看重标稿</button>}
         </div>
         <div className="case-actions">
-          {right && <button className="case-link" type="button" onClick={()=>top.current.scrollIntoView({block:'start'})}>返回对照</button>}
-          {!reason.trim() && <button type="button" className="case-link" onClick={()=>opinion.current.focus()}>填写裁定理由</button>}
-          {returning.length>0 && <button type="button" className="button" disabled={busy||!reason.trim()}
-            onClick={()=>act('return-annotations',{targets:returning,reason})}>退回关系并反馈</button>}
-          <button type="button" className="button primary" disabled={busy||!!returning.length||(!chosen&&!editing)||!reason.trim()}
-            onClick={submit}>确认定稿并锁定</button>
+          {right && <button className="button" type="button" onClick={()=>top.current.scrollIntoView({block:'start'})}>返回对照</button>}
+          {returning.length>0
+            ? <button type="button" className="button" onClick={()=>opinion.current.focus()}>查看退回意见</button>
+            : <>
+              {!reason.trim() && <button type="button" className="button" onClick={()=>opinion.current.focus()}>填写裁定理由</button>}
+              <button type="button" className="button primary" disabled={busy||(!chosen&&!editing)||!reason.trim()}
+                onClick={submit}>确认定稿并锁定</button>
+            </>}
         </div>
       </div>
     </div>

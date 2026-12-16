@@ -1,0 +1,232 @@
+.theme-toggle.is-legaltech {
+  color:#0F172A;background:#FFFFFF;border-color:#CBD5E1;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(15,23,42,.05);
+}
+.theme-toggle.is-legaltech:hover {
+  background:#F8FAFC;border-color:#53657a;color:#0F172A;
+  box-shadow:0 2px 6px rgba(15,23,42,.07);
+}
+
+/* ==========================================================================
+   「现代法科」全局主题 (Linear Light / Notion 质感 + 真实荧光笔与纸张肌理)
+   ========================================================================== */
+html[data-theme="legaltech"] {
+  --paper:#F8FAFC;
+  --paper-warm:#FCFBF7;
+  --surface:#FFFFFF;
+  --subtle:#F1F5F9;
+  --ink:#0F172A;
+  --muted:#4b5d74;
+  --brand:var(--lt-navy);
+  --accent:var(--lt-navy);
+  --graph-wire:var(--lt-navy);
+  --success:#135d72;
+  --success-bg:#dff3fa;
+  --edit-bg:#e4edff;
+  --edit-ink:#294e89;
+  --doc-paper:var(--paper-warm);
+  --doc-font:var(--serif);
+  --tone-sf:var(--lt-entity-fg);
+  --tone-sm:var(--lt-oblig-fg);
+  --tone-gf:var(--lt-cond-fg);
+  --tone-gm:var(--lt-conseq-fg);
+  --backdrop:rgb(15 30 54 / .34);
+  --accent-line:#617e9f;
+  --status-active:#1359b2;
+  --status-done:#5742a1;
+  --disabled-bg:#edf1f6;
+  --disabled-ink:#526075;
+  --green-soft:#e5effd;
+  --on-accent:#FFFFFF;
+  --border:#E2E8F0;
+  --rule:#587095;
+  --amber:#92400E;
+  --red:#991B1B;
+  --radius:9px;
+  --ui-font:"Inter","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;
+  --serif:"Noto Serif SC","Songti SC","STSong",SimSun,serif;
+  --lt-navy:#1E3A5F;
+  --lt-paper-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+  --lt-entity-bg:#DBEAFE;--lt-entity-fg:#1E3A8A;
+  --lt-oblig-bg:#FEE2E2;--lt-oblig-fg:#991B1B;
+  --lt-cond-bg:#FEF3C7;--lt-cond-fg:#92400E;
+  --lt-conseq-bg:#EDE9FE;--lt-conseq-fg:#5B21B6;
+  background:var(--paper);color:var(--ink);
+  font-family:var(--ui-font);
+  accent-color:var(--lt-navy);
+}
+html[data-theme="legaltech"] body {
+  background:
+    radial-gradient(ellipse 72% 36% at 54% -6%,rgba(219,234,254,.46),transparent 70%),
+    radial-gradient(circle,rgba(15,23,42,.09) 1px,transparent 1px) 0 0 / 24px 24px,
+    var(--paper);
+  color:var(--ink);
+}
+html[data-theme="legaltech"] :focus-visible { outline:2px solid var(--lt-navy);outline-offset:2px }
+
+/* Shell: Rail & Top Bar */
+html[data-theme="legaltech"] .studio-rail {
+  background:#FFFFFF;border-right:1px solid #E2E8F0;
+  box-shadow:1px 0 0 rgba(15,23,42,.02);
+}
+html[data-theme="legaltech"] .rail-brand {
+  font-family:var(--ui-font);font-weight:700;letter-spacing:-.02em;color:#0F172A;
+}
+html[data-theme="legaltech"] .rail-brand svg { color:var(--lt-navy) }
+html[data-theme="legaltech"] .rail-inner section h2 {
+  font-size:11px;font-weight:600;letter-spacing:.06em;color:#53657a;
+}
+html[data-theme="legaltech"] .rail-inner nav button {
+  color:#334155;border-radius:8px;font-weight:500;
+  transition:background-color .16s,color .16s,transform .16s;
+}
+html[data-theme="legaltech"] .rail-inner nav button:hover {
+  background:#F1F5F9;color:#0F172A;transform:translateX(2px);
+}
+html[data-theme="legaltech"] .rail-inner nav button[aria-current] {
+  background:#EAF2FE;color:var(--brand);font-weight:650;transform:none;
+  box-shadow:inset 3px 0 var(--brand);
+}
+html[data-theme="legaltech"] .rail-person svg:first-child {
+  background:#F1F5F9;color:#1E3A5F;
+}
+html[data-theme="legaltech"] .studio-bar {
+  background:#FFFFFF;
+  border-bottom:1px solid #E2E8F0;position:sticky;top:0;z-index:20;
+  box-shadow:0 1px 3px rgba(15,23,42,.03);
+}
+html[data-theme="legaltech"] .studio-crumb { font-weight:500;color:#0F172A }
+html[data-theme="legaltech"] .studio-crumb span { color:#53657a }
+
+/* Buttons, Panels & Inputs (Linear / Craft Tactile Surfaces) */
+html[data-theme="legaltech"] :where(.panel,.case-subpanel,.dialog,.navigation-sheet) {
+  background:#FFFFFF;border:1px solid #E2E8F0;border-radius:11px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(15,23,42,.04),0 6px 18px -12px rgba(15,23,42,.09);
+}
+html[data-theme="legaltech"] .button {
+  background:linear-gradient(180deg,#FFFFFF 0%,#F8FAFC 100%);
+  color:#0F172A;border:1px solid #CBD5E1;border-radius:8px;
+  font-weight:500;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 1px 2px rgba(15,23,42,.04);
+  transition:background-color .16s,border-color .16s,box-shadow .16s,transform .14s;
+}
+html[data-theme="legaltech"] .button:hover:not(:disabled) {
+  background:#FFFFFF;border-color:#53657a;color:#0F172A;
+  box-shadow:0 3px 10px -3px rgba(15,23,42,.1);transform:translateY(-1px);
+}
+html[data-theme="legaltech"] .button:active:not(:disabled) {
+  transform:translateY(0) scale(.985);
+}
+html[data-theme="legaltech"] .button.primary {
+  background:linear-gradient(180deg,#244673,var(--brand));
+  color:var(--on-accent);border-color:var(--brand);font-weight:600;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 6px rgba(15,23,42,.18);
+}
+html[data-theme="legaltech"] .button.primary:hover:not(:disabled) {
+  color:var(--on-accent);background:linear-gradient(180deg,#2f598d,#233f69);
+  border-color:#1E3A5F;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 16px -4px rgba(15,23,42,.26);
+}
+html[data-theme="legaltech"] :where(.link-action,.text-button,.case-link) {
+  color:#1E3A5F;font-weight:600;
+}
+html[data-theme="legaltech"] :where(.plain-action,.link-action,.text-button):hover:not(:disabled) {
+  background:#F1F5F9;color:#0F172A;
+}
+html[data-theme="legaltech"] :where(input,select,textarea:not(.case-source)) {
+  background:#FFFFFF;border:1px solid #CBD5E1;border-radius:7px;color:#0F172A;
+  transition:border-color .15s,box-shadow .15s;
+}
+html[data-theme="legaltech"] :where(input,select,textarea:not(.case-source)):focus {
+  border-color:#1E3A5F;box-shadow:0 0 0 3px rgba(30,58,95,.12);
+}
+
+/* ==========================================================================
+   Authentic Legal Paper & Chisel-Tip Highlighter Ink in Real Workbench
+   ========================================================================== */
+html[data-theme="legaltech"] .case-content,
+html[data-theme="legaltech"] .marked-original .marked-prose {
+  color:#0F172A;
+  background-color:var(--doc-paper);
+  background-image:var(--lt-paper-grain);
+  font-family:var(--doc-font);
+}
+html[data-theme="legaltech"] .case-content mark {
+  padding:2px 5px 1px;margin:0 1px;
+  border-radius:5px 2px 6px 3px / 3px 5px 2px 6px;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;
+  transition:box-shadow .18s,filter .18s,background-position .24s;
+}
+html[data-theme="legaltech"] .case-content mark.mark-SF {
+  color:#1E3A8A;
+  background:linear-gradient(103deg,rgba(147,197,253,.42) 0%,rgba(219,234,254,.92) 7%,rgba(191,219,254,.72) 92%,rgba(147,197,253,.48) 100%);
+  box-shadow:inset 0 -2px 0 rgba(59,130,246,.32);
+}
+html[data-theme="legaltech"] .case-content mark.mark-SM {
+  color:#991B1B;
+  background:linear-gradient(103deg,rgba(252,165,165,.40) 0%,rgba(254,226,226,.94) 7%,rgba(254,202,202,.72) 92%,rgba(252,165,165,.46) 100%);
+  box-shadow:inset 0 -2px 0 rgba(239,68,68,.30);
+}
+html[data-theme="legaltech"] .case-content mark.mark-GF {
+  color:#92400E;
+  background:linear-gradient(103deg,rgba(252,211,77,.46) 0%,rgba(254,243,199,.95) 7%,rgba(253,230,138,.74) 92%,rgba(252,211,77,.52) 100%);
+  box-shadow:inset 0 -2px 0 rgba(217,119,6,.30);
+}
+html[data-theme="legaltech"] .case-content mark.mark-GM {
+  color:#5B21B6;
+  background:linear-gradient(103deg,rgba(196,181,253,.42) 0%,rgba(237,233,254,.95) 7%,rgba(221,214,254,.76) 92%,rgba(196,181,253,.50) 100%);
+  box-shadow:inset 0 -2px 0 rgba(124,58,237,.30);
+}
+html[data-theme="legaltech"] .case-content mark.selected {
+  box-shadow:0 0 0 2px #0F172A,0 2px 8px rgba(15,23,42,.12);
+}
+
+html[data-theme="legaltech"] .prop-number.type-SF,
+html[data-theme="legaltech"] .tag.type-SF { background:var(--lt-entity-bg);color:var(--lt-entity-fg);border-radius:5px }
+html[data-theme="legaltech"] .prop-number.type-SM,
+html[data-theme="legaltech"] .tag.type-SM { background:var(--lt-oblig-bg);color:var(--lt-oblig-fg);border-radius:5px }
+html[data-theme="legaltech"] .prop-number.type-GF,
+html[data-theme="legaltech"] .tag.type-GF { background:var(--lt-cond-bg);color:var(--lt-cond-fg);border-radius:5px }
+html[data-theme="legaltech"] .prop-number.type-GM,
+html[data-theme="legaltech"] .tag.type-GM { background:var(--lt-conseq-bg);color:var(--lt-conseq-fg);border-radius:5px }
+
+/* The margin rule stays in the numbering gutter when a reader resizes the pane. */
+html[data-theme="legaltech"] .version-editor .marked-original .marked-prose {
+  padding-left:3.3em;
+  background-image:linear-gradient(to right,transparent 2.85em,#b652453d 2.85em calc(2.85em + 1px),transparent calc(2.85em + 1px)),var(--lt-paper-grain);
+}
+html[data-theme="legaltech"] .version-editor .marked-prose mark[role=button] {
+  background:none;color:var(--ink);border-radius:3px;
+  box-shadow:0 1px rgb(75 93 116 / .11);
+}
+html[data-theme="legaltech"] .version-editor .marked-prose mark[role=button]::before {
+  right:calc(100% + .96em);color:var(--type-ink,var(--muted));font-weight:600;
+}
+html[data-theme="legaltech"] .version-editor .marked-prose mark:is(:hover,[data-related],[aria-current]) {
+  background:linear-gradient(104deg,transparent, var(--type-soft,var(--green-soft)) 5% 94%,transparent) left 65% / 100% 92% no-repeat;
+  box-shadow:inset 0 -1px var(--type-ink,var(--accent-line));
+}
+html[data-theme="legaltech"] .version-editor .marked-prose mark[aria-current] {
+  box-shadow:inset 3px 0 var(--type-ink,var(--accent)),inset 0 -1px var(--type-ink,var(--accent));
+}
+html[data-theme="legaltech"] .marked-field { background:var(--doc-paper) var(--lt-paper-grain) }
+html[data-theme="legaltech"] .overview-numbers strong {
+  font-family:var(--ui-font);font-weight:700;font-variant-numeric:tabular-nums;color:#0F172A;
+}
+
+/* LectureRoom in Legal-Tech Light */
+html[data-theme="legaltech"] dialog.lesson {
+  --sheet:#F8FAFC;--edge:#516a89;--strong:var(--brand);--inverse:#FFFFFF;--read:var(--ui-font);
+  --dot:rgba(15,23,42,.12);
+}
+html[data-theme="legaltech"] .lesson-head,
+html[data-theme="legaltech"] .lesson-footer { background:#FFFFFF }
+html[data-theme="legaltech"] .lesson-statement,
+html[data-theme="legaltech"] .lesson .lesson-guess {
+  background-color:var(--paper-warm);background-image:var(--lt-paper-grain);
+  border:1px solid #CBD5E1;box-shadow:0 3px 12px rgba(15,23,42,.05);
+}
+html[data-theme="legaltech"] .lesson-output .lesson-statement {
+  border:2px solid #1E3A5F;box-shadow:0 12px 28px -8px rgba(15,23,42,.12);
+}
+html[data-theme="legaltech"] .lesson-proof[data-shown=true] .lesson-output::after { display:none }

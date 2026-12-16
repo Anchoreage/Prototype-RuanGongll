@@ -1,4 +1,5 @@
 import {GuideRules} from './GuideLibrary';
+import {makeId} from './makeId.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {useCanLeave,useUnsavedChanges} from './SharedUI';
 import {Pages,Status} from './TeachingUI';
@@ -29,7 +30,7 @@ function AttemptEditor({record,busy,save}) {
     // moved but still owns its stable ID and all relation references.
     const ids=new Set(version.props.map(p=>p.id));
     for (const prop of next.props) if (ids.has(prop.id) && !version.props.includes(prop)) {
-      prop.id='unit-'+crypto.randomUUID();
+      prop.id='unit-'+makeId();
     }
     const problem=validateRelations(next.props,next.rels,{guide:standard.guide});
     if(problem){
@@ -136,12 +137,12 @@ function Assignment({id,token,onExit,onBack}) {
   </div>;
 }
 
-function TaskList({title,items,onOpen,empty}) {
+function TaskList({title,items,onOpen}) {
   const [page,setPage]=useState(1);
   const info=pageOf(items,page);
   return <section className="panel case-box">
     <div className="case-bar"><h2>{title}</h2><small>共 {info.total} 项</small></div>
-    {info.total ? <div className="teaching-table"><table aria-label={title}>
+    <div className="teaching-table"><table aria-label={title}>
       <thead><tr>{['任务名称','教师','标准版本','状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
       <tbody>{info.items.map(s=><tr key={s.id}>
         <td><div className="teach-title"><Icon name="file" size={17}/><div><b>{s.title}</b>
@@ -153,7 +154,7 @@ function TaskList({title,items,onOpen,empty}) {
           {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>
         </button></td>
       </tr>)}</tbody>
-    </table></div> : <p className="teach-empty">{empty}</p>}
+    </table></div>
     <Pages name={title} info={info} onPage={setPage}/>
   </section>;
 }
@@ -192,12 +193,22 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome}) {
     <div className="page-heading"><h1>教学任务</h1>
       <div className="case-actions">
         <button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button>
-        {user?.canCreate && <button className="button primary" onClick={()=>setManage(true)}><Icon name="book"/>管理教学样例</button>}
+        {user?.canCreate && standards.length>0 && <button className="button primary" onClick={()=>setManage(true)}><Icon name="book"/>管理教学样例</button>}
       </div>
     </div>
     {error && <p className="case-error" role="alert">{error}</p>}
     {busy && <p role="status">正在读取教学任务…</p>}
-    {user && <div className="case-detail">
+    {user && !standards.length && !busy && !error && <section className="panel case-box teach-start">
+      <h2>{user.canCreate?'准备第一份教学任务':'暂无可领取的作业'}</h2>
+      {user.canCreate
+        ? <p>从内置案例或本地文书建立样例，核校并发布标准答案后，即可在“任务分派与进度”中选择学生。</p>
+        : <p>教师分派的作业和公开任务都会出现在这里。等待分派时，可以先用示例熟悉切割与标注。</p>}
+      <div className="case-actions">
+        {user.canCreate && <button className="button primary" onClick={()=>setManage(true)}><Icon name="book"/>管理教学样例</button>}
+        <a href="#work" className={'button'+(user.canCreate?'':' primary')}>去独立练习<Icon name="arrow" size={16}/></a>
+      </div>
+    </section>}
+    {user && standards.length>0 && <div className="case-detail">
       <div className="teach-controls">
         <div className="teach-switch" role="group" aria-label="按作业进度筛选">
           {tabs.map(k=><button key={k} type="button" aria-pressed={filter===k} onClick={()=>setFilter(k)}>
@@ -210,9 +221,8 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome}) {
         <div className="case-bar"><p>没有符合筛选条件的任务。</p>
           <button className="button" onClick={()=>{setTerm('');setFilter('');}}>清空筛选</button></div>
       </div>}
-      {(!searching || !!assigned.length) && <TaskList key={'mine'+key} title="分派给我的作业" items={assigned} onOpen={setId} empty="暂无指派给你的作业。"/>}
-      {(!searching || !!open.length) && <TaskList key={'open'+key} title="公开教学任务" items={open} onOpen={setId}
-        empty={user.canCreate?'在“案件管理”中核对已定稿的案件，即可发布公开练习。':'暂无公开任务。'}/>}
+      {!!assigned.length && <TaskList key={'mine'+key} title="分派给我的作业" items={assigned} onOpen={setId}/>}
+      {!!open.length && <TaskList key={'open'+key} title="公开教学任务" items={open} onOpen={setId}/>}
       {!!blocked.length && <TaskList key={'blocked'+key} title="仅供查看" items={blocked} onOpen={setId}/>}
     </div>}
   </>;

@@ -34,7 +34,7 @@ async function markFact(p,span) {
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('学习练习验收'),'cases');
-  await p.getByRole('heading',{name:'我的案件'}).waitFor();
+  await p.getByRole('heading',{name:'案件管理'}).waitFor();
   await button(p,'独立练习').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   const start=button(p,'开始试标');
@@ -70,7 +70,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
 
   // A semantic edit invalidates all three checks, even when both labels
   // stay unchanged. The two selected sentences form S(p7, p8) in the key.
+  assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'true');
   await button(p,'关系构建').click();
+  assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'false');
+  assert.equal(await button(p,'关系构建').getAttribute('aria-pressed'),'true');
   const assistant=p.locator('.assistant-panel');
   await field(assistant,'关系类型').selectOption('S');
   await assistant.getByRole('radio',{name:/^p1 ·/}).check();

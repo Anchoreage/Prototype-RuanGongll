@@ -59,7 +59,10 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await captureEvidence(editor,'图上改关系');
   await captureEvidence(p.locator('.panes-graph'),'原文标注图示三栏');
   await button(p,'保存标注草稿').click();await p.getByText('标注草稿已保存。',{exact:true}).waitFor();
-  await p.reload();await p.locator('[data-open-case]').click();
+  const detailURL=p.url();
+  await p.reload();
+  await button(p,'返回案件列表').waitFor();
+  assert.equal(p.url(),detailURL);
   await button(p,'关系 1').click();
   await p.locator('.case-list code').filter({hasText:'S(p7, p8)'}).waitFor();
   assert.equal(await node('r1').getAttribute('data-node-id'),id);

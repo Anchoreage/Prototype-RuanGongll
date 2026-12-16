@@ -11,8 +11,6 @@ export default function ArgumentGraph({props,rels,onSelect,selected}) {
       node.setAttribute('tabindex','0');
       node.setAttribute('aria-label','定位命题 '+node.textContent);
       node.setAttribute('aria-pressed',String(active));
-      node.style.cursor='pointer';
-      node.querySelector('rect').setAttribute('fill',active?'#e4eee9':'white');
     }
   },[figures,selected]);
 

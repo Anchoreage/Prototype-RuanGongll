@@ -1,4 +1,4 @@
-.case-ui { --case-quiet:#52675e; color:#24332f; }
+.case-ui { --case-quiet:var(--muted); color:var(--ink); }
 .case-ui .case-box { padding:clamp(16px,2vw,28px); display:grid; gap:16px; }
 .case-ui .case-detail { display:grid; gap:13px; }
 .case-ui h2,.case-ui h3 { line-height:1.5; }
@@ -9,7 +9,7 @@
 .case-ui label { display:grid; gap:6px; font-weight:500; min-width:0; }
 .case-ui label input,.case-ui label select,.case-ui label textarea { width:100%; font-weight:400; }
 .case-ui label select { min-height:38px; }
-.case-ui .case-source,.case-ui .case-original { font-family:var(--serif); line-height:1.9; font-size:16px; white-space:pre-wrap; }
+.case-ui .case-source,.case-ui .case-original { font-family:var(--ui-font); line-height:1.9; font-size:16px; white-space:pre-wrap; }
 .case-ui .case-auth { max-width:510px; }
 .case-ui .case-columns,.case-ui .case-people { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:16px; }
 .case-ui .case-people { grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr)); }
@@ -18,11 +18,11 @@
 .case-ui .case-hint,.case-ui small { color:var(--case-quiet); font-size:12px; }
 .case-ui .case-file { display:inline-flex; position:relative; overflow:hidden; cursor:pointer; }
 .case-ui .case-file input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
-.case-ui .case-file:focus-within { outline:2px solid #608a7a; outline-offset:3px; }
+.case-ui .case-file:focus-within { outline:2px solid var(--green); outline-offset:3px; }
 .case-ui .case-error,.case-ui .case-warning,.case-ui .case-success { border-radius:4px; padding:9px 13px; overflow-wrap:anywhere; }
 .case-ui .case-error { color:#822727; background:#fff0ed; }
-.case-ui .case-warning { color:#7b4e14; background:#fcf5e8; }
-.case-ui .case-success { color:#24513c; background:#e7f3eb; }
+.case-ui .case-warning { color:var(--edit-ink); background:var(--edit-bg); }
+.case-ui .case-success { color:var(--success); background:var(--success-bg); }
 .case-ui .case-subpanel { border:1px solid var(--border); border-radius:5px; padding:14px; display:grid; gap:12px; }
 .case-ui .case-stages,.case-ui .case-list { list-style:none; padding:0; margin:0; }
 .case-ui .case-stages { display:flex; flex-wrap:wrap; gap:4px 15px; border-bottom:1px solid var(--border); }
@@ -60,12 +60,12 @@
 .case-ui .teaching-editor { display:grid; gap:15px; padding:0; margin:0; border:0; min-width:0; }
 .case-ui .teaching-table { overflow-x:auto; margin-top:8px; }
 .case-ui .teaching-table table { width:100%; border-collapse:collapse; line-height:1.65; }
-.case-ui .teaching-table th,.case-ui .teaching-table td { padding:9px; border:1px solid var(--border); text-align:left; vertical-align:top; overflow-wrap:anywhere; }
-.case-ui .teaching-table thead { background:#f1f6f3; }
+.case-ui .teaching-table th,.case-ui .teaching-table td { padding:9px 12px; border:0; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; overflow-wrap:anywhere; }
+.case-ui .teaching-table thead { background:var(--subtle); }
 .case-ui .teaching-table tbody th { width:7em; font-weight:500; white-space:nowrap; }
-.case-ui .teaching-status { color:#7d4515; }
-.case-ui .teaching-status.correct { color:#29553f; }
-.case-ui .teaching-status.missing,.case-ui .teaching-status.extra { color:#8d3539; }
+.case-ui .teaching-status { color:var(--edit-ink); }
+.case-ui .teaching-status.correct { color:var(--success); }
+.case-ui .teaching-status.missing,.case-ui .teaching-status.extra { color:var(--red); }
 .case-ui .teaching-picks { min-width:0; border:1px solid var(--border); border-radius:4px; margin:0; padding:6px 12px 10px; }
 .case-ui .teaching-picks legend { font-weight:600; padding:0 4px; }
 .case-ui .teaching-picks>div { max-height:18rem; overflow:auto; }
@@ -75,5 +75,5 @@
 .case-ui .case-comparison thead th:first-child { width:46%; }
 .case-ui .case-comparison { max-height:30rem; overflow:auto; }
 .case-ui .case-comparison thead { position:sticky; top:0; }
-.case-ui mark { background:#ffedc8; color:#63400e; border-radius:3px; }
+.case-ui mark { background:var(--edit-bg); color:var(--edit-ink); border-radius:min(3px,var(--radius)); }
 .case-ui .teaching-lock { display:block; min-width:0; margin:0; padding:0; border:0; }

@@ -1,4 +1,4 @@
-"""Package tracked sources and the current Vite build for offline presentation."""
+"""Package current course sources and the Vite build for offline presentation."""
 from pathlib import Path
 from subprocess import check_output
 from tempfile import NamedTemporaryFile
@@ -6,9 +6,25 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = Path("deliverables/法律论证标注系统项目原型.zip")
-tracked = check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-sources = {Path(name) for name in tracked if name and not name.startswith("dist/")}
-sources.discard(TARGET)
+
+
+def git_files(*args):
+    output = check_output(["git", "ls-files", "-z", *args], cwd=ROOT)
+    return {Path(name) for name in output.decode().split("\0") if name}
+
+
+# Include pending frontend changes, but never sweep private working files,
+# previous releases or the separate UI archive into a course submission.
+fonts = {Path("public/fonts/jetbrains-mono-latin-500-normal.woff2"), Path("public/fonts/OFL-JetBrainsMono.txt")}
+tracked = git_files("--cached")
+pending = git_files("--others", "--exclude-standard", "--", "src", "tests", "tools/acceptance",
+                    "eslint.config.js", "docs/验收截图")
+sources = {
+    path for path in tracked | pending | fonts
+    if path.parts[0] not in {"archive", "dist"} and path != TARGET
+    and (path in tracked or path in fonts or path.suffix in {".js", ".jsx", ".css", ".mjs", ".png"})
+    and (ROOT / path).is_file() and not (ROOT / path).is_symlink()
+}
 build = ROOT / "dist"
 if not (build / "index.html").is_file():
     raise SystemExit("请先执行 npm run build。")

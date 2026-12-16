@@ -1,8 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {caseRequest, STAGES} from './CaseApi';
+import LectureLaunch from './LectureLaunch';
 import CaseCut from './CaseCut';
 import Icon from './Icon';
-import {EditionBrand,StyleTrigger} from './Appearance';
 import {useUnsavedChanges} from './SharedUI';
 import {CaseControls} from './CaseControls';
 import CaseMembers from './CaseMembers';
@@ -25,7 +25,8 @@ function FinalCase({item, user, busy, onDownload}) {
   const referenceError=useMemo(()=>item.reference ? validateCaseReference(item.reference) : null,[item.reference]);
   const choice=result.choice==='accept' ? '采用标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(result.sourceUserId))+' 的版本' : '裁定者重新标注';
   return <section className="panel case-box">
-    <h2>定稿与导出</h2>
+    <div className="case-bar"><h2>定稿与导出</h2>
+      {!!result.rels.length && <LectureLaunch lesson={{stored:true,title:item.title,props:result.props,rels:result.rels,text:item.text,guide:item.guide}}/>}</div>
     <p className="case-hint">定稿已锁定。如需重标，请回导成果包并创建新案件。</p>
     <dl className="case-meta"><dt>裁定者</dt><dd>{result.reviewerName}</dd><dt>裁定时间</dt><dd>{new Date(result.at).toLocaleString('zh-CN')}</dd>
       <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
@@ -132,11 +133,6 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
       throw Error('文件已生成，下载记录保存失败。'+e.message);
     }
   });
-  function leave(next) {
-    if(!allowBack())return;
-    if(next===onNext)run(next);
-    else next();
-  }
   const role=item && (item.reviewerIds.includes(user.id)?'裁定者':item.annotatorIds.includes(user.id)?'标注员 '+String.fromCharCode(65+item.annotatorIds.indexOf(user.id)):'创建者');
   const position=Object.keys(STAGES).indexOf(item?.stage);
   const saved=item && ['cut','elements','annotate'].includes(item.stage) && draftFor(item,user.id,item.stage);
@@ -148,28 +144,28 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
   }
   return <div className="case-detail case-focus">
     <header className="case-focus-bar">
-      <EditionBrand/>
-      <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={()=>leave(onBack)}><Icon name="back"/>返回</button>
+      <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={onBack}><Icon name="back"/><span>返回</span></button>
       {item && <>
         <h1 title={item.title}>{item.title}</h1>
         <strong>{STAGES[item.stage]}</strong>
         <button className="plain-action focus-info" aria-label="案件信息" aria-expanded={info} title="指南、参与人及历次审查记录"
-          onClick={()=>setInfo(!info)}>{!item.reviewerIds.length && item.creatorId===user.id?'补派裁定者':'案件信息'} · 指南 {item.guide.version}<Icon name="chevron" size={15}/></button>
+          onClick={()=>setInfo(!info)}>{!item.reviewerIds.length && item.creatorId===user.id?'补派裁定者':'案件信息'}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
       </>}
-      <div className="case-actions focus-controls">
-        <StyleTrigger compact/>
-        <button className="plain-action" title="刷新案件" aria-label="刷新案件" disabled={busy||!!conflict} onClick={reload}><Icon name="refresh"/></button>
-        {onNext && <button className="plain-action" disabled={busy||!!conflict} onClick={()=>leave(onNext)}>下一条<Icon name="arrow" size={16}/></button>}
+      <div className="focus-commands">
+        <div className="case-actions focus-controls">
+          <button className="plain-action" title="刷新案件" aria-label="刷新案件" disabled={busy||!!conflict} onClick={reload}><Icon name="refresh"/></button>
+          {onNext && <button className="plain-action focus-next" aria-label="下一条" title="下一条" disabled={busy||!!conflict} onClick={()=>{if(allowBack())run(onNext);}}><span>下一条</span><Icon name="arrow" size={16}/></button>}
+        </div>
+        {item && <>
+          {conflict ? <span className="save-state dirty">版本冲突</span> : editing ? <span className="save-state dirty">未保存</span>
+            : saved && !saved.submitted ? <span className="save-state"><Icon name="check"/>已保存</span> : null}
+          <div className="case-actions focus-actions" ref={setTarget}/>
+        </>}
       </div>
-      {item && <>
-        {conflict ? <span className="save-state dirty">版本冲突</span> : editing ? <span className="save-state dirty">未保存</span>
-          : saved && !saved.submitted ? <span className="save-state"><Icon name="check"/>已保存</span> : null}
-        <div className="case-actions focus-actions" ref={setTarget}/>
-      </>}
     </header>
     {item && <ol className="workflow-steps" aria-label="案件阶段">{Object.entries(STAGES).map(([key,label],i)=>
-      <li key={key} className={i<position?'complete':''} aria-current={key===item.stage?'step':undefined}>
-        <b>{i<position?<Icon name="check"/>:i+1}</b>{label}
+      <li key={key} aria-label={label} className={i<position?'complete':''} aria-current={key===item.stage?'step':undefined}>
+        <b>{i<position?<Icon name="check"/>:i+1}</b><span>{label}</span>
       </li>)}</ol>}
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}

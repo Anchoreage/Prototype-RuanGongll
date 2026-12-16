@@ -51,7 +51,10 @@ for(const pages of [2,10])await runBrowserCheck(async({account,api,pageFor})=>{
   await act(teacher,'finalize',{sourceUserId:a.id,reason:'长文负载测试，仅测试坐标及输出稳定性'});
   // The case account lives in session storage. Preferences may be blocked.
   await t.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError');}}));
-  await t.reload();await t.locator('[data-open-case]').click();
+  const detailURL=t.url();
+  await t.reload();
+  await button(t,'返回案件列表').waitFor();
+  assert.equal(t.url(),detailURL);
   await t.locator('.case-figures figure').nth(pages-1).waitFor();
   const stamp=performance.now(),dl=t.waitForEvent('download');
   await button(t,'下载定稿成果包').click();

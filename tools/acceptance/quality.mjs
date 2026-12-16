@@ -9,6 +9,11 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const p=await pageFor(teacher,'cases');
   await button(p,'一致性与分歧').click();
   await p.locator('.quality-case').first().waitFor();
+  assert.equal(await p.getByText('年 / 月 / 日',{exact:true}).count(),2);
+  await field(p,'定稿起日').fill('2099-12-31');
+  await p.getByText('没有符合筛选条件的案件。').waitFor();
+  assert.equal(await p.getByText('年 / 月 / 日',{exact:true}).count(),1);
+  await button(p,'清空筛选').click();
   await field(p,'分歧类型').selectOption('relations');
   await p.getByText('没有符合筛选条件的案件。').waitFor();
   await button(p,'清空筛选').click();

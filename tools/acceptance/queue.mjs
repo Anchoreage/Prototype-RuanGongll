@@ -4,6 +4,10 @@ import {runBrowserCheck,button,field,captureEvidence} from './session.mjs';
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const owner=await account('队列创建者'),a=await account('队列甲'),b=await account('队列乙'),r=await account('队列复核');
   const creator=await pageFor(owner,'cases');
+  for(const name of ['刷新列表','一致性与分歧','管理案件指南']){
+    assert.ok(await button(creator,name).evaluate(el=>getComputedStyle(el).borderStyle==='solid'),
+      name+' 应与案件管理底栏其他操作保持一致');
+  }
   await button(creator,'批量导入与分派').click();
   const files=['普通首案','普通次案','参考甲案'].map((title,i)=>({
     name:title+'.txt',mimeType:'text/plain',

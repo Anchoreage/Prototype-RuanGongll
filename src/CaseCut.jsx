@@ -9,12 +9,12 @@ export function SpanList({spans,text,onRemove,onMerge,onLocate,current}) {
       <span>{text.slice(start,end)}</span>
       <div>
         <small>[{start}, {end})</small>
-        {onLocate && <button type="button" className="case-link" onClick={()=>onLocate(index)}
+        {onLocate && <button type="button" className="button" onClick={()=>onLocate(index)}
           aria-label={'定位片段 '+(index+1)}>定位</button>}
         {onMerge && index+1<spans.length && !text.slice(end,spans[index+1].start).trim() &&
-          <button type="button" className="case-link" onClick={()=>onMerge(index)}
+          <button type="button" className="button" onClick={()=>onMerge(index)}
             aria-label={'合并片段 '+(index+1)+' 与 '+(index+2)}>与下段合并</button>}
-        {onRemove && <button type="button" className="case-link" onClick={()=>onRemove(index)}
+        {onRemove && <button type="button" className="button span-remove" onClick={()=>onRemove(index)}
           aria-label={'移除片段 '+(index+1)}>移除</button>}
       </div>
     </li>)}</ol>;
@@ -62,7 +62,7 @@ export function SpanEditor({text,spans,onChange}) {
     onChange(spans.filter((_,i)=>i!==index));
   }
   return <AdjustableWorkspace cut original={<>
-    <SelectableText text={text} spans={spans} inputRef={ref} mirrorRef={mirror} onLocate={index=>locate(index,true)}/>
+    <SelectableText text={text} spans={spans} current={current} inputRef={ref} mirrorRef={mirror} onLocate={index=>locate(index,true)}/>
     <p className="case-hint">拖选文字或用 Shift 配合方向键。点击已标记文字可定位片段。</p>
     <button className="button" type="button" onClick={add}>加入所选片段</button>
     {error && <p className="case-error" role="alert">{error}</p>}
