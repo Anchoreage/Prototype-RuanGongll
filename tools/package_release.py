@@ -15,7 +15,15 @@ def git_files(*args):
 
 # Include pending frontend changes, but never sweep private working files,
 # previous releases or the separate UI archive into a course submission.
-fonts = {Path("public/fonts/jetbrains-mono-latin-500-normal.woff2"), Path("public/fonts/OFL-JetBrainsMono.txt")}
+fonts = {
+    Path("public/fonts/jetbrains-mono-latin-500-normal.woff2"),
+    Path("public/fonts/OFL-JetBrainsMono.txt"),
+    Path("public/fonts/barlow-condensed-latin-700-normal.woff2"),
+    Path("public/fonts/barlow-condensed-latin-800-normal.woff2"),
+    Path("public/fonts/OFL-BarlowCondensed.txt"),
+    Path("public/fonts/alimama-shuheiti-bold.woff2"),
+    Path("public/fonts/LICENSE-AlimamaShuHeiTi.txt"),
+}
 tracked = git_files("--cached")
 pending = git_files("--others", "--exclude-standard", "--", "src", "tests", "tools/acceptance",
                     "server/accounts.js", "server/userDirectory.js", "tools/demo-account.mjs", "tools/demo-data.mjs",
