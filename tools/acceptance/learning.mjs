@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
@@ -27,6 +27,8 @@ async function markFact(p,span,keyboard=false) {
   await content.dispatchEvent('mouseup');
   await content.locator('mark[data-selection-preview]').waitFor();
   assert.equal(await p.locator('.practice-fields .selected-text').textContent(),sentence);
+  assert.ok(await field(p,'要素标签').isEnabled());
+  assert.ok(await p.locator('.practice-meaning').isVisible());
   if(keyboard){
     await content.focus();
     for(const [key,label] of [['4','GM'],['3','GF'],['2','SM'],['1','SF']]){
@@ -61,6 +63,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await p.locator('.graph-panel').count(),0);
   assert.ok(await p.locator('.workbench').evaluate(el=>el.getBoundingClientRect().top<230),'投影首屏为标注留出空间');
   assert.ok(await button(p,'保存要素').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'保存要素可见');
+  assert.ok(await field(p,'要素标签').isDisabled());
+  assert.ok(await button(p,'保存要素').isDisabled());
+  assert.equal(await p.locator('.practice-keys button:disabled').count(),4);
   await markFact(p,example.props[4],true);
   await p.setViewportSize({width:390,height:844});
   const original=p.getByRole('tab',{name:'原文'});
@@ -68,13 +73,34 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await original.getAttribute('aria-selected'),'true');
   await p.getByRole('tab',{name:'要素'}).click();
   await field(p,'要素标签').waitFor();
+  assert.ok(await p.locator('.workbench').evaluate(el=>
+    el.querySelector('.practice-props').getBoundingClientRect().bottom<=
+    el.querySelector('.version-summary').getBoundingClientRect().top+1
+  ),'手机要素列表应止于底部状态栏上方');
   await p.getByRole('tab',{name:'论证图'}).click();
   await button(p,'图节点 p1').waitFor();
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.setViewportSize({width:1280,height:720});
   await original.waitFor({state:'detached'});
+  for(const span of example.props.slice(5,9))await markFact(p,span);
+  await button(p.locator('.practice-list-head'),'新建').click();
+  assert.ok(await field(p,'要素标签').isDisabled());
+  assert.equal(await p.locator('.practice-meaning').count(),0);
+  for(const [key,name] of themes){
+    await selectTheme(p,key,name);
+    const visible=await p.locator('.practice-props').evaluate(list=>{
+      const bounds=list.getBoundingClientRect();
+      return [...list.children].filter(item=>{
+        const row=item.getBoundingClientRect();
+        return row.height>0 && row.top>=bounds.top-1 && row.bottom<=Math.min(innerHeight,bounds.bottom)+1;
+      }).length;
+    });
+    assert.ok(visible>=4,name+' 投影首屏至少完整显示 4 个要素，实际 '+visible);
+  }
+  await selectTheme(p,'legaltech','现代法科');
+  await captureEvidence(p.locator('body'),'独立练习要素列表');
   await formal.click();
-  await p.getByText(/已保留试标：1 个命题、0 个关系/).waitFor();
+  await p.getByText(/已保留试标：5 个命题、0 个关系/).waitFor();
   assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
   const revise=button(p,'进入复核修订');
   assert.ok(await revise.isDisabled());
@@ -141,7 +167,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const download=await pending;
   const result=JSON.parse(await readFile(await download.path(),'utf8'));
   assert.ok(result.submitted && result.trainingConfirmedAt && result.reviewConfirmedAt);
-  assert.deepEqual(result.trialResult.props.map(x=>x.start),[example.props[4].start]);
+  assert.deepEqual(result.trialResult.props.map(x=>x.start),example.props.slice(4,9).map(x=>x.start));
   assert.deepEqual(result.props.map(x=>x.start),[example.props[6].start,example.props[7].start]);
   assert.equal(result.rels.length,1);
   console.log('PASS  投影首屏、独立试标、1–4 赋标签、窄屏页签、关系修改重置复核、Ctrl / ⌘ S 保存、提交反馈与锁定');

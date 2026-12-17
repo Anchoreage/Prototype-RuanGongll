@@ -43,6 +43,14 @@ async function jumpToSandbox(p){
     return r && r.top>=0 && r.bottom<=innerHeight;
   });
 }
+async function checkPreviewScroll(p){
+  const code=p.locator('.lt-sandbox-json pre');
+  await code.hover();
+  const top=await p.evaluate(()=>scrollY);
+  await p.mouse.wheel(0,118);
+  await p.waitForFunction(y=>scrollY>y,top);
+  assert.equal(await code.evaluate(el=>el.scrollTop),0,'滚轮应滚动页面并保留 JSON 开头');
+}
 async function checkSandbox(p,key){
   await jumpToSandbox(p);
   const panel=p.getByRole('group',{name:'裁判理由试标'});
@@ -51,7 +59,10 @@ async function checkSandbox(p,key){
   const first=prose.locator('mark').first();
   const baseline=await json();
   assert.equal(await prose.textContent(),example.text.slice(example.props[6].start,example.props[8].end));
-  assert.deepEqual(baseline.props.map(s=>s.label),['SF','SF','SM']);
+  const offset=example.props[6].start;
+  assert.deepEqual(baseline.props,example.props.slice(6,9).map(({id,label,start,end})=>({
+    id,label,start:start-offset,end:end-offset,text:example.text.slice(start,end)
+  })));
   assert.deepEqual(baseline.rels,[example.rels[3]]);
   assert.equal(await panel.locator('.lt-support code').innerText(),'S(p7, p8)');
   if(key==='avantgarde'){
@@ -91,6 +102,12 @@ async function checkSandbox(p,key){
   assert.equal((await json()).rels.length,0);
   await button(panel,'重置').click();
   const preview=p.locator('.lt-window');
+  if(key==='avantgarde'){
+    const colors=await preview.locator('mark').evaluateAll(marks=>Object.fromEntries(marks.map(mark=>[
+      mark.dataset.labelBase,getComputedStyle(mark).backgroundColor.match(/\d+/g).map(Number)
+    ])));
+    assert.ok(colors.SF[2]>colors.SF[1] && colors.GM[1]>colors.GM[2],'先锋法理分别用蓝色和青色区分 SF 和 GM');
+  }
   const rules=preview.getByRole('button',{name:/合同义务/});
   await rules.click();
   await rules.press('4');
@@ -165,13 +182,19 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       if(width===390 || width===1280)await shot(visitor,name+'首页登录'+width);
       if(key==='classic')continue;
       assert.ok(await visitor.locator('.lt-sandbox-json pre').evaluate(
-        el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight>90),'输出必须可读且没有横向截断');
+        el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1 && el.clientHeight>90),
+      'JSON 必须完整显示，无需在面板内滚动');
       const inks=await visitor.locator('.lt-tag-btn kbd').evaluateAll(keys=>
         keys.filter(el=>el.clientWidth>0 || el.getClientRects().length).map(el=>getComputedStyle(el).backgroundColor));
       assert.equal(new Set(inks).size,4,name+' '+width+'px 应保留四色键帽');
       if(width===390 || width===1280){
         await jumpToSandbox(visitor);
         await shot(visitor,name+'首页试标'+width);
+        if(width===1280)assert.ok(await visitor.locator('.lt-sandbox-json').evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return rect.top>=0 && rect.bottom<=innerHeight;
+        }),'投影画面可同时看到命题和关系');
+        await checkPreviewScroll(visitor);
         await visitor.evaluate(()=>scrollTo(0,0));
       }
     }
