@@ -169,12 +169,10 @@ export default function QualityReport({token,onExit,onBack}) {
       {!!filtered.length && <section className="panel case-box">
         <div className="case-bar"><h2>一致率概览</h2><small>更新于 {new Date(data.generatedAt).toLocaleString('zh-CN',{hour12:false})}</small></div>
         <Trend key={JSON.stringify([mode,filters])} summary={summary}/>
-        <p className="case-hint">一致率 = 2 × 匹配数 ÷ 双方条目数之和。没有有效样本时显示“—”。{mode==='peer'?'单人案件不参与同伴比较。':'仅标注员身份的案件只显示本人与定稿的对照。'}</p>
         <details><summary>统计口径与样本范围</summary>{data.methods.map(line=><p key={line}>{line}</p>)}</details>
       </section>}
     </>}
     {!!filtered.length && <section className="panel case-box quality-list"><h2>逐案核对与典型分歧</h2>
-      <p className="case-hint">展开案件查看版本与退回次数。每侧最多展示三个未匹配项。字符区间采用 UTF-16，含起点、不含终点。</p>
       {info.items.map(item=><CaseRow key={item.id+'-'+mode} item={item} mode={mode}/>)}
       <Pages name="逐案核对" info={info} onPage={setPage}/>
     </section>}

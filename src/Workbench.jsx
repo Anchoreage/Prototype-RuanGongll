@@ -1,5 +1,5 @@
 import React,{useState,useRef,useEffect} from 'react';
-import {caseForAttempt,SUBTYPES,FLOW_STAGES,numbering,validateRelations,isPropositionLabel} from './data';
+import {caseForAttempt,SUBTYPES,numbering,validateRelations,isPropositionLabel} from './data';
 import Icon from './Icon';
 import {AdjustableWorkspace} from './MarkedText';
 import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
@@ -114,6 +114,7 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
   const {props,rels,guide,submitted:locked,stage}=state;
   const {title,text:caseText}=caseForAttempt(state);
   const [selection,setSelection]=useState(null);
+  const labelDisabled=locked||!selection;
   const [active,setActive]=useState(null);
   const [label,setLabel]=useState('SF');
   const [relationFocus,setRelationFocus]=useState(null);
@@ -126,7 +127,6 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
   const sorted=[...props].sort((a,b)=>a.start-b.start);
   const format=expressionFormatter(props,rels,{stored:locked,guide});
   const structureError=locked?null:validateRelations(props,rels,{guide});
-  const currentStage=FLOW_STAGES.find(s=>s.code===stage);
   const subtypes=guide.subtypes||SUBTYPES;
   const labels=[...guide.tags,...subtypes];
   const chosen=labels.find(t=>t.code===label);
@@ -316,11 +316,9 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
               onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onKeyUp={pickText} onClick={clickText}>
               {renderCaseText(caseText,sorted,active,selection,nums,guide)}
             </div>
-            <div className="practice-selection">
-              {selection?`已选 ${selection.end-selection.start} 字 · [${selection.start}, ${selection.end})`:
-                locked?'选择标记可查看原始要素':'选中完整判断，再到要素栏标注。'}
-              {selection&&!locked&&<span>{active?'点要素可修改标签':'在要素栏选择标签'}</span>}
-            </div>
+            {selection && <div className="practice-selection">
+              {`已选 ${selection.end-selection.start} 字 · [${selection.start}, ${selection.end})`}
+            </div>}
           </section>}
           annotations={<>
             <h3>要素与关系</h3>
@@ -331,23 +329,24 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
             <div className="practice-assistant">
               {error && <p className="error" role="alert">{error}</p>}
               {tab==='proposition'?<>
-                <div className="practice-fields">
-                  <div className="selected-text">{selection?caseText.slice(selection.start,selection.end):'选中原文后，在这里标注要素。'}</div>
+                <div className="practice-fields practice-proposition">
+                  {selection?<div className="selected-text">{caseText.slice(selection.start,selection.end)}</div>
+                    :<p>{locked?'点选要素查看对应原文。':'先在原文中拖选文字，再选择标签。'}</p>}
                   <div className="practice-keys" role="group" aria-label="四类命题快捷键">
                     {LABEL_KEYS.map((code,i)=>{
                       const tag=guide.tags.find(t=>t.code===code);
                       return tag&&<button key={code} type="button" data-label-base={code} aria-pressed={base===code}
-                        disabled={locked||!selection} onClick={()=>quickLabel(code)}
+                        disabled={labelDisabled} onClick={()=>quickLabel(code)}
                         aria-keyshortcuts={String(i+1)} title={tag.name+' · 直接保存'}><kbd>{i+1}</kbd>{code}</button>;
                     })}
                   </div>
-                  <select aria-label="要素标签" value={label} disabled={locked} data-label-base={base} onChange={e=>setLabel(e.target.value)}>
+                  <select aria-label="要素标签" value={label} disabled={labelDisabled} data-label-base={base} onChange={e=>setLabel(e.target.value)}>
                     {labels.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
                   </select>
-                  <p className="practice-meaning">{chosen?.description||guide.tags.find(t=>t.code===base)?.description}</p>
-                  <button className="button primary full" disabled={locked||!selection||props.some(p=>p.id===active&&p.label===label)} onClick={()=>saveProp(label)}>
-                    <Icon name="check"/>保存要素
+                  <button className="button primary" disabled={labelDisabled||props.some(p=>p.id===active&&p.label===label)} onClick={()=>saveProp(label)}>
+                    保存要素
                   </button>
+                  {selection&&<p className="practice-meaning">{chosen?.description||guide.tags.find(t=>t.code===base)?.description}</p>}
                 </div>
                 <div className="practice-list-head"><strong>要素列表 · {sorted.length}</strong>
                   {!locked && <button className="plain-action" onClick={newProp}><Icon name="plus" size={15}/>新建</button>}
@@ -362,7 +361,6 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
                       disabled={locked} onClick={()=>deleteProp(p)}><Icon name="trash" size={15}/></button>
                   </div>)}
                 </div>
-                {!sorted.length&&<p className="practice-first">先分清事实与法律评价。合同关系的认定属于个别规范判断。</p>}
               </>:<RelationFields state={state} sorted={sorted} nums={nums} caseText={caseText} format={format}
                 draft={draft} setDraft={next=>{setDraft(next);setError('');}} onSave={addRelation}/>}
             </div>
@@ -380,11 +378,8 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
           </div>}/>
         <footer className="version-summary">
           <span>{props.length} 个要素 · {rels.length} 条关系</span>
-          {!locked && <span role="status" className={notice?'practice-notice':'practice-key-help'}>
-            {notice||'选区后按 1–4 直接标注 · Ctrl / ⌘ + S 保存草稿'}
-          </span>}
-          <span>{locked?'已提交，标注已锁定':workspace.restored?`已恢复上次保存的练习，当前为“${currentStage?.name}”阶段。`:
-            workspace.storageError?'未保存，请导出备份':'草稿自动保存在本机'}</span>
+          {!locked && notice && <span role="status" className="practice-notice">{notice}</span>}
+          {locked ? <span>已提交</span> : workspace.storageError ? <span>未保存，请导出备份</span> : null}
         </footer>
       </div>
     </div>}

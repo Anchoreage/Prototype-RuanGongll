@@ -238,7 +238,10 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
     <header className="lesson-head">
       <strong><Icon name="scale" size={28}/>课堂讲解</strong>
       <LessonPicker current={current} token={token} value={choice.key} onChange={changeLesson}/>
-      {(step || projecting) && <button onClick={project} aria-pressed={projecting}><Icon name="projector" size={20}/>{projecting?'结束放映':'放映'}</button>}
+      {(step || projecting) && <button className="lesson-project" onClick={project} aria-pressed={projecting}
+        aria-label={projecting?'结束放映':'放映'} title={projecting?'结束放映 (Esc)':'全屏放映'}>
+        <Icon name="projector" size={20}/>
+      </button>}
       <button onClick={close} aria-label="退出讲解" title="退出讲解 (Esc)"><Icon name="close" size={21}/><span>退出讲解</span></button>
     </header>
     {step && <div className="lesson-tools">

@@ -86,12 +86,18 @@ function renderMarkedText(text,spans,activeTag,draft,onPick){
   });
 }
 
+// Keep the identifiers and offsets together, with long values on the next line.
+function previewRows(items){
+  if(!items.length)return '[]';
+  const rows=items.map(item=>JSON.stringify(item).replace(/,"(text|sources)":/, ',\n     "$1":'));
+  return '[\n    '+rows.join(',\n    ')+'\n  ]';
+}
+
 function CaseSandbox(){
   const [spans,setSpans]=useState(INITIAL_SPANS);
   const [selected,setSelected]=useState(null);
   const [syncTick,setSyncTick]=useState(0);
   const [hint,setHint]=useState('');
-  const help='点选命题或拖选原文，按 1–4 键试标。';
   const linked=INITIAL_SPANS.slice(0,2).every(p=>spans.some(s=>s.id===p.id && s.label===p.label));
   const textRef=useRef(null);
   const justDragged=useRef(false);
@@ -153,10 +159,12 @@ function CaseSandbox(){
     }
   }
 
-  const jsonPreview=JSON.stringify({
-    props:spans.map(({id,label,start,end})=>({id,label,start,end,text:SAMPLE_TEXT.slice(start,end)})),
-    rels:linked?[SUPPORT]:[]
-  },null,2).replace(/\n +"(label|end)":/g,' "$1":');
+  const props=spans.map(({id,label,start,end})=>({id,label,start,end,text:SAMPLE_TEXT.slice(start,end)}));
+  const rels=linked?[SUPPORT]:[];
+  const jsonPreview=`{
+  "props": ${previewRows(props)},
+  "rels": ${previewRows(rels)}
+}`;
 
   return <div className="lt-sandbox" role="group" onKeyDown={onKeyDown} aria-label="裁判理由试标">
     <div className="lt-sandbox-bar">
@@ -173,8 +181,7 @@ function CaseSandbox(){
           })}
         </div>
         <div className="lt-support" aria-live="polite">
-          {linked?<><code>{FORMULA}</code><span>欠条与转账记录支持欠款事实。</span></>
-            :<span>原命题已改动。重置可恢复示例关系。</span>}
+          {linked?<code>{FORMULA}</code>:<span>关系已变更</span>}
         </div>
         <div className="lt-tag-bar" role="group" aria-label="选择标注类型">
           {LABELS.map(t=><button key={t.code} type="button" className="lt-tag-btn" aria-keyshortcuts={t.key}
@@ -182,14 +189,14 @@ function CaseSandbox(){
             <kbd data-label-base={t.code}>{t.key}</kbd><b>{t.code}</b>{t.name.slice(0,-2)}
           </button>)}
         </div>
-        <div className="lt-sandbox-hint" role="status">
-          {hint||help}
+        {(hint || selected) && <div className="lt-sandbox-hint" role="status">
+          {hint}
           {selected && <div>
             {spans.some(s=>s.start===selected.start && s.end===selected.end) &&
               <button type="button" className="lt-reset" onClick={removeSelected}>移除标注</button>}
             <button type="button" className="lt-reset" onClick={clearSelection}>取消</button>
           </div>}
-        </div>
+        </div>}
       </div>
       <div className="lt-sandbox-json">
         <div className="lt-json-head">
@@ -197,35 +204,33 @@ function CaseSandbox(){
           <span className="lt-json-sync">已同步</span>
           <code>JSON</code>
         </div>
-        <pre tabIndex={0} aria-label="结构化输出，可上下滚动" key={syncTick} className={syncTick?'lt-json-pulse':undefined}><code>{jsonPreview}</code></pre>
-        <small className="lt-json-foot">{spans.length} 个命题 · {linked?1:0} 条关系 · 可滚动查看</small>
+        <pre key={syncTick} className={syncTick?'lt-json-pulse':undefined}><code>{jsonPreview}</code></pre>
       </div>
     </div>
   </div>;
 }
 
-export function ShowcaseIntro({onLecture,onTrial}){
+export function ShowcaseIntro({onLecture,onTrial,onPractice}){
   return <div className="lt-hero-copy">
     <span className="lt-eyebrow">论证研习 · 法律论证标注系统</span>
     <h1>从裁判理由到论证图</h1>
-    <p>劳务报酬纠纷中，法院为何<span>支持 11,000 元</span>，却<span>驳回 600 元</span>？<br/>标出事实与规范，还原法院的推理。</p>
+    <p>划出事实与规范，连接裁判推理关系。</p>
     <div className="lt-hero-actions">
-      <button type="button" className="button" onClick={onTrial}>
+      <button type="button" className="button primary" onClick={onTrial}>
         试标裁判理由<Icon name="arrow"/>
       </button>
-      <button type="button" className="button" onClick={onLecture}>
-        <Icon name="projector"/>查看课堂推演
+      <button type="button" className="button" onClick={onPractice}>
+        <Icon name="pen" size={16}/>先做独立练习
       </button>
-    </div>
-    <div className="lt-hero-meta">
-      <span>双人独立标注</span>
-      <span>1–4 键划词试标</span>
-      <span>JSON · Excel · SVG</span>
+      <button type="button" className="plain-action lt-lecture-icon" aria-label="查看课堂推演" title="查看课堂推演" onClick={onLecture}>
+        <Icon name="projector" size={18}/>
+      </button>
     </div>
   </div>;
 }
 
 export default function LegalTechShowcase({onPractice,trialRef}){
+  const [panel,setPanel]=useState('sandbox');
   const [activeTag,setActiveTag]=useState('ALL');
   const [activeDoc,setActiveDoc]=useState(PREVIEW_DOCS[0].id);
   const [activeStage,setActiveStage]=useState('cut');
@@ -238,24 +243,20 @@ export default function LegalTechShowcase({onPractice,trialRef}){
     if(tag){e.preventDefault();toggleFilter(tag.code);}
   }
 
-  return <>
-    <section ref={trialRef} className="lt-trial-grid" aria-label="课程案例试标">
-      <CaseSandbox/>
-      <ShowcaseSummary/>
-    </section>
-
-    {/* 2. 核心工作台预览：三栏沉浸框 */}
-    <section className="lt-section">
-      <div className="lt-section-head">
-        <div>
-          <span className="lt-kicker">WORKSPACE PREVIEW</span>
-          <h2>辨认事实与规范</h2>
-        </div>
-        <button type="button" className="button" onClick={onPractice}>
-          <Icon name="pen" size={16}/>免登录独立练习
-        </button>
+  return <section ref={trialRef} className="lt-trial-grid" aria-label="交互体验与流程">
+    <div className="lt-stage-panel">
+      <div className="lt-stage-tabs" role="tablist" aria-label="体验视图">
+        {[
+          ['sandbox','互动试标'],
+          ['preview','四类命题示例'],
+          ['workflow','七步协作流程']
+        ].map(([key,label])=><button key={key} type="button" role="tab" aria-selected={panel===key}
+          onClick={()=>setPanel(key)}>{label}</button>)}
       </div>
-      <div className="lt-window" onKeyDown={filterShortcut}>
+
+      {panel==='sandbox' && <CaseSandbox/>}
+
+      {panel==='preview' && <div className="lt-window" onKeyDown={filterShortcut}>
         <div className="lt-window-bar">
           <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
           <span>论证研习 · {currentDoc.source}</span>
@@ -278,8 +279,7 @@ export default function LegalTechShowcase({onPractice,trialRef}){
             <p key={currentDoc.id} className="lt-serif-body">
               {renderMarkedText(currentDoc.text,currentDoc.spans,activeTag)}
             </p>
-            <div className="lt-tri-foot">{activeTag==='ALL'?'个别判断针对本案，一般判断适用于同类情形。':
-                currentDoc.spans.filter(s=>labelBase(s.label)===activeTag).length+' 处匹配 · '+LABELS.find(t=>t.code===activeTag).description}</div>
+            {activeTag!=='ALL' && <div className="lt-tri-foot">{currentDoc.spans.filter(s=>labelBase(s.label)===activeTag).length} 处匹配 · {LABELS.find(t=>t.code===activeTag).name}</div>}
           </div>
           <aside className="lt-tri-panel">
             <h3>按 1–4 键筛选命题</h3>
@@ -294,22 +294,14 @@ export default function LegalTechShowcase({onPractice,trialRef}){
             </ul>
           </aside>
         </div>
-      </div>
-    </section>
+      </div>}
 
-    <section className="lt-section">
-      <div className="lt-section-head">
-        <div>
-          <span className="lt-kicker">CASE WORKFLOW</span>
-          <h2>从独立标注到裁定定稿</h2>
-        </div>
-        <p>以余某、徐某劳务合同纠纷为例，查看两份标注如何形成一份定稿。</p>
-      </div>
-      <div className="lt-bento">
-        <article className="lt-bento-card lt-bento-wide">
-          <span className="lt-card-tag">协作流程</span>
-          <h3>双人标注，第三人裁定</h3>
-          <p>选择一个阶段，了解标注员与裁定者分别要完成什么。</p>
+      {panel==='workflow' && <div className="lt-workflow-compact">
+        <div className="lt-bento-card">
+          <div className="lt-wf-head">
+            <span className="lt-card-tag">协作流程</span>
+            <h3>双人独立标注 · 第三人裁定定稿</h3>
+          </div>
           <ol className="lt-flow">
             {Object.keys(STAGE_NOTES).map((code,i)=><li key={code} className={activeStage===code?'is-accent':undefined}>
               <button type="button" aria-pressed={activeStage===code} onClick={()=>setActiveStage(code)}>
@@ -318,43 +310,35 @@ export default function LegalTechShowcase({onPractice,trialRef}){
             </li>)}
           </ol>
           <p className="lt-flow-detail" role="status"><strong>{STAGES[activeStage]}</strong>　{STAGE_NOTES[activeStage]}</p>
-        </article>
-
-        <article className="lt-bento-card">
-          <span className="lt-card-tag">切割一致性</span>
-          <h3>两份切割稿有多接近？</h3>
-          <div className="lt-dice">
-            <strong>96%</strong><span>Dice 系数 · 2 × 12 ÷ 25</span>
-          </div>
-          <div className="lt-bars">
-            <div><span>甲切割</span><i><em style={{width:'100%'}}/></i><b>13 段</b></div>
-            <div><span>乙切割</span><i><em style={{width:(12/13)*100+'%'}}/></i><b>12 段</b></div>
-          </div>
-          <p>两稿有 12 段边界完全相同。乙漏切了末段，裁定者补齐后统一为 13 段。</p>
-        </article>
-
-        <article className="lt-bento-card">
-          <span className="lt-card-tag">版本保护</span>
-          <h3>同一份草稿在两个窗口里编辑</h3>
-          <p>如果另一个窗口已保存更新，系统会拦截旧稿覆盖。可以对照最新版本，先下载本地副本再继续。</p>
-        </article>
-
-        <article className="lt-bento-card lt-bento-wide">
-          <span className="lt-card-tag">成果复用</span>
-          <h3>下载定稿成果包</h3>
-          <p>定稿后可下载包含数据、表格、图示和指南的 ZIP。要复标时，可以用成果包另建案件。</p>
-          <div className="lt-export-row">
-            <div><code>JSON</code><span>原文坐标与标注数据</span></div>
-            <div><code>Excel (.xlsx)</code><span>要素清单与关系矩阵</span></div>
-            <div><code>SVG · PNG · JPG</code><span>论证图与演示插图</span></div>
-          </div>
-        </article>
-      </div>
-    </section>
-  </>;
+        </div>
+        <div className="lt-wf-subgrid">
+          <article className="lt-bento-card">
+            <span className="lt-card-tag">切割一致性</span>
+            <div className="lt-dice">
+              <strong>96%</strong><span>Dice 2×12÷25</span>
+            </div>
+            <div className="lt-bars">
+              <div><span>甲切割</span><i><em style={{width:'100%'}}/></i><b>13 段</b></div>
+              <div><span>乙切割</span><i><em style={{width:(12/13)*100+'%'}}/></i><b>12 段</b></div>
+            </div>
+          </article>
+          <article className="lt-bento-card">
+            <span className="lt-card-tag">版本保护 · 成果导出</span>
+            <p>多窗口并发防覆盖；定稿导出完整成果包并支持回导复标。</p>
+            <div className="lt-export-row">
+              <div><code>JSON</code><span>标注数据</span></div>
+              <div><code>Excel</code><span>关系矩阵</span></div>
+              <div><code>SVG / PNG</code><span>论证图</span></div>
+            </div>
+          </article>
+        </div>
+      </div>}
+    </div>
+    <ShowcaseSummary onPractice={onPractice}/>
+  </section>;
 }
 
-function ShowcaseSummary(){
+function ShowcaseSummary({onPractice}){
   return <div className="lt-metrics-card">
     <span className="lt-kicker">CASE STUDY · 课程样例</span>
     <h2>余某、徐某劳务合同纠纷</h2>
@@ -362,19 +346,18 @@ function ShowcaseSummary(){
       <div>
         <strong>13</strong>
         <b>命题要素</b>
-        <small>从合同义务到个案判断</small>
       </div>
       <div>
         <strong>10</strong>
         <b>论证关系</b>
-        <small>支持、反对、组合与匹配</small>
       </div>
       <div>
         <strong>2</strong>
         <b>独立论证图</b>
-        <small>分别说明两笔报酬的裁判理由</small>
       </div>
     </div>
-    <p className="lt-benchmark-note">以上为课程样例定稿数据。登录后可在「一致性分析」查看自己参与的案件。</p>
+    <button type="button" className="button lt-summary-cta" onClick={onPractice}>
+      <Icon name="pen" size={16}/>进入免登录独立练习<Icon name="arrow"/>
+    </button>
   </div>;
 }

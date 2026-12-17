@@ -27,7 +27,6 @@ function FinalCase({item, user, busy, onDownload}) {
   return <section className="panel case-box">
     <div className="case-bar"><h2>定稿与导出</h2>
       {!!result.rels.length && <LectureLaunch lesson={{stored:true,title:item.title,props:result.props,rels:result.rels,text:item.text,guide:item.guide}}/>}</div>
-    <p className="case-hint">定稿已锁定。如需重标，请回导成果包并创建新案件。</p>
     <dl className="case-meta"><dt>裁定者</dt><dd>{result.reviewerName}</dd><dt>裁定时间</dt><dd>{new Date(result.at).toLocaleString('zh-CN')}</dd>
       <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
     {result.expertOpinion && <p>专家复核意见　{result.expertOpinion}</p>}
@@ -35,7 +34,7 @@ function FinalCase({item, user, busy, onDownload}) {
       reference={result} submitted={item.annotations[user.id]}/> : <VersionView guide={item.guide} version={result} text={item.text}/>}
     <Figures guide={item.guide} props={result.props} rels={result.rels}/>
     <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
-    <div className="case-actions"><button className="button primary" disabled={busy} onClick={exportBundle}>下载定稿成果包</button><span className="case-hint">ZIP 包含案件 JSON、Excel、论证图和本案指南。</span></div>
+    <div className="case-actions"><button className="button primary" disabled={busy} onClick={exportBundle}>下载定稿成果包</button><span className="case-hint">ZIP（JSON · Excel · 论证图 · 指南）</span></div>
     {exporting && <div className="case-actions" role="status">
       <progress aria-label="成果包生成进度" value={exporting.done} max={exporting.total}/>
       {Math.round(100*exporting.done/exporting.total)}%　{exporting.label}</div>}

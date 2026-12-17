@@ -103,7 +103,6 @@ export default function Adjudicate({item,user,act,busy}) {
       reference={item.annotations[left]} submitted={item.annotations[right]}
       referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
       title="独立提交对照" onAdopt={adopt} draft={editing?draft:null}/>}
-    {right && <p className="rv-note">{editing?'逐项采纳会更新下方重标稿。':'逐项采纳以版本 '+name(base)+' 为底稿，自动补入所选关系引用的子关系。'}提交前可在重标稿中修订。</p>}
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
     <div className="rv-versions">
@@ -131,7 +130,6 @@ export default function Adjudicate({item,user,act,busy}) {
         <button type="button" className="button" onClick={()=>replace()}>从空白版本重标</button>
         {draft && !editing && <button className="button" type="button" onClick={()=>choose('custom')}>继续编辑重标稿</button>}
       </div>
-      <span className="rv-note">确定采用整版或重标稿后，请填写裁定理由。</span>
     </div>
     {editing && <div ref={editor} className="rv-editor">
       <div className="rv-line"><h3>重标稿</h3><span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span></div>

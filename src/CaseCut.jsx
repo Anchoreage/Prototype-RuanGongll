@@ -64,7 +64,6 @@ export function SpanEditor({text,spans,onChange}) {
   }
   return <AdjustableWorkspace cut original={<>
     <SelectableText text={text} spans={spans} current={current} inputRef={ref} mirrorRef={mirror} onLocate={index=>locate(index,true)}/>
-    <p className="case-hint">拖选文字或用 Shift 配合方向键。点击已标记文字可定位片段。</p>
     <button className="button" type="button" onClick={add}>加入所选片段</button>
     {error && <p className="case-error" role="alert">{error}</p>}
   </>} annotations={<div className="case-detail" ref={list}>
@@ -90,7 +89,6 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
     {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
     : <><SpanEditor text={item.text} spans={spans} onChange={setSpans}/>
-      <p className="case-hint">请独立框选并检查遗漏。保存草稿后可继续修改，提交后由裁定者审查。</p>
       <HeaderActions><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
       <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('cuts',{spans,submit:true})}>提交独立切割</button></HeaderActions></>}
   </section>;

@@ -133,7 +133,6 @@ export default function People({users,busy,onUpdate,onRefresh}){
         </tr>)}</tbody>
       </table></div> : <p className="table-empty">没有符合条件的账号。</p>}
       <Pages name="人员" info={info} onPage={setPage}/>
-      <p className="people-explainer">创建者可以新建案件、分派人员和管理教学任务。案件中的具体角色由每次分派决定。</p>
     </section>
     {operation && <AccountAction {...operation} busy={busy} onUpdate={onUpdate}
       onClose={message=>{setOperation(null);if(message)setNotice(message);}}/>}

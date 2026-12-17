@@ -16,7 +16,7 @@ import './theme.css';
 import './skinEditor.css';
 import LectureLaunch from './LectureLaunch';
 import './lectureLaunch.css';
-import {ThemeProvider,ThemeToggle,useTheme} from './ThemeSwitch';
+import {ThemeProvider,ThemeToggle} from './ThemeSwitch';
 import './themeSwitch.css';
 import './legalTechTheme.css';
 import './avantGardeTheme.css';
@@ -39,31 +39,9 @@ const titles=Object.fromEntries(groups.flatMap(([,items])=>items.map(([page,,nam
 Object.assign(titles,{guides:'案件指南'});
 const localPages=['work','guide','review','feedback'];
 
-function ReasoningSample(){
-  const [fact,setFact]=useState(true);
-  return <figure className="reasoning-sample">
-    <figcaption><Icon name="book" size={17}/>劳务合同纠纷 · 推演示例</figcaption>
-    <blockquote>
-      <mark data-label-base="SF" data-lit={fact}>原告已依约提供劳务</mark>，
-      <mark data-label-base="SM" data-lit={!fact}>被告应支付约定报酬</mark>。
-    </blockquote>
-    <div role="group" aria-label="选择命题查看标注">
-      <button type="button" data-label-base="SF" aria-pressed={fact} onClick={()=>setFact(true)}>
-        <b>SF</b>个别事实
-      </button>
-      <span>支持</span>
-      <button type="button" data-label-base="SM" aria-pressed={!fact} onClick={()=>setFact(false)}>
-        <b>SM</b>个别规范
-      </button>
-    </div>
-    <small aria-live="polite">{fact?'“已提供劳务”说明原告实际做了什么。':'“应支付报酬”指出被告在本案中负有的义务。'}</small>
-  </figure>;
-}
-
-function Navigation({active,go,user}) {
+function Navigation({active,go,user,onLogin}) {
   const sections=user?groups:[
-    ['免登录练习',groups.flatMap(([,items])=>items).filter(([key])=>localPages.includes(key))],
-    ['登录后使用',groups.flatMap(([,items])=>items).filter(([key])=>!localPages.includes(key)&&key!=='users')]
+    ['本地沙盒练习',groups.flatMap(([,items])=>items).filter(([key])=>localPages.includes(key))]
   ];
   return <div className="rail-inner">
     <div className="rail-brand"><Icon name="scale" size={36}/><strong>论证研习</strong></div>
@@ -71,19 +49,20 @@ function Navigation({active,go,user}) {
       {sections.map(([group,items])=>{
         const visible=items.filter(([key])=>key!=='users'||user?.isAdmin);
         return <section key={group}><h2>{group}</h2>
-          {visible.map(([key,icon,name])=><button key={key} type="button" title={!user && !localPages.includes(key)?name+'（需登录）':name} aria-label={name}
+          {visible.map(([key,icon,name])=><button key={key} type="button" title={name} aria-label={name}
             aria-current={active===key?'page':undefined} onClick={()=>go(key)}>
             <Icon name={icon} size={22}/><span>{name}</span>
-            {!user && !localPages.includes(key) && <Icon name="lock" size={14}/>}
           </button>)}
         </section>;
       })}
     </nav>
+    {!user && <button type="button" className="rail-login" title="登录协作工作台" aria-label="登录协作工作台" onClick={onLogin}>
+      <Icon name="user" size={19}/><span>登录协作工作台</span>
+    </button>}
   </div>;
 }
 
 function App(){
-  const {theme}=useTheme();
   const workspace=useWorkspace();
   const {state,change,replace,storageError}=workspace;
   const [token,session,isCurrentSession]=useCaseSession();
@@ -187,8 +166,6 @@ function App(){
   const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
   const entry=!local&&!token;
   const lectureRoute=page==='overview' && (subpage==='lecture'||subpage==='course');
-  const illustrated=page==='overview' && theme!=='classic';
-  const showcase=entry && illustrated;
   const profile=()=>user?setDialog('profile'):navigate('overview');
   const loginRef=useRef(null);
   const trialRef=useRef(null);
@@ -203,7 +180,7 @@ function App(){
       loginRef.current?.querySelector('input')?.focus();
     });
   }
-  const navigation=<Navigation active={active} go={navigate} user={user}/>;
+  const navigation=<Navigation active={active} go={navigate} user={user} onLogin={()=>navigate('overview')}/>;
   const mode=['draft','manage'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
@@ -212,12 +189,12 @@ function App(){
       {editor}
     </section>
   </main>;
-  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry':'')+(showcase?' is-showcase':'')+(openId && user?' has-case':'')}>
-    {!showcase && <aside className="studio-rail">{navigation}</aside>}
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+(openId && user?' has-case':'')}>
+    {!entry && <aside className="studio-rail">{navigation}</aside>}
     <div className="studio-body">
       <header className="studio-bar">
         {entry && <strong className="entry-name">论证研习</strong>}
-        {showcase ? <button className="plain-action guest-practice" onClick={()=>go('work')}>
+        {entry ? <button className="plain-action guest-practice" onClick={()=>go('work')}>
           <Icon name="pen" size={17}/>免登录练习
         </button> : <>
         <button className="plain-action" aria-label="切换导航" title="切换导航"
@@ -226,28 +203,21 @@ function App(){
         <LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} course={subpage==='course'} token={user?token:null}
             onLeave={lectureRoute?()=>go('overview',{replace:true}):undefined}/>
         <ThemeToggle/>
-        {!entry && <button className="plain-action studio-person" aria-label={user?.displayName||user?.username||'账号登录'} onClick={profile}>
-          <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'账号登录'}</span><Icon name="chevron" size={15}/>
+        {!entry && <button className="plain-action studio-person" aria-label={user?.displayName||user?.username||'登录工作台'} onClick={profile}>
+          <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'登录工作台'}</span><Icon name="chevron" size={15}/>
         </button>}
       </header>
       <main><NavigationGuard value={guard}>
         <ErrorBoundary resetKey={route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (!token ? <div className={illustrated?'case-ui lt-showcase':'case-ui welcome'}>
-          <div className={illustrated?'lt-hero':'welcome-grid'}>
-            {illustrated ? <ShowcaseIntro onLecture={()=>go('overview/course')} onTrial={startTrial}/> :
-              <div className="welcome-copy">
-                <h1>法律论证标注</h1>
-                <p>从裁判理由中划出命题，标记它们之间的推理关系。</p>
-                <ReasoningSample/>
-                <button className="button" onClick={()=>go('work')}><Icon name="pen"/>先做独立练习<Icon name="arrow"/></button>
-                <small>使用课程示例，无需账号。练习进度保留在当前浏览器。</small>
-              </div>}
-            <section ref={loginRef} aria-label="账号登录" className={illustrated?'lt-login-anchor':'login-anchor'}>
+        {!local && (!token ? <div className="case-ui lt-showcase">
+          <div className="lt-hero">
+            <ShowcaseIntro onLecture={()=>go('overview/course')} onTrial={startTrial} onPractice={()=>go('work')}/>
+            <section ref={loginRef} aria-label="账号登录" className="lt-login-anchor">
               <AccountForm onSession={session} teaching={page==='teaching'}/>
             </section>
           </div>
-          {illustrated && <LegalTechShowcase onPractice={()=>go('work')} trialRef={trialRef}/>}
+          <LegalTechShowcase onPractice={()=>go('work')} trialRef={trialRef}/>
         </div> : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button></div>
           : <p role="status">正在读取账号…</p>
           : page==='teaching' ? <TeachingWorkspace key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null}/>

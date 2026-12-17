@@ -1,19 +1,12 @@
 button.lecture-launch {
-  display:inline-flex;align-items:center;gap:7px;flex:none;padding:7px 10px;
-  font:600 14px/1.4 var(--ui-font);border:1px solid var(--green);border-radius:var(--radius);
-  color:var(--green);background:transparent;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:34px;height:34px;padding:0;
+  border:1px solid transparent;border-radius:var(--radius);
+  color:var(--muted);background:transparent;cursor:pointer;
 }
-button.lecture-launch:hover { background:var(--green-soft) }
-.studio-bar .lecture-launch { margin-inline-start:auto;border-color:transparent }
-.ge-heading .lecture-launch { font-size:13px;padding:5px 8px;min-height:31px;gap:5px }
-@container graph-space (max-width:510px) {
-  .ge-heading .lecture-launch span { display:none }
-  .ge-heading .lecture-launch { padding:4px }
-}
-@media(max-width:760px) {
-  .studio-bar button.lecture-launch { padding-inline:1px;font-size:13px }
-  .studio-bar .lecture-launch span { display:none }
-}
+button.lecture-launch:hover { background:var(--subtle);color:var(--ink) }
+.studio-bar .lecture-launch { margin-inline-start:auto }
+.ge-heading .lecture-launch { width:30px;height:30px }
 @media(max-width:365px){
   .studio-bar .studio-person span { display:none }
 }

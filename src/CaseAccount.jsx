@@ -38,7 +38,7 @@ export function AccountForm({onSession,teaching=false}) {
   }
   return <section className="panel case-box case-auth">
     <h2>{signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台'}</h2>
-    <p>{status?.initialized===false?'首次注册的账号可以创建案件和分配任务。':teaching?'使用个人账号领取作业和查看反馈。':'两名标注员和一名裁定者分别使用自己的账号。'}</p>
+    {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
     <form onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
       <label>用户名<input name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
       {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
@@ -49,7 +49,7 @@ export function AccountForm({onSession,teaching=false}) {
         <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button></div>
     </form>
     {!signup && status?.demo && <aside className="account-demo" aria-label="课堂演示">
-      <div><strong>{DEMO.username} / {DEMO.password}</strong><small>可管理账号，仅限课堂演示。</small></div>
+      <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
       <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
     </aside>}
   </section>;

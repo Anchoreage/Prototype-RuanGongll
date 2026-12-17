@@ -44,15 +44,13 @@ export default function Workflow({workspace,onSubmit,resetSelection,notify}){
      <button className="button primary" disabled={!understood} onClick={beginTrial}>开始试标<Icon name="arrow"/></button>
     </>}
     {stage==='trial'&&<>
-     <p>{state.props.length?'试标结果将单独保留':'至少标注一个要素后可继续'}</p>
      <button className="button primary" disabled={!state.props.length} onClick={beginAnnotation}>完成试标，开始正式标注<Icon name="arrow"/></button>
     </>}
     {stage==='annotation'&&<>
-     <p>{state.trialResult?`已保留试标：${state.trialResult.props.length} 个命题、${state.trialResult.rels.length} 个关系`:'请独立完成命题与关系标注'}</p>
+     {state.trialResult && <p>已保留试标：{state.trialResult.props.length} 要素 · {state.trialResult.rels.length} 关系</p>}
      <button className="button primary" disabled={!state.props.length} onClick={beginRevision}>进入复核修订<Icon name="arrow"/></button>
     </>}
     {stage==='revision'&&<>
-     <p>修改标注后需重新确认</p>
      <button className="button primary" disabled={!reviewComplete(state)} onClick={onSubmit}><Icon name="send"/>提交练习</button>
     </>}
    </>}

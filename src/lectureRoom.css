@@ -39,6 +39,7 @@ dialog.lesson {
   overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:650 clamp(15px,1.43vw,26px)/1.4 var(--read)
 }
 .lesson .lesson-head button { padding-inline:.65em }
+.lesson .lesson-head button.lesson-project { padding-inline:.55em;color:var(--muted) }
 .lesson .lesson-head button[aria-pressed=true] { background:var(--strong);color:var(--inverse) }
 /* Leave the divider outside both hover and focus targets. */
 @media(min-width:721px) {
@@ -63,7 +64,7 @@ dialog.lesson {
   background:radial-gradient(circle clamp(92px,12vw,250px) at var(--spot-x,50%) var(--spot-y,50%),transparent 80%,#0008 103%);
 }
 .lesson-surface[data-spot=true] {cursor:crosshair}
-.lesson-board {height:100%;overflow:auto;overscroll-behavior:contain;display:flex}
+.lesson-board {height:100%;overflow:auto;overscroll-behavior:none;display:flex}
 .lesson-proof {
   display:grid;grid-template-columns:minmax(0,1fr) clamp(92px,8.2vw,152px) minmax(0,1fr);
   column-gap:calc(var(--wire) * 2);align-items:center;width:100%;margin:auto;
