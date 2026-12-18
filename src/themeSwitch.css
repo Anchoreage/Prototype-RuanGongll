@@ -66,7 +66,6 @@
   .studio-bar .studio-crumb { font-size:13px;white-space:nowrap }
   .studio-bar .studio-crumb span { display:none }
   .studio-bar button.lecture-launch { padding-inline:6px }
-  .studio.is-entry .studio-bar .lecture-launch span { display:inline }
 }
 @media(max-width:365px){
   .studio .studio-bar { gap:5px;padding-inline:6px }

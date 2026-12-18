@@ -13,28 +13,92 @@ export const button=(p,name)=>p.getByRole('button',{name,exact:true});
 export const field=(p,name)=>p.getByLabel(name,{exact:true});
 export const themes=[['classic','经典原版'],['legaltech','现代法科'],['avantgarde','先锋法理']];
 export const entrySizes=[[1440,900],[1280,720],[1024,820],[390,844],[320,700]];
-export async function selectTheme(p,key,name){
-  const toggle=p.getByRole('button',{name:/切换展示主题/});
+export async function selectTheme(p,key,name,scope=p){
+  const toggle=scope.getByRole('button',{name:/切换展示主题/});
   await toggle.click();
-  const choices=p.getByRole('menuitemradio');
+  const choices=scope.getByRole('menuitemradio');
   assert.deepEqual(await choices.locator('strong').allTextContents(),themes.map(t=>t[1]));
   await choices.filter({hasText:name}).click();
   await p.locator('html[data-theme="'+key+'"]').waitFor();
-  await button(p,'切换展示主题，当前为'+name).waitFor();
+  await button(scope,'切换展示主题，当前为'+name).waitFor();
   assert.equal(await p.locator('html.theme-wiping').count(),0);
 }
+const loginTrigger=p=>button(p.locator('.lt-hero'),'登录');
+const loginDialog=p=>p.locator('dialog.login-dialog[open]');
+export async function openLogin(p){
+  await loginTrigger(p).click();
+  const dialog=loginDialog(p);
+  await field(dialog,'用户名').waitFor();
+  return dialog;
+}
+export async function closeLogin(p,escape=false){
+  const dialog=loginDialog(p);
+  if(escape)await p.keyboard.press('Escape');
+  else await button(dialog,'关闭').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.ok(await loginTrigger(p).evaluate(el=>document.activeElement===el),'关闭登录应恢复主屏登录按钮焦点');
+}
+export async function login(p,username,password){
+  // A retry after a rejected password reuses the open dialog.
+  const dialog=loginDialog(p);
+  if(!await dialog.isVisible())await openLogin(p);
+  await field(dialog,'用户名').fill(username);
+  await field(dialog,'密码').fill(password);
+  await button(dialog,'登录').click();
+}
+export async function explore(p){
+  const active=p.locator('.lt-stage-panel .lt-slide:not([inert])');
+  const before=await active.getAttribute('aria-label');
+  await button(p,'向下探索').click();
+  await p.waitForFunction(()=>{
+    const stage=document.querySelector('.lt-stage-panel');
+    const r=stage.getBoundingClientRect();
+    const bar=document.querySelector('.studio-bar').getBoundingClientRect();
+    const grid=document.querySelector('.lt-trial-grid').getBoundingClientRect();
+    return stage===document.activeElement && r.top>=bar.bottom-1 && r.top<innerHeight &&
+      bar.top===0 && Math.abs(grid.top-bar.bottom)<=1;
+  });
+  assert.equal(await active.getAttribute('aria-label'),before,'向下探索应保留当前窗口并聚焦轮播区');
+}
 export async function checkEntry(p,mode='login'){
-  const card=p.locator('.case-auth');
+  await loginTrigger(p).waitFor();
+  const hero=p.locator('.lt-hero');
+  assert.equal(await hero.locator('h1').textContent(),'法律论证标注系统');
+  assert.equal(await p.locator('.case-auth').count(),0,'访客首屏不应挂载账号表单');
+  const bar=p.locator('.studio-bar');
+  assert.equal(await bar.locator('.lt-brand').textContent(),'法律论证标注系统');
+  assert.equal(await bar.locator('.lt-brand svg').count(),1);
+  assert.equal(await bar.getByRole('button').count(),1,'主屏顶栏只保留主题入口');
+  assert.equal(await bar.getByRole('button',{name:/切换展示主题/}).count(),1);
+  assert.equal(await bar.locator('.theme-toggle').innerText(),'主题','访客顶栏应固定显示“主题”');
+  assert.equal(await hero.getByRole('button').count(),3,'主屏中只保留游客、登录及探索箭头');
+  assert.equal(await button(hero,'游客').count(),1);
+  assert.equal(await button(hero,'向下探索').count(),1);
+  assert.equal(await p.locator('.lt-metrics-card button').count(),0,'课程样例只展示信息');
+  const blocked=await hero.evaluate(async el=>{
+    await document.fonts.ready;
+    return [...document.querySelectorAll('.studio-bar button,.lt-hero button')].flatMap(control=>{
+      const r=control.getBoundingClientRect();
+      const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      if(r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && control.contains(hit))return [];
+      return [{name:control.ariaLabel||control.innerText,theme:document.documentElement.dataset.theme,
+        size:[innerWidth,innerHeight],top:r.top,bottom:r.bottom,hit:hit?.tagName,scroll:el.closest('main').scrollTop}];
+    });
+  });
+  assert.deepEqual(blocked,[],'主屏操作应完整可见且可点击');
+  assert.ok(await p.locator('.lt-trial-grid').evaluate(el=>el.getBoundingClientRect().top>=innerHeight-1),
+    '交互体验应位于主屏下方');
+  const dialog=await openLogin(p);
+  const card=dialog.locator('.case-auth');
   await button(card,mode==='signup'?'注册并登录':'登录').waitFor();
   if(mode==='demo')await button(card,'登录演示账号').waitFor();
   assert.equal(await button(card,'登录演示账号').count(),mode==='demo'?1:0);
-  assert.equal(await card.locator('form').count(),1,'首页只能有一个账号表单');
-  assert.equal(await p.locator('dialog .case-auth').count(),0,'首页表单应直接嵌入页面');
-  await field(card,'用户名').waitFor();
-  await field(card,'密码').waitFor();
+  assert.equal(await card.locator('form').count(),1,'登录弹窗只能有一个账号表单');
+  assert.ok(await field(card,'用户名').evaluate(el=>el===document.activeElement),'打开登录应聚焦用户名');
+  assert.equal(await field(card,'密码').inputValue(),'','重开登录不应保留密码');
   if(mode==='signup')await field(card,'显示名称').waitFor();
   // Measure before interacting. Playwright would otherwise scroll the field into view.
-  const view=await card.evaluate(async el=>{
+  const view=await dialog.evaluate(async el=>{
     await document.fonts.ready;
     const clipped=[...el.querySelectorAll('input, button')].filter(control=>{
       const r=control.getBoundingClientRect();
@@ -45,7 +109,7 @@ export async function checkEntry(p,mode='login'){
   });
   const label=view.theme+' '+mode+' '+view.size;
   assert.equal(view.scrollY,0,label+' 首页应停在顶部');
-  assert.deepEqual(view.clipped,[],label+' 账号输入框及操作必须在首屏完整可用');
+  assert.deepEqual(view.clipped,[],label+' 弹窗输入框及操作必须在首屏完整可用');
 }
 export async function captureEvidence(locator,name) {
   if (!process.env.QA_EVIDENCE_DIR) return;
@@ -53,7 +117,7 @@ export async function captureEvidence(locator,name) {
   // Sticky bars otherwise float over a scrolled section during full-height captures.
   await locator.screenshot({
     path:join(process.env.QA_EVIDENCE_DIR,name+'.png'),animations:'disabled',
-    style:'.studio-bar,.case-focus-bar { position:relative !important; top:auto !important }'
+    style:'.studio:not(.is-entry) .studio-bar,.case-focus-bar { position:relative !important; top:auto !important }'
   });
 }
 export async function runBrowserCheck(scenario) {
@@ -92,9 +156,8 @@ export async function runBrowserCheck(scenario) {
       p.on('console',m=>{if(m.type()==='error' && !m.location().url.startsWith('https://fonts.googleapis.com/') && !m.text().startsWith('Failed to load resource:')) errors.push(m.text());});
       await p.goto(base+'/#'+hash);
       if(actor===null)return p;
-      await field(p,'用户名').fill(actor.username);
-      await field(p,'密码').fill(actor.password);
-      await button(p,'登录').click();
+      await login(p,actor.username,actor.password);
+      await loginDialog(p).waitFor({state:'hidden'});
       assert.equal(await p.locator('vite-error-overlay').count(),0);
       return p;
     }

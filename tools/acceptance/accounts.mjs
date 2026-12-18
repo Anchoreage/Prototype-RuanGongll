@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
-import {button,field,root,runBrowserCheck} from './session.mjs';
+import {button,field,login,openLogin,root,runBrowserCheck} from './session.mjs';
 
 const secret=()=>randomBytes(16).toString('base64url');
 async function check(page,name) {
@@ -19,11 +19,6 @@ async function selectTheme(page,name) {
   await page.getByRole('menuitemradio',{name:new RegExp(name)}).click();
   await button(page,'切换展示主题，当前为'+name).waitFor();
 }
-async function login(p,user,password) {
-  await field(p,'用户名').fill(user);
-  await field(p,'密码').fill(password);
-  await button(p,'登录').click();
-}
 async function confirmPassword(p,currentField,oldPassword,newPassword) {
   await field(p,currentField).fill(oldPassword);
   await field(p,'新密码').fill(newPassword);
@@ -34,6 +29,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   execFileSync(process.execPath,['tools/demo-account.mjs'],{cwd:root,env:{...process.env,CASE_DATA_DIR:data}});
   assert.equal((await api('/status')).demo,true);
   const admin=await pageFor(null,'overview');
+  await openLogin(admin);
   await button(admin,'登录演示账号').waitFor();
   await check(admin,'演示账号登录');
   await button(admin,'登录演示账号').click();
@@ -126,8 +122,9 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
       const error=p.getByRole('alert').filter({hasText:'暂时无法读取个人资料'});
       await button(error,'重试').waitFor();
       await button(error,'切换账号').click();
-      await field(p,'用户名').waitFor();
+      await field(p.locator('dialog.login-dialog'),'用户名').waitFor();
       await p.reload();
+      await openLogin(p);
       await button(p,'登录演示账号').click();
       await button(p,'人员与权限').waitFor();
       assert.equal(new URL(p.url()).hash,'#overview');

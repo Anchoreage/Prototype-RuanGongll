@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,entrySizes,field,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const bookmark=await pageFor(null,'overview/lecture');
@@ -12,30 +12,45 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await bookmark.locator('dialog.lesson').waitFor({state:'hidden'});
   await bookmark.goForward();
   await button(bookmark,'退出讲解').click();
+  await bookmark.evaluate(()=>{location.hash='overview/course';});
+  await bookmark.locator('dialog.lesson').waitFor();
+  assert.equal(await field(bookmark,'讲解案例').inputValue(),'course');
+  await bookmark.locator('.lesson-leaves').getByText('原告已依约提供劳务，',{exact:true}).waitFor();
+  await field(bookmark,'讲解案例').selectOption('printing');
+  await bookmark.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
+  await button(bookmark,'退出讲解').click();
   await bookmark.close();
   const p=await pageFor(null,'overview');
+  const registration=await openLogin(p);
   await field(p,'显示名称').fill('课堂演示');
+  for(const [key,name] of themes){
+    await selectTheme(p,key,name,registration);
+    assert.equal(await field(registration,'显示名称').inputValue(),'课堂演示');
+  }
+  await closeLogin(p);
   for(const [key,name] of themes){
     await selectTheme(p,key,name);
     for(const [width,height] of entrySizes){
       await p.setViewportSize({width,height});
       await checkEntry(p,'signup');
+      await closeLogin(p);
     }
-    assert.equal(await field(p,'显示名称').inputValue(),'课堂演示');
   }
   await p.setViewportSize({width:1365,height:920});
   await selectTheme(p,'legaltech','现代法科');
-  await button(p,'查看课堂推演').click();
-  await p.locator('dialog.lesson').waitFor();
-  assert.equal(await field(p,'讲解案例').inputValue(),'course');
-  await p.locator('.lesson-leaves').getByText('原告已依约提供劳务，',{exact:true}).waitFor();
-  await field(p,'讲解案例').selectOption('printing');
-  await p.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
+  await explore(p);
+  const main=p.locator('.studio-body>main');
+  const top=await main.evaluate(el=>el.scrollTop);
+  await p.evaluate(()=>{location.hash='overview/lecture';});
   await button(p,'退出讲解').click();
-  await button(p,'课堂讲解').click();
-  await p.waitForURL('**/#overview/lecture');
-  assert.equal(await button(p,'课堂讲解').innerText(),'课堂讲解');
+  await p.waitForURL('**/#overview');
+  assert.ok(top>0 && Math.abs(await main.evaluate(el=>el.scrollTop)-top)<=1,'退出讲解后应保留第二屏滚动位置');
+  await p.evaluate(()=>{location.hash='overview/course';});
+  await p.waitForURL('**/#overview/course');
   const room=p.getByRole('dialog',{name:'课堂讲解',exact:true});
+  assert.equal(await field(room,'讲解案例').inputValue(),'course','课程讲解链接应直接打开余某、徐某案');
+  await field(room,'讲解案例').selectOption('printing');
+  await room.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
   const action=name=>button(room,name);
   await action('揭晓关系').waitFor();
   await p.keyboard.press('Space');
@@ -88,7 +103,14 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(await action('第 4 步').getAttribute('aria-current'),'step');
   await p.keyboard.press('Escape');
   await room.waitFor({state:'hidden'});
-  assert.equal(await field(p,'显示名称').inputValue(),'课堂演示');
+  assert.equal(await p.locator('.case-auth').count(),0,'退出讲解后不应自动弹出注册表单');
+  await main.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+  const reopened=await openLogin(p);
+  assert.equal(await field(reopened,'显示名称').inputValue(),'','关闭后重新注册不应残留之前的输入');
+  await closeLogin(p);
+  await button(p,'游客').click();
+  await p.waitForURL('**/#work');
+  await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   await p.close();
 
   const reviewer=await account('演示裁定者'),writer=await account('演示标注员');
@@ -124,5 +146,5 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(q,'关系 9').waitFor();
   await q.locator('.save-state.dirty').waitFor();
   assert.equal((await api(path,writer)).case.revision,item.revision);
-  console.log('PASS  课堂讲解、聚光笔、案例切换、首屏注册、手机布局与路由、只读展示当前稿、折叠恢复');
+  console.log('PASS  课堂讲解、聚光笔、案例切换、弹窗注册、手机布局与路由、只读展示当前稿、折叠恢复');
 });

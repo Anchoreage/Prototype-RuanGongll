@@ -1,10 +1,13 @@
-import React,{useImperativeHandle,useRef,useState} from 'react';
+import React,{useRef,useState} from 'react';
 import Icon from './Icon';
+import ShowcaseIntro from './ShowcaseIntro';
+import {SLIDE_INTERVAL,useShowcaseSlides} from './useShowcaseSlides';
 import {STAGES} from './caseQueue';
 import {GUIDE_EXAMPLE,TAGS,expression} from './data';
 import {labelBase} from './annotationRules';
 import {LABEL_KEYS} from './useAnnotationKeys';
 import './legalTechShowcase.css';
+import './showcaseDeck.css';
 
 const LABELS=LABEL_KEYS.map((code,i)=>({...TAGS.find(t=>t.code===code),key:String(i+1)}));
 
@@ -89,8 +92,18 @@ function renderMarkedText(text,spans,activeTag,draft,onPick){
 // Keep the identifiers and offsets together, with long values on the next line.
 function previewRows(items){
   if(!items.length)return '[]';
-  const rows=items.map(item=>JSON.stringify(item).replace(/,"(text|sources)":/, ',\n     "$1":'));
-  return '[\n    '+rows.join(',\n    ')+'\n  ]';
+  const rows=items.map(item=>JSON.stringify(item)
+    .replace(/,"(start|target)":/, ', "$1":')
+    .replace(/,"(text|sources)":/, ',\n   "$1":'));
+  return '[\n  '+rows.join(',\n  ')+'\n ]';
+}
+
+function WindowBar({title,children}){
+  return <div className="lt-window-bar">
+    <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
+    <span className="lt-window-title">{title}</span>
+    {children && <div className="lt-window-actions">{children}</div>}
+  </div>;
 }
 
 function CaseSandbox(){
@@ -175,17 +188,15 @@ function CaseSandbox(){
   const props=spans.map(({id,label,start,end})=>({id,label,start,end,text:SAMPLE_TEXT.slice(start,end)}));
   const rels=linked?[SUPPORT]:[];
   const jsonPreview=`{
-  "props": ${previewRows(props)},
-  "rels": ${previewRows(rels)}
+ "props": ${previewRows(props)},
+ "rels": ${previewRows(rels)}
 }`;
 
-  return <div className="lt-sandbox" role="group" onKeyDown={onKeyDown} aria-label="裁判理由试标">
-    <div className="lt-sandbox-bar">
-      <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
-      <span>余某、徐某案 · 裁判理由节选</span>
+  return <div className="lt-app lt-sandbox" role="group" onKeyDown={onKeyDown} aria-label="裁判理由试标">
+    <WindowBar title="余某、徐某案 · 裁判理由节选">
       {history.length>0 && <button type="button" className="lt-reset" onClick={undo}>撤销</button>}
       <button type="button" className="lt-reset" onClick={()=>{setHistory([]);serial.current=10;setSpans(INITIAL_SPANS);setSelected(null);setSyncTick(n=>n+1);setHint('');}}>重置</button>
-    </div>
+    </WindowBar>
     <div className="lt-sandbox-grid">
       <div className="lt-sandbox-left">
         <div ref={textRef} className="lt-statute-prose" tabIndex={0}
@@ -224,159 +235,91 @@ function CaseSandbox(){
   </div>;
 }
 
-export function ShowcaseIntro({onLecture,onTrial,onPractice}){
-  return <div className="lt-hero-copy">
-    <span className="lt-eyebrow">论证研习 · 法律论证标注系统</span>
-    <h1>从裁判理由到论证图</h1>
-    <p>划出事实与规范，连接裁判推理关系。</p>
-    <div className="lt-hero-actions">
-      <button type="button" className="button primary" onClick={onTrial}>
-        试标裁判理由<Icon name="arrow"/>
-      </button>
-      <button type="button" className="button" onClick={onPractice}>
-        <Icon name="pen" size={16}/>先做独立练习
-      </button>
-      <button type="button" className="plain-action lt-lecture-icon" aria-label="查看课堂推演" title="查看课堂推演" onClick={onLecture}>
-        <Icon name="projector" size={18}/>查看课堂推演
-      </button>
+function PropositionPreview({activeTag,setActiveTag,toggleFilter}){
+  const [activeDoc,setActiveDoc]=useState(PREVIEW_DOCS[0].id);
+  const currentDoc=PREVIEW_DOCS.find(d=>d.id===activeDoc) || PREVIEW_DOCS[0];
+  return <div className="lt-app lt-window">
+    <WindowBar title={currentDoc.source}>
+      {[{code:'ALL'},...LABELS].map(t=>
+        <button key={t.code} type="button" aria-pressed={activeTag===t.code} className={'lt-filter-pill'+(activeTag===t.code?' active':'')}
+          onClick={()=>setActiveTag(t.code)}>{t.code==='ALL'?'全部':t.code}</button>)}
+    </WindowBar>
+    <div className="lt-tri-grid">
+      <aside className="lt-tri-tree">
+        <h3>指南与案卷</h3>
+        {PREVIEW_DOCS.map(d=><button key={d.id} type="button" aria-current={activeDoc===d.id?'true':undefined}
+          className={activeDoc===d.id?'active':''} onClick={()=>setActiveDoc(d.id)}>
+          <span>{d.title}</span><small>{d.spans.length}</small>
+        </button>)}
+      </aside>
+      <div className="lt-tri-prose">
+        <h3>{currentDoc.id==='labels'?'指南例句':'裁判理由节选'}</h3>
+        <p key={currentDoc.id} className="lt-serif-body">
+          {renderMarkedText(currentDoc.text,currentDoc.spans,activeTag)}
+        </p>
+        {activeTag!=='ALL' && <div className="lt-tri-foot">{currentDoc.spans.filter(s=>labelBase(s.label)===activeTag).length} 处匹配 · {LABELS.find(t=>t.code===activeTag).name}</div>}
+      </div>
+      <aside className="lt-tri-panel">
+        <h3>按 1–4 键筛选命题</h3>
+        <ul>
+          {LABELS.map(t=><li key={t.code} className={activeTag===t.code?'active':''}>
+            <button type="button" aria-pressed={activeTag===t.code} aria-keyshortcuts={t.key} onClick={()=>toggleFilter(t.code)}>
+              <kbd>{t.key}</kbd>
+              <span className="lt-chip" data-label-base={t.code}>{t.name}</span>
+              <code>{t.code}</code>
+            </button>
+          </li>)}
+        </ul>
+      </aside>
     </div>
   </div>;
 }
 
-export default function LegalTechShowcase({onPractice,trialRef}){
-  const region=useRef(null);
-  useImperativeHandle(trialRef,()=>({
-    startTrial(){
-      setPanel('sandbox');
-      requestAnimationFrame(()=>{
-        region.current?.querySelector('.lt-statute-prose')?.focus({preventScroll:true});
-        region.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-      });
-    }
-  }),[]);
-  const [panel,setPanel]=useState('sandbox');
-  const [activeTag,setActiveTag]=useState('ALL');
-  const [activeDoc,setActiveDoc]=useState(PREVIEW_DOCS[0].id);
+function Workflow(){
   const [activeStage,setActiveStage]=useState('cut');
-  const currentDoc=PREVIEW_DOCS.find(d=>d.id===activeDoc) || PREVIEW_DOCS[0];
-  function toggleFilter(code){
-    setActiveTag(previous=>previous===code?'ALL':code);
-  }
-  function filterShortcut(e){
-    const tag=shortcut(e);
-    if(tag){e.preventDefault();toggleFilter(tag.code);}
-  }
-
-  function tabsKey(e){
-    if(panel==='preview')filterShortcut(e);
-    const tabs=Array.from(e.currentTarget.querySelectorAll('[role=tab]'));
-    const i=tabs.indexOf(e.target);
-    const next={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
-    if(next===undefined)return;
-    e.preventDefault();
-    tabs[next].click();
-    tabs[next].focus();
-  }
-  function panelAttrs(key){
-    return {role:'tabpanel',id:'panel-'+key,'aria-labelledby':'tab-'+key,hidden:panel!==key};
-  }
-
-  return <section ref={region} className="lt-trial-grid" aria-label="交互体验与流程">
-    <div className="lt-stage-panel">
-      <div className="lt-stage-tabs" role="tablist" onKeyDown={tabsKey} aria-label="体验视图">
-        {[
-          ['sandbox','互动试标'],
-          ['preview','四类命题示例'],
-          ['workflow','七步协作流程']
-        ].map(([key,label])=><button key={key} type="button" role="tab" id={'tab-'+key} aria-controls={'panel-'+key} tabIndex={panel===key?0:-1} aria-selected={panel===key}
-          onClick={()=>setPanel(key)}>{label}</button>)}
+  return <div className="lt-app">
+    <WindowBar title="论证研习 · 案件协作"/>
+    <div className="lt-workflow-compact">
+      <div className="lt-bento-card">
+        <div className="lt-wf-head">
+          <span className="lt-card-tag">协作流程</span>
+          <h3>双人独立标注 · 第三人裁定定稿</h3>
+        </div>
+        <ol className="lt-flow">
+          {Object.keys(STAGE_NOTES).map((code,i)=><li key={code} className={activeStage===code?'is-accent':undefined}>
+            <button type="button" aria-pressed={activeStage===code} onClick={()=>setActiveStage(code)}>
+              <b>0{i+1}</b><span>{STAGES[code]}</span>
+            </button>
+          </li>)}
+        </ol>
+        <p className="lt-flow-detail" role="status"><strong>{STAGES[activeStage]}</strong>　{STAGE_NOTES[activeStage]}</p>
       </div>
-
-      <div {...panelAttrs('sandbox')}><CaseSandbox/></div>
-
-      <div {...panelAttrs('preview')} className="lt-window" onKeyDown={filterShortcut}>
-        <div className="lt-window-bar">
-          <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
-          <span>论证研习 · {currentDoc.source}</span>
-          <div className="lt-window-pills">
-            {[{code:'ALL'},...LABELS].map(t=>
-              <button key={t.code} type="button" aria-pressed={activeTag===t.code} className={'lt-filter-pill'+(activeTag===t.code?' active':'')}
-                onClick={()=>setActiveTag(t.code)}>{t.code==='ALL'?'全部':t.code}</button>)}
+      <div className="lt-wf-subgrid">
+        <article className="lt-bento-card">
+          <span className="lt-card-tag">切割一致性</span>
+          <div className="lt-dice">
+            <strong>96%</strong><span>Dice 2×12÷25</span>
           </div>
-        </div>
-        <div className="lt-tri-grid">
-          <aside className="lt-tri-tree">
-            <h3>指南与案卷</h3>
-            {PREVIEW_DOCS.map(d=><button key={d.id} type="button" aria-current={activeDoc===d.id?'true':undefined}
-              className={activeDoc===d.id?'active':''} onClick={()=>setActiveDoc(d.id)}>
-              <span>{d.title}</span><small>{d.spans.length}</small>
-            </button>)}
-          </aside>
-          <div className="lt-tri-prose">
-            <h3>{currentDoc.id==='labels'?'指南例句':'裁判理由节选'}</h3>
-            <p key={currentDoc.id} className="lt-serif-body">
-              {renderMarkedText(currentDoc.text,currentDoc.spans,activeTag)}
-            </p>
-            {activeTag!=='ALL' && <div className="lt-tri-foot">{currentDoc.spans.filter(s=>labelBase(s.label)===activeTag).length} 处匹配 · {LABELS.find(t=>t.code===activeTag).name}</div>}
+          <div className="lt-bars">
+            <div><span>甲切割</span><i><em style={{width:'100%'}}/></i><b>13 段</b></div>
+            <div><span>乙切割</span><i><em style={{width:(12/13)*100+'%'}}/></i><b>12 段</b></div>
           </div>
-          <aside className="lt-tri-panel">
-            <h3>按 1–4 键筛选命题</h3>
-            <ul>
-              {LABELS.map(t=><li key={t.code} className={activeTag===t.code?'active':''}>
-                <button type="button" aria-pressed={activeTag===t.code} aria-keyshortcuts={t.key} onClick={()=>toggleFilter(t.code)}>
-                  <kbd>{t.key}</kbd>
-                  <span className="lt-chip" data-label-base={t.code}>{t.name}</span>
-                  <code>{t.code}</code>
-                </button>
-              </li>)}
-            </ul>
-          </aside>
-        </div>
-      </div>
-
-      <div {...panelAttrs('workflow')} className="lt-workflow-compact">
-        <div className="lt-bento-card">
-          <div className="lt-wf-head">
-            <span className="lt-card-tag">协作流程</span>
-            <h3>双人独立标注 · 第三人裁定定稿</h3>
+        </article>
+        <article className="lt-bento-card">
+          <span className="lt-card-tag">版本保护 · 成果导出</span>
+          <p>多窗口并发防覆盖；定稿导出完整成果包并支持回导复标。</p>
+          <div className="lt-export-row">
+            <div><code>JSON</code><span>标注数据</span></div>
+            <div><code>Excel</code><span>关系矩阵</span></div>
+            <div><code>SVG / PNG</code><span>论证图</span></div>
           </div>
-          <ol className="lt-flow">
-            {Object.keys(STAGE_NOTES).map((code,i)=><li key={code} className={activeStage===code?'is-accent':undefined}>
-              <button type="button" aria-pressed={activeStage===code} onClick={()=>setActiveStage(code)}>
-                <b>0{i+1}</b><span>{STAGES[code]}</span>
-              </button>
-            </li>)}
-          </ol>
-          <p className="lt-flow-detail" role="status"><strong>{STAGES[activeStage]}</strong>　{STAGE_NOTES[activeStage]}</p>
-        </div>
-        <div className="lt-wf-subgrid">
-          <article className="lt-bento-card">
-            <span className="lt-card-tag">切割一致性</span>
-            <div className="lt-dice">
-              <strong>96%</strong><span>Dice 2×12÷25</span>
-            </div>
-            <div className="lt-bars">
-              <div><span>甲切割</span><i><em style={{width:'100%'}}/></i><b>13 段</b></div>
-              <div><span>乙切割</span><i><em style={{width:(12/13)*100+'%'}}/></i><b>12 段</b></div>
-            </div>
-          </article>
-          <article className="lt-bento-card">
-            <span className="lt-card-tag">版本保护 · 成果导出</span>
-            <p>多窗口并发防覆盖；定稿导出完整成果包并支持回导复标。</p>
-            <div className="lt-export-row">
-              <div><code>JSON</code><span>标注数据</span></div>
-              <div><code>Excel</code><span>关系矩阵</span></div>
-              <div><code>SVG / PNG</code><span>论证图</span></div>
-            </div>
-          </article>
-        </div>
+        </article>
       </div>
     </div>
-    <ShowcaseSummary onPractice={onPractice}/>
-  </section>;
+  </div>;
 }
 
-function ShowcaseSummary({onPractice}){
+function ShowcaseSummary(){
   return <div className="lt-metrics-card">
     <span className="lt-kicker">CASE STUDY · 课程样例</span>
     <h2>余某、徐某劳务合同纠纷</h2>
@@ -394,8 +337,74 @@ function ShowcaseSummary({onPractice}){
         <b>独立论证图</b>
       </div>
     </div>
-    <button type="button" className="button lt-summary-cta" onClick={onPractice}>
-      <Icon name="pen" size={16}/>进入免登录独立练习<Icon name="arrow"/>
-    </button>
+  </div>;
+}
+
+const TITLES=['互动试标','四类命题示例','七步协作流程'];
+function ShowcaseDeck({stage}){
+  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length);
+  const playbackLabel=playback.enabled?'暂停自动播放':'开始自动播放';
+  const [activeTag,setActiveTag]=useState('ALL');
+  function toggleFilter(code){
+    setActiveTag(previous=>previous===code?'ALL':code);
+  }
+  function keyDown(e){
+    if(e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing)return;
+    const tag=index===1 && shortcut(e);
+    if(tag){
+      e.preventDefault();
+      playback.setEnabled(false);
+      toggleFilter(tag.code);
+      return;
+    }
+    const move={ArrowLeft:-1,ArrowRight:1,Home:-index,End:TITLES.length-1-index}[e.key];
+    if(move===undefined)return;
+    e.preventDefault();
+    step(move);
+  }
+  const windows=[<CaseSandbox/>,<PropositionPreview {...{activeTag,setActiveTag,toggleFilter}}/>,<Workflow/>];
+  return <section {...areaProps} className="lt-trial-grid" aria-label="交互体验与流程">
+    <div className="lt-stage-panel" role="group" aria-roledescription="轮播" aria-label="示例窗口"
+      tabIndex={0} ref={stage} onKeyDown={keyDown} data-playing={playback.playing}>
+      <div className="lt-deck" ref={track} onFocus={()=>playback.setEnabled(false)}
+        onClick={e=>{if(e.target.closest('button'))playback.setEnabled(false);}}>
+        {windows.map((card,i)=><div className="lt-slide" key={TITLES[i]} role="group" aria-label={TITLES[i]} inert={i!==index}>
+          {card}
+        </div>)}
+      </div>
+      <div className="lt-paging">
+        <button type="button" className="lt-prev" aria-label="上一张" onClick={()=>step(-1)}><Icon name="chevron" size={21}/></button>
+        <div aria-live={playback.playing?'off':'polite'} aria-atomic="true">
+          <h2 className="lt-caption" key={index}>{TITLES[index]}</h2>
+        </div>
+        <button type="button" className="lt-next" aria-label="下一张" onClick={()=>step(1)}><Icon name="chevron" size={21}/></button>
+        <div className="lt-playback">
+          <div className="lt-indicators" style={{'--interval':SLIDE_INTERVAL+'ms'}}>
+            {TITLES.map((title,i)=><button key={title} type="button" aria-label={'查看'+title}
+              aria-current={index===i?'true':undefined} onClick={()=>step(i-index)}><span/></button>)}
+          </div>
+          <button className="lt-play-toggle" type="button" aria-label={playbackLabel} title={playbackLabel}
+            onClick={()=>playback.setEnabled(value=>!value)}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              {playback.enabled?<><rect x="3" y="2" width="3.5" height="12" rx="1.2"/><rect x="9.5" y="2" width="3.5" height="12" rx="1.2"/></>
+                :<path d="M3 2.5Q3 .9 4.5 1.7L14 7.2Q15.3 8 14 8.8L4.5 14.3Q3 15.1 3 13.5Z"/>}
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <ShowcaseSummary/>
+  </section>;
+}
+
+export default function LegalTechShowcase({onPractice,onLogin}){
+  const stage=useRef(null);
+  function explore(){
+    stage.current.focus({preventScroll:true});
+    stage.current.closest('section').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+  return <div className="case-ui lt-showcase">
+    <ShowcaseIntro onLogin={onLogin} onPractice={onPractice} onExplore={explore}/>
+    <ShowcaseDeck stage={stage}/>
   </div>;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
-import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,field,login,runBrowserCheck} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 async function verify(p) {
@@ -127,20 +127,31 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   assert.equal((await api('/me',other)).user.canCreate,true);
   await button(p,writer.displayName).click();
   await button(p,'退出登录').click();
-  await field(p,'用户名').waitFor();
+  await checkEntry(p);
   await verify(p);
   assert.equal(await button(p,'人员与权限').count(),0);
   await captureEvidence(p.locator('body'),'账号登录');
+  await closeLogin(p);
   await p.setViewportSize(mobile);
   await verify(p);
-  await button(p,'免登录练习').click();
+  await button(p,'游客').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   await verify(p);
+  const dialog=p.locator('dialog.login-dialog[open]');
+  await button(p,'登录工作台').click();
+  await button(dialog,'关闭').click();
+  assert.equal(new URL(p.url()).hash,'#work','访客取消登录应保留练习页');
   for(const name of ['标注指南','学习反馈']){
     await button(p,'切换导航').click();
     await button(p.getByRole('dialog'),name).click();
     await p.getByRole('heading',{name,exact:true}).waitFor();
     await verify(p);
   }
+  await button(p,'切换导航').click();
+  await button(p.getByRole('dialog'),'登录协作工作台').click();
+  await dialog.waitFor();
+  await login(p,writer.username,writer.password);
+  await p.getByRole('heading',{name:'工作概览',exact:true}).waitFor();
+  assert.equal(new URL(p.url()).hash,'#overview');
   console.log('PASS  登录、概览计数、移动导航、分组筛选、分页排序、三栏联动、草稿状态、建案回退及权限');
 });

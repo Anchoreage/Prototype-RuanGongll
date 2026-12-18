@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {button,captureEvidence,checkEntry,entrySizes,root,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,entrySizes,root,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 await runBrowserCheck(async({data,pageFor})=>{
   execFileSync(process.execPath,['tools/demo-data.mjs'],{cwd:root,env:{...process.env,CASE_DATA_DIR:data}});
@@ -11,6 +11,7 @@ await runBrowserCheck(async({data,pageFor})=>{
     for(const [width,height] of entrySizes){
       await page.setViewportSize({width,height});
       await checkEntry(page,'demo');
+      await closeLogin(page);
     }
   }
   await page.setViewportSize({width:1280,height:720});

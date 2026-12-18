@@ -18,6 +18,16 @@
 .account-gate .theme-menu { max-width:calc(100vw - 72px) }
 .account-dialog .theme-toggle,.account-gate .theme-toggle { min-height:34px;font-size:13px;padding:5px 9px }
 .account-dialog .icon-button { min-width:32px;min-height:32px }
+.login-dialog.dialog { width:min(440px,100%) }
+.login-dialog .case-auth { display:grid;gap:18px }
+.login-dialog .case-auth .case-actions { margin-top:6px }
+.login-dialog .case-auth .primary { flex:1 }
+.login-dialog .case-auth p:not(.case-error) { color:var(--muted) }
+.login-dialog::backdrop { backdrop-filter:blur(4px) }
+@media(prefers-reduced-motion:no-preference) {
+  .login-dialog[open] { animation:login-open .18s ease-out }
+  @keyframes login-open { from { opacity:0;transform:translateY(6px) } }
+}
 .account-editor,.account-editor form,.account-editor fieldset {
   display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;
 }
@@ -87,7 +97,7 @@ html[data-theme=avantgarde] .account-demo strong { color:var(--accent) }
   .account-identity>span { width:34px;height:34px;font-size:16px }
   .account-identity>b { font-size:12px }
   .account-actions .button { min-width:0;padding-inline:10px }
-  .account-editor :is(input,textarea) { font-size:16px }
+  .account-editor :is(input,textarea),.login-dialog input { font-size:16px }
   .account-demo .button { flex:auto }
 }
 @media(max-width:315px) {

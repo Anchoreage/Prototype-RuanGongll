@@ -1,16 +1,20 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import Icon from './Icon';
+import Dialog from './Dialog';
+import {ThemeToggle} from './ThemeSwitch';
 
 const SESSION = 'case-account-session';
 const DEMO = {username:'admin',password:'123456'};
 
-export function AccountForm({onSession,teaching=false}) {
+export function LoginDialog({onSession,onClose,teaching=false}) {
   const [signup,setSignup] = useState(false);
   const [status,setStatus] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const authRequest=useRef(null);
+  const username=useRef(null);
+  useLayoutEffect(()=>{username.current.focus({preventScroll:true});},[]);
   useEffect(() => {
     const ctrl = new AbortController();
     caseRequest('/status',null,'GET',undefined,ctrl.signal).then(value => {
@@ -36,23 +40,26 @@ export function AccountForm({onSession,teaching=false}) {
       setError(e.message);
     } finally {setBusy(false);}
   }
-  return <section className="panel case-box case-auth">
-    <h2>{signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台'}</h2>
-    {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
-    <form onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
-      <label>用户名<input name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
-      {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
-      <label>密码<input type="password" name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required />
-      </label>
-      {error && <p className="case-error" role="alert">{error}</p>}
-      <div className="case-actions"><button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
-        <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button></div>
-    </form>
-    {!signup && status?.demo && <aside className="account-demo" aria-label="课堂演示">
-      <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
-      <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
-    </aside>}
-  </section>;
+  const title=signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台';
+  return <Dialog className="account-dialog login-dialog case-ui" title={title} tools={<ThemeToggle/>}
+    onClose={()=>{authRequest.current?.abort();onClose();}} dismissOnBackdrop={!busy}>
+    <section className="case-auth" aria-busy={busy}>
+      {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
+      <form onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
+        <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
+        {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
+        <label>密码<input type="password" name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required />
+        </label>
+        {error && <p className="case-error" role="alert">{error}</p>}
+        <div className="case-actions"><button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
+          <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button></div>
+      </form>
+      {!signup && status?.demo && <aside className="account-demo" aria-label="课堂演示">
+        <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
+        <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
+      </aside>}
+    </section>
+  </Dialog>;
 }
 
 function PasswordFields({user}){

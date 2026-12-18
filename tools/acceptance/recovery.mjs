@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button,field,runBrowserCheck} from './session.mjs';
+import {button,field,login,runBrowserCheck} from './session.mjs';
 
 await runBrowserCheck(async({base,account,api,pageFor})=>{
   const owner=await account('容错测试员'),reviewer=await account('容错复核员');
@@ -43,9 +43,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
     return route.continue();
   });
   await q.goto(base+'/#overview');
-  await field(q,'用户名').fill(owner.username);
-  await field(q,'密码').fill(owner.password);
-  await button(q,'登录').click();
+  await login(q,owner.username,owner.password);
   await q.getByRole('heading',{name:'工作概览'}).waitFor();
   await button(q,'课堂讲解').click();
   await button(q,'返回原页面').click();

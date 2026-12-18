@@ -263,7 +263,7 @@ html[data-theme="legaltech"] .lesson-output .lesson-statement {
 }
 html[data-theme="legaltech"] .lesson-proof[data-shown=true] .lesson-output::after { display:none }
 
-html[data-theme="legaltech"] .studio-body :is(.panel,.case-subpanel,.guide-type,.feedback-summary,.relation-guide,.teaching-picks,.lt-bento-card,.lt-metrics-card,.lt-window,.lt-sandbox) {
+html[data-theme="legaltech"] .studio-body :is(.panel,.case-subpanel,.guide-type,.feedback-summary,.relation-guide,.teaching-picks,.lt-bento-card) {
   border-radius:var(--radius);
 }
 html[data-theme="legaltech"] .studio-body :is(.button,select,input:not([type=checkbox],[type=radio],[type=range]),textarea:not(.case-source)) {

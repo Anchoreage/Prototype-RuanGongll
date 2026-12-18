@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,closeLogin,field,openLogin,runBrowserCheck} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 
@@ -18,8 +18,10 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
     Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Disabled','SecurityError');}});
   });
   await guest.reload();
-  await field(guest,'显示名称').fill('首位用户');
+  await button(guest,'切换展示主题，当前为经典原版').waitFor();
   await rendered(guest);
+  await openLogin(guest);
+  await field(guest,'显示名称').fill('首位用户');
   await captureEvidence(guest.locator('body'),'手机首次注册');
   await button(guest,'注册并登录').waitFor();
   await guest.close();
@@ -132,9 +134,11 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await search.waitFor();
   await button(p,owner.displayName).click();
   await button(p,'退出登录').click();
+  await openLogin(p);
   await field(p,'用户名').fill('访客试填');
   assert.equal(await field(p,'用户名').inputValue(),'访客试填');
-  await button(p,'先做独立练习').click();
+  await closeLogin(p);
+  await button(p,'游客').click();
   const understood=p.getByRole('checkbox',{name:/我已阅读并理解当前指南/});
   await understood.check();
   assert.ok(await understood.isChecked());

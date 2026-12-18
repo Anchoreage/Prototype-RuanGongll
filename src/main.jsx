@@ -6,7 +6,7 @@ import Icon from './Icon';
 import Dialog from './Dialog';
 import {NavigationGuard,canLeave} from './SharedUI';
 import CaseWorkspace from './CaseWorkspace';
-import {AccountEditor,AccountForm,useCaseSession} from './CaseAccount';
+import {AccountEditor,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
 import {useHashRoute} from './useHashRoute';
@@ -22,7 +22,7 @@ import './legalTechTheme.css';
 import './avantGardeTheme.css';
 import './account.css';
 
-import LegalTechShowcase,{ShowcaseIntro} from './LegalTechShowcase';
+import LegalTechShowcase from './LegalTechShowcase';
 const TeachingWorkspace=React.lazy(()=>import('./TeachingWorkspace'));
 const Workbench=React.lazy(()=>import('./Workbench'));
 const Guide=React.lazy(()=>import('./Guide'));
@@ -92,9 +92,11 @@ function App(){
   const listRoute=openId ? from||'cases' : route;
   const backToList=()=>from?history.back():go('cases',{replace:true});
   const local=localPages.includes(page);
+  // The lecture overlays the overview. Keep the caller's place underneath it.
+  const scrollPage=page==='overview'?page:route;
   useLayoutEffect(()=>{
     if(mainRef.current)mainRef.current.scrollTop=0;
-  },[route,token]);
+  },[scrollPage,token]);
   useEffect(()=>{
     const screen=matchMedia('(max-width:900px)');
     function resize(){
@@ -184,23 +186,26 @@ function App(){
   const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
   const entry=!local&&!token;
   const lectureRoute=page==='overview' && (subpage==='lecture'||subpage==='course');
+  const lecture=<LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} showTrigger={!entry} course={subpage==='course'} token={user?token:null}
+    onOpen={page==='overview'?()=>go('overview/lecture'):undefined}
+    onLeave={lectureRoute?()=>go('overview',{replace:true}):undefined}/>;
   function switchAccount(){
     exit();
     go('overview',{replace:true,confirmed:true});
+    setDialog('login');
   }
-  const profile=()=>user?setDialog('profile'):accountError?switchAccount():navigate('overview');
-  const loginRef=useRef(null);
-  const trialRef=useRef(null);
-  function startTrial(){
-    trialRef.current?.startTrial();
+  function openLogin(){
+    if(canLeave(guard))setDialog('login');
   }
-  function navigate(next){
-    go(next);
-    if(!token && !localPages.includes(next))requestAnimationFrame(()=>{
-      loginRef.current?.querySelector('input')?.focus();
-    });
+  function loggedIn(value){
+    session(value);
+    setDialog(null);
+    // Keep direct links to a case or assignment. Guests entering from practice
+    // go to their overview and can still use Back to return to the practice.
+    if(local || page==='overview')go('overview',{replace:!local,confirmed:true});
   }
-  const navigation=<Navigation active={active} go={navigate} user={user} onLogin={()=>navigate('overview')}/>;
+  const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
+  const navigation=<Navigation active={active} go={go} user={user} onLogin={openLogin}/>;
   const mode=['draft','submitted','manage'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
@@ -213,16 +218,13 @@ function App(){
     {!entry && <aside className="studio-rail">{navigation}</aside>}
     <div className="studio-body">
       <header className="studio-bar">
-        {entry && <strong className="entry-name">论证研习</strong>}
-        {entry ? <button className="plain-action guest-practice" onClick={()=>go('work')}>
-          <Icon name="pen" size={17}/>免登录练习
-        </button> : <>
-        <button className="plain-action" aria-label="切换导航" title="切换导航"
-          aria-expanded={mobile?dialog==='menu':!collapsed}
-          onClick={()=>mobile?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
-        <div className="studio-crumb"><span>研习空间 / </span>{titles[page]}</div></>}
-        <LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} onOpen={page==='overview'?()=>go('overview/lecture'):undefined} course={subpage==='course'} token={user?token:null}
-            onLeave={lectureRoute?()=>go('overview',{replace:true}):undefined}/>
+        {entry ? <strong className="lt-brand"><Icon name="scale" size={24}/>法律论证标注系统</strong> : <>
+          <button className="plain-action" aria-label="切换导航" title="切换导航"
+            aria-expanded={mobile?dialog==='menu':!collapsed}
+            onClick={()=>mobile?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
+          <div className="studio-crumb"><span>研习空间 / </span>{titles[page]}</div>
+          {lecture}
+        </>}
         <ThemeToggle/>
         {!entry && <button className="plain-action studio-person" aria-label={user?.displayName||user?.username||'登录工作台'} onClick={profile}>
           <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'登录工作台'}</span><Icon name="chevron" size={15}/>
@@ -232,15 +234,8 @@ function App(){
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (!token ? <div className="case-ui lt-showcase">
-          <div className="lt-hero">
-            <ShowcaseIntro onLecture={()=>go('overview/course')} onTrial={startTrial} onPractice={()=>go('work')}/>
-            <section ref={loginRef} aria-label="账号登录" className="lt-login-anchor">
-              <AccountForm onSession={value=>{session(value);if(page==='overview')go('overview',{replace:true});}} teaching={page==='teaching'}/>
-            </section>
-          </div>
-          <LegalTechShowcase onPractice={()=>go('work')} trialRef={trialRef}/>
-        </div> : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
+        {!local && (!token ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}/>
+          : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
           : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null}/>
           : <CaseWorkspace key={token} token={token} user={user} onUser={setUser} onExit={exit}
@@ -265,6 +260,8 @@ function App(){
     </div>
     {notice && !pageNotice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
+    {entry && lectureRoute && lecture}
+    {dialog==='login' && !token && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={()=>setDialog(null)}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy} tools={<ThemeToggle/>}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>
