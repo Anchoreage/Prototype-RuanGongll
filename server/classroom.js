@@ -111,22 +111,22 @@ function draftInput(db,input,catalog,batchGuideVersion) {
   if (!object(input)) fail(400,'候选条目须为 JSON 对象');
   let record=input;
   let sourceMembers=[], key, guide;
+  const {guideVersion=batchGuideVersion}=input;
   const reference=input.schema ? input : input.sourceReference;
   if (reference!==undefined) {
     const error=validateCaseReference(reference);
     if (error) fail(400,error);
-    const source=optional(input.schema ? input.metadata?.source : input.source,'来源',8000) || '回导定稿 '+reference.caseId;
+    const origin=input.schema ? input.metadata?.source : input.source;
+    const source=object(origin) ? origin : optional(origin,'来源',8000) || '回导定稿 '+reference.caseId;
     const sameText=reference.text===input.text;
-    // Text edits invalidate offsets, not the source's frozen label definitions.
-    guide=reference.guide;
+    // Retained annotations must use their frozen definitions, even in a mixed batch.
+    guide=sameText || guideVersion===undefined ? reference.guide : getGuide(db,guideVersion);
     record={...input,source,props:sameText?reference.final.props:[],rels:sameText?reference.final.rels:[]};
     // Preserve the v1 digest: later exports may supply more provenance without
     // changing the teaching material. Never shrink an existing exclusion list.
     sourceMembers=[reference.final.reviewerId,...reference.final.submittedVersions.map(v=>v.userId)];
     key='final:'+reference.caseId+':'+reference.final.version;
-  }
-  const {guideVersion=batchGuideVersion}=input;
-  if (!guide || (!input.schema && guideVersion!==undefined)) guide=getGuide(db,guideVersion);
+  } else guide=getGuide(db,guideVersion);
   const title=string(record.title,'案例名称',500),type=string(record.type,'案例类型',80);
   string(record.text,'案例原文',1_000_000);
   const metadata=record.metadata??{};

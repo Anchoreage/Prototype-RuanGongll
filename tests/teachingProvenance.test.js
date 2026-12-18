@@ -119,6 +119,19 @@ test('教学候选改标题保留标注，改正文丢弃错位标注，两个�
   assert.throws(()=>load({...entry,sourceReference:{...reference,creatorId:false}}),/创建者/);
 });
 
+test('改写定稿时结构化来源沿用普通候选的校验和保存规则',t=>{
+  const {get,load}=setup(t);
+  const reference=finalRecord(finalize());
+  const source={title:'课程资料',kind:'判例',locator:'第三章',url:'https://example.org/course'};
+  const edit={sourceReference:reference,title:'课程改写',type:reference.type,text:'新案情。',source};
+  const candidate=get('candidates/'+load(edit).id).candidate;
+  assert.deepEqual(candidate.provenance,source);
+  assert.equal(candidate.source,source.title);
+  assert.equal(candidate.sourceUrl,source.url);
+  assert.throws(()=>load({...edit,source:{...source,title:'  '}}),/来源名称/);
+  assert.throws(()=>load({...edit,source:{...source,url:'无效地址'}}),/来源网址/);
+});
+
 test('教学回导忽略空白可选说明，改正文保留跨库指南，允许显式切换已发布版本',t=>{
   const {db,get,load,post}=setup(t);
   db.exec(guideSchema);
@@ -130,14 +143,20 @@ test('教学回导忽略空白可选说明，改正文保留跨库指南，允�
   const direct=imported(reference);
   assert.equal(direct.source,'回导定稿 '+reference.caseId);
   const edit={sourceReference:reference,title:'改题',type:reference.type,text:'新案情。',instructions:' \n ',sourceUrl:'  '};
+  const renamed={...edit,text:reference.text,metadata:{source:'新出处'}};
+  const frozen=imported({...renamed,guideVersion:guide.version});
+  assert.deepEqual(frozen.guide,reference.guide);
+  assert.deepEqual(frozen.props,reference.final.props);
+  assert.deepEqual(frozen.rels,reference.final.rels);
+  assert.equal(imported(renamed).id,frozen.id);
   const retained=imported(edit);
   assert.deepEqual(retained.guide,reference.guide);
   assert.deepEqual(retained.props,[]);
   assert.equal(retained.instructions,'');
   const selected=imported({...edit,guideVersion:guide.version});
   assert.deepEqual(selected.guide,guide);
-  const batch=post('import',{records:[reference,edit],guideVersion:guide.version});
-  assert.deepEqual(batch.candidates.map(c=>c.id),[direct.id,selected.id]);
+  const batch=post('import',{records:[reference,renamed,edit],guideVersion:guide.version});
+  assert.deepEqual(batch.candidates.map(c=>c.id),[direct.id,frozen.id,selected.id]);
   assert.throws(()=>load({...edit,guideVersion:'unpublished'}),{status:400});
 });
 
