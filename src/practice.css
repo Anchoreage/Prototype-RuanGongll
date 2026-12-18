@@ -128,6 +128,9 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
   .practice-progress .button { margin-left:auto }
 }
 @media (max-width:900px) {
+  /* Keep the initial gutter inside the content so sticky progress reaches the bar. */
+  .studio-body>main:has(> .practice-shell.training) { padding-top:0 }
+  .practice-shell.training { padding-top:var(--gutter) }
   .training .practice-progress { top:0 }
   .practice-head h1 { font-size:17px }
   .practice-progress .review-checks span { display:none }

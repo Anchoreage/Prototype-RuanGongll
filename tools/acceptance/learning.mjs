@@ -60,6 +60,23 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.setViewportSize({width:1280,height:720});
   await button(p,'独立练习').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
+  await p.setViewportSize({width:375,height:812});
+  const main=p.locator('.studio-body>main');
+  for(const [key,name] of themes){
+    await selectTheme(p,key,name);
+    const gap=await main.evaluate(async el=>{
+      await document.fonts.ready;
+      el.scrollTop=420;
+      await new Promise(requestAnimationFrame);
+      return el.querySelector('.practice-progress').getBoundingClientRect().top
+        -document.querySelector('.studio-bar').getBoundingClientRect().bottom;
+    });
+    assert.ok(Math.abs(gap)<=1,name+' 手机指南吸顶应贴合顶栏，实际间隙 '+gap+'px');
+    await captureEvidence(p.locator('body'),name+'手机指南吸顶');
+  }
+  await main.evaluate(el=>{el.scrollTop=0;});
+  await selectTheme(p,'classic','经典原版');
+  await p.setViewportSize({width:1280,height:720});
   const start=button(p,'开始试标');
   assert.ok(await start.isDisabled());
   assert.ok(await start.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'训练页首屏可见开始试标');

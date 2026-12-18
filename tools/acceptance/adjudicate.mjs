@@ -4,7 +4,8 @@ import {button,field,captureEvidence,runBrowserCheck} from './session.mjs';
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('裁定复核'),a=await account('审查甲'),b=await account('审查乙'),c=await account('审查丙');
   const authors=[a,b,c];
-  const texts=['甲乙双方已签字。','双方已实际履行。','故本案合同成立。','甲主张合同未成立。'];
+  const texts=['甲乙双方已签字。','双方已实际履行。','故本案合同成立。',
+    ['甲主张合同未成立。','甲称签名仅供登记。','乙提交了交货单。','交货单载明收货时间。','甲在收货栏签字。','甲未举证证明另有约定。'].join('\n')];
   const text=texts.join('\n');
   const spans=texts.map(s=>({start:text.indexOf(s),end:text.indexOf(s)+s.length}));
   const directed=(id,type,start,target)=>({id,type,sources:[start],target});
@@ -41,6 +42,49 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await page.locator('[data-open-case="'+item.id+'"]').first().click();
   const table=page.getByRole('table',{name:'独立提交对照'});
   await table.waitFor();
+  const original=page.getByRole('region',{name:'差异原文定位'});
+  async function checkVisibleLines(where) {
+    const result=await original.evaluate(async box=>{
+      await document.fonts.ready;
+      const rect=box.getBoundingClientRect();
+      const top=rect.top+box.clientTop,bottom=top+box.clientHeight;
+      const height=parseFloat(getComputedStyle(box).lineHeight);
+      const walker=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);
+      const range=document.createRange(),lines=new Set(),clipped=[];
+      while(walker.nextNode()){
+        range.selectNodeContents(walker.currentNode);
+        for(const r of range.getClientRects()){
+          if(!r.width || r.bottom<=top || r.top>=bottom)continue;
+          if(r.top<top-1 || r.bottom>bottom+1)clipped.push([r.top-top,r.bottom-top]);
+          lines.add(Math.floor(((r.top+r.bottom)/2-top)/height));
+        }
+      }
+      return {lines:[...lines],clipped};
+    });
+    assert.deepEqual(result,{lines:[0,1,2,3,4],clipped:[]},where+' 原文定位应显示完整五行');
+  }
+  await page.setViewportSize({width:1280,height:800});
+  await page.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','avantgarde'));
+  await page.reload();
+  await page.locator('html[data-theme="avantgarde"] .rv-original').waitFor();
+  await checkVisibleLines('先锋主题首屏');
+  await original.evaluate(box=>{box.scrollTop=1.5*parseFloat(getComputedStyle(box).lineHeight);});
+  await page.waitForFunction(()=>{
+    const box=document.querySelector('.rv-original');
+    const n=box.scrollTop/parseFloat(getComputedStyle(box).lineHeight);
+    return n>0 && Math.abs(n-Math.round(n))<.04;
+  });
+  await checkVisibleLines('手动滚动停止后');
+  await button(page,'定位 p4 一致').click();
+  await checkVisibleLines('定位长片段后');
+  await captureEvidence(page.locator('.rv-original-frame'),'先锋法理裁定原文定位');
+  await original.evaluate(box=>{box.scrollTop=box.scrollHeight;});
+  await checkVisibleLines('末行');
+  await page.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','legaltech'));
+  await page.setViewportSize({width:1365,height:920});
+  await page.reload();
+  await table.waitFor();
+  await checkVisibleLines('现代法科首屏');
   const sendBack=button(page.locator('.rv-return'),'退回关系并反馈');
   assert.equal(await sendBack.count(),0);
   await field(page,'裁定理由').fill('定稿理由不应发送给被退回的标注员。');

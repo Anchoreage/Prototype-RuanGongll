@@ -111,8 +111,12 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
     scale(level,true);
   },[fitOnResize,visible,view.width,view.height,width,base.height]);
+  // The lecture's “阅读节点” zoom follows the current step. In the editor
+  // keep the user's pan/zoom anchor until they choose another node.
+  const lectureZoom=fitOnResize ? zoom : null;
+  const canLocate=visible && view.width>0 && view.height>0;
   useLayoutEffect(()=>{
-    if(!visible || !active || !view.width || !view.height)return;
+    if(!canLocate || !active)return;
     const box=viewport.current;
     const node=plane.current.querySelector('[data-graph-node="'+CSS.escape(active)+'"]');
     if(!node || !box.clientWidth)return;
@@ -128,7 +132,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const dx=amount(bounds.left-area.left,bounds.width,box.clientWidth);
     const dy=amount(bounds.top-area.top,bounds.height,box.clientHeight);
     if(dx||dy)box.scrollBy(dx,dy);
-  },[active,visible,view.width,view.height,zoom]);
+  },[active,canLocate,lectureZoom]);
   function store(next){
     setPositions(next);
     try{if(key)localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Session-only layout */}

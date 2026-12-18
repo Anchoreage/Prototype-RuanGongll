@@ -57,6 +57,29 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await surface.evaluate(el=>el.scrollTo(0,0));
   await overview.press('ArrowRight');
   assert.ok(await surface.evaluate(el=>el.scrollLeft)>0);
+  // Panning away from a selection is intentional. The editor must zoom
+  // around the visible center, not jump back to the selected proposition.
+  await node('p4').click();
+  await overview.press('ArrowDown');await overview.press('ArrowRight');
+  const p4InView=()=>surface.evaluate(el=>{
+    const viewport=el.getBoundingClientRect();
+    const selected=el.querySelector('[data-graph-node][aria-current=true]').getBoundingClientRect();
+    return selected.bottom>viewport.top && selected.top<viewport.bottom;
+  });
+  assert.equal(await p4InView(),false,'应已通过小地图移到所选节点之外');
+  const center=scale=>surface.evaluate((el,z)=>[(el.scrollLeft+el.clientWidth/2)/z,(el.scrollTop+el.clientHeight/2)/z],scale);
+  const anchor=await center(1.25);
+  for(const [label,scale] of [['放大',1.5],['缩小',1.25]]){
+    await button(editor,label).click();
+    await button(editor,scale*100+'%').waitFor();
+    assert.equal(await p4InView(),false,label+'时不应强制返回选中节点');
+    assert.ok((await center(scale)).every((n,i)=>Math.abs(n-anchor[i])<2),label+'时应保持当前画布中心');
+  }
+  await captureEvidence(editor,'画布平移后缩放');
+  await surface.press('Escape');
+  await p.locator('mark[data-number="p4"]').click();
+  assert.ok(await p4InView(),'再次从原文选择命题时应定位到节点');
+  await surface.press('Escape');
   await button(editor,'吸附对齐').click();
   assert.equal(await button(editor,'吸附对齐').getAttribute('aria-pressed'),'false');
   await surface.press('l');

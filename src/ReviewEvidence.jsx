@@ -6,12 +6,16 @@ import {useTheme} from './ThemeSwitch';
 
 // Move only the evidence pane. Scrolling the entire page would hide the
 // difference navigator on a long document.
-function reveal(box,element) {
-  if(!element || !box)return;
-  const dy=element.getBoundingClientRect().top-box.getBoundingClientRect().top;
+function alignLines(box,element) {
+  let target=box.scrollTop;
   const line=parseFloat(getComputedStyle(box).lineHeight);
-  const target=box.scrollTop+dy-Math.max(8,(box.clientHeight-element.offsetHeight)/2);
-  box.scrollTop=Math.round(target/line)*line;
+  if(element){
+    target+=element.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientTop;
+    target-=Math.max(0,(box.clientHeight-element.offsetHeight)/2);
+  }
+  const next=Math.round(target/line)*line;
+  // Avoid repeated scroll events from subpixel rounding at non-default zoom.
+  if(Math.abs(next-box.scrollTop)>.75)box.scrollTop=next;
 }
 
 export function ReviewOriginal({text,spans,ranges}) {
@@ -27,8 +31,28 @@ export function ReviewOriginal({text,spans,ranges}) {
     last=p.end;
   }
   if(last<text.length)content.push(text.slice(last));
-  useLayoutEffect(()=>reveal(box.current,box.current?.querySelector('mark')),[ranges,ordered]);
-  return <div className="rv-original" ref={box} role="region" aria-label="差异原文定位" tabIndex={0}>{content}</div>;
+  useLayoutEffect(()=>{
+    const pane=box.current;
+    const reveal=()=>alignLines(pane,pane.querySelector('mark'));
+    reveal();
+    const observer=new ResizeObserver(reveal);
+    observer.observe(pane);
+    // Let touch and wheel scrolling finish before aligning the first line.
+    let timer;
+    const settle=()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>alignLines(pane),140);
+    };
+    pane.addEventListener('scroll',settle);
+    return ()=>{
+      clearTimeout(timer);
+      pane.removeEventListener('scroll',settle);
+      observer.disconnect();
+    };
+  },[ranges,ordered]);
+  return <div className="rv-original-frame">
+    <div className="rv-original" ref={box} role="region" aria-label="差异原文定位" tabIndex={0}>{content}</div>
+  </div>;
 }
 
 // Data-URL images do not inherit CSS custom properties from the host page.

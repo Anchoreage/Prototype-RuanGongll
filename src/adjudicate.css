@@ -65,21 +65,27 @@
 .rv-table mark { padding:1px 2px; box-decoration-break:clone; }
 .rv-table code,.rv-formula code { font-size:14px; white-space:normal; }
 .rv-evidence { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; }
+.rv-original-frame {
+  border-left:3px solid var(--accent-line);
+  background:var(--subtle);
+  padding-block:12px;
+  min-width:0;
+}
+/* Keep the frame outside the scrollport. Scrollable padding exposes part of
+   the sixth line even when the content box is exactly five lines tall. */
 .rv-original {
   font-family:var(--doc-font);
-  border-left:3px solid var(--accent-line);
-  line-height:1.9;
-  background:var(--subtle);
+  line-height:2;
   color:var(--muted);
-  padding:12px 13px;
+  padding-inline:13px;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
   overflow:auto;
-  max-height:calc(5lh + 24px);
-  scroll-padding-block:12px;
+  max-height:10em;
+  max-height:5lh;
   scrollbar-gutter:stable;
 }
-.rv-original mark::before { content:attr(data-number); font-size:11px; font-family:system-ui,sans-serif; font-weight:650; margin:0 4px 0 2px; }
+.rv-original mark::before { content:attr(data-number); font-size:11px; line-height:1; font-family:system-ui,sans-serif; font-weight:650; margin:0 4px 0 2px; }
 .rv-sides,.rv-opinions,.rv-versions { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .rv-side,.rv-version { display:grid; min-width:0; border:1px solid var(--rv-line); border-radius:min(6px,var(--radius)); padding:11px; gap:7px; }
 .rv-side { align-items:start; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; }
@@ -181,7 +187,7 @@
 .review-layout .compare-version .row { flex-wrap:wrap; }
 .review-layout .compare-version code { white-space:normal; overflow-wrap:anywhere; }
 
-html[data-theme="legaltech"] .rv-original {
+html[data-theme="legaltech"] .rv-original-frame {
   background:var(--doc-paper) var(--lt-paper-grain);
   border-radius:0 var(--radius) var(--radius) 0;
 }
