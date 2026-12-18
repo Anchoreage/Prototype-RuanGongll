@@ -8,7 +8,10 @@ const unordered = new Set(['J','I']);
 // an arbitrary prefix or from a "base" supplied inside an annotation row.
 export function labelBase(code,guide) {
   const entry=guide?.subtypes?.find(item=>item.code===code) ?? guide?.tags?.find(item=>item.code===code);
-  const label=entry?.base ?? code;
+  // A historical snapshot may only carry the parent links. Resolve up to
+  // the validated third level without modifying the frozen source record.
+  const parent=entry?.parent && guide.subtypes?.find(item=>item.code===entry.parent);
+  const label=entry?.base ?? parent?.parent ?? entry?.parent ?? code;
   return builtinChildren.has(label) ? label.slice(0,2) : label;
 }
 export const isPropositionLabel = (label,guide) => propositionLabels.has(labelBase(label,guide));

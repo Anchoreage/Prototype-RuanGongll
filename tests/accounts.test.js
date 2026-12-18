@@ -32,6 +32,28 @@ function workspace(t) {
   };
 }
 
+test('注册校验用户名和可选显示名，短时失败保护按工作区与账号隔离并按时解除',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  const {register,login,request}=workspace(t);
+  for (const username of ['name space','首\u200b尾','\uFEFF空白','不可\u0007见']) {
+    await register(username,original,400);
+  }
+  const account=await request('POST','/register',null,{username:'Sample',password:original,displayName:'  \t '});
+  assert.equal(account.user.displayName,'sample');
+  assert.equal(account.user.hasCases,false);
+  assert.equal(account.user.canReview,false);
+  await register('peer');
+  // Malformed passwords exercise the same counter without running a password search.
+  for (let i=0;i<8;i++) await login(i%2?'Sample':'sample',null,401);
+  await login('sample',original,429);
+  await login('peer');
+  const other=workspace(t);
+  await other.register('sample');
+  await other.login('sample');
+  t.mock.timers.tick(60_000);
+  await login('sample');
+});
+
 test('旧库保留账号、会话及案件，展示管理员仅显式创建，改密后不会被重置',async t=>{
   const {dataDir,login,request,me,change,register,close}=workspace(t);
   const db=new DatabaseSync(join(dataDir,'workspace.sqlite'));
@@ -40,12 +62,18 @@ test('旧库保留账号、会话及案件，展示管理员仅显式创建，�
     CREATE TABLE sessions(token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT NOT NULL);`);
   db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?)').run('1','teacher','原管理员','salt',scryptSync(original,'salt',64).toString('hex'),1,1);
+  db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?)').run('2','old reviewer','旧裁定员','salt',scryptSync(original,'salt',64).toString('hex'),0,0);
   const legacy={token:'existing-session'};
   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(createHash('sha256').update(legacy.token).digest('hex'),'1',Date.now()+60000);
   db.prepare('INSERT INTO cases VALUES(?,?)').run('c','{"id":"c","title":"旧案"}');
+  db.prepare('INSERT INTO cases VALUES(?,?)').run('r','{"id":"r","reviewerId":"2","annotatorIds":[]}');
   db.close();
   assert.deepEqual(await request('GET','/status'),{initialized:true});
   assert.equal((await me(legacy)).user.displayName,'原管理员');
+  const reviewer=await login('Old Reviewer');
+  assert.equal(reviewer.user.canCreate,false);
+  assert.equal(reviewer.user.hasCases,true);
+  assert.equal(reviewer.user.canReview,true);
   await register('other','123456',400);
   assert.ok(installDemoAccount(dataDir));
   assert.equal(installDemoAccount(dataDir),false);

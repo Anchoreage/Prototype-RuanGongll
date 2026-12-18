@@ -5,8 +5,7 @@ import {activeUserIds} from './userDirectory.js';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
-import { apply, fail, member, newCase, summary, view } from './cases.js';
-import { validateCaseReference } from '../src/caseReference.js';
+import { apply, fail, member, newCase, reviewers, summary, view } from './cases.js';
 import { teachingSchema, teachingRequest, publishStandard, casePublication } from './teaching.js';
 import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
@@ -36,7 +35,14 @@ function open(dir) {
 function transact(db,fn) {
   db.exec('BEGIN IMMEDIATE');
   try { const value=fn(); db.exec('COMMIT'); return value; }
-  catch (err) {db.exec('ROLLBACK'); throw err;}
+  catch (err) {
+    // Some SQLite failures already roll the transaction back. Keep the first error.
+    if (db.isTransaction!==false) {
+      try {db.exec('ROLLBACK');}
+      catch (rollbackError) {console.error('案件事务回滚失败：',rollbackError.message);}
+    }
+    throw err;
+  }
 }
 export function installDemoAccount(dataDir=defaultDirectory()) {
   const db=open(resolve(dataDir));
@@ -69,21 +75,38 @@ async function body(req) {
   if (!value || typeof value!=='object' || Array.isArray(value)) fail(400,'需要 JSON 对象');
   return value;
 }
-function handle(db,method,p,input,header) {
+// Navigation hints only. Reuse the current team rules without loading case text
+// and annotations into JS, or attaching this scan to every authenticated request.
+function sessionInfo(db,result) {
+  const {user}=result;
+  let hasCases=false,canReview=false;
+  const teams=db.prepare(`SELECT json_extract(data,'$.creatorId','$.annotatorIds','$.reviewerIds','$.reviewerId') AS team
+    FROM cases WHERE json_valid(data)`);
+  for (const row of teams.iterate()) {
+    const [creatorId,annotators,reviewerIds,reviewerId]=JSON.parse(row.team);
+    const team={creatorId,annotatorIds:Array.isArray(annotators)?annotators:[],
+      reviewerIds:Array.isArray(reviewerIds)?reviewerIds:undefined,reviewerId};
+    if (member(team,user.id)) hasCases=true;
+    if (reviewers(team).includes(user.id)) {canReview=true;break;}
+  }
+  return {...result,user:{...user,hasCases,canReview}};
+}
+function handle(db,method,p,input,header,address) {
   const route=p.join('/');
   if (method==='GET' && route==='status') return accountStatus(db);
-  if (method==='POST' && (route==='register' || route==='login')) return signIn(db,input,route==='register');
+  if (method==='POST' && (route==='register' || route==='login')) return sessionInfo(db,signIn(db,input,route==='register',address));
   const user=authenticate(db,header);
-  if (method==='GET' && route==='me') return {user};
+  if (method==='GET' && route==='me') return sessionInfo(db,{user});
   if (method==='POST' && route==='logout') return signOut(db,header);
-  if (method==='POST' && route==='me/password') return changePassword(db,user,input);
+  if (method==='POST' && route==='me/password') return sessionInfo(db,changePassword(db,user,input));
   if (user.mustChangePassword) fail(403,'请先设置新密码');
-  if (method==='PATCH' && route==='me') return updateProfile(db,user,input);
+  if (method==='PATCH' && route==='me') return sessionInfo(db,updateProfile(db,user,input));
   if (method==='GET' && route==='users') return listUsers(db,user);
   if (p[0]==='users' && p.length===2 && method==='PATCH') return manageUser(db,user,p[1],input,false);
   if (p[0]==='users' && p.length===3 && p[2]==='reset-password' && method==='POST') return manageUser(db,user,p[1],input,true);
   if (method==='GET' && route==='quality') return qualityReport(db,user);
   if (route==='guides') return guidesRequest(db,method,user,input);
+  if (method==='POST' && (route==='cases' || route==='case-batches') && !user.canCreate) fail(403,'需要创建权限');
   if (route==='case-batches' && method==='POST') return createCaseBatch(db,user,input,getGuide(db,input.guideVersion));
   if (p[0]==='teaching') {
     if (!user.canCreate) fail(403,'教师管理需要创建权限');
@@ -98,13 +121,6 @@ function handle(db,method,p,input,header) {
   if (p.length===1 && method==='POST') {
     const ids=activeUserIds(db);
     const c=newCase(input,user,ids,getGuide(db,input.guideVersion));
-    if (input.reference!=null) {
-      if (Buffer.byteLength(JSON.stringify(input.reference))>3*1024*1024) fail(400,'回导参考记录超过 3 MB');
-      const error = validateCaseReference(input.reference);
-      if (error) fail(400,error);
-      if (input.reference.text !== c.text) fail(400,'历史定稿的原文与当前文书不同，请移除历史参考后重新建案。');
-      c.reference=input.reference;
-    }
     db.prepare('INSERT INTO cases VALUES(?,?)').run(c.id,JSON.stringify(c));
     return {case:view(c,user)};
   }
@@ -126,6 +142,15 @@ function handle(db,method,p,input,header) {
   }
   fail(404,'接口不存在');
 }
+function sameOrigin(req) {
+  const {origin,host}=req.headers;
+  if (origin===undefined) return true;
+  if (!host) return false;
+  try {
+    const expected=new URL((req.socket?.encrypted?'https://':'http://')+host);
+    return origin===expected.origin;
+  } catch {return false;}
+}
 export function createCaseApi({dataDir=defaultDirectory()}={}) {
   let db;
   async function api(req,res) {
@@ -133,11 +158,11 @@ export function createCaseApi({dataDir=defaultDirectory()}={}) {
       const path=new URL(req.url,'http://localhost').pathname.split('/').filter(Boolean);
       if (path.shift()!=='api') fail(404,'接口不存在');
       if (!['GET','POST','PATCH'].includes(req.method)) fail(405,'不支持的 HTTP 方法');
-      if (req.headers.origin && new URL(req.headers.origin).host!==req.headers.host) fail(403,'仅接受同源请求');
+      if (!sameOrigin(req)) fail(403,'仅接受同源请求');
       const input=req.method==='GET'||path.join('/')==='logout'?{}:await body(req);
       db ||= open(resolve(dataDir));
       // Recheck the session and permissions in the same transaction as each write.
-      const request=()=>handle(db,req.method,path,input,req.headers.authorization);
+      const request=()=>handle(db,req.method,path,input,req.headers.authorization,req.socket?.remoteAddress);
       const result=req.method==='GET'?request():transact(db,request);
       res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
       res.end(JSON.stringify(result));

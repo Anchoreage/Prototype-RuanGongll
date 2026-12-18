@@ -133,12 +133,12 @@ export function validateCaseReference(record) {
   const subtypes = guideCodes(record.guide.subtypes);
   const relations = guideCodes(record.guide.relations);
   if (!tags?.size || !subtypes || !relations?.size || [...subtypes].some(code => tags.has(code))) return '历史指南中的标签或关系定义无效。';
+  let checked;
   try {
-    const checked=guideSnapshot(record.guide);
+    checked=guideSnapshot(record.guide);
     if(record.guide.tags.some(t=>t.base!=null || t.parent!=null))return '历史一级标签不能继承其他规则。';
-    if(checked.subtypes.some((t,i)=>t.base!==record.guide.subtypes[i].base &&
-        (record.guide.subtypes[i].base!=null || record.guide.subtypes[i].parent!=null)))
+    if(checked.subtypes.some((t,i)=>record.guide.subtypes[i].base!=null && t.base!==record.guide.subtypes[i].base))
       return '历史子标签与上级定义不一致。';
   } catch(error){return '历史指南无效。'+error.message;}
-  return reviewHistory(record) || annotations(record,new Set([...tags,...subtypes]),relations);
+  return reviewHistory(record) || annotations({...record,guide:checked},new Set([...tags,...subtypes]),relations);
 }

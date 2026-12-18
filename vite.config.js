@@ -2,6 +2,7 @@ import { createCaseApi } from './server/api.js';
 
 function useCases(server) {
   const api = createCaseApi({dataDir: process.env.CASE_DATA_DIR});
+  server.httpServer?.once('close',api.close);
   server.middlewares.use((req,res,next) => {
     if (req.url?.startsWith('/api/')) api(req,res).catch(next);
     else next();

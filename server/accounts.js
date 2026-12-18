@@ -1,5 +1,5 @@
 import {createHash,randomBytes,randomUUID,scryptSync,timingSafeEqual} from 'node:crypto';
-import {fail,string} from './cases.js';
+import {fail,optionalString,string} from './cases.js';
 
 const day=24*60*60*1000;
 const hashToken=token=>createHash('sha256').update(token).digest('hex');
@@ -76,18 +76,51 @@ function issueSession(db,row) {
   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hashToken(token),row.id,row.reset_until??now+7*day);
   return {token,user:ownProfile(row)};
 }
-export function signIn(db,input,register) {
+// A failed login rolls back its SQLite transaction. Keep short, bounded counters
+// outside it and scope them to the open workspace. Only failed checks count.
+const failuresByWorkspace=new WeakMap();
+function checkPassword(db,username,address,row,password) {
+  if (!failuresByWorkspace.has(db)) failuresByWorkspace.set(db,new Map());
+  const failures=failuresByWorkspace.get(db);
+  const now=Date.now();
+  const account='user:'+username;
+  const client='address:'+address;
+  const entries=[[account,8],[client,80]];
+  for (const [key,limit] of entries) {
+    const previous=failures.get(key);
+    if (!previous) continue;
+    if (previous.until<=now) failures.delete(key);
+    else if (previous.count>=limit) fail(429,'登录失败次数过多，请稍后再试（最多 1 分钟）。');
+  }
+  if (matches(row,password)) {
+    failures.delete(account);
+    return;
+  }
+  for (const [key] of entries) {
+    const previous=failures.get(key);
+    if (previous) previous.count++;
+    else {
+      if (failures.size>=2048) failures.delete(failures.keys().next().value);
+      failures.set(key,{count:1,until:now+60_000});
+    }
+  }
+  fail(401,'账号或密码错误');
+}
+export function signIn(db,input,register,address='local') {
   const username=string(input.username,'用户名',80).normalize('NFC').toLowerCase();
   const {password}=input;
   if (register) {
+    // Existing usernames retain their original login semantics.
+    if (/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(input.username)) fail(400,'用户名不能包含空白、控制或不可见字符');
+    if (username.length>80) fail(400,'用户名过长');
     validatePassword(password);
-    const display=string(input.displayName||username,'姓名',100);
+    const display=optionalString(input.displayName,'姓名',100)||username;
     if (db.prepare('SELECT 1 FROM users WHERE username=?').get(username)) fail(409,'用户名已被使用');
     const first=!accountStatus(db).initialized;
     return issueSession(db,insertUser(db,username,display,password,first));
   }
   const row=db.prepare('SELECT * FROM users WHERE username=?').get(username);
-  if (!matches(row,password)) fail(401,'账号或密码错误');
+  checkPassword(db,username,address,row,password);
   if (row.disabled) fail(403,'账号已停用，请联系管理员。');
   if (row.reset_until!=null && row.reset_until<=Date.now()) fail(401,'临时密码已过期，请联系管理员重新设置。');
   return issueSession(db,row);

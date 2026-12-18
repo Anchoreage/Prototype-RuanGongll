@@ -1,7 +1,6 @@
 import {createHash} from 'node:crypto';
 import {fail,newCase,string} from './cases.js';
 import {activeUserIds} from './userDirectory.js';
-import {validateCaseReference} from '../src/caseReference.js';
 
 export const caseBatchSchema = `
   CREATE TABLE IF NOT EXISTS case_batches (
@@ -47,12 +46,7 @@ export function createCaseBatch(db,actor,input,guide) {
   const ids=[];
   for (const [i,document] of documents.entries()) {
     const {annotatorIds,reviewerId,reviewerIds}=groups.get(types[i]);
-    const c=newCase({...document,annotatorIds,reviewerId,reviewerIds},actor,people,guide);
-    if (document.reference!=null) {
-      const error=validateCaseReference(document.reference);
-      if (error || document.reference.text!==c.text) fail(400,'第 '+(i+1)+' 份文书：'+(error || '正文与历史定稿不一致'));
-      c.reference=document.reference;
-    }
+    const c=newCase({...document,annotatorIds,reviewerId,reviewerIds},actor,people,guide,'第 '+(i+1)+' 份文书：');
     insert.run(c.id,JSON.stringify(c));ids.push(c.id);
   }
   db.prepare('INSERT INTO case_batches VALUES(?,?,?,?)').run(actor.id,requestId,digest,JSON.stringify(ids));

@@ -5,6 +5,7 @@ import {newCase,apply} from '../server/cases.js';
 import {initializeClassroom,classroomRequest} from '../server/classroom.js';
 import {teachingSchema,publishStandard,teachingRequest} from '../server/teaching.js';
 import {caseParticipants} from '../server/caseParticipants.js';
+import {guideSchema,guidesRequest} from '../server/guides.js';
 import {finalRecord} from '../src/caseExport.js';
 import {validateCaseReference} from '../src/caseReference.js';
 
@@ -36,7 +37,8 @@ function setup(t) {
   t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
-    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0,
+      can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0);
     ${teachingSchema}`);
   initializeClassroom(db);
   for (const id of actors) db.prepare('INSERT INTO users(id,username,display) VALUES (?,?,?)').run(id,id,id);
@@ -115,6 +117,28 @@ test('教学候选改标题保留标注，改正文丢弃错位标注，两个�
   const correctedAgain=post('candidates/'+changed.id+'/save',{revision:changed.revision,props,rels}).candidate;
   assert.throws(()=>assign(publish(correctedAgain),'creator'),/原案参与人/);
   assert.throws(()=>load({...entry,sourceReference:{...reference,creatorId:false}}),/创建者/);
+});
+
+test('教学回导忽略空白可选说明，改正文保留跨库指南，允许显式切换已发布版本',t=>{
+  const {db,get,load,post}=setup(t);
+  db.exec(guideSchema);
+  const reference=finalRecord(finalize());
+  const {guide}=guidesRequest(db,'POST',teacher,{...reference.guide,version:'school-v2'});
+  reference.guide.version=reference.final.guideVersion='foreign-v1';
+  reference.metadata.source=' \t ';
+  const imported=record=>get('candidates/'+load(record).id).candidate;
+  const direct=imported(reference);
+  assert.equal(direct.source,'回导定稿 '+reference.caseId);
+  const edit={sourceReference:reference,title:'改题',type:reference.type,text:'新案情。',instructions:' \n ',sourceUrl:'  '};
+  const retained=imported(edit);
+  assert.deepEqual(retained.guide,reference.guide);
+  assert.deepEqual(retained.props,[]);
+  assert.equal(retained.instructions,'');
+  const selected=imported({...edit,guideVersion:guide.version});
+  assert.deepEqual(selected.guide,guide);
+  const batch=post('import',{records:[reference,edit],guideVersion:guide.version});
+  assert.deepEqual(batch.candidates.map(c=>c.id),[direct.id,selected.id]);
+  assert.throws(()=>load({...edit,guideVersion:'unpublished'}),{status:400});
 });
 
 test('旧库启动补齐公开、定向标准来源，保留已交答卷和反馈',t=>{

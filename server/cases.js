@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
 import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
-import { validCaseNodeId, validCaseMetadata } from '../src/caseReference.js';
+import { validCaseNodeId, validCaseMetadata, validateCaseReference } from '../src/caseReference.js';
 
 export const AGREEMENT_METHOD = '所有标注者两两比较，取完全相同区间的 Dice 系数最小值';
 export const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -9,6 +9,10 @@ const now = () => new Date().toISOString();
 export function string(value, name, max = 5000) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) fail(400, name + '为空或过长');
   return value.trim();
+}
+export function optionalString(value, name, max = 5000) {
+  if (value == null || (typeof value === 'string' && !value.trim())) return '';
+  return string(value, name, max);
 }
 function record(value) { return value && typeof value === 'object' && !Array.isArray(value); }
 export function ranges(items, text, complete) {
@@ -73,7 +77,7 @@ export function annotation(c, input, submit) {
   // submission must restore earlier references, even after a browser refresh.
   return submit ? {props,rels:canonicalizeRelations(props,rels,c.guide),identityPolicy:'closure-v1'} : {props,rels};
 }
-const reviewers=c=>c.reviewerIds ?? (c.reviewerId ? [c.reviewerId] : []);
+export const reviewers=c=>c.reviewerIds ?? (c.reviewerId ? [c.reviewerId] : []);
 function participants(input,known) {
   const {annotatorIds,reviewerIds=[input.reviewerId]}=input;
   if (!Array.isArray(annotatorIds) || !annotatorIds.length || new Set(annotatorIds).size!==annotatorIds.length)
@@ -85,7 +89,7 @@ function participants(input,known) {
   return {annotatorIds:[...annotatorIds],reviewerIds:[...reviewerIds]};
 }
 
-export function newCase(input, actor, known, guide=DEFAULT_GUIDE) {
+export function newCase(input, actor, known, guide=DEFAULT_GUIDE, prefix='') {
   if (!actor.canCreate) fail(403,'需要创建权限');
   const team=participants(input,known);
   const title=string(input.title,'文书名称',500);
@@ -93,9 +97,17 @@ export function newCase(input, actor, known, guide=DEFAULT_GUIDE) {
   string(input.text,'裁判理由',1_000_000);
   const type=string(input.type,'案例类型',80);
   if (input.metadata!=null && !validCaseMetadata(input.metadata)) fail(400,'案件信息须为文本字段');
+  const {reference}=input;
+  if (reference!=null) {
+    if (Buffer.byteLength(JSON.stringify(reference))>3*1024*1024) fail(400,prefix+'回导参考记录超过 3 MB');
+    const error=validateCaseReference(reference);
+    if (error) fail(400,prefix+error);
+    if (reference.text!==input.text) fail(400,prefix+'历史定稿的原文与当前文书不同，请移除历史参考后重新建案。');
+  }
   return {
     id:randomUUID(), title, text:input.text, type, metadata:input.metadata||{}, createdAt:now(),
     creatorId:actor.id, ...team, reviewerId:team.reviewerIds[0]??null,
+    ...(reference!=null?{reference}:{}),
     formerMemberIds:[],memberHistory:[],memberArchives:[],
     guide:structuredClone(guide), stage:'cut', revision:1, round:1,
     cuts:{}, annotations:{}, unified:[], history:[], feedback:'', agreement:null, boundaryDecision:null,
@@ -251,7 +263,7 @@ export function apply(c,action,input,user,known) {
       if (c.agreement!==null && c.agreement<=0.8) fail(409,'一致性须严格超过 80%，请反馈后重新切割');
       c.unified=ranges(input.spans,c.text,true);
       c.boundaryDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),agreement:c.agreement,annotatorIds:[...c.annotatorIds],
-        method:c.agreement===null?'单版本人工审查':AGREEMENT_METHOD,round:c.round,reason:input.reason?string(input.reason,'边界裁定理由'):''};
+        method:c.agreement===null?'单版本人工审查':AGREEMENT_METHOD,round:c.round,reason:optionalString(input.reason,'边界裁定理由')};
       c.elements={};c.elementHistory=[];c.elementRound=1;
       c.stage='elements'; break;
     }
@@ -271,7 +283,7 @@ export function apply(c,action,input,user,known) {
       isReviewer(c,user); atStage(c,'elementReview');
       if(!c.annotatorIds.every(id=>c.elements[id]?.submitted))fail(409,'仍有未提交的要素稿');
       c.elementDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),round:c.elementRound,
-        reason:input.reason?string(input.reason,'要素复核意见'):'',submittedVersions:versions(c,'elements')};
+        reason:optionalString(input.reason,'要素复核意见'),submittedVersions:versions(c,'elements')};
       c.stage='annotate';break;
     }
     case 'annotations': {
@@ -294,7 +306,7 @@ export function apply(c,action,input,user,known) {
       const result=annotation(c,candidate,true);
       c.final={...result,reason,reviewerId:user.id,reviewerName:user.displayName,at:now(),version:c.revision+1,
         guideVersion:c.guide.version, choice:input.sourceUserId?'accept':'relabel',sourceUserId:input.sourceUserId||null,
-        expertOpinion:input.expertOpinion?string(input.expertOpinion,'专家复核意见'):'',
+        expertOpinion:optionalString(input.expertOpinion,'专家复核意见'),
         submittedVersions:versions(c,'annotations')};
       c.stage='final'; break;
     }

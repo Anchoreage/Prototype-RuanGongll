@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {DEFAULT_GUIDE} from '../src/data.js';
 import {validateCaseReference,validCaseMetadata} from '../src/caseReference.js';
-import {annotation,fail,ranges,string} from './cases.js';
+import {annotation,fail,optionalString as optional,ranges,string} from './cases.js';
+import {getGuide} from './guides.js';
 import {SAMPLE_CANDIDATES} from './sampleCatalog.js';
 import {caseParticipants} from './caseParticipants.js';
 import {activeUserIds} from './userDirectory.js';
@@ -38,7 +38,6 @@ export function initializeClassroom(db) {
 
 const now=()=>new Date().toISOString();
 const object=v=>v!==null && typeof v==='object' && !Array.isArray(v);
-const optional=(s,field,max)=>s==null || s==='' ? '' : string(s,field,max);
 function sorted(value) {
   if (Array.isArray(value)) return value.map(sorted);
   if (object(value)) return Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])]));
@@ -108,23 +107,26 @@ function checkUrl(value) {
   if (!['https:','http:'].includes(parsed.protocol)) fail(400,'来源网址应使用 HTTP 或 HTTPS');
   return url;
 }
-function draftInput(db,input, catalog) {
+function draftInput(db,input,catalog,batchGuideVersion) {
   if (!object(input)) fail(400,'候选条目须为 JSON 对象');
   let record=input;
-  let sourceMembers=[], key, guide=DEFAULT_GUIDE;
+  let sourceMembers=[], key, guide;
   const reference=input.schema ? input : input.sourceReference;
   if (reference!==undefined) {
     const error=validateCaseReference(reference);
     if (error) fail(400,error);
     const source=optional(input.schema ? input.metadata?.source : input.source,'来源',8000) || '回导定稿 '+reference.caseId;
     const sameText=reference.text===input.text;
-    if (sameText) guide=reference.guide;
+    // Text edits invalidate offsets, not the source's frozen label definitions.
+    guide=reference.guide;
     record={...input,source,props:sameText?reference.final.props:[],rels:sameText?reference.final.rels:[]};
     // Preserve the v1 digest: later exports may supply more provenance without
     // changing the teaching material. Never shrink an existing exclusion list.
     sourceMembers=[reference.final.reviewerId,...reference.final.submittedVersions.map(v=>v.userId)];
     key='final:'+reference.caseId+':'+reference.final.version;
   }
+  const {guideVersion=batchGuideVersion}=input;
+  if (!guide || (!input.schema && guideVersion!==undefined)) guide=getGuide(db,guideVersion);
   const title=string(record.title,'案例名称',500),type=string(record.type,'案例类型',80);
   string(record.text,'案例原文',1_000_000);
   const metadata=record.metadata??{};
@@ -154,7 +156,7 @@ function importMany(db,input,user) {
   const items=ids.map(id=>{
     if (!byId.has(id)) fail(400,'内置候选不存在');
     return draftInput(db,byId.get(id),true);
-  }).concat(records.map(item=>draftInput(db,item,false)));
+  }).concat(records.map(item=>draftInput(db,item,false,input.guideVersion)));
   let created=0,existing=0;
   const candidates=new Map();
   for (const {key,hash,value} of items) {
@@ -242,7 +244,10 @@ function progress(db,user) {
     json_extract(a.data,'$.updatedAt') AS updatedAt,json_extract(a.data,'$.submittedAt') AS submittedAt
     FROM teaching_assignments x LEFT JOIN teaching_attempts a ON a.standard_id=x.standard_id AND a.user_id=x.user_id
     WHERE x.assigned_by=? ORDER BY x.rowid`).all(user.id);
-  const students=db.prepare('SELECT id,username,display AS displayName FROM users WHERE id<>? AND disabled=0 ORDER BY display,username').all(user.id);
+  // Keep promoted students in historical progress even when hidden from the picker.
+  const students=db.prepare(`SELECT id,username,display AS displayName,can_create,admin
+    FROM users WHERE id<>? AND disabled=0 ORDER BY display,username`).all(user.id)
+    .map(({can_create,admin,...person})=>({...person,canCreate:Boolean(can_create),isAdmin:Boolean(admin)}));
   // Preserve attribution for prior assignments without exposing other disabled accounts.
   const inactiveStudents=db.prepare(`SELECT id,username,display AS displayName FROM users WHERE disabled=1
     AND id IN (SELECT user_id FROM teaching_assignments WHERE assigned_by=?)`).all(user.id);

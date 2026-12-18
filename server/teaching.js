@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {annotation, fail, member, string} from './cases.js';
+import {annotation, fail, member, optionalString, reviewers} from './cases.js';
 import {compareWorkingCopy,workingCopy} from './temporaryFeedback.js';
 import {caseParticipants} from './caseParticipants.js';
 
@@ -41,13 +41,14 @@ function detail(s,user,attempt,assigned) {
 export function publishStandard(db,c,user,input) {
   if (!member(c,user.id)) fail(404,'案件不存在');
   if (!user.canCreate) fail(403,'发布教学标准需要创建权限');
+  if (user.id!==c.creatorId && !reviewers(c).includes(user.id)) fail(403,'仅案件创建者或裁定者可发布教学标准');
   if (c.stage !== 'final') fail(409,'案件已定稿后才可发布教学标准');
   if (input.confirmed !== true) fail(400,'请明确确认此定稿可作为教学标准');
   if (input.revision !== c.revision) fail(409,'案件版本已变化，请核对后重新确认');
   const previous = latestForCase(db,c);
   if (previous) return {standard:summary(previous,user,null)};
-  const title = input.title == null || input.title === '' ? c.title : string(input.title,'标准名称',500);
-  const instructions = input.instructions == null || input.instructions === '' ? '' : string(input.instructions,'作答说明',5000);
+  const title = optionalString(input.title,'标准名称',500) || c.title;
+  const instructions = optionalString(input.instructions,'作答说明',5000);
   const s = {id:randomUUID(),version:1,title,type:c.type,instructions,text:c.text,guide:c.guide,
     teacherId:user.id,teacherName:user.displayName,publishedAt:now(),confirmed:true,
     sourceCaseId:c.id,sourceFinalVersion:c.final.version,sourceMembers:caseParticipants(db,c),
