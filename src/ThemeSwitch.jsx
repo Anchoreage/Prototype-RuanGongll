@@ -1,5 +1,4 @@
 import React,{createContext,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {flushSync} from 'react-dom';
 
 const STORAGE_KEY='argument-showcase-theme-v1';
 const THEMES=[
@@ -45,29 +44,7 @@ export function ThemeProvider({children}){
     try{localStorage.setItem(STORAGE_KEY,next);}catch{/* session only */}
   }
 
-  function selectTheme(next){
-    if(!VALID.has(next) || next===theme)return;
-    if(!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches){
-      applyTheme(next);
-      return;
-    }
-    try{
-      document.documentElement.classList.add('theme-wiping');
-      const transition=document.startViewTransition(()=>{
-        flushSync(()=>applyTheme(next));
-      });
-      // Rotating or resizing during capture cancels the animation, but the new theme still applies.
-      transition.ready.catch(()=>{});
-      transition.finished.catch(()=>{}).finally(()=>{
-        document.documentElement.classList.remove('theme-wiping');
-      });
-    }catch{
-      document.documentElement.classList.remove('theme-wiping');
-      applyTheme(next);
-    }
-  }
-
-  const value=useMemo(()=>({theme,setTheme:selectTheme}),[theme]);
+  const value=useMemo(()=>({theme,setTheme:applyTheme}),[theme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

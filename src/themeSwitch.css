@@ -50,18 +50,7 @@
 }
 
 @media (prefers-reduced-motion:no-preference) {
-  html.theme-wiping::view-transition { pointer-events:none }
-  html.theme-wiping::view-transition-old(root),
-  html.theme-wiping::view-transition-new(root) {
-    animation:none;mix-blend-mode:normal;
-  }
-  html.theme-wiping::view-transition-new(root) {
-    animation:theme-wipe .46s cubic-bezier(.22,.82,.26,1) both;
-  }
-}
-@keyframes theme-wipe {
-  from { clip-path:polygon(0 0,0 0,-22% 100%,0 100%) }
-  to   { clip-path:polygon(0 0,126% 0,100% 100%,0 100%) }
+  .studio,.studio-bar { transition:background-color .16s,color .16s }
 }
 
 .theme-label { display:none }
@@ -80,5 +69,6 @@
   .studio.is-entry .studio-bar .lecture-launch span { display:inline }
 }
 @media(max-width:365px){
-  .studio.is-entry .studio-bar .lecture-launch span { display:none }
+  .studio .studio-bar { gap:5px;padding-inline:6px }
+  .studio .studio-bar .theme-toggle svg { display:none }
 }

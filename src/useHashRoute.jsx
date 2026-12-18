@@ -24,7 +24,6 @@ export function useHashRoute(titles,guard,closeDialog){
     current.current=next;
     setEntry(next);
     closeDialog(null);
-    window.scrollTo(0,0);
   }
   useEffect(()=>{
     history.replaceState(current.current,'');
@@ -57,7 +56,10 @@ export function useHashRoute(titles,guard,closeDialog){
   },[titles,guard,closeDialog]);
   function go(route,{replace=false,confirmed=false,from}={}){
     const prev=current.current;
-    if(route===prev.route){closeDialog(null);return;}
+    if(route===prev.route){
+      if(replace && location.hash!=='#'+route)history.replaceState(prev,'','#'+route);
+      closeDialog(null);return;
+    }
     if(!confirmed && !canLeave(guard))return;
     const next={route,position:prev.position+(replace?0:1),from};
     if(replace)history.replaceState(next,'','#'+route);

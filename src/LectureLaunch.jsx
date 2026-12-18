@@ -4,7 +4,7 @@ import ErrorBoundary from './ErrorBoundary';
 import Icon from './Icon';
 
 const LectureRoom=lazy(()=>import('./LectureRoom'));
-export default function LectureLaunch({lesson,token,course,focusId,showMap=false,startOpen=false,onLeave}){
+export default function LectureLaunch({lesson,token,course,focusId,showMap=false,startOpen=false,onOpen,onLeave}){
   const [open,setOpen]=useState(startOpen);
   useEffect(()=>setOpen(startOpen),[startOpen]);
   function close(){
@@ -13,8 +13,8 @@ export default function LectureLaunch({lesson,token,course,focusId,showMap=false
   }
   return <>
     <button type="button" aria-label="课堂讲解" title={lesson?'课堂讲解 · 当前论证图':'课堂讲解'} aria-haspopup="dialog"
-      className="lecture-launch" onClick={()=>setOpen(true)}>
-      <Icon name="projector" size={18}/>
+      className="lecture-launch" onClick={onOpen||(()=>setOpen(true))}>
+      <Icon name="projector" size={18}/><span>课堂讲解</span>
     </button>
     {open && createPortal(<ErrorBoundary onClose={close}>
       <Suspense fallback={<div className="toast" role="status">正在准备讲解…</div>}>

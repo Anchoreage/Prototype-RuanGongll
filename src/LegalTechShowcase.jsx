@@ -1,4 +1,4 @@
-import React,{useRef,useState} from 'react';
+import React,{useImperativeHandle,useRef,useState} from 'react';
 import Icon from './Icon';
 import {STAGES} from './caseQueue';
 import {GUIDE_EXAMPLE,TAGS,expression} from './data';
@@ -64,7 +64,7 @@ function renderMarkedText(text,spans,activeTag,draft,onPick){
     const isDraft=draft && draft.start<=start && draft.end>=end;
     const chunk=text.slice(start,end);
     if(!span && !isDraft)return chunk;
-    if(isDraft)return <mark key={start+'-d'} className="lt-hl lt-draft">{chunk}</mark>;
+    if(isDraft && (span?.start!==draft.start||span?.end!==draft.end))return <mark key={start+'-d'} className="lt-hl lt-draft">{chunk}</mark>;
     const code=labelBase(span.label);
     const tag=LABELS.find(t=>t.code===code);
     const dimmed=activeTag!=='ALL' && activeTag!==code;
@@ -78,7 +78,7 @@ function renderMarkedText(text,spans,activeTag,draft,onPick){
       data-label-base={code}
       className={'lt-hl'+(dimmed?' is-dim':'')}
       title={onPick?'点击改标 · '+tag.name:tag.name}
-      {...(onPick && {role:'button',tabIndex:0,onClick:e=>onPick(span,e.detail),
+      {...(onPick && {role:'button',tabIndex:0,'aria-pressed':Boolean(isDraft),onClick:e=>onPick(span,e.detail),
         onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPick(span);}}})}>
       {tail>0 && <><span className="lt-tag-head">{chunk.slice(0,4)}</span>{chunk.slice(4,tail)}</>}
       <span className="lt-tag-tail" data-badge={badge}>{chunk.slice(tail)}</span>
@@ -98,6 +98,19 @@ function CaseSandbox(){
   const [selected,setSelected]=useState(null);
   const [syncTick,setSyncTick]=useState(0);
   const [hint,setHint]=useState('');
+  const [history,setHistory]=useState([]);
+  const serial=useRef(10);
+  function update(next){
+    setHistory(previous=>[...previous.slice(-19),spans]);
+    setSpans(next);
+    setSyncTick(n=>n+1);
+  }
+  function undo(){
+    setSpans(history.at(-1));
+    setHistory(history.slice(0,-1));
+    setSyncTick(n=>n+1);
+    clearSelection();
+  }
   const linked=INITIAL_SPANS.slice(0,2).every(p=>spans.some(s=>s.id===p.id && s.label===p.label));
   const textRef=useRef(null);
   const justDragged=useRef(false);
@@ -130,13 +143,14 @@ function CaseSandbox(){
       return;
     }
     const {start,end}=selected;
-    const original=INITIAL_SPANS.find(s=>s.start===start && s.end===end);
-    const id=original?.id||'trial-'+start+'-'+end;
+    const sameRange=s=>s.start===start && s.end===end;
+    const previous=spans.find(sameRange);
     const cleaned=spans.filter(s=>s.start>=end || s.end<=start);
-    setSpans([...cleaned,{id,start,end,label}].sort((a,b)=>a.start-b.start));
-    setSelected(null);
-    setSyncTick(n=>n+1);
-    setHint(label+' · '+LABELS.find(t=>t.code===label).name+'，已更新。');
+    const replaced=spans.length-cleaned.length;
+    if(!previous && replaced && !window.confirm('此选区会替换 '+replaced+' 个已有标注，确定继续吗？'))return;
+    const id=previous?.id||INITIAL_SPANS.find(sameRange)?.id||'P'+serial.current++;
+    if(previous?.label!==label)update([...cleaned,{id,start,end,label}].sort((a,b)=>a.start-b.start));
+    setHint(id.toLowerCase()+' · '+label+' 已选，可按 1–4 继续改标。');
   }
 
   function clearSelection(){
@@ -144,8 +158,7 @@ function CaseSandbox(){
     setHint('');
   }
   function removeSelected(){
-    setSpans(spans.filter(s=>s.start!==selected.start || s.end!==selected.end));
-    setSyncTick(n=>n+1);
+    update(spans.filter(s=>s.start!==selected.start || s.end!==selected.end));
     setSelected(null);
     setHint('已移除标注，可重新拖选原文。');
   }
@@ -170,7 +183,8 @@ function CaseSandbox(){
     <div className="lt-sandbox-bar">
       <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
       <span>余某、徐某案 · 裁判理由节选</span>
-      <button type="button" className="lt-reset" onClick={()=>{setSpans(INITIAL_SPANS);setSelected(null);setSyncTick(n=>n+1);setHint('');}}>重置</button>
+      {history.length>0 && <button type="button" className="lt-reset" onClick={undo}>撤销</button>}
+      <button type="button" className="lt-reset" onClick={()=>{setHistory([]);serial.current=10;setSpans(INITIAL_SPANS);setSelected(null);setSyncTick(n=>n+1);setHint('');}}>重置</button>
     </div>
     <div className="lt-sandbox-grid">
       <div className="lt-sandbox-left">
@@ -181,7 +195,7 @@ function CaseSandbox(){
           })}
         </div>
         <div className="lt-support" aria-live="polite">
-          {linked?<code>{FORMULA}</code>:<span>关系已变更</span>}
+          {linked?<code>{FORMULA}</code>:<span>已移除 {FORMULA}，恢复原标注后可重新显示。</span>}
         </div>
         <div className="lt-tag-bar" role="group" aria-label="选择标注类型">
           {LABELS.map(t=><button key={t.code} type="button" className="lt-tag-btn" aria-keyshortcuts={t.key}
@@ -189,18 +203,18 @@ function CaseSandbox(){
             <kbd data-label-base={t.code}>{t.key}</kbd><b>{t.code}</b>{t.name.slice(0,-2)}
           </button>)}
         </div>
-        {(hint || selected) && <div className="lt-sandbox-hint" role="status">
-          {hint}
+        <div className="lt-sandbox-hint" role="status">
+          {hint||'点选命题或拖选原文，按 1–4 试标。'}
           {selected && <div>
             {spans.some(s=>s.start===selected.start && s.end===selected.end) &&
               <button type="button" className="lt-reset" onClick={removeSelected}>移除标注</button>}
             <button type="button" className="lt-reset" onClick={clearSelection}>取消</button>
           </div>}
-        </div>}
+        </div>
       </div>
       <div className="lt-sandbox-json">
         <div className="lt-json-head">
-          <span>实时结构化输出</span>
+          <span>结构化输出 · {props[0]?props[0].id.toLowerCase()+' 对应 '+props[0].id:'暂无命题'}</span>
           <span className="lt-json-sync">已同步</span>
           <code>JSON</code>
         </div>
@@ -223,13 +237,23 @@ export function ShowcaseIntro({onLecture,onTrial,onPractice}){
         <Icon name="pen" size={16}/>先做独立练习
       </button>
       <button type="button" className="plain-action lt-lecture-icon" aria-label="查看课堂推演" title="查看课堂推演" onClick={onLecture}>
-        <Icon name="projector" size={18}/>
+        <Icon name="projector" size={18}/>查看课堂推演
       </button>
     </div>
   </div>;
 }
 
 export default function LegalTechShowcase({onPractice,trialRef}){
+  const region=useRef(null);
+  useImperativeHandle(trialRef,()=>({
+    startTrial(){
+      setPanel('sandbox');
+      requestAnimationFrame(()=>{
+        region.current?.querySelector('.lt-statute-prose')?.focus({preventScroll:true});
+        region.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      });
+    }
+  }),[]);
   const [panel,setPanel]=useState('sandbox');
   const [activeTag,setActiveTag]=useState('ALL');
   const [activeDoc,setActiveDoc]=useState(PREVIEW_DOCS[0].id);
@@ -243,20 +267,34 @@ export default function LegalTechShowcase({onPractice,trialRef}){
     if(tag){e.preventDefault();toggleFilter(tag.code);}
   }
 
-  return <section ref={trialRef} className="lt-trial-grid" aria-label="交互体验与流程">
+  function tabsKey(e){
+    if(panel==='preview')filterShortcut(e);
+    const tabs=Array.from(e.currentTarget.querySelectorAll('[role=tab]'));
+    const i=tabs.indexOf(e.target);
+    const next={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+    if(next===undefined)return;
+    e.preventDefault();
+    tabs[next].click();
+    tabs[next].focus();
+  }
+  function panelAttrs(key){
+    return {role:'tabpanel',id:'panel-'+key,'aria-labelledby':'tab-'+key,hidden:panel!==key};
+  }
+
+  return <section ref={region} className="lt-trial-grid" aria-label="交互体验与流程">
     <div className="lt-stage-panel">
-      <div className="lt-stage-tabs" role="tablist" aria-label="体验视图">
+      <div className="lt-stage-tabs" role="tablist" onKeyDown={tabsKey} aria-label="体验视图">
         {[
           ['sandbox','互动试标'],
           ['preview','四类命题示例'],
           ['workflow','七步协作流程']
-        ].map(([key,label])=><button key={key} type="button" role="tab" aria-selected={panel===key}
+        ].map(([key,label])=><button key={key} type="button" role="tab" id={'tab-'+key} aria-controls={'panel-'+key} tabIndex={panel===key?0:-1} aria-selected={panel===key}
           onClick={()=>setPanel(key)}>{label}</button>)}
       </div>
 
-      {panel==='sandbox' && <CaseSandbox/>}
+      <div {...panelAttrs('sandbox')}><CaseSandbox/></div>
 
-      {panel==='preview' && <div className="lt-window" onKeyDown={filterShortcut}>
+      <div {...panelAttrs('preview')} className="lt-window" onKeyDown={filterShortcut}>
         <div className="lt-window-bar">
           <div className="lt-dots" aria-hidden="true"><i/><i/><i/></div>
           <span>论证研习 · {currentDoc.source}</span>
@@ -294,9 +332,9 @@ export default function LegalTechShowcase({onPractice,trialRef}){
             </ul>
           </aside>
         </div>
-      </div>}
+      </div>
 
-      {panel==='workflow' && <div className="lt-workflow-compact">
+      <div {...panelAttrs('workflow')} className="lt-workflow-compact">
         <div className="lt-bento-card">
           <div className="lt-wf-head">
             <span className="lt-card-tag">协作流程</span>
@@ -332,7 +370,7 @@ export default function LegalTechShowcase({onPractice,trialRef}){
             </div>
           </article>
         </div>
-      </div>}
+      </div>
     </div>
     <ShowcaseSummary onPractice={onPractice}/>
   </section>;

@@ -46,9 +46,11 @@ async function jumpToSandbox(p){
 async function checkPreviewScroll(p){
   const code=p.locator('.lt-sandbox-json pre');
   await code.hover();
-  const top=await p.evaluate(()=>scrollY);
-  await p.mouse.wheel(0,118);
-  await p.waitForFunction(y=>scrollY>y,top);
+  const main=p.locator('.studio-body>main');
+  const top=await main.evaluate(el=>el.scrollTop);
+  assert.ok(top>0);
+  await p.mouse.wheel(0,-118);
+  await p.waitForFunction(y=>document.querySelector('.studio-body>main').scrollTop<y,top);
   assert.equal(await code.evaluate(el=>el.scrollTop),0,'滚轮应滚动页面并保留 JSON 开头');
 }
 async function checkSandbox(p,key){
@@ -68,19 +70,25 @@ async function checkSandbox(p,key){
   if(key==='avantgarde'){
     assert.ok(await first.evaluate(mark=>{
       const style=getComputedStyle(mark);
-      return style.borderLeftWidth==='0px' && style.borderTopWidth==='0px' && style.boxShadow.includes('inset');
+      return style.borderLeftWidth==='0px' && style.borderTopWidth==='0px' && style.color==='rgb(255, 255, 255)' && style.backgroundColor==='rgb(30, 58, 138)';
     }),'先锋原文只使用色底和下划线');
   }
   for(const [i,label] of ['SF','SM','GF','GM'].entries()){
     const hotkey=String(i+1);
     assert.ok((await panel.locator('[aria-keyshortcuts="'+hotkey+'"]').innerText()).includes(label));
-    await first.click();
+    if(!i)await first.click();
+    assert.equal(await first.getAttribute('aria-pressed'),'true');
     await p.keyboard.press(hotkey);
     const draft=await json();
     assert.equal(draft.props[0].label,label);
     assert.equal(await first.getAttribute('data-label-base'),label);
     assert.equal(draft.rels.length,label==='SF'?1:0,'改动原命题时不再展示示例推理');
   }
+  await button(panel,'重置').click();
+  await prose.locator('mark').nth(1).click();
+  await p.keyboard.press('2');
+  assert.equal((await json()).props[1].label,'SM');
+  assert.match(await panel.locator('.lt-support').textContent(),/已移除/);
   await button(panel,'重置').click();
   // Select a partial phrase through nested text. Badge text must not alter coordinates.
   await first.locator('.lt-tag-head').evaluate(el=>{
@@ -90,23 +98,35 @@ async function checkSandbox(p,key){
     getSelection().addRange(range);
     el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
   });
+  p.once('dialog',d=>d.accept());
   await panel.locator('.lt-tag-btn').first().click();
   const partial=await json();
   assert.equal(partial.props[0].text,baseline.props[0].text.slice(0,4));
   assert.equal(partial.props[0].end,4);
   assert.equal(partial.rels.length,0);
+  assert.equal(partial.props[0].id,'P10');
+  await button(panel,'撤销').click();
+  assert.deepEqual(await json(),baseline);
   await button(panel,'重置').click();
   assert.deepEqual(await json(),baseline);
   await first.press('Enter');
   await button(panel,'移除标注').click();
   assert.equal((await json()).rels.length,0);
   await button(panel,'重置').click();
+  await p.getByRole('tab',{name:'四类命题示例'}).click();
   const preview=p.locator('.lt-window');
+  await p.keyboard.press('4');
+  assert.equal(await button(preview,'GM').getAttribute('aria-pressed'),'true');
+  await p.keyboard.press('4');
+  await p.keyboard.press('ArrowRight');
+  await p.getByRole('tabpanel',{name:'七步协作流程'}).waitFor();
+  await jumpToSandbox(p);
+  await p.getByRole('tab',{name:'四类命题示例'}).click();
   if(key==='avantgarde'){
     const colors=await preview.locator('mark').evaluateAll(marks=>Object.fromEntries(marks.map(mark=>[
       mark.dataset.labelBase,getComputedStyle(mark).backgroundColor.match(/\d+/g).map(Number)
     ])));
-    assert.ok(colors.SF[2]>colors.SF[1] && colors.GM[1]>colors.GM[2],'先锋法理分别用蓝色和青色区分 SF 和 GM');
+    assert.ok(colors.SF[2]>colors.SF[1] && colors.GM[1]>colors.GM[0] && colors.GM[2]-colors.GM[1]<10,'先锋法理分别用蓝色和青色区分 SF 和 GM');
   }
   const rules=preview.getByRole('button',{name:/合同义务/});
   await rules.click();
@@ -114,7 +134,10 @@ async function checkSandbox(p,key){
   assert.equal(await preview.locator('mark[data-label-base="GM"]:not(.is-dim)').count(),3,'法条 GM-L 应按一般规范筛选');
   await button(preview,'全部').click();
   await preview.getByRole('button',{name:/四类命题示例/}).click();
-  await p.evaluate(()=>scrollTo(0,0));
+  await p.getByRole('tab',{name:'七步协作流程'}).click();
+  assert.equal(await p.locator('.lt-flow li').count(),7);
+  await p.getByRole('tab',{name:'互动试标'}).click();
+  await p.locator('.studio-body>main').evaluate(el=>el.scrollTo(0,0));
 }
 async function checkWidth(p,label){
   const extra=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
@@ -154,19 +177,11 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     await selectTheme(visitor,key,name);
     assert.equal(await field(visitor,'用户名').inputValue(),'访客试填');
     assert.equal(await field(visitor,'密码').inputValue(),'draft-password');
-    if(key==='classic'){
-      const sample=visitor.locator('.reasoning-sample');
-      await sample.locator('button[data-label-base=SM]').click();
-      assert.equal(await sample.locator('mark[data-lit=true]').getAttribute('data-label-base'),'SM');
-      await sample.locator('button[data-label-base=SF]').click();
-      assert.equal(await sample.locator('mark[data-lit=true]').getAttribute('data-label-base'),'SF');
-    }else{
+    {
       await visitor.locator('.lt-sandbox-json pre').waitFor();
-      assert.match(await visitor.locator('.lt-sandbox-hint').innerText(),/拖选原文/);
       assert.equal(await visitor.locator('.studio-rail').count(),0);
       await checkSandbox(visitor,key);
-      assert.ok(await visitor.locator('.lt-metrics-card').evaluate(card=>
-        card.firstElementChild.getBoundingClientRect().top-card.getBoundingClientRect().top<40),'样例内容靠顶部');
+      assert.deepEqual(await visitor.locator('.lt-metrics-row strong').allTextContents(),['13','10','2']);
       assert.ok(await button(visitor,'登录').evaluate(submit=>
         submit.offsetWidth>submit.parentElement.clientWidth/2),'登录按钮占主位');
       if(key==='avantgarde')assert.doesNotMatch(await visitor.locator('.lt-showcase').innerText(),/荧光笔|棉纸/);
@@ -174,17 +189,17 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.ok(fonts>0,'应能从本机加载等宽数字');
       await shot(visitor,name+'访客首页');
     }
-    await visitor.evaluate(()=>scrollTo(0,0));
+    await visitor.locator('.studio-body>main').evaluate(el=>el.scrollTo(0,0));
     for(const [width,height] of entrySizes){
       await visitor.setViewportSize({width,height});
       await checkWidth(visitor,name+'首页 '+width);
       await checkEntry(visitor);
       if(width===390 || width===1280)await shot(visitor,name+'首页登录'+width);
-      if(key==='classic')continue;
+
       assert.ok(await visitor.locator('.lt-sandbox-json pre').evaluate(
         el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1 && el.clientHeight>90),
       'JSON 必须完整显示，无需在面板内滚动');
-      const inks=await visitor.locator('.lt-tag-btn kbd').evaluateAll(keys=>
+      const inks=await visitor.locator(key==='avantgarde'?'.lt-tag-btn':'.lt-tag-btn kbd').evaluateAll(keys=>
         keys.filter(el=>el.clientWidth>0 || el.getClientRects().length).map(el=>getComputedStyle(el).backgroundColor));
       assert.equal(new Set(inks).size,4,name+' '+width+'px 应保留四色键帽');
       if(width===390 || width===1280){
@@ -195,7 +210,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
           return rect.top>=0 && rect.bottom<=innerHeight;
         }),'投影画面可同时看到命题和关系');
         await checkPreviewScroll(visitor);
-        await visitor.evaluate(()=>scrollTo(0,0));
+        await visitor.locator('.studio-body>main').evaluate(el=>el.scrollTo(0,0));
       }
     }
   }
@@ -218,6 +233,14 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     await p.setViewportSize(desktop);
     await button(p,'案件管理').click();
     await p.getByRole('heading',{name:'案件管理',exact:true}).waitFor();
+    await p.setViewportSize({width:375,height:812});
+    const filters=await p.locator('.case-queue select').evaluateAll(items=>items.map(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.y,r.height];
+    }));
+    assert.equal(filters.length,3);
+    assert.ok(filters.every(([y,h])=>y===filters[0][0] && h===filters[0][1] && h>=36));
+    await p.setViewportSize(desktop);
     await button(p,'课堂讲解').click();
     const lesson=p.getByRole('dialog',{name:'课堂讲解',exact:true});
     const project=button(lesson,'放映'),exit=button(lesson,'退出讲解');
@@ -287,6 +310,15 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     await p.getByRole('heading',{name:'复核清单'}).waitFor();
     assert.equal(await button(p,'裁定练习').getAttribute('aria-current'),'page');
     assert.equal(await field(p,'演示角色').inputValue(),'teacher');
+    assert.equal(await p.locator('.review-premises li').count(),6);
+    await button(p,'采用版本 B').click();
+    await field(p,'裁定理由').fill('检查切换案例的未保存保护');
+    p.once('dialog',d=>d.dismiss());
+    await p.locator('.review-index button').nth(1).click();
+    assert.equal(await field(p,'裁定理由').inputValue(),'检查切换案例的未保存保护');
+    await button(p,'保存裁定草稿').click();
+    await p.locator('.page-notice').waitFor();
+    assert.equal(await p.locator('.toast').count(),0);
     if(key==='avantgarde'){
       const disabled=button(p,'导出裁定记录与历史');
       assert.ok(await disabled.isDisabled());
@@ -308,5 +340,29 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     }
     await p.close();
   }
+  const teacherPage=await pageFor(teacher,'overview');
+  await button(teacherPage,'标注指南').click();
+  await teacherPage.locator('.guide-grid').waitFor();
+  assert.equal(await field(teacherPage,'演示角色').inputValue(),'teacher');
+  const upload=teacherPage.locator('.import-area input');
+  await upload.setInputFiles({name:'导入预览.txt',mimeType:'text/plain',buffer:Buffer.from('待核对指南')});
+  const activate=button(teacherPage,'确认规则并新建练习');
+  await activate.click();
+  await teacherPage.getByRole('alert').waitFor();
+  await field(teacherPage,'指南版本').fill('v1.2');
+  assert.equal(await teacherPage.getByRole('alert').count(),0);
+  await field(teacherPage,'指南名称').clear();
+  await activate.click();
+  await teacherPage.getByRole('alert').waitFor();
+  await button(teacherPage,'取消导入').click();
+  assert.equal(await teacherPage.getByRole('alert').count(),0);
+  const main=teacherPage.locator('.studio-body>main');
+  await main.evaluate(node=>node.scrollTop=node.scrollHeight);
+  assert.ok(await main.evaluate(node=>node.scrollTop>0));
+  await selectTheme(teacherPage,'avantgarde','先锋法理');
+  await button(teacherPage,'教学任务').click();
+  await teacherPage.getByRole('heading',{name:'教学任务',exact:true}).waitFor();
+  assert.equal(await main.evaluate(node=>node.scrollTop),0);
+  await teacherPage.close();
   console.log('PASS  主题回退、案例试标与推理关系、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
 });

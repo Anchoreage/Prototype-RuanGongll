@@ -21,8 +21,7 @@ export async function selectTheme(p,key,name){
   await choices.filter({hasText:name}).click();
   await p.locator('html[data-theme="'+key+'"]').waitFor();
   await button(p,'切换展示主题，当前为'+name).waitFor();
-  // The DOM updates before the browser removes the transition snapshot.
-  await p.locator('html.theme-wiping').waitFor({state:'detached'});
+  assert.equal(await p.locator('html.theme-wiping').count(),0);
 }
 export async function checkEntry(p,mode='login'){
   const card=p.locator('.case-auth');

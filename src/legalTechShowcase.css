@@ -45,6 +45,11 @@
   box-shadow:inset 0 -2px 0 rgba(124,58,237,.30);
 }
 .lt-statute-prose mark { cursor:pointer }
+/* A wrapped phrase retains one hit area, including the space between lines. */
+.lt-statute-prose mark[role=button] {
+  display:inline-block;max-width:100%;vertical-align:middle;margin-block:3px;
+  line-height:1.62;text-wrap:balance;
+}
 .lt-statute-prose mark.lt-hl:hover {
   filter:saturate(1.16) contrast(1.03);
 }
@@ -69,7 +74,7 @@
 /* 1. Hero Section */
 .lt-hero {
   display:grid;grid-template-columns:minmax(0,1.1fr) minmax(330px,.95fr);
-  width:100%;max-width:1080px;margin-inline:auto;padding-block:clamp(8px,3vh,36px);
+  width:100%;max-width:1280px;margin-inline:auto;padding-block:clamp(8px,3vh,36px);
   gap:clamp(24px,5vw,72px);align-items:center;
 }
 .lt-hero-copy { display:grid;justify-items:start;gap:16px }
@@ -93,12 +98,7 @@
 }
 .lt-hero-copy p span { white-space:nowrap }
 .lt-hero-actions { display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px }
-.lt-lecture-icon { width:38px;height:38px;padding:0;justify-content:center;color:var(--muted) }
-.lt-hero-meta {
-  display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#50627a;
-  padding-top:10px;border-top:1px solid #E2E8F0;width:100%;
-}
-.lt-hero-meta span::before { content:"✓ ";color:#1E3A5F;font-weight:700 }
+.lt-lecture-icon { gap:6px;min-height:38px;padding:0 6px;justify-content:center;color:var(--muted) }
 
 /* Interactive Case Sandbox (Tactile Legal Paper + Specular Frame) */
 .lt-sandbox {
@@ -212,16 +212,10 @@
 }
 
 /* Section Headers */
-.lt-section { display:grid;gap:18px }
-.lt-section-head {
-  display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;
-}
 .lt-kicker {
   display:block;font:600 11px/1.2 var(--mono);letter-spacing:.12em;
   color:#1E3A5F;margin-bottom:4px;
 }
-.lt-section-head h2 { margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;color:#0F172A }
-.lt-section-head p { margin:0;font-size:13.5px;color:#50627a;max-width:34em }
 
 /* 2. 3-Column Workspace Preview */
 .lt-window {
@@ -300,9 +294,6 @@
 .lt-tri-panel code { margin-left:auto;font:500 11px var(--mono);color:#52657b }
 
 /* 3. Bento Grid (Layered Specular Cards + Interactive Workflow) */
-.lt-bento {
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;
-}
 .lt-bento-card {
   background:linear-gradient(180deg,#FFFFFF 0%,#FCFDFE 100%);
   border:1px solid #E2E8F0;border-radius:14px;padding:22px;
@@ -314,7 +305,6 @@
   border-color:#CBD5E1;transform:translateY(-3px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 14px 28px -12px rgba(15,23,42,.12),0 2px 6px rgba(15,23,42,.04);
 }
-.lt-bento-wide { grid-column:span 2 }
 .lt-card-tag {
   align-self:flex-start;padding:3px 9px;border-radius:999px;
   background:#F1F5F9;color:#1E3A5F;font-size:11.5px;font-weight:600;
@@ -403,7 +393,6 @@
 }
 .lt-metrics-row b { font-size:13px;color:#0F172A }
 .lt-metrics-row small { font-size:12px;line-height:1.5;color:#50627a }
-.lt-benchmark-note { margin:0;font-size:12px;color:#50627a }
 .lt-login-anchor .case-auth {
   margin:0;padding:24px 26px;border-radius:14px;
   box-shadow:0 12px 36px #1e3a5f0c,0 2px 5px #1e3a5f08;
@@ -456,8 +445,6 @@
   .lt-tri-grid { grid-template-columns:minmax(0,1fr) }
   .lt-tri-tree { border-right:0;border-bottom:1px solid #E2E8F0 }
   .lt-tri-panel { border-left:0;border-top:1px solid #E2E8F0 }
-  .lt-bento { grid-template-columns:minmax(0,1fr) }
-  .lt-bento-wide { grid-column:auto }
 }
 @media (max-width:780px) {
   .lt-hero { grid-template-columns:minmax(0,1fr);max-width:520px;padding-block:0 }
@@ -474,7 +461,7 @@
 .lt-window-bar,.lt-window-pills,.lt-sandbox-bar { flex-wrap:wrap }
 .lt-window-bar,.lt-sandbox-bar { row-gap:8px }
 .lt-window-pills { max-width:100% }
-.lt-section,.lt-tri-prose,.lt-window,.lt-bento,.lt-trial-grid,.lt-login-anchor,.lt-showcase>* { min-width:0 }
+.lt-tri-prose,.lt-window,.lt-trial-grid,.lt-login-anchor,.lt-showcase>* { min-width:0 }
 .lt-login-anchor .case-auth { max-width:none }
 .lt-login-anchor .case-auth .primary { flex:1 }
 .lt-login-anchor .case-auth h2 { font-size:20px }
@@ -482,20 +469,12 @@
 .lt-login-anchor .case-auth p:not(.case-error) { color:var(--muted) }
 @media(max-width:720px) {
   .lt-sandbox-grid { grid-template-columns:minmax(0,1fr) }
-  .lt-hero-meta { display:none }
   .lt-window-pills { margin-left:0 }
   .lt-sandbox-bar,.lt-window-bar { gap:6px;font-size:12px }
   .lt-dots { display:none }
   .lt-showcase { gap:30px }
-  .lt-section-head { flex-wrap:wrap;gap:8px }
-  .lt-section-head h2 { font-size:19px }
-  .lt-section-head .button { padding-inline:8px;gap:4px;font-size:13px }
-  .lt-section-head p { text-align:left }
   .lt-bento-card,.lt-metrics-card,.lt-login-anchor .case-auth { padding:16px }
 }
-
-.lt-json-foot { padding:9px 12px;border-top:1px solid #43526c }
-.case-ui .lt-json-foot { color:#cbd5e1;font:12px/1.45 var(--ui-font) }
 @container (max-width:640px) {
   .lt-sandbox .lt-sandbox-left { padding:12px;gap:12px }
   .lt-sandbox .lt-statute-prose { font-size:16px;line-height:2.1;padding:12px 10px 12px 22px }
@@ -513,6 +492,9 @@
 }
 
 /* Compact 2-screen tabbed showcase panel */
+.lt-stage-panel [role=tabpanel] { min-width:0 }
+.lt-stage-panel [role=tabpanel][hidden] { display:none }
+.lt-statute-prose mark[aria-pressed=true] { outline:2px solid var(--brand);outline-offset:2px }
 .lt-stage-panel {
   display:grid;gap:12px;min-width:0;align-content:start;
 }

@@ -31,7 +31,7 @@ function ReasoningStep({step,model,shown,onReveal,visit}){
     <div className="lesson-proof" data-many={premises.length>2} data-shown={shown}>
       {nested.length>0 && <div className="lesson-citations">
         {nested.map(r=><button key={r.id} className="lesson-cite" onClick={()=>visit(r.id)} title="回看引用的关系">
-          <span>回看 {r.number} · {r.name}</span><code>{r.label}</code>
+          <span>回看 {r.number} · {r.name}</span>{' '}<code>{r.label}</code>
         </button>)}
       </div>}
       <div className="lesson-leaves">{premises.map(n=><Statement node={n} key={n.id}/>)}</div>
@@ -240,7 +240,7 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
       <LessonPicker current={current} token={token} value={choice.key} onChange={changeLesson}/>
       {(step || projecting) && <button className="lesson-project" onClick={project} aria-pressed={projecting}
         aria-label={projecting?'结束放映':'放映'} title={projecting?'结束放映 (Esc)':'全屏放映'}>
-        <Icon name="projector" size={20}/>
+        <Icon name="projector" size={20}/><span>{projecting?'结束放映':'放映'}</span>
       </button>}
       <button onClick={close} aria-label="退出讲解" title="退出讲解 (Esc)"><Icon name="close" size={21}/><span>退出讲解</span></button>
     </header>

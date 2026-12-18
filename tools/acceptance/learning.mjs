@@ -5,7 +5,7 @@ import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes} from '.
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
-async function markFact(p,span,keyboard=false) {
+async function markFact(p,span,keyboard=false,selectionMode='mouse') {
   const content=p.locator('.workbench .case-content');
   const sentence=example.text.slice(span.start,span.end);
   const selected=await content.evaluate((el,{start,end})=>{
@@ -24,8 +24,19 @@ async function markFact(p,span,keyboard=false) {
     return selection.toString();
   },span);
   assert.equal(selected,sentence);
-  await content.dispatchEvent('mouseup');
-  await content.locator('mark[data-selection-preview]').waitFor();
+  if(selectionMode==='tablet'){
+    // A native selection can be completed after touchend, just before tapping a label.
+    await p.locator('.practice-keys button').first().dispatchEvent('pointerdown',{pointerType:'touch'});
+    await p.locator('.practice-keys button').first().click();
+    await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
+    return;
+  }
+  await content.dispatchEvent(selectionMode==='touch'?'touchend':'mouseup');
+  if(selectionMode==='touch'){
+    await button(p,'标注所选文字').click();
+    assert.equal(await p.getByRole('tab',{name:'要素'}).getAttribute('aria-selected'),'true');
+  }
+  await content.locator('mark[data-selection-preview]').waitFor({state:'attached'});
   assert.equal(await p.locator('.practice-fields .selected-text').textContent(),sentence);
   assert.ok(await field(p,'要素标签').isEnabled());
   assert.ok(await p.locator('.practice-meaning').isVisible());
@@ -66,12 +77,13 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.ok(await field(p,'要素标签').isDisabled());
   assert.ok(await button(p,'保存要素').isDisabled());
   assert.equal(await p.locator('.practice-keys button:disabled').count(),4);
+  assert.ok(await button(p,'导出标注').isDisabled());
   await markFact(p,example.props[4],true);
   await p.setViewportSize({width:390,height:844});
   const original=p.getByRole('tab',{name:'原文'});
   await original.waitFor();
   assert.equal(await original.getAttribute('aria-selected'),'true');
-  await p.getByRole('tab',{name:'要素'}).click();
+  await markFact(p,example.props[5],false,'touch');
   await field(p,'要素标签').waitFor();
   assert.ok(await p.locator('.workbench').evaluate(el=>
     el.querySelector('.practice-props').getBoundingClientRect().bottom<=
@@ -82,7 +94,8 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.setViewportSize({width:1280,height:720});
   await original.waitFor({state:'detached'});
-  for(const span of example.props.slice(5,9))await markFact(p,span);
+  await markFact(p,example.props[6],false,'tablet');
+  for(const span of example.props.slice(7,9))await markFact(p,span);
   await button(p.locator('.practice-list-head'),'新建').click();
   assert.ok(await field(p,'要素标签').isDisabled());
   assert.equal(await p.locator('.practice-meaning').count(),0);
@@ -100,7 +113,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await selectTheme(p,'legaltech','现代法科');
   await captureEvidence(p.locator('body'),'独立练习要素列表');
   await formal.click();
-  await p.getByText(/已保留试标：5 个命题、0 个关系/).waitFor();
+  await p.getByText(/已保留试标：5 要素 · 0 关系/).waitFor();
   assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
   const revise=button(p,'进入复核修订');
   assert.ok(await revise.isDisabled());
@@ -145,7 +158,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   }))),'⌘ S 由编辑器接管');
   await button(p,'保存标注草稿').click();
   await p.reload();
-  await p.getByText(/已恢复上次保存的练习，当前为“复核修订”/).waitFor();
+  await p.locator('.workflow-steps li[aria-current=step]').getByText('复核修订',{exact:true}).waitFor();
   await formula.waitFor();
   await confirmReview();
   await submit.click();
@@ -158,6 +171,18 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await p.locator('.relation-feedback .result-ok').count(),1);
   assert.match(await p.locator('.relation-feedback .result-ok').locator('..').textContent(),/S\(p7, p8\)/);
   await captureEvidence(summary,'个人学习反馈');
+  await p.setViewportSize({width:375,height:812});
+  for(const [key,name] of themes){
+    await selectTheme(p,key,name);
+    const table=p.locator('.feedback-table');
+    assert.ok(await table.evaluate(el=>[el,...el.querySelectorAll('tbody tr,td,.table-scroll')].every(n=>{
+      const box=n.getBoundingClientRect();
+      return box.width>0 && box.left>=0 && box.right<=innerWidth+1 && n.scrollWidth<=n.clientWidth+1;
+    })),name+' 手机反馈每一行及其单元格完整可读');
+    assert.equal(await p.locator('.toast').count(),0);
+    await captureEvidence(p.locator('body'),name+'手机练习反馈');
+  }
+  await p.setViewportSize({width:1280,height:720});
   await button(p,'回看原始标注').click();
   await p.getByRole('heading',{name:'复核完成 · 已提交'}).waitFor();
   assert.ok(await button(p,'保存要素').isDisabled());

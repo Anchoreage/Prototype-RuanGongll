@@ -23,7 +23,7 @@ function renderCaseText(caseText,props,active,selection,nums,guide) {
     if(!prop && !pending)return text;
     const base=prop&&labelBase(prop.label,guide);
     const classes=prop?'mark-'+base+(prop.id===active?' selected':''):'';
-    return <mark key={start} data-proposition-id={prop?.id} data-label-base={base} aria-current={prop?.id===active||undefined} data-selection-preview={pending?'true':undefined}
+    return <mark key={start} data-proposition-id={prop?.id} data-label={prop?.label} data-label-base={base} aria-current={prop?.id===active||undefined} data-selection-preview={pending?'true':undefined}
       className={classes+(pending?' draft-selection':'')}
       title={pending?'待保存选区':nums[prop.id]+' · '+prop.label}>{text}</mark>;
   });
@@ -109,7 +109,7 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
   </div>;
 }
 
-export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,notify,notice}) {
+export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked,stage}=state;
   const {title,text:caseText}=caseForAttempt(state);
@@ -289,7 +289,7 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
         </button>
         {!training && <>
           <button className="button" aria-label="开始新的独立练习" onClick={onRestart}><Icon name="refresh"/>重开</button>
-          <button className="button" aria-label="导出标注" onClick={exportResult}><Icon name="download"/>导出</button>
+          <button className="button" aria-label="导出标注" disabled={!props.length} onClick={exportResult}><Icon name="download"/>导出</button>
           {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器 (Ctrl / ⌘ + S)"
             aria-keyshortcuts="Control+s Meta+s" onClick={onSave}><Icon name="save"/>保存草稿</button>}
         </>}
@@ -300,9 +300,9 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
     {!training && <div className="case-ui practice-area">
       <div className="version-editor workbench" onPointerDownCapture={e=>{
         // Capture a touch selection before tapping the next pane collapses it.
-        if(e.target.closest('[role=tab]'))pickText();
+        if(e.target.closest('[role=tab],.practice-keys,.practice-field'))pickText();
       }}>
-        <AdjustableWorkspace practice excerpt={selection&&caseText.slice(selection.start,selection.end)}
+        <AdjustableWorkspace practice excerpt={!locked&&selection&&caseText.slice(selection.start,selection.end)}
           original={<section className="practice-original">
             <header><h3>裁判理由原文</h3>
               <button className="icon-button" aria-label="撤销" title="撤销" disabled={!canUndo||locked} onClick={undo}>
@@ -313,7 +313,7 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
               </button>
             </header>
             <div ref={content} className="case-content" tabIndex={0} role="region" aria-label="标注原文"
-              onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onKeyUp={pickText} onClick={clickText}>
+              onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onTouchEnd={pickText} onKeyUp={pickText} onClick={clickText}>
               {renderCaseText(caseText,sorted,active,selection,nums,guide)}
             </div>
             {selection && <div className="practice-selection">
@@ -366,7 +366,7 @@ export default function Workbench({workspace,onGuide,onSubmit,onRestart,onSave,n
             </div>
           </>}
           graph={<div className="practice-graph">
-            <GraphEditor title={title} props={props} rels={rels} text={caseText} guide={guide}
+            <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':'+(stage==='trial'?'trial':'formal')} title={title} props={props} rels={rels} text={caseText} guide={guide}
               readOnly={locked} focusId={relationFocus||active} onFocusNode={focusNode} onChange={updateRelations}/>
             {!!rels.length&&<div className="practice-relations" ref={relations}>
               {rels.map(r=><div key={r.id} className="practice-item" aria-current={relationFocus===r.id||undefined}>

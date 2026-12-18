@@ -42,6 +42,11 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   for(const [index,theme] of ['经典原版','现代法科','先锋法理'].entries()){
     const person=await account('learner'+index);
     const p=await pageFor(person,'overview');
+    const nav=p.getByRole('navigation',{name:'主导航'});
+    await button(nav,'教学任务').waitFor();
+    for(const name of ['案件管理','我的待办','裁定中心','一致性分析','人员与权限']){
+      assert.equal(await button(nav,name).count(),0,'纯学生不应看到'+name);
+    }
     await p.setViewportSize({width:[1280,390,320][index],height:[860,844,700][index]});
     await selectTheme(p,theme);
     await button(p,person.username).click();
@@ -58,9 +63,17 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     assert.equal(await field(dialog,'班级或单位').inputValue(),'软件工程二班');
     await button(dialog,'修改密码').click();
     await check(p,theme+'修改密码');
+    const passwordRequests=[];
+    const trackPassword=r=>{if(r.url().endsWith('/api/me/password'))passwordRequests.push(r.method());};
+    p.on('request',trackPassword);
+    await confirmPassword(dialog,'当前密码',person.password,'short');
+    await dialog.getByRole('alert').filter({hasText:'新密码至少需要 8 个字符'}).waitFor();
+    assert.deepEqual(passwordRequests,[],'短密码应在表单内拦截');
     const next=secret();
     await confirmPassword(dialog,'当前密码',person.password,next);
     await dialog.waitFor({state:'hidden'});
+    p.off('request',trackPassword);
+    assert.deepEqual(passwordRequests,['POST']);
     await p.reload();
     await button(p,display).waitFor();
 
@@ -69,8 +82,14 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     const row=admin.getByRole('row').filter({hasText:person.username});
     await row.getByText(display,{exact:true}).waitFor();
     await button(row,'重置密码').click();
-    await button(admin,'确认重置').click();
+    const resets=[];
+    const trackReset=r=>{if(r.url().endsWith('/api/users/'+person.id+'/reset-password'))resets.push(r.method());};
+    admin.on('request',trackReset);
+    // Both clicks in one task, before the network response can replace the dialog.
+    await button(admin,'确认重置').evaluate(el=>{el.click();el.click();});
     const temporary=await field(admin,'临时密码').inputValue();
+    admin.off('request',trackReset);
+    assert.deepEqual(resets,['POST'],'双击确认只能生成一份有效的临时密码');
     assert.ok(temporary.length>=8);
     await button(admin,'完成').click();
     await row.getByText('待改密',{exact:true}).waitFor();
@@ -101,8 +120,20 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await row.getByText('正常',{exact:true}).waitFor();
     await login(p,person.username,final);
     await button(p,display).waitFor();
+    if(index===0){
+      await p.route('**/api/me',route=>route.fulfill({status:503,json:{error:'暂时无法读取个人资料'}}),{times:1});
+      await p.reload();
+      const error=p.getByRole('alert').filter({hasText:'暂时无法读取个人资料'});
+      await button(error,'重试').waitFor();
+      await button(error,'切换账号').click();
+      await field(p,'用户名').waitFor();
+      await p.reload();
+      await button(p,'登录演示账号').click();
+      await button(p,'人员与权限').waitFor();
+      assert.equal(new URL(p.url()).hash,'#overview');
+    }
     await admin.setViewportSize({width:1365,height:920});
     await p.close();
   }
-  console.log('PASS  演示管理员、三主题资料编辑与改密、重置后强制换密、停用与恢复、窄屏操作');
+  console.log('PASS  学生导航与读取失败换号，三主题资料、改密校验、双击重置防重、强制换密、停用与恢复');
 });

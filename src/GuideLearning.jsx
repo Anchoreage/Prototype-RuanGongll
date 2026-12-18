@@ -1,5 +1,5 @@
 import React from 'react';
-import {isPropositionLabel} from './data';
+import {isPropositionLabel,tagDescription} from './data';
 
 export default function GuideLearning({guide}){
  return <section className="panel guide-learning" aria-label="第一阶段指南学习">
@@ -10,7 +10,7 @@ export default function GuideLearning({guide}){
     const tags=guide.tags.filter(t=>isPropositionLabel(t.code)===proposition);
     return tags.length>0&&<section key={String(proposition)}><h3>{proposition?'四类命题':'六类非命题'}</h3><div className="training-tags">{tags.map(tag=><article key={tag.code} className="training-tag">
      <div className="training-tag-heading"><span className={'tag type-'+tag.code}>{tag.code}</span><h4>{tag.name}</h4></div>
-     <p>{tag.description}</p>{tag.example&&<p className="training-example"><span>示例</span>{tag.example}</p>}
+     <p>{tagDescription(tag)}</p>{tag.example&&<p className="training-example"><span>示例</span>{tag.example}</p>}
     </article>)}</div></section>;
    })}<h3>规范判断子类型</h3><p>{guide.subtypes?.map(s=>s.code+' '+s.name).join('、')}</p></section>
    <section aria-labelledby="training-relations-heading"><h3 id="training-relations-heading">五种关系</h3><ul className="training-relations">{guide.relations.map(relation=><li key={relation.code}>

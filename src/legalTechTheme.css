@@ -102,10 +102,10 @@ html[data-theme="legaltech"] .studio-crumb span { color:#53657a }
   html[data-theme="legaltech"] .rail-compact .studio-rail {
     box-shadow:8px 0 24px -14px rgba(15,23,42,.24);
   }
-  html[data-theme="legaltech"] .studio-rail :is(.rail-brand,nav button) {
+  html[data-theme="legaltech"] .studio-rail :is(.rail-brand,nav button,.rail-login) {
     transition:gap 440ms cubic-bezier(.34,1.32,.64,1),padding 440ms cubic-bezier(.34,1.32,.64,1),background-color .16s,color .16s,transform .18s;
   }
-  html[data-theme="legaltech"] .studio-rail :is(section h2,.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
+  html[data-theme="legaltech"] .studio-rail :is(section h2,.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
     filter:blur(0);
     transition:opacity 340ms cubic-bezier(.22,1,.36,1),max-width 420ms cubic-bezier(.34,1.26,.64,1),max-height 360ms cubic-bezier(.22,1,.36,1),padding 360ms cubic-bezier(.22,1,.36,1),transform 420ms cubic-bezier(.34,1.32,.64,1),filter 320ms ease;
   }
@@ -117,7 +117,7 @@ html[data-theme="legaltech"] .studio-crumb span { color:#53657a }
   html[data-theme="legaltech"] .studio:not(.rail-compact) .studio-rail nav section:nth-of-type(2) button:nth-of-type(4) span { transition-delay:195ms }
   html[data-theme="legaltech"] .studio:not(.rail-compact) .studio-rail nav section:nth-of-type(3) button span { transition-delay:160ms }
   html[data-theme="legaltech"] .studio:not(.rail-compact) .studio-rail nav section:nth-of-type(4) button span { transition-delay:210ms }
-  html[data-theme="legaltech"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span) {
+  html[data-theme="legaltech"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span,.rail-login span) {
     transform:translateX(-20px) scale(.92);filter:blur(4px);transition-delay:0ms;
   }
   html[data-theme="legaltech"] .studio-rail nav button svg:first-child {
@@ -135,8 +135,8 @@ html[data-theme="legaltech"] .studio-crumb span { color:#53657a }
 }
 
 /* Buttons, Panels & Inputs (Linear / Craft Tactile Surfaces) */
-html[data-theme="legaltech"] :where(.panel,.case-subpanel,.dialog,.navigation-sheet) {
-  background:#FFFFFF;border:1px solid #E2E8F0;border-radius:11px;
+html[data-theme="legaltech"] :is(.panel,.case-subpanel,.dialog,.navigation-sheet) {
+  background:#FFFFFF;border:1px solid #E2E8F0;border-radius:var(--radius);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(15,23,42,.04),0 6px 18px -12px rgba(15,23,42,.09);
 }
 html[data-theme="legaltech"] .button {
@@ -217,13 +217,9 @@ html[data-theme="legaltech"] .case-content mark.selected {
   box-shadow:0 0 0 2px #0F172A,0 2px 8px rgba(15,23,42,.12);
 }
 
-html[data-theme="legaltech"] .prop-number.type-SF,
 html[data-theme="legaltech"] .tag.type-SF { background:var(--lt-entity-bg);color:var(--lt-entity-fg);border-radius:5px }
-html[data-theme="legaltech"] .prop-number.type-SM,
 html[data-theme="legaltech"] .tag.type-SM { background:var(--lt-oblig-bg);color:var(--lt-oblig-fg);border-radius:5px }
-html[data-theme="legaltech"] .prop-number.type-GF,
 html[data-theme="legaltech"] .tag.type-GF { background:var(--lt-cond-bg);color:var(--lt-cond-fg);border-radius:5px }
-html[data-theme="legaltech"] .prop-number.type-GM,
 html[data-theme="legaltech"] .tag.type-GM { background:var(--lt-conseq-bg);color:var(--lt-conseq-fg);border-radius:5px }
 
 /* The margin rule stays in the numbering gutter when a reader resizes the pane. */
@@ -266,3 +262,10 @@ html[data-theme="legaltech"] .lesson-output .lesson-statement {
   border:2px solid #1E3A5F;box-shadow:0 12px 28px -8px rgba(15,23,42,.12);
 }
 html[data-theme="legaltech"] .lesson-proof[data-shown=true] .lesson-output::after { display:none }
+
+html[data-theme="legaltech"] .studio-body :is(.panel,.case-subpanel,.guide-type,.feedback-summary,.relation-guide,.teaching-picks,.lt-bento-card,.lt-metrics-card,.lt-window,.lt-sandbox) {
+  border-radius:var(--radius);
+}
+html[data-theme="legaltech"] .studio-body :is(.button,select,input:not([type=checkbox],[type=radio],[type=range]),textarea:not(.case-source)) {
+  border-radius:7px;
+}

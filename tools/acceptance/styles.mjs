@@ -131,7 +131,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await button(p,'返回案件列表').click();
   await search.waitFor();
   await button(p,owner.displayName).click();
-  await button(p,'退出案件账号').click();
+  await button(p,'退出登录').click();
   await field(p,'用户名').fill('访客试填');
   assert.equal(await field(p,'用户名').inputValue(),'访客试填');
   await button(p,'先做独立练习').click();

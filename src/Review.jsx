@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
-import {REVIEW_ITEMS} from './data';
+import {useUnsavedChanges,useCanLeave} from './SharedUI';
+import {REVIEW_ITEMS,CASE_TEXT} from './data';
 import {validateExpression} from './relationExpression';
 import {loadReviewRecords,saveReviewRecord,appendDecision} from './reviewRecords';
 import {downloadJSON} from './downloadJSON.js';
@@ -20,6 +21,12 @@ function VersionRecord({version,current=false}){
  </article>;
 }
 
+function Premises({item}){
+ return <ol className="review-premises" aria-label="六命题节选">
+   {item.props.map((p,i)=><li key={p.id}><b data-label-base={p.label.split('-')[0]}>p{i+1} · {p.label}</b><span>{CASE_TEXT.slice(p.start,p.end)}</span></li>)}
+ </ol>;
+}
+
 function DecisionCase({item,record,guide,onSave,notify}){
  const latest=record?.versions.at(-1);
  const draft=record?.draft;
@@ -31,6 +38,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
  const [changeReason,setChangeReason]=useState(draft?.changeReason||'');
  const [error,setError]=useState('');
  const [dirty,setDirty]=useState(false);
+ useUnsavedChanges(dirty,'裁定练习有未保存的修改，确定放弃吗？');
 
  function field(setter,value){setter(value);setDirty(true);setError('');}
  function persist(next){
@@ -68,7 +76,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
  }
 
  return <>
-  <section className="panel review-source"><h2>{item.title}</h2><p>{item.text}</p></section>
+  <section className="panel review-source"><h2>{item.title}</h2><Premises item={item}/></section>
   <div className="compare-grid">{['A','B'].map(c=><section className={'panel compare-version '+(choice===c?'chosen':'')} key={c}>
    <div className="row"><h2>标注者 {c}</h2><span>独立原始版本</span></div>
    <code>{record?.originalVersions?.[c]||item[c.toLowerCase()]}</code>
@@ -97,6 +105,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
 }
 
 export default function Review({teacher,guide,notify,onSwitchRole}){
+ const allowSwitch=useCanLeave();
  const [index,setIndex]=useState(0);
  const [records,setRecords]=useState(()=>{
   try{return loadReviewRecords(localStorage);}catch{return {};}
@@ -112,20 +121,20 @@ export default function Review({teacher,guide,notify,onSwitchRole}){
  }
  return <>
   <div className="page-heading"><div><h1>裁定练习</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!teacher||!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
-  <p className="muted">固定教学演示案例 · p1 至 p6 使用本页六命题节选的编号 · 共2处待复核关系</p>
+  <p className="muted">六命题节选 · <span style={{whiteSpace:'nowrap'}}>共 {REVIEW_ITEMS.length} 处待复核关系</span></p>
   {!teacher?<section className="panel review-preview">
    <div className="review-preview-bar">
     <div><h2>体验教师裁定</h2><p>切换演示角色后可选用任一版本，或重标关系并填写理由。练习记录仅保存在本机。</p></div>
     <button className="button primary" type="button" onClick={onSwitchRole}><Icon name="scale"/>切换为教师 / 裁定者</button>
    </div>
-   <h3>{item.title}</h3><p>{item.text}</p>
+   <h3>{item.title}</h3><Premises item={item}/>
    <div className="review-preview-options">
     {['A','B'].map(key=><div key={key}><b>版本 {key}</b><code>{item[key.toLowerCase()]}</code></div>)}
    </div>
   </section>:<div className="review-layout">
    <aside className="panel review-index"><h2>复核清单</h2>{REVIEW_ITEMS.map((x,n)=>{
     const record=records[x.id];const latest=record?.versions.at(-1);
-    return <button className={index===n?'active':''} aria-current={index===n?'true':undefined} key={x.id} onClick={()=>setIndex(n)}><span>0{n+1}</span><div><strong>{x.title}</strong><small>{latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定'}</small></div>{latest&&<Icon name="check"/>}</button>;
+    return <button className={index===n?'active':''} aria-current={index===n?'true':undefined} key={x.id} onClick={()=>{if(index!==n&&allowSwitch())setIndex(n);}}><span>0{n+1}</span><div><strong>{x.title}</strong><small>{latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定'}</small></div>{latest&&<Icon name="check"/>}</button>;
    })}<p>原始版本与每次定稿均保留。申请修改后创建修订草稿，填写依据再锁定新版本。</p></aside>
    <div><DecisionCase key={item.id} item={item} record={records[item.id]} guide={guide} onSave={save} notify={notify}/></div>
   </div>}

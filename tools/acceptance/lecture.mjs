@@ -33,6 +33,8 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await p.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
   await button(p,'退出讲解').click();
   await button(p,'课堂讲解').click();
+  await p.waitForURL('**/#overview/lecture');
+  assert.equal(await button(p,'课堂讲解').innerText(),'课堂讲解');
   const room=p.getByRole('dialog',{name:'课堂讲解',exact:true});
   const action=name=>button(room,name);
   await action('揭晓关系').waitFor();
