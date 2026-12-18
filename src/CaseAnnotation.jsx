@@ -32,7 +32,7 @@ function Annotation({item,user,act,busy,draftRef}) {
 
 export default function CaseAnnotation({item,user,act,busy,draftRef}) {
   if(item.stage==='annotate' && item.annotatorIds.includes(user.id)) return <Annotation item={item} user={user} act={act} busy={busy} draftRef={draftRef}/>;
-  if(item.stage==='review' && (item.reviewerId===user.id || item.reviewerIds?.includes(user.id))) return <Adjudicate key={item.revision} user={user} item={item} act={act} busy={busy}/>;
+  if(item.stage==='review' && (item.reviewerId===user.id || item.reviewerIds?.includes(user.id))) return <Adjudicate key={item.revision} user={user} item={item} act={act} busy={busy} draftRef={draftRef}/>;
   return <section className="panel case-box"><h2>{item.stage==='review'?'等待裁定者定稿':'等待标注员独立提交'}</h2><p>完成当前阶段后，刷新案件可查看下一步。</p>
     {item.annotations?.[user.id]?.submitted && <VersionView guide={item.guide} text={item.text} version={item.annotations[user.id]}/>}
   </section>;

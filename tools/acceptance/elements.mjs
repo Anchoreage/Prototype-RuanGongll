@@ -84,7 +84,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   }
   const x=await cut(a),y=await cut(b);
   await button(t,'刷新案件').click();
-  await button(t,'采用标注员 A的切割').click();
+  await button(t,'采用标注员 A 的切割').click();
   assert.equal((await post(t,'确认统一边界',path+'/unify')).stage,'elements');
 
   await button(x,'刷新案件').click();

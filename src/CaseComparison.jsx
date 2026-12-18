@@ -19,13 +19,22 @@ export function useReviewNavigation(rows) {
   }
   function choose(next) { setFilter(next);setKey(''); }
   useLayoutEffect(()=>{
+    const box=table.current, head=box?.querySelector('thead');
+    if(!head)return;
+    const update=()=>box.style.scrollPaddingTop=head.offsetHeight+'px';
+    update();
+    const observer=new ResizeObserver(update);
+    observer.observe(head);
+    return ()=>observer.disconnect();
+  },[]);
+  useLayoutEffect(()=>{
     const box=table.current;
     const row=box?.querySelector('tr[aria-current="true"]');
     if(!row)return;
-    const top=row.getBoundingClientRect().top-box.getBoundingClientRect().top;
+    const top=row.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientTop;
     const header=box.querySelector('thead')?.offsetHeight||0;
     if(top<header||top+row.offsetHeight>box.clientHeight)
-      box.scrollTop+=top-header-Math.max(0,(box.clientHeight-row.offsetHeight-header)/2);
+      box.scrollTop+=top-header;
   },[active?.key,filter]);
   return {active,shown,changes,differences,current,move,select:setKey,table,filter,choose};
 }
@@ -119,7 +128,7 @@ export default function CaseComparison({guide,text,reference,submitted,title,ref
       {active && <div className="rv-evidence">
         <div className="rv-line"><strong>原文定位</strong>
           <span>{active.kind==='same'?'两稿一致':reviewKind[active.kind]}</span></div>
-        <ReviewOriginal text={text} spans={reference.props} ranges={active.ranges}/>
+        <ReviewOriginal text={text} spans={active.left?reference.props:submitted.props} ranges={active.ranges}/>
         <div className="rv-sides">
           <Evidence side="left" title={referenceTitle} version={reference} row={active} guide={guide} onAdopt={onAdopt} match={match}/>
           <Evidence side="right" title={submittedTitle} version={submitted} row={active} guide={guide} onAdopt={onAdopt} match={match}/>
@@ -127,7 +136,7 @@ export default function CaseComparison({guide,text,reference,submitted,title,ref
       </div>}
     </div>
     <p className="rv-note">标签不同 {rows.filter(r=>r.kind==='label').length} 处，关系一致 {rels.filter(r=>r.kind==='same').length} 条，
-      仅{referenceTitle}有 {rels.filter(r=>!r.right).length} 条，仅{submittedTitle}有 {rels.filter(r=>!r.left).length} 条。
+      {referenceTitle} 独有 {rels.filter(r=>!r.right).length} 条，{submittedTitle} 独有 {rels.filter(r=>!r.left).length} 条。
       {rels.some(r=>['direction','type','both'].includes(r.kind)) && '端点相同、方向或类型不同的关系合并为一行展示。'}</p>
   </div>;
 }

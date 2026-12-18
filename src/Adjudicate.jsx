@@ -7,9 +7,9 @@ import {validateRelations} from './annotationRules';
 import Icon from './Icon';
 import './adjudicate.css';
 
-const letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
+const letter=i=>i<0?'未知':i<26?String.fromCharCode(65+i):String(i+1);
 
-export default function Adjudicate({item,user,act,busy}) {
+export default function Adjudicate({item,user,act,busy,draftRef}) {
   const authors=item.annotatorIds;
   const [leftId,setLeft]=useState(authors[0]);
   const [rightId,setRight]=useState(authors[1]);
@@ -34,6 +34,11 @@ export default function Adjudicate({item,user,act,busy}) {
   const editing=source==='custom' && !!draft;
   const base=chosen||left;
   const sourceLabel=editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
+  // A hidden relabeling draft and the two sets of opinions are independent.
+  // Keep all of them in the recoverable copy, regardless of the current tab.
+  React.useImperativeHandle(draftRef,()=>({
+    ...draft,sourceUserId:chosen||null,sourceLabel,expertOpinion,reason,returnMode,targets,returnReason
+  }));
   function feedback(message='') { setError('');setNotice(message); }
   function decisionMode(sendBack){
     setReturnMode(sendBack);

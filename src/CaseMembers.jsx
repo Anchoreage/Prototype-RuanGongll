@@ -2,18 +2,30 @@ import React,{useEffect,useState} from 'react';
 import {caseRequest,STAGES} from './CaseApi';
 import {VersionView} from './CaseAnnotation';
 import {MarkedText} from './MarkedText';
+import {authorName} from './CaseTeam';
 
-function TeamEditor({item,token,act,busy}) {
+function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
   const [users,setUsers]=useState(null),[error,setError]=useState('');
   const [authors,setAuthors]=useState(item.annotatorIds);
   const [reviewers,setReviewers]=useState(item.reviewerIds);
   const [reason,setReason]=useState(''),[confirm,setConfirm]=useState(false);
   const [search,setSearch]=useState('');
+  const added=authors.filter(id=>!item.annotatorIds.includes(id));
+  const removed=item.annotatorIds.filter(id=>!authors.includes(id));
+  const changed=added.length || removed.length || reviewers.length!==item.reviewerIds.length ||
+    reviewers.some(id=>!item.reviewerIds.includes(id));
+  const dirty=!!(changed||reason||confirm);
+  React.useImperativeHandle(draftRef,()=>({annotatorIds:authors,reviewerIds:reviewers,reason,confirmReopen:confirm}));
+  React.useLayoutEffect(()=>{onDirty(dirty);},[dirty,onDirty]);
   useEffect(()=>{
     const ctrl=new AbortController();
     caseRequest('/users',token,'GET',undefined,ctrl.signal)
       .then(r=>{if (!ctrl.signal.aborted)setUsers(r.users);})
-      .catch(e=>{if(!ctrl.signal.aborted)setError(e.message);});
+      .catch(e=>{
+        if(ctrl.signal.aborted)return;
+        if(e.status===401)onExpired();
+        else setError(e.message);
+      });
     return ()=>ctrl.abort();
   },[token]);
   if (error)return <p role="alert" className="case-error">{error}</p>;
@@ -23,16 +35,12 @@ function TeamEditor({item,token,act,busy}) {
   const pastReviewers=new Set(known.flatMap(h=>h.reviewerIds));
   // The public picker omits disabled accounts; keep existing slots removable.
   const directory=new Map(users.map(u=>[u.id,u]));
-  const slots=new Map(item.annotatorIds.map((id,i)=>[id,'标注员 '+(i<26?String.fromCharCode(65+i):i+1)]));
+  const slots=new Map(item.annotatorIds.map((id,i)=>[id,authorName(i)]));
   item.reviewerIds.forEach((id,i)=>slots.set(id,'裁定者 '+(i+1)));
   const inactive=[...slots.keys()].filter(id=>!directory.has(id)||directory.get(id).disabled);
   const roster=[...users.filter(u=>!u.disabled),...inactive.map(id=>directory.get(id)||{id,disabled:true})];
-  const names=new Map(roster.map(u=>[u.id,(u.username?u.displayName+'（'+u.username+'）':slots.get(u.id))+(u.disabled?' · 已停用':'')]));
+  const names=new Map(roster.map(u=>[u.id,(u.username?(u.displayName||u.username)+'（'+u.username+'）':slots.get(u.id))+(u.disabled?' · 已停用':'')]));
   const selections=roster.filter(u=>names.get(u.id).toLowerCase().includes(search.trim().toLowerCase()));
-  const added=authors.filter(id=>!item.annotatorIds.includes(id));
-  const removed=item.annotatorIds.filter(id=>!authors.includes(id));
-  const changed=added.length || removed.length || reviewers.length!==item.reviewerIds.length ||
-    reviewers.some(id=>!item.reviewerIds.includes(id));
   const reopen=!!(item.boundaryDecision && added.length);
   function options(title,ids,setIds,others,pastOthers) {
     return <fieldset className="teaching-picks">
@@ -80,7 +88,7 @@ function Archive({item,entry}) {
       const cut=archive.cuts[id],version=archive.annotations[id]||archive.elements[id];
       if (!cut && !version)return null;
       return <details key={id}>
-        <summary>原标注员 {index<26?String.fromCharCode(65+index):index+1} · {id}</summary>
+        <summary>原{authorName(index)} · {id}</summary>
         {cut && <MarkedText text={item.text} spans={cut.spans}/>}
         {version && <VersionView text={item.text} version={version} guide={item.guide}/>}
       </details>;
@@ -88,7 +96,7 @@ function Archive({item,entry}) {
   </details>;
 }
 
-export default function CaseMembers({item,user,act,busy,token}) {
+export default function CaseMembers({item,user,act,busy,token,draftRef,dirty,onDirty,onExpired}) {
   const [editing,setEditing]=useState(false);
   const canEdit=item.stage!=='final' && user.canCreate && item.creatorId===user.id;
   const history=item.memberHistory||[];
@@ -96,10 +104,15 @@ export default function CaseMembers({item,user,act,busy,token}) {
     <div className="case-bar">
       <p>标注员 {item.annotatorIds.length} 人 · {item.reviewerIds.length?'裁定者 '+item.reviewerIds.length+' 人':'裁定者待分配'}</p>
       {canEdit && <button className="button" type="button" disabled={busy}
-        onClick={()=>setEditing(!editing)}>{editing?'取消调整':'调整参与人'}</button>}
+        onClick={()=>{
+          if(dirty && !window.confirm('确认放弃未保存的人员调整吗？'))return;
+          onDirty(false);
+          setEditing(!editing);
+        }}>{editing?'取消调整':'调整参与人'}</button>}
     </div>
     {item.reviewerIds.length>1 && <p className="case-hint">任一指定裁定者均可复核或定稿。每次仅采纳最先成功提交的决定，并记录实际裁定人。</p>}
-    {editing && canEdit && <TeamEditor item={item} token={token} busy={busy} act={act}/>}
+    {editing && canEdit && <TeamEditor item={item} token={token} busy={busy} act={act}
+      draftRef={draftRef} onDirty={onDirty} onExpired={onExpired}/>}
     {history.length>0 && <details>
       <summary>人员变更记录（{history.length}）</summary>
       {history.map(h=><details key={h.revision}>

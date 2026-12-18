@@ -9,22 +9,25 @@ import {useTheme} from './ThemeSwitch';
 function reveal(box,element) {
   if(!element || !box)return;
   const dy=element.getBoundingClientRect().top-box.getBoundingClientRect().top;
-  box.scrollTop+=dy-Math.max(8,(box.clientHeight-element.offsetHeight)/2);
+  const line=parseFloat(getComputedStyle(box).lineHeight);
+  const target=box.scrollTop+dy-Math.max(8,(box.clientHeight-element.offsetHeight)/2);
+  box.scrollTop=Math.round(target/line)*line;
 }
 
 export function ReviewOriginal({text,spans,ranges}) {
   const box=useRef(null);
   const active=new Set(ranges);
+  const ordered=useMemo(()=>[...spans].sort((a,b)=>a.start-b.start||a.end-b.end),[spans]);
   const content=[];
   let last=0;
-  for(const [i,p] of spans.entries()) {
+  for(const [i,p] of ordered.entries()) {
     if(!active.has(spanKey(p)))continue;
     if(last<p.start)content.push(text.slice(last,p.start));
     content.push(<mark data-number={'p'+(i+1)} key={p.start}>{text.slice(p.start,p.end)}</mark>);
     last=p.end;
   }
   if(last<text.length)content.push(text.slice(last));
-  useLayoutEffect(()=>reveal(box.current,box.current?.querySelector('mark')),[ranges]);
+  useLayoutEffect(()=>reveal(box.current,box.current?.querySelector('mark')),[ranges,ordered]);
   return <div className="rv-original" ref={box} role="region" aria-label="差异原文定位" tabIndex={0}>{content}</div>;
 }
 

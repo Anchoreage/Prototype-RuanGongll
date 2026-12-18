@@ -4,6 +4,7 @@ import { expressionFormatter, numbering } from './annotationRules.js';
 import { buildGraphFigures } from './caseGraph.js';
 import { finalParticipants } from './caseReference.js';
 import { deriveArgumentRoles, roleEvidence } from './argumentRoles.js';
+import { downloadBlob, jsonBlob } from './downloadJSON.js';
 
 const xml = value => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"']/g,
   ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'}[ch]));
@@ -100,6 +101,27 @@ async function addFigures(files,figures,progress) {
   }
 }
 
+export function exportFilename(name,title,format) {
+  const clean=value=>String(value??'').trim().replace(/[\\/:*?"<>|\x00-\x1F]/g,'_')
+    .replace(/\.(zip|json|xlsx|txt)$/i,'').replace(/^[.\s]+|[.\s]+$/g,'');
+  const base=clean(name)||clean(title)||'案件定稿';
+  return Array.from(base).slice(0,100).join('')+'.'+format.toLowerCase();
+}
+
+export function downloadCaseFile(snapshot,name,format) {
+  const record=finalRecord(snapshot);
+  const filename=exportFilename(name,snapshot.title,format);
+  let file;
+  switch (format) {
+    case 'JSON': file=jsonBlob(record);break;
+    case 'XLSX': file=new Blob([makeWorkbook(record)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});break;
+    case 'TXT': file=new Blob([guideText(record.guide)],{type:'text/plain;charset=utf-8'});break;
+    default: throw Error('不支持该文件格式。');
+  }
+  downloadBlob(file,filename);
+  return filename;
+}
+
 export async function downloadCaseBundle(snapshot,name,onProgress=()=>{}) {
   const record=finalRecord(snapshot);
   const figures=buildGraphFigures(record.final.props,record.final.rels,record.guide);
@@ -116,12 +138,9 @@ export async function downloadCaseBundle(snapshot,name,onProgress=()=>{}) {
   progress(2,'准备论证图');
   await addFigures(files,figures,progress);
   progress(2+figures.length,'压缩成果包');
-  const url=URL.createObjectURL(new Blob([zipSync(files)],{type:'application/zip'}));
+  const file=new Blob([zipSync(files)],{type:'application/zip'});
   progress(3+figures.length,'成果包已生成');
-  const filename=(name?.trim()||snapshot.title).replace(/[\\/:*?"<>|\x00-\x1F]/g,'_').replace(/\.zip$/i,'').slice(0,100)+'.zip';
-  try {
-    const anchor=document.createElement('a');
-    anchor.href=url;anchor.download=filename;document.body.append(anchor);anchor.click();anchor.remove();
-  } finally { setTimeout(()=>URL.revokeObjectURL(url),30000); }
+  const filename=exportFilename(name,snapshot.title,'ZIP');
+  downloadBlob(file,filename);
   return filename;
 }

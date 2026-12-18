@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { DEFAULT_GUIDE, GUIDE_EXAMPLE as example } from '../src/data.js';
 import { extractReasoning, readCaseDocument } from '../src/caseDocument.js';
-import { makeWorkbook, finalRecord } from '../src/caseExport.js';
+import { exportFilename, makeWorkbook, finalRecord } from '../src/caseExport.js';
 import { buildGraphFigures } from '../src/caseGraph.js';
 import { validateCaseReference } from '../src/caseReference.js';
 
@@ -15,6 +15,12 @@ const approved = {stage:'final', id:'example',title:example.title,type:'普通�
     choice:'accept',sourceUserId:'A',submittedVersions:['A','B'].map((userId,i)=>({userId,version:5+i,at:provenance.at})),
     reason:'核对原文',props:example.props,rels:example.rels}};
 
+test('定稿导出避免隐藏文件名、重复扩展名和路径字符',()=>{
+  assert.equal(exportFilename(' .zip ','测试案件','ZIP'),'测试案件.zip');
+  assert.equal(exportFilename('..','.zip','JSON'),'案件定稿.json');
+  assert.equal(exportFilename('.冲突/文稿.ZIP','测试案件','XLSX'),'冲突_文稿.xlsx');
+  assert.equal(exportFilename('文稿.txt','','TXT'),'文稿.txt');
+});
 test('课程原始文书可提取为完整示例，定稿 JSON 及成果包可以作为新任务资料回导', async()=>{
   const raw=await readFile(new URL('../public/examples/余某、徐某劳务合同纠纷.txt',import.meta.url),'utf8');
   assert.equal(extractReasoning(raw),example.text);

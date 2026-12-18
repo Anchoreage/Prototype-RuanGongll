@@ -27,6 +27,10 @@
 .save-state { color:var(--success);display:flex;align-items:center;gap:4px }
 .save-state.dirty { color:var(--amber) }
 .case-information h2 { overflow-wrap:anywhere }
+.case-ui .case-information[hidden] { display:none }
+.case-ui .draft-conflict { scroll-margin-block-start:110px;overflow-wrap:anywhere }
+.case-ui .case-version { padding-block:10px 16px;scroll-padding-block:10px;scroll-snap-type:y proximity }
+.case-ui .case-version li { scroll-snap-align:start }
 .workflow-steps {
   margin:0;padding:9px clamp(10px,3.5vw,60px);display:flex;align-items:center;
   list-style:none;overflow:auto;white-space:nowrap;background:var(--surface);
@@ -66,7 +70,7 @@
 .version-tabs button:first-child { border-radius:var(--radius) 0 0 var(--radius) }
 .version-tabs button:last-child { border-radius:0 var(--radius) var(--radius) 0 }
 .version-tabs button[aria-pressed=true] { background:var(--green);border-color:var(--green);color:var(--on-accent) }
-.case-ui .version-editor :is(.case-unit-list,.version-relations) { margin:0 8px;max-height:none;overflow:auto;flex:1;border-top:1px solid var(--border) }
+.case-ui .version-editor :is(.case-unit-list,.version-relations) { margin:0 8px;max-height:none;overflow:auto;flex:1;border-top:1px solid var(--border);padding-block:6px 14px;scroll-padding-block:8px }
 .case-ui .version-editor .case-unit { padding:4px 7px;min-height:54px;display:flex;flex-wrap:wrap;gap:6px;align-items:center }
 .case-ui .version-editor .case-unit select { font-size:13px;padding:6px;flex:1;min-width:min(100%,120px) }
 .version-editor .unit-locate { border:0;align-items:center;display:flex;text-align:left;gap:8px;background:none;min-width:0;min-height:36px;padding:4px 0;flex:1 1 130px;font-size:14px }

@@ -1,6 +1,7 @@
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useRef, useState} from 'react';
 import {HeaderActions,useMarkDirty} from './CaseControls';
+import {authorName} from './CaseTeam';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
 
 export function SpanList({spans,text,onRemove,onMerge,onLocate,current}) {
@@ -83,7 +84,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
   const save=()=>{if(!busy)act('cuts',{spans,submit:false});};
   useAnnotationKeys({onSave:item.stage==='cut' && isAnnotator && !own?.submitted ? save:null});
-  const entries=item.annotatorIds.map((id,index)=>({id,name:'标注员 '+String.fromCharCode(65+index),cut:item.cuts?.[id]}));
+  const entries=item.annotatorIds.map((id,index)=>({id,name:authorName(index),cut:item.cuts?.[id]}));
   if (item.stage==='cut' && isAnnotator) return <section className="panel case-box">
     <h2>独立切割</h2>
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
@@ -92,15 +93,16 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
       <HeaderActions><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
       <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('cuts',{spans,submit:true})}>提交独立切割</button></HeaderActions></>}
   </section>;
-  if (!isReviewer) return <section className="panel case-box"><h2>等待边界裁定</h2><p>完成统一后，标注者可以在相同的文本边界上独立标注。请刷新案件查看进展。</p></section>;
+  if (!isReviewer) return <section className="panel case-box"><h2>{item.stage==='cut'?'等待标注员提交切割':'等待边界裁定'}</h2>
+    <p>全部标注员提交切割后，裁定者才能统一边界。请刷新案件查看进展。</p></section>;
   const ready=item.stage==='unify';
   const eligible=item.annotatorIds.length===1 || (item.agreement!==null && item.agreement>0.8);
   return <section className="panel case-box"><h2>审查切割结果</h2>
     {ready && <p>{item.agreement==null?'单人案例由裁定者审查切割。':'切割一致性 '+(item.agreement*100).toFixed(1)+'%。任意两人一致性须超过 80% 才可统一。'}</p>}
     <div className="case-columns">{entries.map(({id,name,cut})=><div className="case-subpanel" key={id}><h3>{name}</h3>
-      {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name}的切割</button>}</>:<p>等待提交。</p>}
+      {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name} 的切割</button>}</>:<p>等待提交。</p>}
     </div>)}</div>
-    {ready && <><label>边界审查意见<textarea aria-label="边界审查意见" rows="2" value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录分歧、遗漏或需要重切的位置"/></label>
+    {ready && <><label>边界审查意见<textarea aria-label="边界审查意见" rows="2" maxLength={5000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录分歧、遗漏或需要重切的位置"/></label>
       {eligible && <><h3>统一边界</h3><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans}/></>}
       <div className="case-actions"><button disabled={busy||!reason.trim()} className="button" onClick={()=>act('return-cuts',{reason})}>退回切割并反馈</button>
       {eligible && <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('unify',{spans,reason})}>确认统一边界</button>}</div></>}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {button,field,runBrowserCheck,captureEvidence} from './session.mjs';
 
 await runBrowserCheck(async({api,account,pageFor})=>{
@@ -35,7 +36,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   const assigned=await change(leader,'补派两位裁定者');
   assert.deepEqual(assigned.reviewerIds,[first.id,second.id]);
   const r=await open(second);
-  await button(r,'采用标注员 A的切割').click();
+  await button(r,'采用标注员 A 的切割').click();
   await button(r,'确认统一边界').click();
   await r.getByText('统一边界已确认。',{exact:true}).waitFor();
   await action(a,'elements',{props,submit:true});
@@ -77,5 +78,19 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await button(leader,'刷新案件').click();
   await leader.getByRole('heading',{name:'定稿与导出'}).waitFor();
   assert.equal(await button(leader,'调整参与人').count(),0);
+  await field(leader,'导出文件名').fill('.zip');
+  const [download,record]=await Promise.all([
+    leader.waitForEvent('download'),
+    leader.waitForResponse(r=>new URL(r.url()).pathname==='/api'+path+'/downloads'),
+    button(leader,'下载定稿 JSON').click()
+  ]);
+  assert.equal(download.suggestedFilename(),title+'.json');
+  assert.deepEqual(JSON.parse(await readFile(await download.path(),'utf8')).final,done.final);
+  assert.equal((await record.json()).case.downloads.at(-1).format,'JSON');
+  const author=await pageFor(a,'cases/final');
+  await author.locator('[data-open-case="'+c.id+'"]').first().click();
+  await author.getByRole('heading',{name:'定稿与导出'}).waitFor();
+  assert.ok(await button(author,'下一条').isDisabled());
+  assert.equal(await button(author,'确认发布教学标准').count(),0);
   console.log('PASS  暂缓和补派裁定者、定向换人、确认归档与收回权限、多裁定者签发');
 });

@@ -2,6 +2,7 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
 import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
 import {HeaderActions,useMarkDirty} from './CaseControls';
+import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
 import {spanKey} from './reviewComparison';
@@ -9,9 +10,7 @@ import './adjudicate.css';
 
 const isReviewer=(item,user)=>item.reviewerId===user.id || item.reviewerIds?.includes(user.id);
 function authorName(item,id) {
-  const i=item.annotatorIds.indexOf(id);
-  if (i<0) return '原标注员';
-  return '标注员 '+(i<26?String.fromCharCode(65+i):i+1);
+  return authorAt(item.annotatorIds.indexOf(id));
 }
 
 function Comparison({item,versions,history=false}) {
@@ -93,17 +92,18 @@ function ElementEditor({item,previous,busy,act,draftRef}) {
   </section>;
 }
 
-function ElementReview({item,busy,act}) {
+function ElementReview({item,busy,act,draftRef}) {
   const markDirty=useMarkDirty();
   const [targets,setTargets]=useState([]);
   const [reason,setReason]=useState('');
+  React.useImperativeHandle(draftRef,()=>({targets,reason}),[targets,reason]);
   const submitted=item.annotatorIds.filter(id=>item.elements?.[id]?.submitted);
   const ready=item.stage==='elementReview' && submitted.length===item.annotatorIds.length;
   return <section className="panel case-box rv-panel">
     <h2>要素复核 · 第 {item.elementRound||1} 轮</h2>
     {!ready ? <>
       <p>已提交 {submitted.length} / {item.annotatorIds.length} 份。全部提交后，请刷新案件并复核。</p>
-      {submitted.map(id=><details key={id}><summary>{authorName(item,id)}的提交</summary>
+      {submitted.map(id=><details key={id}><summary>{authorName(item,id)} 的提交</summary>
         <VersionView version={item.elements[id]} text={item.text} guide={item.guide}/></details>)}
     </> : <>
       <details><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
@@ -132,9 +132,9 @@ export default function CaseElements({item,user,act,busy,draftRef}) {
   const own=item.elements?.[user.id];
   const annotator=item.annotatorIds.includes(user.id);
   return <>
-    {isReviewer(item,user) ? <ElementReview key={item.revision} item={item} busy={busy} act={act}/>
+    {isReviewer(item,user) ? <ElementReview key={item.revision} item={item} busy={busy} act={act} draftRef={draftRef}/>
       : annotator && item.stage==='elements' && !own?.submitted ?
-        <ElementEditor key={own?.version||0} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
+        <ElementEditor key={[item.round,item.elementRound,own?.version||0].join('-')} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
       : <section className="panel case-box">
         <h2>{annotator && own?.submitted?'你的要素已提交':'等待要素复核'}</h2>
         <p>完成要素复核后，刷新案件查看下一步。</p>

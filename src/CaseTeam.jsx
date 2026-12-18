@@ -2,6 +2,11 @@ import React,{useState} from 'react';
 
 export const emptyTeam=()=>({annotatorIds:['',''],reviewerIds:['']});
 
+export function authorName(index) {
+  if (index<0)return '原标注员';
+  return '标注员 '+(index<26?String.fromCharCode(65+index):index+1);
+}
+
 export function assignment({annotatorIds,reviewerIds},prefix='') {
   const selected=[...annotatorIds,...reviewerIds];
   if (selected.some(id=>!id)) throw Error(prefix+'请补全参与者，或选择暂不指定裁定者。');
@@ -12,7 +17,7 @@ export function assignment({annotatorIds,reviewerIds},prefix='') {
 export default function CaseTeam({users,team,onChange,prefix=''}) {
   const {annotatorIds,reviewerIds}=team;
   const [query,setQuery]=useState('');
-  const matches=users.filter(u=>(u.username+' '+u.displayName).toLowerCase().includes(query.trim().toLowerCase()));
+  const matches=users.filter(u=>[u.username,u.displayName].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const visible=new Set(matches);
   const count=annotatorIds.length;
   const later=!reviewerIds.length;
@@ -45,7 +50,7 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
       <input type="search" aria-label={prefix+'筛选可选账号'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或用户名，保留已选人员"/>
     </label>
     <div className="case-people">
-      {annotatorIds.map((_,i)=>person('annotatorIds',i,'标注员 '+(i<26?String.fromCharCode(65+i):i+1)))}
+      {annotatorIds.map((_,i)=>person('annotatorIds',i,authorName(i)))}
       {person('reviewerIds',0,'裁定者')}
       {reviewerIds.slice(1).map((_,i)=>person('reviewerIds',i+1,'裁定候选 '+(i+2)))}
     </div>
