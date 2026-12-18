@@ -81,7 +81,7 @@ export default function People({users,busy,onUpdate,onRefresh}){
   const [error,setError]=useState('');
   const search=query.trim().toLowerCase();
   const info=pageOf(users.filter(u=>(!filter||filter===stateOf(u)) &&
-    (u.username+' '+u.displayName).toLowerCase().includes(search)),page);
+    (u.username+' '+(u.displayName||'')).toLowerCase().includes(search)),page);
   function clearMessage(){setError('');setNotice('');}
   async function grant(person){
     clearMessage();

@@ -3,32 +3,73 @@ import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
 import {runBrowserCheck,button,field,captureEvidence} from './session.mjs';
 import {validateCaseReference} from '../../src/caseReference.js';
+import {DEFAULT_GUIDE} from '../../src/data.js';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('规则维护者'),a=await account('规则标注者');
   const p=await pageFor(t,'cases');
   await button(p,'管理案件指南').click();
   await field(p,'新版本号').fill('v2.0');
+  const guideURL=p.url();
+  const warning=p.waitForEvent('dialog').then(async d=>{await d.dismiss();return d.message();});
+  await button(p,'返回案件列表').click();
+  assert.match(await warning,/未保存/);
+  assert.equal(p.url(),guideURL);
+  assert.equal(await field(p,'新版本号').inputValue(),'v2.0');
+
+  const editor=p.locator('.teaching-editor');
+  const error=editor.getByRole('alert');
   for(const [code,name,parent] of [['FACT','履约事实','SF'],['PAID','已付款','FACT'],['E','证据支持','S']]){
     if(code==='E')await field(p,'扩展类别').selectOption('relation');
     await field(p,'继承规则').selectOption(parent);
+    if(code==='PAID'){
+      await field(p,'新增代码').fill('FACT');await field(p,'新增名称').fill('重复标签');
+      await button(p,'加入新版本').click();
+      await error.filter({hasText:'代码重复'}).waitFor();
+      await p.waitForFunction(()=>{
+        const alert=document.activeElement;
+        const rect=alert.getBoundingClientRect();
+        return alert.getAttribute('role')==='alert' && rect.top>=0 && rect.bottom<=innerHeight;
+      });
+    }
     await field(p,'新增代码').fill(code);await field(p,'新增名称').fill(name);
     await button(p,'加入新版本').click();
     await p.getByText('已加入 '+code+' · '+name+'。发布后可用于新任务。',{exact:true}).waitFor();
+    assert.equal(await error.count(),0);
+    if(code==='PAID'){
+      const group=editor.locator('.guide-group').filter({hasText:'二级与三级标签'});
+      const summary=group.locator(':scope > summary');
+      await summary.click();
+      await summary.getByText('收起编辑').waitFor();
+      const fact=group.locator('details').filter({hasText:'从新版本移除 FACT'});
+      await fact.locator('summary').click();
+      const parentOptions=await fact.getByRole('combobox').evaluate(el=>Array.from(el.options,o=>o.value));
+      assert.deepEqual(parentOptions,DEFAULT_GUIDE.tags.map(t=>t.code),'已有下级的标签只能挂在一级标签下');
+      assert.equal(await field(p,'继承规则').locator('option[value="PAID"]').count(),0);
+      await button(fact,'从新版本移除 FACT').click();
+      await error.filter({hasText:'请先调整此标签的下级标签'}).waitFor();
+      await summary.click();
+      await summary.getByText('展开编辑').waitFor();
+    }
   }
-  await captureEvidence(p.locator('.teaching-editor'),'自定义指南');
+  await captureEvidence(editor,'自定义指南');
   await button(p,'发布新版本').click();
   await p.getByText(/已发布 v2.0/).waitFor();
   await button(p,'返回案件列表').click();await button(p,'创建案件').click();
   await field(p,'案件名称').fill('版本冻结验证');await field(p,'裁判理由').fill('甲已付款。债务已清偿。');
-  await button(p,'下一步，分派人员').click();
-  await field(p,'指南版本').selectOption('v2.0');
-  await field(p,'标注模式').selectOption('one');
-  await field(p,'标注员 A').selectOption(a.id);await field(p,'裁定者').selectOption(t.id);
-  await button(p,'下一步，核对分派').click();
-  const created=p.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/cases'));
-  await button(p,'创建并分配').click();
-  const item=(await (await created).json()).case;
+  async function create(version){
+    await button(p,'下一步，分派人员').click();
+    await field(p,'指南版本').selectOption(version);
+    await field(p,'标注模式').selectOption('one');
+    await field(p,'标注员 A').selectOption(a.id);await field(p,'裁定者').selectOption(t.id);
+    await button(p,'下一步，核对分派').click();
+    const created=p.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/cases'));
+    await button(p,'创建并分配').click();
+    const response=await created;
+    assert.ok(response.ok());
+    return response;
+  }
+  const item=(await (await create('v2.0')).json()).case;
   assert.equal(item.guide.version,'v2.0');
   const path='/cases/'+item.id;
   const g=item.guide;
@@ -69,8 +110,15 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const excel=unzipSync(zip['案件标注.xlsx']);
   assert.match(strFromU8(excel['xl/worksheets/sheet2.xml']),/>SF<.*>FACT<.*>PAID</);
   assert.ok(zip['图示/论证-1.png']);
-  const imported=(await api('/cases',t,{title:'回导',type:item.type,reference:record,text:item.text,
-    annotatorIds:[a.id],reviewerId:t.id,guideVersion:'v2.1'})).case;
-  assert.equal(imported.guide.version,'v2.1');
-  console.log('PASS  三级标签与扩展关系从发布、建案、独立标注到定稿、Excel、指南和回导，旧版保持冻结');
+  const legacy=structuredClone(record);
+  for(const label of legacy.guide.subtypes)if(label.parent)delete label.base;
+  assert.equal(legacy.guide.subtypes.find(x=>x.code==='PAID').parent,'FACT');
+  assert.equal(validateCaseReference(legacy),null);
+  await button(p,'返回案件列表').click();await button(p,'创建案件').click();
+  await field(p,'从文书导入').setInputFiles({name:'旧版定稿.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))});
+  await p.waitForFunction(title=>document.querySelector('[aria-label="案件名称"]')?.value===title,legacy.title);
+  const imported=await create('v2.1');
+  assert.equal(imported.request().postDataJSON().reference.caseId,legacy.caseId);
+  assert.equal((await imported.json()).case.guide.version,'v2.1');
+  console.log('PASS  指南未保存保护、错误定位及三级上限，定稿与 Excel 保留旧版，缺少 base 的历史指南可回导');
 });

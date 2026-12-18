@@ -70,3 +70,13 @@
   .table-title>span { display:block;overflow:visible }
   .table-title .title-suffix { display:inline-block;white-space:nowrap }
 }
+@media(max-width:760px){
+  .directory .case-queue { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px }
+  .directory .case-queue input[type=search] { grid-column:1/-1 }
+  .directory .case-queue select { grid-row:2;width:100%;min-width:0;height:40px;padding-inline:5px;font-size:13px }
+  .directory .case-queue .teaching-confirm { grid-column:1/3 }
+  .directory .case-queue .case-actions { grid-column:1/-1;justify-content:space-between }
+  .directory .case-queue:has(.teaching-confirm) .case-actions { grid-column:3;grid-row:3;justify-content:end }
+  .directory .case-queue:has(.teaching-confirm) .case-actions strong { display:none }
+  .directory .case-queue .case-actions .button { padding-inline:6px;white-space:nowrap }
+}

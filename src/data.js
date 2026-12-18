@@ -23,6 +23,11 @@ export const RELATIONS = [
  {code:'M',name:'匹配',description:'个别判断对应一般判断的构成要件；方向为个别到一般。',symbol:'⊕',example:'M(J(p2, p3), p1)'},
  {code:'I',name:'同一',description:'至少两个命题具有相同语义，后续关系使用同组最大序号命题。',symbol:'/',example:'I(p1, p2)'},
 ];
+// Keep the published v1.2 snapshot stable for imports and teaching digests.
+export function tagDescription(tag){
+  return tag.code==='Non-O' && tag.description==='无法归入前五类的非论证文本。'
+    ? '不属于 IS、AS、SS、JG 或 JD 的其他非论证文本。' : tag.description;
+}
 export const DEFAULT_GUIDE = {name:'中文裁判文书说理部分法律论证结构标注与图示指南',version:'v1.2',tags:TAGS,subtypes:SUBTYPES,relations:RELATIONS,sourceName:'课程标注与图示指南 v1.2（修订版）',sourceText:'',importedAt:null};
 export const SENTENCES = [
  '当事人应当按照约定全面履行自己的义务。',
@@ -117,15 +122,31 @@ export function validateGuide(g,{legacy=false}={}){
 }
 export function feedback(state){
  const {props:standardProps,rels:standardRels,text} = caseForAttempt(state);
+ // Reserve exact pairs first. A single long selection must not satisfy several
+ // expected propositions or be counted twice as both a mismatch and an extra.
+ const remaining=new Set(state.props);
+ const matches=new Map();
+ const candidates=[];
+ for(const p of standardProps){
+   for(const x of state.props){
+     const overlap=Math.min(p.end,x.end)-Math.max(p.start,x.start);
+     if(overlap>0)candidates.push({p,x,score:overlap/(Math.max(p.end,x.end)-Math.min(p.start,x.start))});
+   }
+ }
+ for(const {p,x} of candidates.sort((a,b)=>b.score-a.score)){
+   if(matches.has(p)||!remaining.delete(x))continue;
+   matches.set(p,x);
+ }
  const expected = standardProps.map((p,i) => {
-   const exact = state.props.find(x => x.start === p.start && x.end === p.end);
-   const overlap = state.props.find(x => x.start < p.end && x.end > p.start);
+   const x=matches.get(p);
+   const boundary=x && (x.start!==p.start||x.end!==p.end);
+   const status=!x?'缺少要素':boundary?(x.label!==p.label?'边界和标签均不同':'边界不同'):x.label===p.label?'正确':'标签不同';
    const hint = TAGS.find(t => p.label === t.code || p.label.startsWith(t.code+'-'))?.description;
-   return {id:'p'+(i+1),text:text.slice(p.start,p.end),expected:p.label,actual:exact?.label||overlap?.label||'未标注',status:!exact?(overlap?'边界不同':'缺少要素'):exact.label===p.label?'正确':'标签不同',hint};
+   return {id:'p'+(i+1),text:text.slice(p.start,p.end),expected:p.label,actual:x?.label||'未标注',status,hint};
  });
  const relationRows=compareRelations({props:standardProps,rels:standardRels},state,state.guide);
  const expectedR=relationRows.filter(row=>row.expected).map(({expected,status})=>({id:expected.id,expected:expected.expression,correct:status==='correct'}));
- const extras=state.props.filter(p=>!standardProps.some(s=>s.start===p.start&&s.end===p.end)).length;
+ const extras=remaining.size;
  const extraR=relationRows.filter(row=>row.status==='extra').length;
  return {expected,expectedR,extras,extraR,propCorrect:expected.filter(x=>x.status==='正确').length,relCorrect:expectedR.filter(x=>x.correct).length};
 }

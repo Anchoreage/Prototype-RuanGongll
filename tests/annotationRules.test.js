@@ -70,3 +70,12 @@ test('unordered duplicates, identity representative, attack on support and indir
   assert.match(validateRelations(props,[rel('S',['absent'],'P4')]),/有效/);
   assert.match(validateRelations(props,[rel('S',['P4'],'P9','P10')]),/编号/);
 });
+
+test('独立反馈区分边界和标签，每份命题只参与一次对照',()=>{
+  const one={...props[0],label:'SF',end:props[1].start+1};
+  const f=feedback({...freshAttempt(),props:[one],rels:[]});
+  assert.equal(f.expected[0].status,'边界和标签均不同');
+  assert.equal(f.expected[1].status,'缺少要素');
+  assert.equal(f.extras,0);
+  assert.equal(feedback({...freshAttempt(),props:[one,props[0],props[1]],rels:[]}).extras,1);
+});

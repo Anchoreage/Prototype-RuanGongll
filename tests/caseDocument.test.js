@@ -76,3 +76,19 @@ test('历史定稿改正文后新案件不复用索引，教学候选仅带来�
   assert.equal(candidate.text,edited.text);
   assert.ok(!candidate.props && !candidate.rels && !candidate.schema);
 });
+
+test('普通文书识别案由和裁判结果类型，停止提取后附字段',()=>{
+  const doc=prepareDocument('案由：买卖合同纠纷\n本院认为，已付款。\n裁判结果类型：部分支持','测试','');
+  assert.equal(doc.metadata.案由,'买卖合同纠纷');
+  assert.equal(doc.metadata.裁判结果类型,'部分支持');
+  assert.equal(doc.text,'已付款。');
+  assert.equal(prepareDocument('本案系租赁合同纠纷。判决如下：维持原判。','测试','').metadata.裁判结果类型,'维持原判');
+});
+
+test('GBK 文本可读，损坏的压缩包和定稿有中文提示',async()=>{
+  const [doc]=await readDocumentBatch([new File([Uint8Array.of(0xd6,0xd0,0xce,0xc4)],'文书.txt')]);
+  assert.equal(doc.text,'中文');
+  for(const ext of ['docx','zip','json']){
+    await assert.rejects(readDocumentBatch([new File(['broken'],'文书.'+ext)]),/损坏|无法解析/);
+  }
+});

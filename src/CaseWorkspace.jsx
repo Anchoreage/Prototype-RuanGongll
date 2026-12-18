@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {GuideLibrary} from './GuideLibrary';
-import {caseQueue,STAGES} from './caseQueue';
+import {caseQueue,compareCases,STAGES} from './caseQueue';
 import {caseRequest} from './CaseApi';
 import {Overview,CaseRows,reviewTodo} from './CaseTables';
 import People from './People';
@@ -21,6 +21,8 @@ const initialFilters={type:'',stage:'',search:'',onlyTodo:false};
 const defaultView={filters:initialFilters,sort:{},current:1};
 const finalView={...defaultView,filters:{...initialFilters,stage:'final'}};
 
+const baseView=route=>route==='cases/final'?finalView:defaultView;
+
 export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId,origin,go,onBack}) {
   const page=listRoute.split('/')[0];
   const [cases,setCases]=useState([]);
@@ -32,10 +34,10 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   const [create,setCreate]=useState('');
   const [notice,setNotice]=useState('');
   const [views,setViews]=useState({});
-  const view=views[listRoute] || (listRoute==='cases/final'?finalView:defaultView);
+  const view=views[listRoute] || baseView(listRoute);
   const {filters,sort,current}=view;
   function updateView(patch,route=listRoute){
-    setViews(previous=>({...previous,[route]:{...view,...patch}}));
+    setViews(previous=>({...previous,[route]:{...(previous[route]||baseView(route)),...patch}}));
   }
   function setSort(sort){updateView({sort,current:1});}
   function setCurrent(current){updateView({current});}
@@ -54,7 +56,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   }
   const queue=caseQueue(cases.filter(match));
   const visible=pending||onlyTodo ? queue : cases.filter(match);
-  const sorted=sort.key ? [...visible].sort((a,b)=>(sort.desc?-1:1)*String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'zh-CN',{numeric:true})) : visible;
+  const sorted=sort.key ? [...visible].sort((a,b)=>compareCases(a,b,sort)) : visible;
   const info=pageOf(sorted,current);
   function filter(patch) {
     const leaveFinal=listRoute==='cases/final' && 'stage' in patch && patch.stage!=='final';
@@ -119,8 +121,15 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     if(!openId && page!=='guides' && page!=='quality')load(returning?'refresh':undefined);
     return ()=>{latest.current++;};
   },[token,listRoute,openId]);
-  useEffect(()=>{setNotice('');},[listRoute]);
+  const batchNotice=useRef('');
+  useEffect(()=>{
+    setNotice(batchNotice.current);
+    batchNotice.current='';
+  },[listRoute]);
+  const updating=useRef(false);
   async function updateAccount(id,change) {
+    if(updating.current)return;
+    updating.current=true;
     const generation=latest.current;
     setBusy(true);setError('');
     try {
@@ -137,7 +146,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
       if(generation!==latest.current)return;
       if(e.status===401)onExit();
       else throw e;
-    } finally{if(generation===latest.current)setBusy(false);}
+    } finally{updating.current=false;if(generation===latest.current)setBusy(false);}
   }
   function cancelCreate(){setCreate('');load('refresh');}
   const createButtons=user.canCreate && <div className="case-actions">
@@ -146,20 +155,28 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   </div>;
   function list(){
     if(page==='quality')return <QualityReport token={token} onExit={onExit} onBack={()=>go('cases')}/>;
-    if(page==='guides')return user.canCreate?<GuideLibrary token={token} onBack={()=>go('cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
-    if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={onBack} onExpired={onExit} onNext={()=>load('next')}/>;
+    if(page==='guides')return user.canCreate?<GuideLibrary token={token} onExpired={onExit} onBack={()=>go('cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
+    if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={onBack} onExpired={onExit} onNext={listRoute==='cases/final'?undefined:()=>load('next')}/>;
     if(create)return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
-      <CreateCase batch={create==='batch'} users={users.filter(person=>!person.disabled)} token={token} onCancel={cancelCreate} onCreate={async data=>{
+      <CreateCase onExpired={onExit} batch={create==='batch'} users={users.filter(person=>!person.disabled)} token={token} onCancel={cancelCreate} onCreate={async data=>{
         const generation=latest.current;
         const batch=create==='batch';
         const result=await caseRequest(batch?'/case-batches':'/cases',token,'POST',data);
         cache.current.delete('/cases');
         if(generation!==latest.current)return;
-        updateView({filters:listRoute==='cases/final'?finalView.filters:initialFilters,current:1});
         if(batch){
-          setNotice('已分派 '+result.ids.length+' 份文书。');
-          cancelCreate();
+          const message='已分派 '+result.ids.length+' 份文书。';
+          if(listRoute==='cases/final'){
+            updateView({filters:initialFilters,current:1},'cases');
+            batchNotice.current=message;
+            go('cases',{replace:true,confirmed:true});
+          }else{
+            updateView({filters:initialFilters,current:1});
+            setNotice(message);
+            cancelCreate();
+          }
         }else{
+          updateView({filters:baseView(listRoute).filters,current:1});
           setCreate('');
           open(result.case.id,true);
         }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {caseQueue,caseRole,caseTodo} from '../src/caseQueue.js';
+import {compareCases,caseQueue,caseRole,caseTodo} from '../src/caseQueue.js';
 import {caseBatchSchema,createCaseBatch} from '../server/caseBatch.js';
 import {DEFAULT_GUIDE} from '../src/data.js';
 
@@ -99,4 +99,14 @@ test('缺组、重复组、额外类型、混用全局设置或人员冲突时�
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cases').get().n,0);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM case_batches').get().n,0);
   }
+});
+
+test('案件按工作流正序和逆序排列，名称排序保留自然数规则',()=>{
+  const order=['cut','unify','elements','elementReview','annotate','review','final'];
+  const items=[...order].sort().map(stage=>({stage}));
+  for(const desc of [true,false]){
+    items.sort((a,b)=>compareCases(a,b,{key:'stage',desc}));
+    assert.deepEqual(items.map(item=>item.stage),desc?[...order].reverse():order);
+  }
+  assert.ok(compareCases({title:'案2'},{title:'案10'},{key:'title'})<0);
 });

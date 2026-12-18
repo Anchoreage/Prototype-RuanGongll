@@ -63,10 +63,10 @@ function PasswordFields({user}){
       <input type="password" name="currentPassword" autoComplete="current-password" required maxLength={256}/>
     </label>
     <label>新密码
-      <input type="password" name="newPassword" autoComplete="new-password" required minLength={8} maxLength={256} placeholder="8–256 个字符"/>
+      <input type="password" name="newPassword" autoComplete="new-password" required maxLength={256} placeholder="8–256 个字符"/>
     </label>
     <label>确认新密码
-      <input type="password" name="confirmPassword" autoComplete="new-password" required minLength={8} maxLength={256} placeholder="再次输入新密码"/>
+      <input type="password" name="confirmPassword" autoComplete="new-password" required maxLength={256} placeholder="再次输入新密码"/>
     </label>
     <p className="account-tip">仅保留本次登录，其他会话将退出。
       {user.demo && <strong>演示账号的快捷登录将关闭。</strong>}
@@ -96,6 +96,7 @@ export function AccountEditor({user,busy,onSave,onLogout}){
     try {
       if(password){
         const {currentPassword,newPassword,confirmPassword}=Object.fromEntries(new FormData(event.currentTarget));
+        if(newPassword.length<8)return setError('新密码至少需要 8 个字符。');
         if(newPassword===currentPassword)return setError('新密码不能与原密码相同。');
         if(newPassword!==confirmPassword)return setError('两次输入的新密码不一致。');
         await onSave('password',{currentPassword,newPassword});
@@ -132,7 +133,7 @@ export function AccountEditor({user,busy,onSave,onLogout}){
       </fieldset>
       {error && <p role="alert" className="account-alert">{error}</p>}
       <div className="account-actions">
-        <button type="button" className="button" disabled={busy} onClick={()=>onLogout().catch(e=>setError(e.message))}>退出案件账号</button>
+        <button type="button" className="button" disabled={busy} onClick={()=>onLogout().catch(e=>setError(e.message))}>退出登录</button>
         <button type="submit" className="button primary" disabled={busy||(!password && !changed)}>
           {busy?'请稍候…':password?'确认修改':'保存资料'}
         </button>

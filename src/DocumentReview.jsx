@@ -36,7 +36,8 @@ export function DocumentFields({doc,onChange,single=false,teaching=false}) {
   const change=patch=>onChange({...doc,...patch});
   function extractPastedText() {
     const next=prepareDocument(doc.text,doc.title,doc.source,doc.type);
-    onChange({...doc,...next,metadata:{...next.metadata,...doc.metadata}});
+    const filled=Object.fromEntries(Object.entries(doc.metadata||{}).filter(([,v])=>v?.trim()));
+    onChange({...doc,...next,metadata:{...next.metadata,...filled}});
   }
   return <>
     <div className="case-columns">

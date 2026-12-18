@@ -126,7 +126,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await button(p,'撤回创建权限').waitFor();
   assert.equal((await api('/me',other)).user.canCreate,true);
   await button(p,writer.displayName).click();
-  await button(p,'退出案件账号').click();
+  await button(p,'退出登录').click();
   await field(p,'用户名').waitFor();
   await verify(p);
   assert.equal(await button(p,'人员与权限').count(),0);

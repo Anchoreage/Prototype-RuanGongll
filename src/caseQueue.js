@@ -1,5 +1,13 @@
 export const STAGES = {cut:'独立切割', unify:'边界裁定', elements:'要素标注', elementReview:'要素复核', annotate:'关系标注', review:'标注裁定', final:'已定稿'};
 
+const stageOrder=Object.keys(STAGES);
+export function compareCases(a,b,{key,desc}) {
+  const order=key==='stage'
+    ? stageOrder.indexOf(a.stage)-stageOrder.indexOf(b.stage)
+    : String(a[key]??'').localeCompare(String(b[key]??''),'zh-CN',{numeric:true});
+  return desc?-order:order;
+}
+
 const drafts={cut:'cuts',elements:'elements',annotate:'annotations'};
 const reviewStages=new Set(['unify','elementReview','review']);
 const reviewers=c=>c.reviewerIds ?? (c.reviewerId ? [c.reviewerId] : []);
