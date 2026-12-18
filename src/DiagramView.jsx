@@ -19,7 +19,7 @@ export function usePanZoom() {
   const [view,setView]=useState({width:0,height:0,x:0,y:0});
   const measure=()=>{
     const box=viewport.current;
-    if(!box?.clientWidth || !box.clientHeight)return;
+    if(!box)return;
     const width=box.clientWidth,height=box.clientHeight,x=box.scrollLeft,y=box.scrollTop;
     setView(old=>old.width===width && old.height===height && old.x===x && old.y===y?old:{width,height,x,y});
   };
@@ -63,6 +63,7 @@ export function usePanZoom() {
   },[zoom]);
   function fit(width,height) {
     const box=viewport.current;
+    if(!box || box.clientWidth<=4 || box.clientHeight<=4 || !width || !height)return;
     scale(Math.min((box.clientWidth-4)/width,(box.clientHeight-4)/height,1.5),true);
   }
   function keyboard(e,bounds) {
@@ -76,13 +77,14 @@ export function usePanZoom() {
     }
     e.preventDefault();
   }
-  function controls(bounds) {
+  function controls(bounds,extra) {
     return <div className="ge-zoom">
       <Tool icon="minus" label="缩小" disabled={zoom<=.1} onClick={()=>scale(Math.max(.1,zoom-.25))}/>
       <Tool title="恢复原始大小 (0)" onClick={()=>scale(1)}>{Math.max(.1,Math.round(zoom*100))}%</Tool>
       <Tool icon="plus" label="放大" disabled={zoom>=3} onClick={()=>scale(zoom+.25)}/>
       <i className="ge-divider"/>
       <Tool icon="fit" label="适应画布" title="适应画布 (F)" onClick={()=>fit(bounds.width,bounds.height)}/>
+      {extra}
     </div>;
   }
   function release(e){if(pointer.current?.id===e.pointerId)pointer.current=null;}
@@ -105,18 +107,25 @@ export function usePanZoom() {
 
 export default function DiagramView({figure,index,embedded=false}) {
   const root=useRef(null);
-  const {controls,pan,zoom,keyboard,fit}=usePanZoom();
+  const {controls,pan,zoom,keyboard,fit,view}=usePanZoom();
   const {full,button}=useGraphFullscreen(root);
+  // Embedded figures are height-constrained. Standalone ones derive their
+  // height from the image, so only refit those when their width changes.
+  const height=embedded || full ? view.height : null;
   useLayoutEffect(()=>{
-    if(embedded)fit(figure.width,figure.height);
-  },[embedded,figure]);
+    if(!view.width)return;
+    if(embedded || full || figure.width>view.width)fit(figure.width,figure.height);
+  },[embedded,full,index,figure.width,figure.height,view.width,height]);
   return <div className={'diagram-view'+(embedded?' ge-embedded':'')+(full?' ge-full':'')} ref={root}
     onKeyDown={e=>keyboard(e,figure)}>
-    {!embedded && <div className="ge-diagram-heading"><strong>论证图 {index+1}</strong>{controls(figure)}{button}</div>}
+    {!embedded && <div className="ge-diagram-heading"><strong>论证图 {index+1}</strong>{controls(figure,button)}</div>}
     <figure {...pan} aria-label={'论证图 '+(index+1)+'，拖动查看'}>
       <img draggable={false} style={{width:figure.width*zoom,height:figure.height*zoom}}
         alt={'论证图 '+(index+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(figure.svg)}/>
     </figure>
-    {embedded && controls(figure)}
+    <div className="ge-diagram-footer">
+      <span className="ge-legend" aria-label="图例"><span>● S 支持</span><span>○ A 反对</span></span>
+      {embedded && controls(figure)}
+    </div>
   </div>;
 }

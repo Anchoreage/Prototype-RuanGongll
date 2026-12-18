@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {DEFAULT_GUIDE} from '../src/data.js';
-import {composeRuns,editsForCopy,initialRuns,inverseRuns,replacement,replayEdits,transferVersion} from '../src/textEdits.js';
+import {composeRuns,editsForCopy,editTextDraft,initialRuns,inverseRuns,replacement,replayEdits,transferVersion} from '../src/textEdits.js';
 import {initializeClassroom,classroomRequest} from '../server/classroom.js';
 import {teachingSchema,teachingRequest} from '../server/teaching.js';
 import {workingCopy,compareWorkingCopy} from '../server/temporaryFeedback.js';
@@ -79,7 +79,7 @@ test('本人可重开编辑草稿，拒绝不实编辑和过期写入，教师�
   t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
-    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0,can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0);
     ${teachingSchema}`);
   initializeClassroom(db);
   for (const id of ['teacher','student','other']) db.prepare('INSERT INTO users(id,username,display) VALUES (?,?,?)').run(id,id,id);
@@ -109,4 +109,71 @@ test('本人可重开编辑草稿，拒绝不实编辑和过期写入，教师�
     assert.ok(!JSON.stringify(response).includes('私密注释'));
   }
   assert.deepEqual(JSON.parse(db.prepare('SELECT data FROM teaching_standards').get().data),standard);
+});
+
+
+test('清空后粘贴或逐字重填只移除改写片段，未改的后文仍可按教师原文计分',()=>{
+  for(const pasted of [true,false]){
+    const revised='丙。甲。乙。';
+    const draft={text,runs:initialRuns(text)};
+    let next=editTextDraft(text,draft,'',0);
+    for(const chunk of pasted?[revised]:[...revised]) {
+      next=editTextDraft(text,next,next.text+chunk,next.text.length+chunk.length,pasted);
+    }
+    const textEdits=editsForCopy(text,next.text,next.runs);
+    assert.deepEqual(textEdits,[{start:0,end:1,insert:'丙'}]);
+    const copy=workingCopy(text,{},{text:next.text,textEdits});
+    const answer=transferVersion(final,copy.textRuns);
+    assert.deepEqual(answer.props.map(p=>p.id),['b','c']);
+    assert.equal(compareWorkingCopy(standard,answer,copy).summary.elements.labelCorrect,2);
+    const later=editTextDraft(text,next,'丙。甲。丁。',5);
+    assert.deepEqual(transferVersion(final,later.runs).props.map(p=>p.id),['b']);
+  }
+});
+
+
+function replaceCopy(before,after,clear=true) {
+  let draft={text:before,runs:initialRuns(before)};
+  if(clear)draft=editTextDraft(before,draft,'',0);
+  const {runs}=editTextDraft(before,draft,after,after.length,true);
+  const textEdits=editsForCopy(before,after,runs);
+  const copy=workingCopy(before,{},{text:after,textEdits});
+  assert.deepEqual(copy.textRuns,runs);
+  return copy;
+}
+
+test('整篇重填且首尾同时改写，按原文保留中间要素与关系并由服务端校验计分',()=>{
+  const middle='原告已履约。被告应付款。';
+  const before='旧。'+middle+'尾。',after='新说明。'+middle+'另有争议。';
+  const props=[{id:'first',start:0,end:2,label:'SF'},{id:'a',start:2,end:8,label:'SF'},
+    {id:'b',start:8,end:14,label:'SM'},{id:'last',start:14,end:16,label:'SF'}];
+  const relation={id:'support',type:'S',sources:['a'],target:'b'};
+  const final={props,rels:[relation,{id:'other',type:'S',sources:['first'],target:'b'}]};
+  for(const clear of [false,true]){
+    const copy=replaceCopy(before,after,clear);
+    const answer=transferVersion(final,copy.textRuns);
+    assert.deepEqual(answer.props.map(p=>[p.id,p.start,p.end]),[['a',4,10],['b',10,16]]);
+    assert.deepEqual(answer.rels,[relation]);
+    const feedback=compareWorkingCopy({...standard,text:before,final},answer,copy);
+    assert.equal(feedback.summary.elements.labelCorrect,2);
+    assert.equal(feedback.summary.relations.correct,1);
+  }
+});
+
+test('重填遇到重复或颠倒的分句不猜测归属，保留顺序确定的分句',()=>{
+  for(const [before,after] of [
+    ['旧。甲。甲。丙。尾。','新。甲。丙。末。'],
+    ['旧。甲。丙。尾。','新。甲。甲。丙。末。'],
+    ['旧。甲。乙。丙。尾。','新。乙。甲。丙。末。']
+  ]){
+    const copy=replaceCopy(before,after);
+    assert.deepEqual(copy.textRuns.map(r=>after.slice(r.start,r.end)),['丙。','。']);
+  }
+});
+
+test('百万字符的整篇重填无需构建二次方大小的差异矩阵',()=>{
+  const middle='证'.repeat(999995)+'。';
+  const before='原。'+middle+'旧。',after='新。'+middle+'末。';
+  const copy=replaceCopy(before,after);
+  assert.deepEqual(copy.textRuns[0],{origin:2,start:2,end:999998});
 });

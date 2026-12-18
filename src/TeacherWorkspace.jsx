@@ -2,6 +2,7 @@ import {useCanLeave} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {readDocumentBatch,reviewedBatch} from './caseDocument';
+import {GuideSelector} from './GuideLibrary';
 import {DocumentPreviewList} from './DocumentReview';
 import TeacherCandidate from './TeacherCandidate';
 import TeacherAssignments,{SelectMany} from './TeacherAssignments';
@@ -9,10 +10,11 @@ import {Pages} from './TeachingUI';
 import {containsTerm,pageOf} from './teachingProgress';
 import Icon from './Icon';
 
-function Candidates({token,onExit}) {
+function Candidates({actorId,token,onExit}) {
   const [catalog,setCatalog]=useState([]),[chosen,setChosen]=useState([]),[docs,setDocs]=useState([]);
   const [candidates,setCandidates]=useState([]),[id,setId]=useState(null);
   const [term,setTerm]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1);
+  const [guideVersion,setGuideVersion]=useState('');
   const [importing,setImporting]=useState(null);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   const input=useRef(null),lock=useRef(false);
@@ -37,7 +39,9 @@ function Candidates({token,onExit}) {
     lock.current=true;setBusy(true);setError('');setMessage('');
     try{
       const records=reviewedBatch(docs,{teaching:true});
-      const r=await caseRequest('/teaching/import',token,'POST',{catalogIds:chosen,records});
+      const r=await caseRequest('/teaching/import',token,'POST',{catalogIds:chosen,records,
+        guideVersion:guideVersion||undefined});
+      setGuideVersion('');
       setChosen([]);setDocs([]);setTerm('');setStatus('');setPage(1);setImporting(false);
       if(input.current)input.current.value='';
       setMessage('新增 '+r.created+' 份候选，已有 '+r.existing+' 份。');
@@ -45,7 +49,7 @@ function Candidates({token,onExit}) {
     }catch(e){report(e);}
     finally{lock.current=false;setBusy(false);}
   }
-  if(id)return <TeacherCandidate key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);load().catch(report);}}/>;
+  if(id)return <TeacherCandidate actorId={actorId} key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);setMessage('');setError('');load().catch(report);}}/>;
   const showPicker=importing??!candidates.length;
   const info=pageOf(candidates.filter(c=>(!status || c.status===status) && containsTerm(term,c.title,c.type,c.source)),page);
   return <div className="case-detail">
@@ -58,7 +62,13 @@ function Candidates({token,onExit}) {
       {!ready && !error && <p role="status">正在读取候选…</p>}
       {showPicker && ready && <fieldset className="teaching-editor" disabled={busy}>
         <SelectMany title="内置样例" items={catalog} selected={chosen} setSelected={setChosen} label={s=>s.title}/>
-        <label>批量选择文书或定稿文件<input aria-label="批量选择文书或定稿文件" ref={input} type="file" multiple accept=".txt,.pdf,.docx,.json,.zip" onChange={e=>read(Array.from(e.target.files))}/></label>
+        <div className="case-actions">
+          <label className="button case-file"><Icon name="upload"/>批量选择文书或定稿文件
+            <input aria-label="批量选择文书或定稿文件" ref={input} type="file" multiple accept=".txt,.pdf,.docx,.json,.zip" onChange={e=>read(Array.from(e.target.files))}/>
+          </label>
+          <span className="case-hint">支持 TXT、DOCX、文字版 PDF、定稿 JSON 或 ZIP。</span>
+        </div>
+        {!!docs.length && <GuideSelector teaching token={token} onExpired={onExit} value={guideVersion} onChange={setGuideVersion}/>}
         <DocumentPreviewList docs={docs} onChange={setDocs} teaching/>
         <div className="case-actions"><button className="button primary" disabled={!docs.length&&!chosen.length} onClick={doImport}>导入所选候选</button></div>
       </fieldset>}
@@ -80,7 +90,7 @@ function Candidates({token,onExit}) {
   </div>;
 }
 
-export default function TeacherWorkspace({token,onExit,onBack}) {
+export default function TeacherWorkspace({actorId,token,onExit,onBack}) {
   const [page,setPage]=useState('candidates');
   const allowBack=useCanLeave();
   return <div className="case-detail"><div className="page-heading"><h1>教学管理</h1>
@@ -89,6 +99,6 @@ export default function TeacherWorkspace({token,onExit,onBack}) {
       <button aria-pressed={page==='candidates'} onClick={()=>setPage('candidates')}>候选与版本</button>
       <button aria-pressed={page==='assign'} onClick={()=>{if(allowBack())setPage('assign');}}>任务分派与进度</button>
     </div>
-    {page==='candidates'?<Candidates token={token} onExit={onExit}/>:<TeacherAssignments token={token} onExit={onExit}/>}
+    {page==='candidates'?<Candidates actorId={actorId} token={token} onExit={onExit}/>:<TeacherAssignments token={token} onExit={onExit}/>}
   </div>;
 }

@@ -24,6 +24,7 @@ export function SelectMany({title,items,selected,setSelected,label}) {
   </fieldset>;
 }
 
+const isStudent=user=>!user.canCreate && !user.isAdmin;
 const views={details:'分派明细',standardId:'按作业汇总',userId:'按学生汇总'};
 const studentName=a=>(a.student?.displayName || a.student?.username || a.userId)+(a.student?.disabled?' · 已停用':'');
 const standardName=a=>(a.standard?.title || a.standardId)+' · 版本 '+(a.standard?.version || '—');
@@ -120,7 +121,7 @@ export default function TeacherAssignments({token,onExit}) {
   async function load(signal){
     const next=await caseRequest(path,token,'GET',undefined,signal);
     if(signal?.aborted)return;
-    const active=new Set(next.students.map(s=>s.id));
+    const active=new Set(next.students.filter(isStudent).map(s=>s.id));
     setUserIds(previous=>previous.filter(id=>active.has(id)));
     setData(next);
   }
@@ -145,7 +146,9 @@ export default function TeacherAssignments({token,onExit}) {
   const standards=new Map(data?.standards.map(s=>[s.id,s]));
   const excluded=ids=>new Set(ids.flatMap(id=>standards.get(id)?.excludedUserIds || []));
   const ineligible=excluded(standardIds);
-  const eligibleStudents=(data?.students||[]).filter(u=>!ineligible.has(u.id));
+  // Keep historical assignments visible even after a student becomes a teacher.
+  const students=(data?.students||[]).filter(isStudent);
+  const eligibleStudents=students.filter(u=>!ineligible.has(u.id));
   function chooseVersions(ids){
     const blocked=excluded(ids);
     setStandardIds(ids);setUserIds(previous=>previous.filter(id=>!blocked.has(id)));
@@ -171,7 +174,7 @@ export default function TeacherAssignments({token,onExit}) {
         {!data.standards.length && <p>请先在“候选与版本”中核校并发布作业。</p>}
         <div className="case-columns"><SelectMany title="标准版本" items={data.standards} selected={standardIds} setSelected={chooseVersions} label={s=>s.title+' · 版本 '+s.version}/>
           <SelectMany key={eligibleStudents.length} title="学生" items={eligibleStudents} selected={userIds} setSelected={setUserIds} label={u=>u.displayName+'（'+u.username+'）'}/></div>
-        {eligibleStudents.length<data.students.length && <p className="case-hint">已参与所选源案的账号无法独立作答，已从可选学生中移除。</p>}
+        {eligibleStudents.length<students.length && <p className="case-hint">已参与所选源案的账号无法独立作答，已从可选学生中移除。</p>}
         <div className="case-actions"><button className="button primary" disabled={!standardIds.length || !userIds.length} onClick={()=>run(true)}>确认批量分派</button>
           <span className="case-hint">{standardIds.length} 个标准版本 × {userIds.length} 名学生</span></div>
       </fieldset>}

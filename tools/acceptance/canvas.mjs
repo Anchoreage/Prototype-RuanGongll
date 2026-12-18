@@ -108,6 +108,16 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
     await node('p5').click();
     assert.ok(await button(editor,'确认建立图上关系').isEnabled());
     await button(editor,'取消图上操作').click();
+    await button(editor,'指南标准图').click();
+    await editor.getByText('● S 支持',{exact:true}).waitFor();
+    await tab('原文').click();
+    await p.setViewportSize({width:375,height:812});
+    await tab('论证图').click();
+    await p.waitForFunction(()=>{
+      const box=document.querySelector('.diagram-view.ge-embedded figure');
+      return box?.clientWidth>0 && box.querySelector('img').clientWidth>50 &&
+        box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
+    });
   }
   const snapshot=(await api(path,writer)).case;
   assert.deepEqual(snapshot.annotations[writer.id].rels,sample.rels);

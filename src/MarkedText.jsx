@@ -2,15 +2,18 @@ import React,{useLayoutEffect,useRef,useState} from 'react';
 import {labelBase} from './annotationRules.js';
 import './markedText.css';
 
+export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end-b.end);
+
 // Keep the text nodes identical to the original, including all gaps and
 // whitespace. Numbering is painted by CSS and never counts towards offsets.
 function Runs({text,spans,focusId,related,onLocate,guide,current}) {
   const content=[];
   let last=0;
-  for (const [index,{start,end,label,id}] of spans.entries()) {
+  const ordered=React.useMemo(()=>orderedSpans(spans),[spans]);
+  for (const [index,{start,end,label,id}] of ordered.entries()) {
     if (start>last) content.push(text.slice(last,start));
     content.push(<mark key={start} data-number={'p'+(index+1)} data-start={start} data-end={end}
-      data-label-base={label?labelBase(label,guide):undefined} data-located={start===current||undefined}
+      data-label={label} data-label-base={label?labelBase(label,guide):undefined} data-located={start===current||undefined}
       {...(onLocate && {role:'button',tabIndex:0,'aria-current':focusId===id||undefined,'data-related':related?.has(id)||undefined,
         onClick:()=>onLocate(id),onKeyDown:e=>{
           if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(id);}
@@ -215,6 +218,10 @@ function Workspace({kind,original,annotations,graph,excerpt,practice}) {
       <div {...panel(1)} className="workspace-pane annotation-pane" data-folded={folded[1]||undefined}>{toggle(1,'要素与关系')}{annotations}</div>
       {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} className="workspace-pane diagram-pane">{graph}</div></>}
     </div>
+    {practice && compact && active===0 && excerpt && <button type="button" className="button primary pane-mark" onClick={()=>{
+      setActive(1);
+      document.getElementById(uid+'-tab-1')?.focus();
+    }}>标注所选文字</button>}
   </div>;
 }
 export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false,practice=false}) {

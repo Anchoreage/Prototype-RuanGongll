@@ -116,6 +116,7 @@ html[data-theme=classic] .marked-field .marked-mirror mark[data-located] { backg
 .adjustable-panes { display:grid; min-width:0; align-items:start; }
 .workspace-pane { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr); }
 .original-pane>.button { justify-self:start; }
+.pane-viewport>.pane-mark { flex:none; margin:0 12px 10px; min-height:40px; }
 .annotation-pane { container:annotation-column / inline-size; }
 .pane-separator {
   display:grid;

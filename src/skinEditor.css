@@ -2,7 +2,6 @@
   box-shadow:inset 3px 0 var(--green);background:var(--green-soft);
 }
 .case-ui .version-editor [aria-current=true] .unit-locate b { color:var(--on-accent);background:var(--green) }
-.graph-editor .graph-editor-plane .ge-edge.ge-dim { opacity:.58 }
 
 @media (prefers-reduced-motion:no-preference) {
   .pane-toggle svg { transition:transform .19s ease }

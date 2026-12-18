@@ -1,5 +1,6 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
+import {Tool} from './GraphTools';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,traceNodes} from './graphEditorLayout';
 
 function remembered(key){
@@ -63,10 +64,17 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
   const [line,setLine]=useState(null),[guides,setGuides]=useState(null),[hover,setHover]=useState(null);
-  const base=useMemo(()=>editorLayout(nodes,view.width,!fitOnResize),[nodes,view.width,fitOnResize]);
+  const vertical=!fitOnResize || view.width<780;
+  const base=useMemo(()=>editorLayout(nodes,view.width,vertical),[nodes,view.width,vertical]);
   const layout=useMemo(()=>placedLayout(base,positions),[base,positions]);
   const {points,width}=layout;
-  const height=Math.max(layout.height,view.height),offset=(height-layout.height)/2;
+  // Anchor the unmoved graph. Extending the canvas for a dragged node must
+  // not recenter every other node or consume part of the pointer movement.
+  const frame=fitOnResize ? view.height/zoom : view.height/Math.min(zoom,1);
+  const offset=Math.max(0,(frame-base.height)/2);
+  const height=Math.max(frame,layout.height+offset);
+  // Keep symmetric space around the original center when fitting moved nodes.
+  const content={width,height:fitOnResize ? base.height : Math.max(view.height,2*layout.height-base.height)};
   const edges=useMemo(()=>layout.edges.map(edge=>({
     ...edge,path:editorPath(edge,points.get(edge.from),points.get(edge.to))
   })),[layout.edges,points]);
@@ -87,20 +95,22 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
       scale(Math.min(1,view.width/base.width,view.height/base.height),true);
       setHover(null);
     },
-    keyboard(e){keyboard(e,bounds);}
+    keyboard(e){keyboard(e,content);}
   }));
   // Start with every node visible, also after opening a previously hidden panel.
   useLayoutEffect(()=>{
     if(!visible || !view.width || !view.height || !viewport.current.clientWidth)return;
-    if(fitOnResize){fit(width,height);return;}
-    // Selecting a node may add a toolbar row. Refit only in automatic mode or
-    // after changing pane width. Keep the user's manual zoom while editing.
+    if(fitOnResize){fit(width,base.height);return;}
+    // A selection toolbar changes only the viewport height. Preserve both
+    // zoom and pan unless the graph or its containing column changed size.
     const last=automatic.current;
-    if(drag.current || (last.width===view.width && zoom!==last.level))return;
-    const level=Math.min(1,view.width/width,view.height/height);
-    automatic.current={level,width:view.width};
+    const keepPosition=selected.length || editingId || moving || viewport.current.scrollTop || viewport.current.scrollLeft;
+    if(drag.current || (last.width===view.width &&
+      (zoom!==last.level || (keepPosition && last.graphWidth===width && last.graphHeight===base.height))))return;
+    const level=Math.min(1,view.width/width,view.height/content.height);
+    automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
     scale(level,true);
-  },[fitOnResize,visible,view.width,view.height,width,height]);
+  },[fitOnResize,visible,view.width,view.height,width,base.height]);
   useLayoutEffect(()=>{
     if(!visible || !active || !view.width || !view.height)return;
     const box=viewport.current;
@@ -118,7 +128,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const dx=amount(bounds.left-area.left,bounds.width,box.clientWidth);
     const dy=amount(bounds.top-area.top,bounds.height,box.clientHeight);
     if(dx||dy)box.scrollBy(dx,dy);
-  },[active,visible,view.width,view.height]);
+  },[active,visible,view.width,view.height,zoom]);
   function store(next){
     setPositions(next);
     try{if(key)localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Session-only layout */}
@@ -235,7 +245,8 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     </div>
     {points.has(hover) && !drag.current && <Preview point={points.get(hover)} {...{view,zoom,offset,bounds,text,guide}}/>}
     <div className="ge-bottom">
-      {controls(bounds)}
+      {controls(content,fitOnResize && (width>view.width || base.height>view.height) && <Tool title={zoom<1?'放大并定位当前节点':'适应画布'}
+        onClick={()=>zoom<1 ? scale(1) : fit(width,base.height)}>{zoom<1?'阅读节点':'查看全图'}</Tool>)}
       <Overview {...{points,edges,bounds,offset,zoom,view,viewport,active}}/>
     </div>
   </div>;

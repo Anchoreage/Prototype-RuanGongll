@@ -11,7 +11,9 @@ function Context({node,text}) {
   useEffect(()=>{
     const pane=area.current,selected=mark.current;
     const offset=selected.getBoundingClientRect().top-pane.getBoundingClientRect().top;
-    pane.scrollTop+=offset-Math.max(8,(pane.clientHeight-selected.offsetHeight)/2);
+    const line=parseFloat(getComputedStyle(pane).lineHeight);
+    const top=pane.scrollTop+offset-Math.max(12,(pane.clientHeight-selected.offsetHeight)/2);
+    pane.scrollTop=Math.round(top/line)*line;
   },[node]);
   return <div>
     <p><b>{node.number} · {node.label}</b>　<small>字符区间 [{node.start}, {node.end})</small></p>

@@ -4,7 +4,7 @@ import {makeId} from './makeId.js';
 import React, {useMemo, useState} from 'react';
 import {expression, isPropositionLabel, numbering, validateRelations} from './data';
 import {editGraphRelation,removeGraphRelation} from './graphEditing';
-import {AdjustableWorkspace,MarkedText} from './MarkedText';
+import {AdjustableWorkspace,MarkedText,orderedSpans} from './MarkedText';
 import ArgumentRoles from './ArgumentRoles.jsx';
 import DiagramView,{useDiagramFigures} from './DiagramView';
 import GraphEditor from './GraphEditor';
@@ -25,14 +25,13 @@ export function Figures({props,rels,guide}) {
 export function VersionView({version,text,guide}) {
   if(!version) return <p>尚无提交。</p>;
   const {props,rels}=version;
-  return <div className="case-version"><ol>{props.map(p=><li key={p.id}><strong>{p.label}</strong>　{text.slice(p.start,p.end)}</li>)}</ol>
+  return <div className="case-version"><ol>{orderedSpans(props).map(p=><li key={p.id}><strong>{p.label}</strong>　{text.slice(p.start,p.end)}</li>)}</ol>
     {rels.length ? <ul>{rels.map(r=><li key={r.id}><code>{expression(r.id,props,rels,{stored:true,guide:guide||version.guide})}</code></li>)}</ul>:<p className="case-hint">此版本含 0 条论证关系。</p>}
     {!!rels.length && <ArgumentRoles version={version} guide={guide||version.guide}/>}
   </div>;
 }
 
-function RelationForm({guide,version,onChange}) {
-  const {props,rels}=version;
+function RelationForm({guide,props,rels,onChange}) {
   const [type,setType]=useState('S');
   const [members,setMembers]=useState([]);
   const [first,setFirst]=useState('');
@@ -71,7 +70,8 @@ function reveal(element) {
 
 export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false}) {
   const {guide}=item;
-  const {props,rels}=version;
+  const props=useMemo(()=>orderedSpans(version.props),[version.props]);
+  const {rels}=version;
   const [labelError,setLabelError]=useState('');
   const [tab,setTab]=useState('props');
   const [focusId,setFocus]=useState('');
@@ -143,7 +143,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
               <b>{name}</b>{labelsLocked && <><span className="unit-label">{p.label}</span><span>{labelName}</span></>}
               <span className={labelsLocked?'unit-text unit-excerpt':'unit-text'}>{text}</span>
             </button>
-            {!labelsLocked && <select value={p.label} onChange={e=>label(p.id,e.target.value)} onFocus={()=>focus(p.id)} aria-label={name+' 标签'}>
+            {!labelsLocked && <select value={p.label} title={p.label && p.label+' · '+labelName} onChange={e=>label(p.id,e.target.value)} onFocus={()=>focus(p.id)} aria-label={name+' 标签'}>
               <option value="">选择标签</option>{labels.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
             </select>}
           </div>;
@@ -157,7 +157,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
           {!rels.length && <li>在图上连接要素，或展开下方表单建立关系。</li>}
         </ul>}
         {!elementsOnly && <details className="version-form"><summary>表单建关系</summary>
-          <RelationForm guide={guide} version={version} onChange={relations}/>
+          <RelationForm guide={guide} props={props} rels={rels} onChange={relations}/>
         </details>}
       </>}
       graph={elementsOnly?null:<GraphEditor {...version} title={item.title} text={item.text} guide={guide} focusId={focusId} onFocusNode={focus}

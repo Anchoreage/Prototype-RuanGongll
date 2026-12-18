@@ -45,6 +45,53 @@ export function replacement(before,after,caret) {
   return {start,end,insert:after.slice(start,end+diff)};
 }
 
+// Keep complete clauses as anchors inside a bulk replacement. A repeated
+// clause has no unambiguous source position. Map iteration preserves order.
+function uniqueClauses(text) {
+  const positions=new Map();
+  for(const {0:clause,index} of text.matchAll(/[^。！？；，、：.!?;,:\n]+[。！？；，、：.!?;,:\n]*/gu)) {
+    if(clause.trim())positions.set(clause,positions.has(clause)?-1:index);
+  }
+  return positions;
+}
+
+function replacementRuns(before,after,op) {
+  const {start,end,insert}=op;
+  if(end-start<2 || insert.length<2)return replayEdits(before,after,[op]);
+  const old=uniqueClauses(before.slice(start,end));
+  const anchors=[];
+  let furthest=-1;
+  for(const [clause,at] of uniqueClauses(insert)) {
+    const origin=old.get(clause);
+    if(at<0 || origin==null || origin<0)continue;
+    // Discard both sides of any crossing (reordered text). Each anchor
+    // enters and leaves the stack at most once, even for a reversed document.
+    while(anchors.length && anchors.at(-1).origin>origin)anchors.pop();
+    if(origin<furthest)continue;
+    anchors.push({origin,at,length:clause.length});
+    furthest=origin;
+  }
+  const runs=[];
+  append(runs,0,start,0);
+  for(const {origin,at,length} of anchors)append(runs,start+at,start+at+length,start+origin);
+  append(runs,start+insert.length,after.length,end);
+  return runs;
+}
+
+// Clearing the field leaves no current → saved runs to compose with. Treat a
+// refill as one replacement of the last save, including a sequence of typed
+// characters. Resume caret-aware incremental edits once the user edits inside
+// the refill or pastes the new copy.
+export function editTextDraft(before,draft,text,caret,pasted=false) {
+  if (text===before) return {text,runs:initialRuns(before)};
+  const refilling=!draft.text || (draft.refilling && text.startsWith(draft.text));
+  const previous=refilling ? before : draft.text;
+  const op=replacement(previous,text,refilling ? undefined : caret);
+  const runs=replacementRuns(previous,text,op);
+  return {text,runs:refilling ? runs : composeRuns(runs,draft.runs),
+    refilling:refilling && !pasted};
+}
+
 // Represent only the net effect of editing, without saving intermediate
 // keystrokes or composing-language input. Offsets refer to the last save.
 export function editsForCopy(before,after,runs) {

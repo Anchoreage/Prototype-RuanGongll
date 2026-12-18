@@ -23,6 +23,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   };
   const edit=async text=>{
     await click('编辑临时文本');
+    await field(p,'临时文本').fill('');
     await field(p,'临时文本').fill(text);
   };
   await click('查看任务');await click('领取作业');

@@ -42,13 +42,15 @@ function History({path,versions,token,report}) {
   </section>;
 }
 
-export default function TeacherCandidate({id,token,onBack,onExit}) {
+export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
   const path='/teaching/candidates/'+encodeURIComponent(id);
   const [candidate,setCandidate]=useState(null);
   const [version,setVersion]=useState({props:[],rels:[]});
   const [title,setTitle]=useState('');
   const [instructions,setInstructions]=useState('');
-  const [dirty,setDirty]=useState(false);
+  const dirty=!!candidate && (title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || '') ||
+    ['props','rels'].some(key=>version[key]!==candidate[key] &&
+      JSON.stringify(version[key])!==JSON.stringify(candidate[key])));
   const [phase,setPhase]=useState('cut');
   const [approved,setApproved]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -59,14 +61,14 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   function synchronize(c){
     setCandidate(c);setVersion({props:c.props,rels:c.rels});
-    setTitle(c.title);setInstructions(c.instructions || '');setDirty(false);setApproved(false);
+    setTitle(c.title);setInstructions(c.instructions || '');setApproved(false);
   }
   useEffect(()=>{
     const ctrl=new AbortController();
     caseRequest(path,token,'GET',undefined,ctrl.signal).then(({candidate:c})=>synchronize(c)).catch(e=>{if(!ctrl.signal.aborted)report(e);});
     return ()=>ctrl.abort();
   },[id,token]);
-  function changed(){setDirty(true);setApproved(false);setError('');setMessage('');}
+  function changed(){setApproved(false);setError('');setMessage('');}
   function editVersion(next) {
     changed();setVersion(next);
   }
@@ -88,9 +90,10 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
   }
   useAnnotationKeys({onSave:candidate?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
   return <div className="case-detail">
-    <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button></div>
+    <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button>
+      <span className="teach-save-status" role="status">{message}</span>
+    </div>
     {error && <p role="alert" className="case-error">{error}</p>}
-    {message && <p role="status" className="case-success">{message}</p>}
     {candidate ? <>
       <section className="panel case-box"><h2>核校教学候选</h2><p>{candidate.type} · 指南 {candidate.guide.version} · {candidate.latestVersion?'最新版本 '+candidate.latestVersion:'待首次发布'}</p>
         <SourceNotes c={candidate}/>
@@ -99,7 +102,7 @@ export default function TeacherCandidate({id,token,onBack,onExit}) {
           <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
           <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>setPhase('cut')}>校正切割</button>
             <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor item={candidate} version={version} setVersion={editVersion} busy={busy}/>}
+          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor actorId={actorId} item={candidate} version={version} setVersion={editVersion} busy={busy}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>
       </section>

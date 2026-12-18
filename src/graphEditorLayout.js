@@ -48,7 +48,9 @@ function project(group,available,vertical){
     width:vertical?group.height*sy:group.width*sx,
     height:vertical?group.width*sx:group.height*sy,
     map:(p,left,top)=>vertical?{x:left+p.y*sy,y:top+p.x*sx}:{x:left+p.x*sx,y:top+p.y*sy},
-    size:p=>vertical?{hw:Math.max(43,p.hw+3),hh:p.hw*sx}:{hw:p.hw*sx,hh:p.hh*sy}
+    // Before transposition hh includes the full port fan. Keep that span
+    // plus the rounded end caps inside the rotated box, even for large joins.
+    size:p=>vertical?{hw:Math.max(43,p.hw+3,p.hh*sy+p.hw*sx),hh:p.hw*sx}:{hw:p.hw*sx,hh:p.hh*sy}
   };
 }
 

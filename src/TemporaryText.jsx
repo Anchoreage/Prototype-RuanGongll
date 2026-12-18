@@ -1,5 +1,5 @@
 import React,{useMemo,useState} from 'react';
-import {composeRuns,editsForCopy,initialRuns,inverseRuns,replacement,replayEdits,transferVersion} from './textEdits';
+import {editsForCopy,editTextDraft,initialRuns,inverseRuns,transferVersion} from './textEdits';
 
 export function TextEditor({standard,attempt,version,restore,cancel,save}) {
   const before=attempt.text ?? standard.text;
@@ -8,9 +8,9 @@ export function TextEditor({standard,attempt,version,restore,cancel,save}) {
   const [approved,setApproved]=useState(false);
   function change(event) {
     const {value:text,selectionEnd}=event.target;
-    const op=replacement(draft.text,text,selectionEnd);
-    const runs=composeRuns(replayEdits(draft.text,text,[op]),draft.runs);
-    setDraft({text,runs});setApproved(false);
+    const pasted=event.nativeEvent.inputType==='insertFromPaste';
+    setDraft(editTextDraft(before,draft,text,selectionEnd,pasted));
+    setApproved(false);
   }
   const runs=useMemo(()=>{
     if (draft.text===before) return initialRuns(before);

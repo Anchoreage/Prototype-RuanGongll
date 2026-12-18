@@ -4,6 +4,8 @@ import {captureEvidence,runBrowserCheck,button,field} from './session.mjs';
 // These confirmations live only in the isolated acceptance database.
 await runBrowserCheck(async ({account,pageFor,api})=>{
   const teacher=await account('测试教师'), a=await account('学生甲'), b=await account('学生乙');
+  const colleague=await account('其他授课人');
+  await api('/users/'+colleague.id,teacher,{canCreate:true},'PATCH');
   const t=await pageFor(teacher,'teaching');
   await button(t,'管理教学样例').click();
   await button(t,'全选内置样例').click();
@@ -14,13 +16,23 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   assert.equal((await api('/standards',a)).standards.length,0);
   for(const candidate of candidates) {
     await t.locator('li').filter({hasText:candidate.title}).getByRole('button',{name:'核校候选'}).click();
+    if(candidate===candidates[0]){
+      const title=field(t,'候选标题');
+      await title.fill(candidate.title+'（临时）');
+      assert.ok(await button(t,'保存候选校正').isEnabled());
+      await title.fill(candidate.title);
+      assert.ok(await button(t,'保存候选校正').isDisabled());
+      assert.ok(await t.getByRole('checkbox',{name:/已核校此案/}).isEnabled());
+    }
     await t.getByRole('checkbox',{name:/已核校此案/}).check();
     await button(t,'发布当前标准版本').click();
     await button(t,'查看版本 1').waitFor();
     await t.getByRole('button',{name:/返回候选/}).click();
   }
+  assert.equal(await t.getByText(/新增 10 份候选/).count(),0);
   await button(t,'任务分派与进度').click();
   await button(t,'全选标准版本').click();
+  assert.equal(await t.getByRole('checkbox',{name:/其他授课人/}).count(),0);
   await t.getByRole('checkbox',{name:/学生甲/}).check();
   await t.getByRole('checkbox',{name:/学生乙/}).check();
   await button(t,'确认批量分派').click();

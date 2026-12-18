@@ -227,7 +227,10 @@
 .diagram-view.ge-full { padding:16px }
 .diagram-view.ge-full figure,.diagram-view.ge-embedded figure { flex:1;max-height:none }
 .diagram-view.ge-embedded figure { border:0 }
-.ge-embedded>.ge-zoom { align-self:flex-end;margin:10px 15px 15px }
+.ge-diagram-footer { display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-shrink:0;margin-top:8px }
+.ge-embedded .ge-diagram-footer { margin:10px 14px 14px }
+.ge-legend { display:flex;gap:12px;margin-right:auto;font-size:13px;color:var(--ink);white-space:nowrap }
+.ge-diagram-footer .ge-zoom { margin-left:auto }
 /* Older browsers cannot measure the containing pane. Keep actions reachable
    even when the split view leaves less room than the viewport suggests. */
 @supports not (container-type:inline-size) {
@@ -280,7 +283,7 @@ html[data-theme=legaltech] .graph-object[aria-current=true] .ge-type-mark { stro
 
 html[data-theme=avantgarde] .ge-canvas { --grid-dot:#c3bfb6;--node-stroke:2;--relation-bg:var(--paper) }
 html[data-theme=avantgarde] :is(.graph-object,.ge-overview) rect { rx:0 }
-html[data-theme=avantgarde] :is(.graph-editor:not(.ge-full,.lesson-map),.ge-zoom,.ge-overview,.ge-preview,.ge-help,.ge-tabs,.ge-toolbar select.ge-type) {
+html[data-theme=avantgarde] :is(.graph-editor:not(.ge-full,.lesson-map,.workspace-pane .graph-editor),.ge-zoom,.ge-overview,.ge-preview,.ge-help,.ge-tabs,.ge-toolbar select.ge-type) {
   box-shadow:var(--ag-shadow);border:2px solid var(--ink);border-radius:0;
 }
 html[data-theme=avantgarde] .ge-button[aria-pressed=true] {

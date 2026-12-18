@@ -45,3 +45,24 @@ test('上下游分别追踪，旁支不串联，论证环不会反复遍历',()=
   assert.deepEqual(cycle.up,new Set(['a','b']));
   assert.deepEqual(cycle.down,cycle.up);
 });
+
+test('窄屏长链转置时高连边节点的每个端口都落在节点边框上',()=>{
+  for(const count of [8,16]){
+    const nodes=Array.from({length:2*count},(_,i)=>({kind:'prop',id:'p'+i,number:'p'+i,label:'SF'}));
+    function connect(from,to){
+      const id='r'+nodes.length;
+      nodes.push({kind:'relation',id,number:id,sources:['p'+from],target:'p'+to,type:'S',base:'S'});
+    }
+    for(let i=0;i<count;i++)connect(i,count);
+    for(let i=count+1;i<2*count;i++)connect(i-1,i);
+    const {points,edges}=editorLayout(nodes,400);
+    const hub=points.get('p'+count),incoming=edges.filter(e=>e.to===hub.node.id);
+    assert.equal(incoming.length,count);
+    for(const edge of incoming){
+      assert.ok(edge.vertical);
+      const port=edge.points.at(-1);
+      assert.ok(Math.abs(port.x-hub.x)<=hub.hw);
+      assert.ok(Math.abs(Math.abs(port.y-hub.y)-hub.hh)<.001);
+    }
+  }
+});
