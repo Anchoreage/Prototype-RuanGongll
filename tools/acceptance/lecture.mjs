@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const bookmark=await pageFor(null,'overview/lecture');
@@ -21,9 +21,10 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(bookmark,'退出讲解').click();
   await bookmark.close();
   const p=await pageFor(null,'overview');
+  await selectTheme(p,'classic','经典原版');
   const registration=await openLogin(p);
   await field(p,'显示名称').fill('课堂演示');
-  for(const [key,name] of themes){
+  for(const [key,name] of dialogThemes){
     await selectTheme(p,key,name,registration);
     assert.equal(await field(registration,'显示名称').inputValue(),'课堂演示');
   }

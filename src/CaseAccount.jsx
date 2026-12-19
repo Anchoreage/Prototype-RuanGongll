@@ -23,14 +23,17 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
       if(closing)onClose();
       return;
     }
-    // Only the background is clipped. The input fields keep their normal size
-    // and the trigger may start on either side of the final dividing line.
+    // Animate just the plate so its shadow can extend beyond the rounded edge.
+    // The empty keyframe resolves to the responsive panel geometry in CSS.
     const fill=surface.current;
-    const rect=trigger.current.getBoundingClientRect();
-    const button=`inset(${rect.top}px ${fill.clientWidth-rect.right}px ${fill.clientHeight-rect.bottom}px ${rect.left}px round 8px)`;
-    const panel='inset(0px 0px 0px '+getComputedStyle(fill).getPropertyValue('--login-edge')+' round 0px)';
-    const start=closing?getComputedStyle(fill).clipPath:button;
-    const animation=fill.animate({clipPath:[start,closing?button:panel]},{
+    const {clientWidth,clientHeight}=fill.parentElement;
+    const {top,right,bottom,left}=trigger.current.getBoundingClientRect();
+    const {borderRadius,boxShadow}=getComputedStyle(trigger.current);
+    const button={
+      top:top+'px',right:clientWidth-right+'px',bottom:clientHeight-bottom+'px',left:left+'px',
+      borderRadius,boxShadow
+    };
+    const animation=fill.animate(closing?[{},button]:[button,{}],{
       duration:closing?465:700,delay:closing?85:65,fill:closing?'both':'backwards',
       easing:closing?'cubic-bezier(.52,0,.22,1)':'cubic-bezier(.22,1,.32,1)'
     });
@@ -68,11 +71,11 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
     authRequest.current?.abort();
     if(!split){onClose();return;}
     // Esc may interrupt the opening transition. Collapse from the visible shape.
-    surface.current.style.clipPath=getComputedStyle(surface.current).clipPath;
+    for(const animation of surface.current.getAnimations())animation.commitStyles();
     onClosing();
   }
   const demo=!signup && status?.demo;
-  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} tools={<ThemeToggle/>}
+  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} tools={!split && <ThemeToggle/>}
     onClose={dismiss} dismissOnBackdrop={!busy}>
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
     <div className="login-pane">
@@ -92,7 +95,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
           <div className="case-actions">
             <button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}{split && <Icon name="arrow" size={17}/>}</button>
             <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setReveal(false);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button>
-            {demo && split && <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}><Icon name="projector" size={16}/>登录演示账号</button>}
+            {demo && split && <button type="button" className="button login-demo" onClick={()=>submit(DEMO)} disabled={busy}><Icon name="projector" size={16}/>登录演示账号</button>}
           </div>
         </form>
         {demo && !split && <aside className="account-demo" aria-label="课堂演示">

@@ -3,7 +3,7 @@
   --entry-height:clamp(54px,7vh,62px);
   --entry-padding:clamp(12px,2.6vw,44px);
   --entry-blue:#112f62;
-  --login-edge:56%;
+  --login-edge:55%;
 }
 @media(max-width:800px) {
   .studio.is-showcase { --login-edge:0% }
@@ -20,15 +20,15 @@
   font:700 clamp(14px,1.3vw,18px)/1.3 var(--ui-font);letter-spacing:.02em;
 }
 .lt-brand svg { color:var(--brand) }
-.is-showcase :is(.studio-bar,.login-split) .theme-toggle { min-height:36px;padding:7px 14px;gap:10px }
-.is-showcase :is(.studio-bar,.login-split) .theme-name,.is-showcase :is(.studio-bar,.login-split) .theme-toggle svg { display:none }
-.is-showcase :is(.studio-bar,.login-split) .theme-label { display:inline }
-.is-showcase :is(.studio-bar,.login-split) .theme-toggle::after {
+.is-showcase .studio-bar .theme-toggle { min-height:36px;padding:7px 14px;gap:10px }
+.is-showcase .studio-bar .theme-name,.is-showcase .studio-bar .theme-toggle svg { display:none }
+.is-showcase .studio-bar .theme-label { display:inline }
+.is-showcase .studio-bar .theme-toggle::after {
   content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
   transform:translateY(-2px) rotate(45deg);
 }
-.is-showcase :is(.studio-bar,.login-split) .theme-toggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
-.is-showcase :is(.studio-bar,.login-split) .theme-menu { position:absolute;top:calc(100% + 8px);right:0;max-height:calc(100dvh - 80px);overflow:auto }
+.is-showcase .studio-bar .theme-toggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
+.is-showcase .studio-bar .theme-menu { position:absolute;top:calc(100% + 8px);right:0;max-height:calc(100dvh - 80px);overflow:auto }
 
 .lt-hero {
   --field-paper:#fcfdfb;
@@ -111,9 +111,9 @@ html[data-theme="avantgarde"] .lt-hero-actions .entry-login {
 }
 
 @media(prefers-reduced-motion:no-preference){
-  .is-showcase :is(.studio-bar,.login-split) .theme-toggle::after { transition:transform .18s ease-out }
+  .is-showcase .studio-bar .theme-toggle::after { transition:transform .18s ease-out }
   /* Keep hit targets stationary while opening the menu in the scrollport. */
-  .is-showcase :is(.studio-bar,.login-split) .theme-menu { animation:lt-menu-reveal .14s ease-out }
+  .is-showcase .studio-bar .theme-menu { animation:lt-menu-reveal .14s ease-out }
   @keyframes lt-menu-reveal { from { opacity:0 } }
   .lt-hero-copy { animation:lt-fade-up .4s cubic-bezier(.22,1,.36,1) both }
   html[data-theme="legaltech"] .lt-hero-copy :is(h1,.lt-eyebrow),html[data-theme="legaltech"] .lt-hero-actions .button {
@@ -125,7 +125,7 @@ html[data-theme="avantgarde"] .lt-hero-actions .entry-login {
 @media(max-width:540px) {
   .lt-brand { gap:6px }
   .lt-brand svg { width:21px;height:21px }
-  .is-showcase :is(.studio-bar,.login-split) .theme-toggle { gap:8px;padding-inline:12px }
+  .is-showcase .studio-bar .theme-toggle { gap:8px;padding-inline:12px }
   .lt-hero-copy h1 { font-size:clamp(24px,8.65vw,34px);margin:14px 0 26px }
   .lt-eyebrow { gap:12px }
   .lt-eyebrow svg { width:28px;height:28px }

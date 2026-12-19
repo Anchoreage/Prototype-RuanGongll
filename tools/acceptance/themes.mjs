@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 const desktop={width:1440,height:900};
 const phone={width:390,height:844};
@@ -218,10 +218,18 @@ async function checkSplitLogin(pageFor){
     await d.evaluate(async el=>{
       await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished));
     });
-    assert.ok(await d.locator('.login-pane').evaluate(el=>{
-      const r=el.getBoundingClientRect();
-      return Math.abs(r.left-(innerWidth>800?innerWidth*.56:0))<1 && Math.abs(r.right-innerWidth)<1;
-    }),'现代法科应在桌面展开右侧 44% 面板，手机使用全屏');
+    assert.ok(await d.evaluate(el=>{
+      const surface=el.querySelector('.login-surface');
+      const r=surface.getBoundingClientRect();
+      const radius=parseFloat(getComputedStyle(surface).borderTopLeftRadius);
+      const content=el.querySelector('.case-auth').getBoundingClientRect();
+      if(Math.abs(r.left+r.width/2-content.left-content.width/2)>1)return false;
+      if(innerWidth<=800)return !radius && !r.top && !r.left && r.width===innerWidth && r.height===innerHeight;
+      return Math.abs(r.left-innerWidth*.55)<1 && r.top>=16 && r.top<=24 && radius>=20 &&
+        Math.abs(innerWidth-r.right-r.top)<1 && Math.abs(innerHeight-r.bottom-r.top)<1;
+    }),'桌面悬浮面板三侧等距，手机使用全屏，表单居中');
+    assert.equal(await d.locator('.theme-picker').count(),0);
+    assert.equal(await p.locator('.studio-bar .theme-picker').evaluate(el=>getComputedStyle(el).opacity),'0');
     return d;
   };
   await p.setViewportSize(desktop);
@@ -391,11 +399,12 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await visitor.reload();
   await button(visitor,'游客').waitFor();
   await checkThemeMenu(visitor);
+  await selectTheme(visitor,'classic','经典原版');
   const dialog=await openLogin(visitor);
   await field(visitor,'用户名').fill('访客试填');
   await field(visitor,'密码').fill('draft-password');
   await visitor.setViewportSize(desktop);
-  for(const [key,name] of themes){
+  for(const [key,name] of dialogThemes){
     await selectTheme(visitor,key,name,dialog);
     assert.equal(await field(visitor,'用户名').inputValue(),'访客试填');
     assert.equal(await field(visitor,'密码').inputValue(),'draft-password');

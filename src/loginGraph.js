@@ -1,14 +1,20 @@
-import {GUIDE_EXAMPLE} from './data';
+import {GUIDE_EXAMPLE,expression} from './data.js';
 
 // The second half of the course example: combine P6 and P8, match P3,
 // then support P9. Reuse the field's own objects, including their motion.
-const relation=id=>GUIDE_EXAMPLE.rels.find(item=>item.id===id);
-const [a,b]=relation('R5').sources;
+const {props,rels}=GUIDE_EXAMPLE;
+const relation=id=>rels.find(item=>item.id===id);
+const support=relation('R7');
+const match=relation(support.sources[0]);
+const [a,b]=relation(match.sources[0]).sources;
+const formula=expression(support.id,props,rels).toUpperCase();
+// Guide §6.3: J and M share a single ⊕. The support stem leaves M's target.
 const layout=[
-  [a,-144,-140,0],[b,12,-140,0],['join',-66,-44,1],[relation('R6').target,116,-44,1],
-  ['ring',25,37,2],['dot',25,92,3],[relation('R7').target,25,150,4]
+  [a,-91,-128,0],[b,91,-128,0],['join',0,-66,1],
+  [match.target,0,0,2],['dot',0,63,3],[support.target,0,128,4]
 ];
-const links=[[0,2,0],[1,2,0],[2,4,1],[3,4,1],[4,5,2],[5,6,3]];
+const links=[[0,2],[1,2],[2,3],[3,4],[4,5]];
+const halfHeight=17;
 const clamp=x=>Math.min(1,Math.max(0,x));
 const mix=(from,to,t)=>from+(to-from)*t;
 
@@ -22,18 +28,20 @@ export function pickGraph(points){
 
 function wire(ctx,from,to,light,progress){
   const {px:x,py:y}=from;
-  const dx=to.px-x,dy=to.py-y;
-  const bend=Math.sign(dx)*Math.min(20,Math.abs(dx),Math.abs(dy));
+  const arrow=to.key.startsWith('P');
+  const end=to.py-(arrow?halfHeight+2:0);
+  const dx=to.px-x,dy=end-y;
   ctx.beginPath();
   ctx.moveTo(x,y);
-  if(Math.abs(dx)>30){
-    ctx.lineTo(x,to.py-Math.abs(bend));
-    ctx.quadraticCurveTo(x,to.py,x+bend,to.py);
+  if(to.key==='join'){
+    const bend=Math.min(14,Math.abs(dx),Math.abs(dy));
+    ctx.lineTo(x,end-bend);
+    ctx.quadraticCurveTo(x,end,x+Math.sign(dx)*bend,end);
   }
-  ctx.lineTo(to.px,to.py);
+  ctx.lineTo(to.px,end);
   const length=Math.abs(dx)+Math.abs(dy);
   ctx.setLineDash([length*progress,length+1]);
-  ctx.strokeStyle='#88a8e2';ctx.lineWidth=1.5;
+  ctx.strokeStyle='#7498d4';ctx.lineWidth=1.4;
   ctx.stroke();
   if(light>0 && light<1){
     ctx.strokeStyle='#245adc';ctx.lineWidth=2.3;
@@ -42,6 +50,14 @@ function wire(ctx,from,to,light,progress){
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.lineDashOffset=0;
+  if(arrow && progress>.96){
+    ctx.beginPath();
+    ctx.moveTo(to.px-4,end-6);
+    ctx.lineTo(to.px,end);
+    ctx.lineTo(to.px+4,end-6);
+    ctx.strokeStyle='#345fa9';ctx.lineWidth=1.7;ctx.stroke();
+  }
 }
 
 export function drawLoginGraph(ctx,nodes,frame){
@@ -49,16 +65,31 @@ export function drawLoginGraph(ctx,nodes,frame){
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(scale,scale);
+  // Wash out both the scattered symbols and the fine grid behind the figure.
+  ctx.save();
+  ctx.globalAlpha=progress;
+  ctx.translate(0,8);
+  ctx.scale(1,1.12);
+  const wash=ctx.createRadialGradient(0,0,110,0,0,274);
+  wash.addColorStop(0,'#fff');
+  wash.addColorStop(.44,'rgba(255,255,255,.96)');
+  wash.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=wash;
+  ctx.fillRect(-274,-274,548,548);
+  ctx.restore();
+  const gatheredAt=.96;
+  const gather=clamp(progress/gatheredAt);
   for(const node of nodes){
     const p=node.source;
-    node.px=mix(p?(p.px-x)/scale:node.x*1.6,node.x,progress);
-    node.py=mix(p?(p.py-y)/scale:node.y*1.6,node.y,progress);
+    node.px=mix(p?(p.px-x)/scale:node.x*1.6,node.x,gather);
+    node.py=mix(p?(p.py-y)/scale:node.y*1.6,node.y,gather);
   }
   ctx.lineCap='round';
-  const lines=clamp((progress-.68)/.32);
+  ctx.lineJoin='round';
+  const lines=clamp((progress-gatheredAt)/(1-gatheredAt));
   const pulse=(elapsed-1000)/380;
   ctx.globalAlpha=lines;
-  if(lines>0)for(const [i,j,level] of links)wire(ctx,nodes[i],nodes[j],pulse-level,lines);
+  if(lines>0)for(const [i,j] of links)wire(ctx,nodes[i],nodes[j],pulse-nodes[i].arrival,lines);
   for(const node of nodes){
     const {key,px,py}=node;
     const final=node===nodes.at(-1);
@@ -69,23 +100,24 @@ export function drawLoginGraph(ctx,nodes,frame){
     ctx.scale(size,size);
     ctx.beginPath();
     if(key.startsWith('P')){
-      ctx.roundRect(-36,-21,72,42,8);
-      ctx.shadowColor='#1d4f9b24';ctx.shadowBlur=13;ctx.shadowOffsetY=4;
-      const lit=final && pulse>=node.arrival-.4;
-      ctx.fillStyle=lit?'#183e81':'#fff';ctx.fill();
+      ctx.roundRect(-29,-halfHeight,58,halfHeight*2,4);
+      ctx.shadowColor='#1d4f9b1f';ctx.shadowBlur=10;ctx.shadowOffsetY=3;
+      const lit=final?clamp((pulse-node.arrival+.45)/.55):0;
+      ctx.fillStyle='#fff';ctx.fill();
       ctx.shadowColor='transparent';
-      ctx.strokeStyle=final?'#183e81':'#6386cb';ctx.lineWidth=1.4;ctx.stroke();
-      ctx.font='500 18px "Workspace Mono",monospace';
-      ctx.fillStyle=lit?'white':'#204788';
+      if(lit){ctx.fillStyle='rgba(24,62,129,'+lit+')';ctx.fill();}
+      ctx.strokeStyle=final?'#183e81':'#6386cb';ctx.lineWidth=1.25;ctx.stroke();
+      ctx.font='500 15px "Workspace Mono",monospace';
+      ctx.fillStyle=lit>.5?'white':'#204788';
       ctx.fillText(key,0,.5);
     }else{
-      const r=key==='join'?16:8;
+      const r=key==='join'?12:5.5;
       ctx.arc(0,0,r,0,Math.PI*2);
-      ctx.strokeStyle='#3366c1';ctx.lineWidth=1.8;
+      ctx.strokeStyle='#3366c1';ctx.lineWidth=1.6;
       ctx.fillStyle=key==='dot'?'#3366c1':'#f8fbff';
       ctx.fill();ctx.stroke();
       if(key==='join'){
-        ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(6,0);ctx.moveTo(0,-6);ctx.lineTo(0,6);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(-5,0);ctx.lineTo(5,0);ctx.moveTo(0,-5);ctx.lineTo(0,5);ctx.stroke();
       }
     }
     // A single highlight follows the four segments; no repeating flashes.
@@ -95,6 +127,13 @@ export function drawLoginGraph(ctx,nodes,frame){
       ctx.stroke();
     }
     ctx.restore();
+  }
+  const caption=clamp((elapsed-2500)/420)*clamp((5450-elapsed)/850);
+  if(caption>0){
+    ctx.globalAlpha=caption*progress;
+    ctx.font='500 12px "Workspace Mono",monospace';
+    ctx.fillStyle='#526e9a';
+    ctx.fillText(formula,0,179);
   }
   ctx.restore();
 }

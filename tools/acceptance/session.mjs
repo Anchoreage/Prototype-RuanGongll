@@ -12,6 +12,8 @@ export const root=process.env.QA_APP_ROOT || fileURLToPath(new URL('../../',impo
 export const button=(p,name)=>p.getByRole('button',{name,exact:true});
 export const field=(p,name)=>p.getByLabel(name,{exact:true});
 export const themes=[['classic','经典原版'],['legaltech','现代法科'],['avantgarde','先锋法理']];
+// Only the floating login panel hides the menu. Exercise that transition last.
+export const dialogThemes=[themes[2],themes[0],themes[1]];
 export const entrySizes=[[1440,900],[1280,720],[1024,820],[390,844],[320,700]];
 export async function selectTheme(p,key,name,scope=p){
   const toggle=scope.getByRole('button',{name:/切换展示主题/});
@@ -20,7 +22,10 @@ export async function selectTheme(p,key,name,scope=p){
   assert.deepEqual(await choices.locator('strong').allTextContents(),themes.map(t=>t[1]));
   await choices.filter({hasText:name}).click();
   await p.locator('html[data-theme="'+key+'"]').waitFor();
-  await button(scope,'切换展示主题，当前为'+name).waitFor();
+  if(scope!==p && key==='legaltech'){
+    await scope.locator('.login-surface').waitFor();
+    assert.equal(await toggle.count(),0,'悬浮登录面板中应隐藏主题菜单');
+  }else await button(scope,'切换展示主题，当前为'+name).waitFor();
   assert.equal(await p.locator('html.theme-wiping').count(),0);
 }
 const loginTrigger=p=>button(p.locator('.lt-hero'),'登录');

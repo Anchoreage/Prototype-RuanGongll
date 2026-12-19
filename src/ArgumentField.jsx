@@ -74,6 +74,7 @@ export default function ArgumentField({gathering}){
     let width,height,copyCenterY,clearX,clearY,points=[],frame,last=0,time=0,visible=false;
     let fieldWidth=0,fieldHeight=0,ink,accent,paper;
     let nodes=[],open=false,splitWidth=0,changed=0,from=0,progress=0,lastInput=-Infinity;
+    let graphTime=0;
     let mouseX=0,mouseY=0,targetX=0,targetY=0,influence=0,inside=false,movedAt=0;
     function draw(now){
       frame=null;
@@ -95,7 +96,7 @@ export default function ArgumentField({gathering}){
       mouseY+=(targetY-mouseY)*ease;
       influence+=((inside?1:0)-influence)*(1-Math.exp(-elapsed/200));
       const mx=mouseX-width/2,my=mouseY-height/2;
-      const scale=Math.min(1.36,splitWidth/620,height/560);
+      const scale=Math.min(1.36,Math.max(1,splitWidth/605),height/445);
       const x=splitWidth/2+Math.sin(time*.45)*4+mx*influence*.015;
       const y=height*.425+Math.cos(time*.6)*4+my*influence*.015;
       const amount=splitWidth?progress:0;
@@ -111,8 +112,7 @@ export default function ArgumentField({gathering}){
         const center=Math.hypot((p.px-width/2)/clearX,(p.py-copyCenterY)/clearY);
         const cue=Math.hypot((p.px-width/2)/70,(height-p.py-40)/48);
         const fade=Math.max(0,Math.min(1,(center-.96)*1.75,cue-.6));
-        const distance=amount?Math.hypot((p.px-x)/(230*scale),(p.py-y)/(204*scale)):0;
-        const aroundGraph=p.gathers?0:Math.max(0,Math.min(.75,(distance-.9)*1.6));
+        const aroundGraph=p.gathers?0:.57;
         p.alpha=(fade*(1-amount)+aroundGraph*amount)*(.23+.44*p.depth);
       }
       ctx.strokeStyle=ink;ctx.lineWidth=.85;
@@ -123,7 +123,9 @@ export default function ArgumentField({gathering}){
         ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(q.px,q.py);ctx.stroke();
       }
       for(const p of points)if(p.alpha>.02)symbol(ctx,p,paper,p.accent?accent:ink);
-      if(amount)drawLoginGraph(ctx,nodes,{x,y,scale,progress:amount,elapsed:motion && open?age:Infinity});
+      // Preserve the current step during dismissal, even if Esc interrupted gathering.
+      if(open)graphTime=motion?age:Infinity;
+      if(amount)drawLoginGraph(ctx,nodes,{x,y,scale,progress:amount,elapsed:graphTime});
     }
     function refresh(){
       cancelAnimationFrame(frame);
