@@ -3,11 +3,11 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 const REDUCE='(prefers-reduced-motion: reduce)';
 export const SLIDE_INTERVAL=5000;
 
-function usePlayback(stage,index,step){
+function usePlayback(stage,index,step,paused){
   const [enabled,setEnabled]=useState(()=>!matchMedia(REDUCE).matches);
   const [visible,setVisible]=useState(false);
   const [busy,setBusy]=useState(false);
-  const playing=enabled && visible && !busy;
+  const playing=enabled && visible && !busy && !paused;
 
   useEffect(()=>{
     const preference=matchMedia(REDUCE);
@@ -50,7 +50,7 @@ function paint(track,position){
   }
 }
 
-export function useShowcaseSlides(stage,count){
+export function useShowcaseSlides(stage,count,paused){
   const area=useRef(null);
   const track=useRef(null);
   const gesture=useRef(null);
@@ -91,7 +91,7 @@ export function useShowcaseSlides(stage,count){
       paint(track.current,m.position);
     }else tick(start);
   },[stage,count]);
-  const playback=usePlayback(stage,index,step);
+  const playback=usePlayback(stage,index,step,paused);
 
   useEffect(()=>{
     const el=area.current;

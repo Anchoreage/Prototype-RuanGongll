@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import {useTheme} from './ThemeSwitch';
+import {drawLoginGraph,pickGraph} from './loginGraph';
 
 // Random positions with a little separation. Only connect nearby neighbours,
 // and keep the same connections as the field drifts.
@@ -54,10 +55,12 @@ function symbol(ctx,p,paper,ink){
   }
 }
 
-export default function ArgumentField(){
+export default function ArgumentField({gathering}){
   const canvas=useRef(null);
   const {theme}=useTheme();
   const repaint=useRef(null);
+  const gather=useRef(null);
+  useEffect(()=>{gather.current?.(gathering);},[gathering]);
   // The theme provider sets the root attribute in its layout effect. Only
   // sample colors after that, and repaint even if animations are disabled.
   useEffect(()=>{repaint.current?.();},[theme]);
@@ -70,26 +73,36 @@ export default function ArgumentField(){
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     let width,height,copyCenterY,clearX,clearY,points=[],frame,last=0,time=0,visible=false;
     let fieldWidth=0,fieldHeight=0,ink,accent,paper;
+    let nodes=[],open=false,splitWidth=0,changed=0,from=0,progress=0,lastInput=-Infinity;
     let mouseX=0,mouseY=0,targetX=0,targetY=0,influence=0,inside=false,movedAt=0;
     function draw(now){
       frame=null;
-      const motion=visible && !reduced.matches && !document.hidden;
+      const age=now-changed;
+      const animating=age<(open?2700:500);
+      const motion=(visible || open || progress>0) && !reduced.matches && !document.hidden;
+      const t=motion?Math.min(1,Math.max(0,age/(open?1100:490))):1;
+      progress=open?1-(1-from)*(1-t)**3:from*(1-t*t*(3-2*t));
+      if(open && !splitWidth && age>800)return;
       if(motion)frame=requestAnimationFrame(draw);
       // Keep the idle motion inexpensive on large projection displays.
-      if(motion && now-last<(now-movedAt<500 ? 14 : 31))return;
+      if(motion && now-last<(animating || now-movedAt<500 ? 7 : 31))return;
       const elapsed=Math.min(60,now-last);
       last=now;
-      if(motion)time+=elapsed/1000;
+      if(motion)time+=elapsed/1000*(open && now-lastInput<2000 ? .12 : 1);
       ctx.clearRect(0,0,width,height);
       const ease=1-Math.exp(-elapsed/115);
       mouseX+=(targetX-mouseX)*ease;
       mouseY+=(targetY-mouseY)*ease;
       influence+=((inside?1:0)-influence)*(1-Math.exp(-elapsed/200));
       const mx=mouseX-width/2,my=mouseY-height/2;
+      const scale=Math.min(1.36,splitWidth/620,height/560);
+      const x=splitWidth/2+Math.sin(time*.45)*4+mx*influence*.015;
+      const y=height*.425+Math.cos(time*.6)*4+my*influence*.015;
+      const amount=splitWidth?progress:0;
       for(const p of points){
         const phase=p.phase+time*(.28+.22*p.depth);
         const shift=(.25+p.depth)*influence;
-        const baseX=p.x*width/fieldWidth,baseY=p.y*height/fieldHeight;
+        const baseX=p.x*width/fieldWidth-amount*(18+42*p.depth),baseY=p.y*height/fieldHeight;
         const dx=baseX-mouseX,dy=baseY-mouseY;
         const push=Math.max(0,1-Math.hypot(dx,dy)/175)**2*.78;
         p.px=motion?baseX+Math.sin(phase)*5+shift*(mx/width*20+dx*push):baseX;
@@ -98,7 +111,9 @@ export default function ArgumentField(){
         const center=Math.hypot((p.px-width/2)/clearX,(p.py-copyCenterY)/clearY);
         const cue=Math.hypot((p.px-width/2)/70,(height-p.py-40)/48);
         const fade=Math.max(0,Math.min(1,(center-.96)*1.75,cue-.6));
-        p.alpha=fade*(.23+.44*p.depth);
+        const distance=amount?Math.hypot((p.px-x)/(230*scale),(p.py-y)/(204*scale)):0;
+        const aroundGraph=p.gathers?0:Math.max(0,Math.min(.75,(distance-.9)*1.6));
+        p.alpha=(fade*(1-amount)+aroundGraph*amount)*(.23+.44*p.depth);
       }
       ctx.strokeStyle=ink;ctx.lineWidth=.85;
       for(const p of points){
@@ -108,15 +123,24 @@ export default function ArgumentField(){
         ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(q.px,q.py);ctx.stroke();
       }
       for(const p of points)if(p.alpha>.02)symbol(ctx,p,paper,p.accent?accent:ink);
+      if(amount)drawLoginGraph(ctx,nodes,{x,y,scale,progress:amount,elapsed:motion && open?age:Infinity});
     }
     function refresh(){
       cancelAnimationFrame(frame);
       const style=getComputedStyle(el);
       paper=style.backgroundColor;ink=style.color;accent=style.getPropertyValue('--field-accent');
+      splitWidth=width*parseFloat(style.getPropertyValue('--login-edge'))/100;
       last=0;
       draw(performance.now());
     }
     repaint.current=refresh;
+    gather.current=value=>{
+      if(open===value)return;
+      from=progress;
+      open=value;
+      changed=performance.now();
+      refresh();
+    };
     function resize(){
       const w=el.clientWidth,h=el.clientHeight;
       if(!w || !h)return;
@@ -129,6 +153,7 @@ export default function ArgumentField(){
         if(Math.abs(width-fieldWidth)>fieldWidth*.3 || Math.abs(height-fieldHeight)>fieldHeight*.5){
           fieldWidth=width;fieldHeight=height;
           points=scatter(width,height);
+          nodes=pickGraph(points);
         }
       }
       copyCenterY=copy.offsetTop+copy.offsetHeight/2;
@@ -137,28 +162,32 @@ export default function ArgumentField(){
       refresh();
     }
     function move(e){
-      if(e.pointerType!=='mouse' || reduced.matches)return;
+      if(e.pointerType!=='mouse' || reduced.matches || (!open && !hero.contains(e.target)))return;
+      if(open && e.clientX>splitWidth){inside=false;return;}
       const rect=el.getBoundingClientRect();
       targetX=e.clientX-rect.left;targetY=e.clientY-rect.top;
       if(!inside){mouseX=targetX;mouseY=targetY;}
       movedAt=performance.now();inside=true;
     }
     function leave(){inside=false;}
+    function typing(){if(open)lastInput=performance.now();}
     const size=new ResizeObserver(resize);
     size.observe(el);size.observe(copy);
     const view=new IntersectionObserver(([entry])=>{
       visible=entry.intersectionRatio>=.001;
       refresh();
     },{threshold:.001});
-    view.observe(el);
-    hero.addEventListener('pointermove',move);
+    view.observe(hero);
+    document.addEventListener('pointermove',move);
+    document.addEventListener('input',typing);
     hero.addEventListener('pointerleave',leave);
     reduced.addEventListener('change',refresh);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{
-      repaint.current=null;
+      repaint.current=null;gather.current=null;
       cancelAnimationFrame(frame);size.disconnect();view.disconnect();
-      hero.removeEventListener('pointermove',move);
+      document.removeEventListener('pointermove',move);
+      document.removeEventListener('input',typing);
       hero.removeEventListener('pointerleave',leave);
       reduced.removeEventListener('change',refresh);
       document.removeEventListener('visibilitychange',refresh);

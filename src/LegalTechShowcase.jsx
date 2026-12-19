@@ -341,8 +341,8 @@ function ShowcaseSummary(){
 }
 
 const TITLES=['互动试标','四类命题示例','七步协作流程'];
-function ShowcaseDeck({stage}){
-  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length);
+function ShowcaseDeck({stage,paused}){
+  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length,paused);
   const playbackLabel=playback.enabled?'暂停自动播放':'开始自动播放';
   const [activeTag,setActiveTag]=useState('ALL');
   function toggleFilter(code){
@@ -397,14 +397,14 @@ function ShowcaseDeck({stage}){
   </section>;
 }
 
-export default function LegalTechShowcase({onPractice,onLogin}){
+export default function LegalTechShowcase({onPractice,onLogin,loginButton,paused,gathering}){
   const stage=useRef(null);
   function explore(){
     stage.current.focus({preventScroll:true});
     stage.current.closest('section').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   return <div className="case-ui lt-showcase">
-    <ShowcaseIntro onLogin={onLogin} onPractice={onPractice} onExplore={explore}/>
-    <ShowcaseDeck stage={stage}/>
+    <ShowcaseIntro {...{onLogin,onPractice,loginButton,gathering}} onExplore={explore}/>
+    <ShowcaseDeck stage={stage} paused={paused}/>
   </div>;
 }

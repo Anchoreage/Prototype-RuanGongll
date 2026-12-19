@@ -56,8 +56,21 @@ async function scrollToSandbox(p){
   await p.keyboard.press('2');
   const draft=await panel.locator('pre').innerText();
   assert.equal(JSON.parse(draft).props[1].label,'SM');
+  if(await p.locator('html[data-theme=legaltech]').count()){
+    const dialog=await openLogin(p);
+    await dialog.locator('.login-surface').waitFor();
+    await closeLogin(p,true);
+    assert.equal(await panel.locator('pre').innerText(),draft,'从顶栏进入登录再退出不得丢失试标草稿');
+    assert.equal(await main.evaluate(el=>el.scrollTop),top);
+  }
   await main.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
-  await openLogin(p);
+  await p.locator('.lt-hero-actions:not([data-dock])').waitFor();
+  // A locator click can scroll the previously focused toolbar button into
+  // view. Use the visible center so the test itself never moves the page.
+  const center=await p.locator('.lt-hero .entry-login').boundingBox();
+  assert.ok(center.y>area.y && center.y+center.height<area.y+area.height);
+  await p.mouse.click(center.x+center.width/2,center.y+center.height/2);
+  await field(p.locator('dialog.login-dialog'),'用户名').waitFor();
   await closeLogin(p,true);
   assert.equal(await main.evaluate(el=>el.scrollTop),0,'取消登录应留在主屏');
   await explore(p);
@@ -194,6 +207,63 @@ async function checkPreviewScroll(p){
   await p.waitForFunction(y=>document.querySelector('.studio-body>main').scrollTop<y,top);
   assert.equal(await code.evaluate(el=>el.scrollTop),0,'滚轮应滚动页面并保留 JSON 开头');
 }
+async function checkSplitLogin(pageFor){
+  const p=await pageFor(null,'overview');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const main=p.locator('.studio-body>main'),stage=p.locator('.lt-stage-panel');
+  const actions=p.locator('.lt-hero-actions');
+  const open=async()=>{
+    const d=await openLogin(p);
+    await d.locator('.login-surface').waitFor();
+    await d.evaluate(async el=>{
+      await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished));
+    });
+    assert.ok(await d.locator('.login-pane').evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return Math.abs(r.left-(innerWidth>800?innerWidth*.56:0))<1 && Math.abs(r.right-innerWidth)<1;
+    }),'现代法科应在桌面展开右侧 44% 面板，手机使用全屏');
+    return d;
+  };
+  await p.setViewportSize(desktop);
+  await openLogin(p);
+  await closeLogin(p,true); // Esc also works during the opening animation.
+  const home=await actions.boundingBox();
+  await main.evaluate((el,y)=>el.scrollTop=y,home.y-85);
+  await p.locator('[data-dock=moving]').waitFor();
+  const midway=await actions.boundingBox();
+  assert.ok(midway.x>home.x && midway.width<home.width,'按钮应随滚动向右收拢');
+  for(const [width,height] of [entrySizes[0],entrySizes[3],entrySizes[4]]){
+    await p.setViewportSize({width,height});
+    await main.evaluate(el=>el.scrollTo({top:el.clientHeight,behavior:'instant'}));
+    await p.locator('[data-dock=pinned]').waitFor();
+    // A resize while already pinned keeps the same state. Measure after the
+    // ResizeObserver has positioned the controls for the new viewport.
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const pinned=await actions.boundingBox();
+    const theme=await p.locator('.studio-bar .theme-toggle').boundingBox();
+    const brand=await p.locator('.studio-bar .lt-brand').boundingBox();
+    assert.ok(pinned.x>=brand.x+brand.width && pinned.x+pinned.width<theme.x &&
+      Math.abs(pinned.y+pinned.height/2-theme.y-theme.height/2)<1,
+    '顶栏入口不可遮住名称或主题菜单 '+JSON.stringify({width,brand,pinned,theme}));
+    const top=await main.evaluate(el=>el.scrollTop);
+    const before=await stage.locator('.lt-caption').innerText();
+    const d=await open();
+    assert.equal(await stage.getAttribute('data-playing'),'false','登录时轮播必须暂停');
+    await field(d,'密码').fill('test-login');
+    await button(d,'显示密码').click();
+    assert.equal(await field(d,'密码').getAttribute('type'),'text');
+    await button(d,'注册新账号').click();
+    assert.equal(await field(d,'密码').getAttribute('type'),'password');
+    await button(d,'使用已有账号').click();
+    await closeLogin(p);
+    assert.equal(await main.evaluate(el=>el.scrollTop),top,'关闭后应留在第二屏原位置');
+    assert.equal(await stage.locator('.lt-caption').innerText(),before);
+    await p.emulateMedia({reducedMotion:'reduce'});
+  }
+  await button(p,'游客').click();
+  await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
+  await p.close();
+}
 async function checkSandbox(p,key){
   await explore(p);
   const stage=p.locator('.lt-stage-panel');
@@ -300,6 +370,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await checkAutoplay(pageFor,'no-preference');
   await checkAutoplay(pageFor,'reduce');
   const teacher=await account('陈老师'),writer=await account('课堂标注示例用户');
+  await checkSplitLogin(pageFor);
   let {case:item}=await api('/cases',teacher,{
     title:example.title+'（关系标注中）',type:'普通裁判文书',text:example.text,
     reviewerId:teacher.id,annotatorIds:[writer.id]
@@ -379,6 +450,8 @@ await runBrowserCheck(async({api,pageFor,account})=>{
         }),'投影画面可同时看到命题和关系');
         await checkPreviewScroll(visitor);
         await visitor.locator('.studio-body>main').evaluate(el=>el.scrollTo(0,0));
+        // scrollTo updates scrollTop synchronously, but dispatches scroll at the next frame.
+        await visitor.locator('.lt-hero-actions:not([data-dock])').waitFor();
       }
     }
   }

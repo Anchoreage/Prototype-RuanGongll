@@ -1,4 +1,4 @@
-import React,{useState,useEffect,useLayoutEffect,useRef} from 'react';
+import React,{useCallback,useState,useEffect,useLayoutEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useWorkspace} from './useWorkspace';
 import {freshAttempt,reviewComplete} from './data';
@@ -16,7 +16,7 @@ import './theme.css';
 import './skinEditor.css';
 import LectureLaunch from './LectureLaunch';
 import './lectureLaunch.css';
-import {ThemeProvider,ThemeToggle} from './ThemeSwitch';
+import {ThemeProvider,ThemeToggle,useTheme} from './ThemeSwitch';
 import './themeSwitch.css';
 import './legalTechTheme.css';
 import './avantGardeTheme.css';
@@ -185,6 +185,13 @@ function App(){
   const pageNotice=page==='feedback'||page==='review';
   const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
   const entry=!local&&!token;
+  const {theme}=useTheme();
+  const loginButton=useRef(null);
+  const dismissLogin=useCallback(()=>setDialog(null),[]);
+  const loginOpen=dialog==='login' || dialog==='closingLogin';
+  const split=entry && theme==='legaltech' && loginOpen;
+  const closing=dialog==='closingLogin';
+  const loginClass=split?(closing?' login-leaving':' login-active'):'';
   const lectureRoute=page==='overview' && (subpage==='lecture'||subpage==='course');
   const lecture=<LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} showTrigger={!entry} course={subpage==='course'} token={user?token:null}
     onOpen={page==='overview'?()=>go('overview/lecture'):undefined}
@@ -214,7 +221,7 @@ function App(){
       {editor}
     </section>
   </main>;
-  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+(openId && user?' has-case':'')}>
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user?' has-case':'')}>
     {!entry && <aside className="studio-rail">{navigation}</aside>}
     <div className="studio-body">
       <header className="studio-bar">
@@ -234,7 +241,8 @@ function App(){
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (!token ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}/>
+        {!local && (!token ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}
+            loginButton={loginButton} paused={loginOpen} gathering={split && !closing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
           : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null}/>
@@ -261,7 +269,8 @@ function App(){
     {notice && !pageNotice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
     {entry && lectureRoute && lecture}
-    {dialog==='login' && !token && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={()=>setDialog(null)}/>}
+    {loginOpen && !token && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin}
+      split={split} closing={closing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy} tools={<ThemeToggle/>}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>

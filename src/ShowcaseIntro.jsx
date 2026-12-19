@@ -1,21 +1,28 @@
-import React from 'react';
+import React,{useRef} from 'react';
+import {useTheme} from './ThemeSwitch';
+import useDockActions from './useDockActions';
 import ArgumentField from './ArgumentField';
 import Icon from './Icon';
 import './showcaseIntro.css';
 
-export default function ShowcaseIntro({onLogin,onPractice,onExplore}){
+export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,gathering}){
+  const slot=useRef(null);
+  const {theme}=useTheme();
+  useDockActions(slot,theme==='legaltech');
   return <section className="lt-hero" aria-labelledby="showcase-title">
-    <ArgumentField/>
+    <ArgumentField gathering={gathering}/>
     <div className="lt-hero-copy">
       <span className="lt-eyebrow" aria-hidden="true"><Icon name="scale" size={32}/></span>
       <h1 id="showcase-title">法律论证标注系统</h1>
-      <div className="lt-hero-actions">
-        <button type="button" className="button guest-practice" title="进入免登录独立练习" onClick={onPractice}>
-          <Icon name="user" size={17}/>游客
-        </button>
-        <button type="button" className="button primary entry-login" aria-haspopup="dialog" onClick={onLogin}>
-          <Icon name="login" size={17}/>登录
-        </button>
+      <div className="lt-action-slot" ref={slot}>
+        <div className="lt-hero-actions">
+          <button type="button" className="button guest-practice" title="进入免登录独立练习" onClick={onPractice}>
+            <Icon name="user" size={17}/>游客
+          </button>
+          <button type="button" className="button primary entry-login" aria-haspopup="dialog" ref={loginButton} onClick={onLogin}>
+            <Icon name="login" size={17}/>登录
+          </button>
+        </div>
       </div>
     </div>
     <button type="button" className="plain-action explore" aria-label="向下探索" title="向下探索" onClick={onExplore}>

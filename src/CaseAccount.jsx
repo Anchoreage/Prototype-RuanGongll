@@ -3,18 +3,40 @@ import {caseRequest} from './CaseApi';
 import Icon from './Icon';
 import Dialog from './Dialog';
 import {ThemeToggle} from './ThemeSwitch';
+import './splitLogin.css';
 
 const SESSION = 'case-account-session';
 const DEMO = {username:'admin',password:'123456'};
 
-export function LoginDialog({onSession,onClose,teaching=false}) {
+export function LoginDialog({onSession,onClose,teaching=false,split,closing,trigger,onClosing}) {
   const [signup,setSignup] = useState(false);
   const [status,setStatus] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const authRequest=useRef(null);
   const username=useRef(null);
+  const surface=useRef(null);
+  const [reveal,setReveal]=useState(false);
   useLayoutEffect(()=>{username.current.focus({preventScroll:true});},[]);
+  useLayoutEffect(()=>{
+    if(!split || !trigger.current || matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(closing)onClose();
+      return;
+    }
+    // Only the background is clipped. The input fields keep their normal size
+    // and the trigger may start on either side of the final dividing line.
+    const fill=surface.current;
+    const rect=trigger.current.getBoundingClientRect();
+    const button=`inset(${rect.top}px ${fill.clientWidth-rect.right}px ${fill.clientHeight-rect.bottom}px ${rect.left}px round 8px)`;
+    const panel='inset(0px 0px 0px '+getComputedStyle(fill).getPropertyValue('--login-edge')+' round 0px)';
+    const start=closing?getComputedStyle(fill).clipPath:button;
+    const animation=fill.animate({clipPath:[start,closing?button:panel]},{
+      duration:closing?465:700,delay:closing?85:65,fill:closing?'both':'backwards',
+      easing:closing?'cubic-bezier(.52,0,.22,1)':'cubic-bezier(.22,1,.32,1)'
+    });
+    if(closing)animation.onfinish=onClose;
+    return ()=>animation.cancel();
+  },[split,closing,trigger,onClose]);
   useEffect(() => {
     const ctrl = new AbortController();
     caseRequest('/status',null,'GET',undefined,ctrl.signal).then(value => {
@@ -27,7 +49,7 @@ export function LoginDialog({onSession,onClose,teaching=false}) {
     };
   },[]);
   async function submit(credentials) {
-    if(busy)return;
+    if(busy || closing)return;
     const ctrl=new AbortController();
     authRequest.current=ctrl;
     setBusy(true); setError('');
@@ -41,24 +63,44 @@ export function LoginDialog({onSession,onClose,teaching=false}) {
     } finally {setBusy(false);}
   }
   const title=signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台';
-  return <Dialog className="account-dialog login-dialog case-ui" title={title} tools={<ThemeToggle/>}
-    onClose={()=>{authRequest.current?.abort();onClose();}} dismissOnBackdrop={!busy}>
-    <section className="case-auth" aria-busy={busy}>
-      {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
-      <form onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
-        <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
-        {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
-        <label>密码<input type="password" name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required />
-        </label>
-        {error && <p className="case-error" role="alert">{error}</p>}
-        <div className="case-actions"><button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
-          <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button></div>
-      </form>
-      {!signup && status?.demo && <aside className="account-demo" aria-label="课堂演示">
-        <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
-        <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
-      </aside>}
-    </section>
+  function dismiss(){
+    if(closing)return;
+    authRequest.current?.abort();
+    if(!split){onClose();return;}
+    // Esc may interrupt the opening transition. Collapse from the visible shape.
+    surface.current.style.clipPath=getComputedStyle(surface.current).clipPath;
+    onClosing();
+  }
+  const demo=!signup && status?.demo;
+  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} tools={<ThemeToggle/>}
+    onClose={dismiss} dismissOnBackdrop={!busy}>
+    {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
+    <div className="login-pane">
+      <section className="case-auth" aria-busy={busy}>
+        {split && <h2>{signup?'创建账号':teaching?'登录教学任务':'欢迎回来'}</h2>}
+        {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
+        <form onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
+          <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
+          {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
+          <div className="login-password">
+            <label>密码<input type={split && reveal?'text':'password'} name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required /></label>
+            {split && <button className="password-eye" type="button" aria-label={reveal?'隐藏密码':'显示密码'} onClick={()=>setReveal(!reveal)}>
+              <Icon name={reveal?'eyeOff':'eye'} size={19}/>
+            </button>}
+          </div>
+          {error && <p className="case-error" role="alert">{error}</p>}
+          <div className="case-actions">
+            <button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}{split && <Icon name="arrow" size={17}/>}</button>
+            <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setReveal(false);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button>
+            {demo && split && <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}><Icon name="projector" size={16}/>登录演示账号</button>}
+          </div>
+        </form>
+        {demo && !split && <aside className="account-demo" aria-label="课堂演示">
+          <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
+          <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
+        </aside>}
+      </section>
+    </div>
   </Dialog>;
 }
 

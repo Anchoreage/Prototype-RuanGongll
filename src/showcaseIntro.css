@@ -1,25 +1,34 @@
 /* The header stays outside the scrollport shared by the two screens. */
+.studio.is-showcase {
+  --entry-height:clamp(54px,7vh,62px);
+  --entry-padding:clamp(12px,2.6vw,44px);
+  --entry-blue:#112f62;
+  --login-edge:56%;
+}
+@media(max-width:800px) {
+  .studio.is-showcase { --login-edge:0% }
+}
 .studio.is-showcase .studio-body>main { padding:0;overflow-anchor:none }
 @media (pointer:coarse) {
   .studio.is-showcase .studio-body>main { scroll-snap-type:y proximity }
 }
 .studio.is-showcase .studio-bar {
-  padding-inline:clamp(12px,2.6vw,44px);min-height:clamp(54px,7vh,62px);
+  padding-inline:var(--entry-padding);min-height:var(--entry-height);
 }
 .lt-brand {
   display:flex;align-items:center;gap:9px;white-space:nowrap;color:var(--ink);
   font:700 clamp(14px,1.3vw,18px)/1.3 var(--ui-font);letter-spacing:.02em;
 }
 .lt-brand svg { color:var(--brand) }
-.is-showcase .studio-bar .theme-toggle { min-height:36px;padding:7px 14px;gap:10px }
-.is-showcase .studio-bar .theme-name,.is-showcase .studio-bar .theme-toggle svg { display:none }
-.is-showcase .studio-bar .theme-label { display:inline }
-.is-showcase .studio-bar .theme-toggle::after {
+.is-showcase :is(.studio-bar,.login-split) .theme-toggle { min-height:36px;padding:7px 14px;gap:10px }
+.is-showcase :is(.studio-bar,.login-split) .theme-name,.is-showcase :is(.studio-bar,.login-split) .theme-toggle svg { display:none }
+.is-showcase :is(.studio-bar,.login-split) .theme-label { display:inline }
+.is-showcase :is(.studio-bar,.login-split) .theme-toggle::after {
   content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
   transform:translateY(-2px) rotate(45deg);
 }
-.is-showcase .studio-bar .theme-toggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
-.is-showcase .studio-bar .theme-menu { position:absolute;top:calc(100% + 8px);right:0;max-height:calc(100dvh - 80px);overflow:auto }
+.is-showcase :is(.studio-bar,.login-split) .theme-toggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
+.is-showcase :is(.studio-bar,.login-split) .theme-menu { position:absolute;top:calc(100% + 8px);right:0;max-height:calc(100dvh - 80px);overflow:auto }
 
 .lt-hero {
   --field-paper:#fcfdfb;
@@ -46,10 +55,8 @@
   margin:18px 0 32px;color:var(--ink);
   font:700 clamp(32px,3.35vw,46px)/1.23 var(--ui-font);letter-spacing:.015em;
 }
-.lt-hero-actions {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  width:clamp(248px,23vw,296px);gap:16px;
-}
+.lt-action-slot { width:clamp(248px,23vw,296px);min-height:44px }
+.lt-hero-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px }
 .lt-hero-actions .button {
   display:inline-flex;align-items:center;justify-content:center;
   gap:9px;min-height:44px;padding:10px 18px;font-size:15px;
@@ -62,13 +69,28 @@
 
 html[data-theme="classic"] .lt-hero-copy h1 { font-family:var(--serif);letter-spacing:.035em }
 html[data-theme="legaltech"] .lt-hero {
+  isolation:auto;
   --field-paper:#fdfefe;
   --field-ink:#3764c7;
   --field-accent:#1f4494;
 }
+html[data-theme="legaltech"] .lt-hero .argument-field {
+  position:fixed;top:var(--entry-height);height:calc(100% - var(--entry-height));z-index:0;
+}
+html[data-theme="legaltech"] .lt-trial-grid { position:relative;z-index:1 }
+html[data-theme="legaltech"] .lt-hero-copy { position:relative;animation:none }
+html[data-theme="legaltech"] .is-showcase .studio-bar { z-index:auto }
+.lt-hero-actions[data-dock] {
+  position:fixed;top:0;left:0;z-index:10;gap:calc(16px - var(--dock) * 8px);
+}
+.lt-hero-actions[data-dock] .button {
+  min-height:calc(44px - var(--dock) * 10px);padding:0;gap:6px;
+  font-size:calc(15px - var(--dock) * 2px);
+}
+.lt-hero-actions[data-dock] svg { width:15px;height:15px }
 html[data-theme="legaltech"] .lt-hero .lt-eyebrow { color:#2953a9 }
 html[data-theme="legaltech"] .lt-hero-actions .button.primary {
-  background:#112f62;border-color:#112f62;box-shadow:0 3px 8px #112f621c;
+  background:var(--entry-blue);border-color:var(--entry-blue);box-shadow:0 3px 8px #112f621c;
 }
 html[data-theme="legaltech"] .lt-hero-actions .button.primary:hover { background:#1a4083 }
 html[data-theme="legaltech"] .lt-hero-actions .guest-practice {
@@ -89,24 +111,34 @@ html[data-theme="avantgarde"] .lt-hero-actions .entry-login {
 }
 
 @media(prefers-reduced-motion:no-preference){
-  .is-showcase .studio-bar .theme-toggle::after { transition:transform .18s ease-out }
+  .is-showcase :is(.studio-bar,.login-split) .theme-toggle::after { transition:transform .18s ease-out }
   /* Keep hit targets stationary while opening the menu in the scrollport. */
-  .is-showcase .studio-bar .theme-menu { animation:lt-menu-reveal .14s ease-out }
+  .is-showcase :is(.studio-bar,.login-split) .theme-menu { animation:lt-menu-reveal .14s ease-out }
   @keyframes lt-menu-reveal { from { opacity:0 } }
   .lt-hero-copy { animation:lt-fade-up .4s cubic-bezier(.22,1,.36,1) both }
+  html[data-theme="legaltech"] .lt-hero-copy :is(h1,.lt-eyebrow),html[data-theme="legaltech"] .lt-hero-actions .button {
+    animation:lt-fade-up .4s cubic-bezier(.22,1,.36,1) backwards;
+  }
   .lt-hero .explore svg { animation:explore-hint 2.8s ease-in-out infinite }
   @keyframes explore-hint { 50% { transform:translateY(4px) } }
 }
 @media(max-width:540px) {
   .lt-brand { gap:6px }
   .lt-brand svg { width:21px;height:21px }
-  .is-showcase .studio-bar .theme-toggle { gap:8px;padding-inline:12px }
+  .is-showcase :is(.studio-bar,.login-split) .theme-toggle { gap:8px;padding-inline:12px }
   .lt-hero-copy h1 { font-size:clamp(24px,8.65vw,34px);margin:14px 0 26px }
   .lt-eyebrow { gap:12px }
   .lt-eyebrow svg { width:28px;height:28px }
   .lt-eyebrow::before,.lt-eyebrow::after { width:38px }
   .lt-hero-actions { gap:12px }
+  .lt-hero-actions[data-dock] { gap:calc(12px - var(--dock) * 6px) }
+  .lt-hero-actions[data-dock] svg { width:calc(17px * (1 - var(--dock)));margin-right:calc(-6px * var(--dock)) }
   .lt-hero-actions .button { font-size:14px;gap:7px }
+}
+@media(max-width:365px) {
+  html[data-theme="legaltech"] .is-showcase { --entry-padding:9px }
+  html[data-theme="legaltech"] .is-showcase .lt-brand { gap:4px;font-size:13px;letter-spacing:0 }
+  html[data-theme="legaltech"] .is-showcase .studio-bar .theme-toggle { padding-inline:8px }
 }
 @media(max-height:430px) {
   .lt-hero-copy h1 { font-size:min(30px,8.65vw);margin:10px 0 18px }
