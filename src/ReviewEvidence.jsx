@@ -60,6 +60,7 @@ export function ReviewOriginal({text,spans,ranges}) {
 const previewInk={
   classic:{paper:'#fff1cf',line:'#a15812',ink:'#334155'},
   legaltech:{paper:'#e4edff',line:'#294e89',ink:'#334155'},
+  blueprint:{paper:'#e7f0f5',line:'#0b5f89',ink:'#0b2a45'},
   avantgarde:{paper:'#fff1c9',line:'#1d4ed8',ink:'#111111'}
 };
 

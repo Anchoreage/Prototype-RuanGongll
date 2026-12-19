@@ -99,7 +99,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await node('r1').waitFor();
   const tab=name=>p.getByRole('tab',{name,exact:true});
   const header=p.locator('.case-focus-bar');
-  for(const theme of ['classic','legaltech','avantgarde']){
+  for(const theme of ['classic','legaltech','blueprint','avantgarde']){
     await p.setViewportSize({width:1440,height:850});
     await p.evaluate(theme=>localStorage.setItem('argument-showcase-theme-v1',theme),theme);
     await p.reload();
@@ -145,5 +145,5 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const snapshot=(await api(path,writer)).case;
   assert.deepEqual(snapshot.annotations[writer.id].rels,sample.rels);
   assert.equal(snapshot.revision,current.revision);
-  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图、全屏及三主题手机页签保留选中端点');
+  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图、全屏及四主题手机页签保留选中端点');
 });

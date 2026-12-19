@@ -20,6 +20,7 @@ import {ThemeProvider,ThemeToggle,useTheme} from './ThemeSwitch';
 import './themeSwitch.css';
 import './legalTechTheme.css';
 import './avantGardeTheme.css';
+import './blueprintTheme.css';
 import './account.css';
 
 import LegalTechShowcase from './LegalTechShowcase';

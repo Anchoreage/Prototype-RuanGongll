@@ -4,6 +4,7 @@ const STORAGE_KEY='argument-showcase-theme-v1';
 const THEMES=[
   {key:'classic',name:'经典原版',hint:'松绿与灰白'},
   {key:'legaltech',name:'现代法科',hint:'藏青与冷灰，彩色标记'},
+  {key:'blueprint',name:'法理蓝图',hint:'制图网格与结构图层，适合研究与演示'},
   {key:'avantgarde',name:'先锋法理',hint:'米白纸色，红蓝与黑框'}
 ];
 const VALID=new Set(THEMES.map(t=>t.key));

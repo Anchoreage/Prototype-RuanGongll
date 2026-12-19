@@ -420,6 +420,20 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.equal(await visitor.locator('.studio-rail').count(),0);
       await checkSandbox(visitor,key);
       assert.deepEqual(await visitor.locator('.lt-metrics-row strong').allTextContents(),['13','10','2']);
+      if(key==='blueprint'){
+        const fieldStyle=await visitor.locator('.argument-field').evaluate(el=>{
+          const style=getComputedStyle(el);
+          return {backgroundImage:style.backgroundImage,backgroundSize:style.backgroundSize};
+        });
+        assert.match(fieldStyle.backgroundImage,/linear-gradient/);
+        assert.doesNotMatch(fieldStyle.backgroundImage,/radial-gradient/);
+        assert.match(fieldStyle.backgroundSize,/24px 24px/);
+        assert.equal(await visitor.locator('.lt-slide:not([inert]) .lt-window-bar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 42, 69)');
+        const radii=await visitor.locator('.lt-app,.lt-metrics-card,.lt-tag-btn').evaluateAll(items=>
+          items.map(el=>parseFloat(getComputedStyle(el).borderTopLeftRadius)));
+        assert.ok(radii.length>=3 && radii.every(radius=>radius>=2 && radius<=3),
+          '法理蓝图应使用 2 至 3px 的制图式小圆角');
+      }
       if(key==='avantgarde')assert.doesNotMatch(await visitor.locator('.lt-showcase').innerText(),/荧光笔|棉纸/);
       const fonts=await visitor.evaluate(async()=> (await document.fonts.load('500 13px "Workspace Mono"','1234')).length);
       assert.ok(fonts>0,'应能从本机加载等宽数字');
@@ -526,6 +540,12 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.equal(await firstMark.evaluate(el=>getComputedStyle(el,'::before').color),ink);
       assert.equal(await p1.locator('.ge-type-mark').evaluate(el=>getComputedStyle(el).stroke),ink);
       assert.ok(await firstMark.evaluate(el=>getComputedStyle(el.parentElement).fontFamily.includes('serif')));
+    }else if(key==='blueprint'){
+      const wire=p.locator('.ge-edge:not(.edge-A)').first();
+      assert.equal(await wire.evaluate(el=>getComputedStyle(el).stroke),'rgb(11, 95, 137)');
+      const canvas=await p.locator('.ge-canvas').evaluate(el=>getComputedStyle(el).backgroundImage);
+      assert.match(canvas,/linear-gradient/);
+      assert.doesNotMatch(canvas,/radial-gradient/);
     }else if(key==='avantgarde'){
       const wire=p.locator('.ge-edge:not(.edge-A)').first();
       assert.equal(await wire.evaluate(el=>getComputedStyle(el).stroke),'rgb(17, 17, 17)');
@@ -614,5 +634,5 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await teacherPage.getByRole('heading',{name:'教学任务',exact:true}).waitFor();
   assert.equal(await main.evaluate(node=>node.scrollTop),0);
   await teacherPage.close();
-  console.log('PASS  主题回退、三主题主屏与登录弹窗、下滑试标与草稿保留、整窗轮播与固定右栏、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
+  console.log('PASS  主题回退、四主题主屏与登录弹窗、法理蓝图制图视觉、下滑试标与草稿保留、整窗轮播与固定右栏、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
 });

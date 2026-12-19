@@ -5,7 +5,7 @@ import {clamp} from './graphEditorLayout';
 import {Tool,useGraphFullscreen} from './GraphTools';
 
 // Only screen previews use the selected theme. Downloads use the guide palette.
-const diagramInk={legaltech:'#1e3a5f',avantgarde:'#111111'};
+const diagramInk={legaltech:'#1e3a5f',blueprint:'#0b5f89',avantgarde:'#111111'};
 export function useDiagramFigures(props,rels,guide){
   const {theme}=useTheme();
   return useMemo(()=>rels.length?buildGraphFigures(props,rels,guide,diagramInk[theme]):[],[props,rels,guide,theme]);

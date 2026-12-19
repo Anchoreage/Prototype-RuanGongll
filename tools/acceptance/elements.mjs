@@ -203,7 +203,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const cutPage=await pageFor(a,'cases/'+sample.id);
   const sourceField=field(cutPage,'裁判理由原文');
   await sourceField.waitFor();
-  for(const [theme,name] of [['classic','经典原版'],['legaltech','现代法科'],['avantgarde','先锋法理']]){
+  for(const [theme,name] of [['classic','经典原版'],['legaltech','现代法科'],['blueprint','法理蓝图'],['avantgarde','先锋法理']]){
     await cutPage.evaluate(t=>localStorage.setItem('argument-showcase-theme-v1',t),theme);
     await cutPage.reload();
     await sourceField.waitFor();
@@ -238,6 +238,6 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       if(width===1440) await captureEvidence(cutPage.locator('.panes-cut'),name+'原文切割');
     }
   }
-  console.log('PASS  三主题原文高亮、窄屏与桌面换行及片段定位');
+  console.log('PASS  四主题原文高亮、窄屏与桌面换行及片段定位');
   console.log('PASS  文书范围重选、两人切割、要素草稿与定向退回、关系提交、定稿和个人对照');
 });

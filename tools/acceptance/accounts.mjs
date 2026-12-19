@@ -35,7 +35,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   await button(admin,'登录演示账号').click();
   await button(admin,'人员与权限').click();
   await admin.getByText('受保护',{exact:true}).waitFor();
-  for(const [index,theme] of ['经典原版','现代法科','先锋法理'].entries()){
+  for(const [index,theme] of ['经典原版','现代法科','法理蓝图','先锋法理'].entries()){
     const person=await account('learner'+index);
     const p=await pageFor(person,'overview');
     const nav=p.getByRole('navigation',{name:'主导航'});
@@ -43,7 +43,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     for(const name of ['案件管理','我的待办','裁定中心','一致性分析','人员与权限']){
       assert.equal(await button(nav,name).count(),0,'纯学生不应看到'+name);
     }
-    await p.setViewportSize({width:[1280,390,320][index],height:[860,844,700][index]});
+    await p.setViewportSize({width:[1280,390,320,1024][index],height:[860,844,700,920][index]});
     await selectTheme(p,theme);
     await button(p,person.username).click();
     const dialog=p.getByRole('dialog',{name:'账号信息'});
@@ -132,5 +132,5 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await admin.setViewportSize({width:1365,height:920});
     await p.close();
   }
-  console.log('PASS  学生导航与读取失败换号，三主题资料、改密校验、双击重置防重、强制换密、停用与恢复');
+  console.log('PASS  学生导航与读取失败换号，四主题资料、改密校验、双击重置防重、强制换密、停用与恢复');
 });

@@ -11,9 +11,9 @@ import {randomBytes} from 'node:crypto';
 export const root=process.env.QA_APP_ROOT || fileURLToPath(new URL('../../',import.meta.url));
 export const button=(p,name)=>p.getByRole('button',{name,exact:true});
 export const field=(p,name)=>p.getByLabel(name,{exact:true});
-export const themes=[['classic','经典原版'],['legaltech','现代法科'],['avantgarde','先锋法理']];
+export const themes=[['classic','经典原版'],['legaltech','现代法科'],['blueprint','法理蓝图'],['avantgarde','先锋法理']];
 // Only the floating login panel hides the menu. Exercise that transition last.
-export const dialogThemes=[themes[2],themes[0],themes[1]];
+export const dialogThemes=[themes[3],themes[2],themes[0],themes[1]];
 export const entrySizes=[[1440,900],[1280,720],[1024,820],[390,844],[320,700]];
 export async function selectTheme(p,key,name,scope=p){
   const toggle=scope.getByRole('button',{name:/切换展示主题/});
