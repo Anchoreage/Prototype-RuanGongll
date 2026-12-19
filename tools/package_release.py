@@ -45,7 +45,8 @@ try:
     with ZipFile(temp, "w", compression=ZIP_DEFLATED, compresslevel=7) as archive:
         for path in sorted(sources):
             info = ZipInfo(path.as_posix(), (2026, 1, 1, 0, 0, 0))
-            info.external_attr = 0o100644 << 16
+            info.create_system = 3
+            info.external_attr = (0o100755 if path.suffix in {".command", ".sh"} else 0o100644) << 16
             info.compress_type = ZIP_DEFLATED
             archive.writestr(info, (ROOT / path).read_bytes())
     with ZipFile(temp) as archive:

@@ -51,11 +51,12 @@ export function installDemoAccount(dataDir=defaultDirectory()) {
 }
 // Explicit local setup only. Run the same authenticated actions as the UI in
 // one transaction, including the marker, so retries cannot duplicate a class.
-export function installDemoData(populate,dataDir=defaultDirectory()) {
+export function installDemoData(populate,dataDir=defaultDirectory(),{onlyIfEmpty=false}={}) {
   const db=open(resolve(dataDir));
   try {
     return transact(db,()=>{
       const {initialized,demo}=accountStatus(db);
+      if (onlyIfEmpty && initialized) return false;
       if (initialized && !demo) fail(409,'当前案件库没有启用演示管理员。请先运行 npm run demo:account，不会覆盖同名用户。');
       if (!initialized) provisionDemo(db);
       if (!db.prepare('INSERT OR IGNORE INTO classroom_migrations(name) VALUES(?)').run('demo-class-v1').changes) return false;

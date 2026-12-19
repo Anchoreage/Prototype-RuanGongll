@@ -6,7 +6,25 @@
 
 ## 启动
 
-需要 Node.js 22.13.0 及以上的 22.x 版本，或 Node.js 24 及以上版本。
+### 一键启动（推荐用于答辩）
+
+从 [GitHub Actions 的 CI](https://github.com/Anchoreage/Prototype-RuanGongll/actions/workflows/ci.yml) 打开最近一次通过的构建，在 Artifacts 下载对应的 ZIP。完整解压后进入 `ArgumentLearning` 文件夹。包内已有 Node.js 和前端资源，使用时无需联网、安装依赖或单独配置数据库。
+
+| 系统 | 免安装包 | 演示入口 | 日常入口 |
+| --- | --- | --- | --- |
+| Windows x64 | `ArgumentLearning-win-x64.zip` | 双击 `课堂演示.cmd` | 双击 `启动原型.cmd` |
+| macOS Apple 芯片 | `ArgumentLearning-darwin-arm64.zip` | 双击 `课堂演示.command` | 双击 `启动原型.command` |
+| macOS Intel | `ArgumentLearning-darwin-x64.zip` | 双击 `课堂演示.command` | 双击 `启动原型.command` |
+| Linux x64 | `ArgumentLearning-linux-x64.zip` | `sh ./课堂演示.sh` | `sh ./启动原型.sh` |
+
+- **课堂演示**首次运行会在用户主目录的 `.argument-learning/classroom-demo` 创建独立演示库，内含演示管理员、4 件案件和 3 份作业。进入首页后点“登录” → “登录演示账号”。再次打开保留进度，不读取日常案件库或 `CASE_DATA_DIR`。
+- **启动原型**沿用本机日常案件库，默认位于用户主目录的 `.argument-learning/cases`，支持 `CASE_DATA_DIR`。空库第一次注册的用户是管理员。复制或升级程序不会迁移案件库。
+- 两个入口仅供本机访问，默认分别使用 4178 和 4177 端口。端口被占用时启动器会自动换端口。若浏览器未自动打开，以窗口打印的网址为准。可用 `ARG_NO_BROWSER=1` 关闭自动打开。保留启动窗口，结束时按 Ctrl+C。
+- macOS 推荐使用自带归档实用工具解压。若 macOS 或 Linux 解压后丢失执行权限，在程序目录执行 `chmod +x runtime/node`，再为使用的 `.command` 或 `.sh` 脚本加执行权限。下载的程序可能触发操作系统的首次运行确认。
+
+### 源码或通用离线包
+
+这两种方式需要安装 Node.js 22.13.0 及以上的 22.x 版本，或 Node.js 24 及以上版本。
 
 **从 Git 源码启动**　进入含 `package.json` 的项目目录，首次运行时安装依赖并构建前端。
 
@@ -16,7 +34,7 @@ npm run build
 npm start
 ```
 
-**从离线包启动**　将 `法律论证标注系统项目原型.zip` 完整解压到独立目录，在该目录运行 `npm start`。Windows 也可双击 `启动原型.cmd`。离线包已包含构建结果，无需安装项目依赖。
+**从通用离线包启动**　将 `法律论证标注系统项目原型.zip` 完整解压到独立目录，使用上表的启动器，或在该目录运行 `npm start`。通用包已包含构建结果，无需安装项目依赖。GitHub 的 Download ZIP 只提供源码，需要先构建。
 
 保持终端开启，打开[首页](http://127.0.0.1:4177/#overview)。三套主题的主屏中央都显示“法律论证标注系统”，两屏共用常驻顶栏，左侧显示天平图标和系统名称，右侧可以切换主题。点标题下方左侧的“游客”直接进入独立练习，点右侧的“登录”打开账号对话框。空库默认显示注册表单。
 
@@ -24,7 +42,9 @@ npm start
 
 ## 答辩演示
 
-需要预置案件时，在项目目录或已解压的离线包目录运行一次 `npm run demo:data`。空库会同时创建演示管理员。已有账号的库须先启用下文的演示账号。命令与服务使用同一个案件库，请在启动后刷新页面。
+使用“课堂演示”启动器时可直接从第 1 步开始。演示期间使用启动窗口显示的地址。下方固定的 4177 链接对应日常服务。
+
+若要将演示数据写入**日常库**，在源码或通用离线包目录运行一次 `npm run demo:data`。空库会同时创建演示管理员。已有账号的库须先启用下文的演示账号。命令与服务使用同一个案件库，请在启动后刷新页面。
 
 数据包含 4 件以“演示 · ”开头的案件、3 份定向作业和 3 名模拟参与人。载入过程使用数据库事务。重复执行会保留当前进度，不会覆盖已有账号或重置案件。希望每场都从头演示时，可为下一场指定新的空目录作为 `CASE_DATA_DIR`，并在同一终端中载入和启动。
 
@@ -150,4 +170,17 @@ npm run test:browser
 
 单独运行 `node tools/acceptance/themes.mjs` 可复验主题菜单、刷新后保留主题和第二屏试标。登录、空库注册和演示账号分别由 `themes.mjs`、`lecture.mjs` 和 `demo.mjs` 覆盖。三组脚本都在 320 至 1440 像素的五种屏幕宽度下检查三套主题，确认主屏的“登录”可见，点击后能在对话框中填写并提交表单。
 
-运行 `npm run package` 构建并打包，需安装 Python 3。脚本使用 Git 文件清单与工作区当前内容，包括未提交的前端源码、验收脚本和截图。生成的 `dist/` 和 `deliverables/法律论证标注系统项目原型.zip` 不参与日常源码跟踪。交付时请单独提供生成的 ZIP，其中含离线构建、启动器和课程资料。验收样例 ZIP 作为课程资料单独保留。
+### 构建与检验交付包
+
+打包需要 Git、Python 3.9+ 和已安装的项目依赖。通用包和免安装包均生成在 `deliverables/` 下，构建产物不提交到 Git。
+
+| 命令 | 结果 |
+| --- | --- |
+| `npm run package` | 通用包 `法律论证标注系统项目原型.zip`，含源码、离线构建、启动器和课程资料。按 Git 清单读取工作区内容，包括未提交的前端修改、验收脚本和截图 |
+| `npm run package:portable` | 构建当前系统的免安装包，输出至 `deliverables/portable/` |
+| `npm run package:portable -- --target all` | 交叉打包全部四种平台。也可单独指定 `win-x64`、`darwin-arm64`、`darwin-x64` 或 `linux-x64` |
+| `npm run test:portable` | 解压当前平台的包，用临时用户目录模拟端口占用，检查静态资源、演示登录、重启保留进度和两库隔离 |
+
+免安装包使用 [Node.js 24.24.0 官方发行文件](https://nodejs.org/dist/v24.24.0/)，校验 SHA-256 后仅打入运行时和许可证。首次打包会联网下载到 `.qa/node-dist`，可设置 `NODE_DIST_DIR` 指向已下载的归档目录。Windows 若只有 `python` 命令，可在 `npm run build` 后执行 `python tools/package_portable.py` 和 `python tools/check_portable.py`。
+
+CI 在对应系统上分别构建并实际启动解压后的程序，通过后保留各平台 ZIP 14 天。运行仅供本机使用，不需要授权局域网访问。

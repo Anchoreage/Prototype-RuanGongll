@@ -2,6 +2,8 @@
 
 # Preserve CRLF bytes in GitHub ZIP downloads as well as Git checkouts.
 *.cmd -text whitespace=cr-at-eol
+*.sh text eol=lf
+*.command text eol=lf
 *.docx binary
 *.png binary
 *.zip binary

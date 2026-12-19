@@ -17,7 +17,9 @@
     "test:browser": "node tools/acceptance/run.mjs",
     "check:deps": "node tools/analyze_dependencies.mjs --check",
     "lint": "eslint src",
-    "package": "npm run build && python3 tools/package_release.py"
+    "package": "npm run build && python3 tools/package_release.py",
+    "package:portable": "npm run build && python3 tools/package_portable.py",
+    "test:portable": "python3 tools/check_portable.py"
   },
   "dependencies": {
     "fflate": "^0.8.2",
