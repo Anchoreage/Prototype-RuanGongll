@@ -50,13 +50,21 @@
   background:transparent;color:var(--muted);padding:9px 4px;
   border:0;border-bottom:2px solid transparent;margin-bottom:-1px;font-size:14px;
 }
-.account-modes button[aria-pressed=true] { color:var(--brand);border-color:var(--accent);font-weight:650 }
+.account-modes button:is([aria-pressed=true],[aria-selected=true]) { color:var(--brand);border-color:var(--accent);font-weight:650 }
 .account-modes button:hover:not(:disabled) { background:var(--subtle) }
 .account-editor label { display:grid;gap:5px;min-width:0;font-size:14px;font-weight:550 }
 .account-editor label>span { display:flex;align-items:center;justify-content:space-between;gap:10px }
 .account-editor label small { color:var(--muted);font:12px var(--mono) }
 .account-editor :is(input,textarea) { width:100%;font-weight:400;line-height:1.5 }
 .account-editor :is(input,textarea)::placeholder { color:var(--muted);opacity:1 }
+.account-password { position:relative }
+.account-password input { padding-right:40px }
+.account-eye {
+  position:absolute;right:4px;bottom:4px;width:32px;height:32px;padding:0;
+  display:grid;place-items:center;border:0;border-radius:6px;
+  background:transparent;color:var(--muted);
+}
+.account-eye:hover { background:var(--subtle);color:var(--ink) }
 .account-editor textarea { min-height:76px;max-height:32dvh }
 .account-editor .account-tip { color:var(--muted);font-size:13px;line-height:1.7 }
 .account-tip strong { color:var(--red);display:block }
@@ -77,7 +85,7 @@
 html[data-theme=legaltech] .account-identity { background:var(--green-soft) }
 html[data-theme=legaltech] .account-modes { border:0;border-radius:8px;padding:3px;gap:3px;background:var(--subtle) }
 html[data-theme=legaltech] .account-modes button { margin:0;border:0;border-radius:6px }
-html[data-theme=legaltech] .account-modes button[aria-pressed=true] {
+html[data-theme=legaltech] .account-modes button:is([aria-pressed=true],[aria-selected=true]) {
   background:var(--surface);box-shadow:0 1px 4px rgb(15 23 42 / .12);
 }
 html[data-theme=avantgarde] .account-identity {
@@ -86,7 +94,7 @@ html[data-theme=avantgarde] .account-identity {
 html[data-theme=avantgarde] .account-identity>span { border-radius:0 }
 html[data-theme=avantgarde] .account-modes { border:2px solid var(--ink) }
 html[data-theme=avantgarde] .account-modes button { margin:0;border:0;font-weight:700 }
-html[data-theme=avantgarde] .account-modes button[aria-pressed=true] { background:var(--ink);color:var(--on-accent) }
+html[data-theme=avantgarde] .account-modes button:is([aria-pressed=true],[aria-selected=true]) { background:var(--ink);color:var(--on-accent) }
 html[data-theme=avantgarde] .account-demo strong { color:var(--accent) }
 
 @media(max-width:470px) {

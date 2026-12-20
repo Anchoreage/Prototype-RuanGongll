@@ -5,10 +5,10 @@
 .quality-report .button { font-size:14px; }
 .quality-report h3 { font:600 16px/1.5 var(--ui-font); }
 .quality-report small,.quality-report .case-hint { font-size:13px; color:var(--muted); }
-.quality-modes { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-.quality-modes button { border:1px solid transparent; background:transparent; color:var(--muted); padding:7px 11px; min-height:36px; border-radius:min(5px,var(--radius)); }
-.quality-modes button[aria-pressed=true] { background:var(--green-soft); border-color:var(--accent-line); color:var(--accent); font-weight:600; }
-.quality-modes button:hover { color:var(--accent); background:var(--subtle); }
+.quality-modes { display:inline-flex; align-items:center; flex-wrap:wrap; gap:3px; padding:3px; background:var(--subtle); border:1px solid var(--border); border-radius:min(7px,var(--radius)); }
+.quality-modes button { border:1px solid transparent; background:transparent; color:var(--muted); padding:6px 12px; min-height:32px; border-radius:min(5px,var(--radius)); font-size:13.5px; transition:background-color .15s,color .15s,box-shadow .15s; }
+.quality-modes button[aria-pressed=true] { background:var(--surface); border-color:var(--accent-line); color:var(--accent); font-weight:600; box-shadow:0 1px 3px rgb(15 23 42 / .08); }
+.quality-modes button:not([aria-pressed=true]):hover { color:var(--accent); background:rgb(255 255 255 / .55); }
 .quality-filters,.quality-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 .quality-filters input,.quality-filters select { min-height:38px; }
 .quality-metrics { gap:0; border:1px solid var(--border); border-radius:min(6px,var(--radius)); padding:16px 0; }
@@ -95,6 +95,11 @@
   pointer-events:none;
 }
 .quality-date input:focus+span { display:none; }
+html[data-theme="legaltech"] .quality-modes button[aria-pressed=true] {
+  border-color:transparent;
+  color:var(--brand);
+  box-shadow:0 1px 4px rgb(15 23 42 / .12);
+}
 html[data-theme="legaltech"] .quality-metrics { background:linear-gradient(var(--paper),var(--surface)); }
 html[data-theme="legaltech"] .quality-metrics strong { color:var(--brand); }
 html[data-theme="legaltech"] .quality-track.labels span { background:var(--status-active); }

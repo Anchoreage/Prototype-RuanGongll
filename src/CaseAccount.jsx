@@ -107,19 +107,25 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
   </Dialog>;
 }
 
+function AccountPasswordField({label,name,autoComplete,placeholder}){
+  const [show,setShow]=useState(false);
+  return <div className="account-password">
+    <label>{label}
+      <input type={show?'text':'password'} name={name} autoComplete={autoComplete} required maxLength={256} placeholder={placeholder}/>
+    </label>
+    <button className="account-eye" type="button" aria-label={show?'隐藏'+label:'显示'+label} onClick={()=>setShow(v=>!v)}>
+      <Icon name={show?'eyeOff':'eye'} size={18}/>
+    </button>
+  </div>;
+}
+
 function PasswordFields({user}){
   const forced=user.mustChangePassword;
   return <>
     <input type="hidden" name="username" autoComplete="username" value={user.username}/>
-    <label>{forced?'临时密码':'当前密码'}
-      <input type="password" name="currentPassword" autoComplete="current-password" required maxLength={256}/>
-    </label>
-    <label>新密码
-      <input type="password" name="newPassword" autoComplete="new-password" required maxLength={256} placeholder="8–256 个字符"/>
-    </label>
-    <label>确认新密码
-      <input type="password" name="confirmPassword" autoComplete="new-password" required maxLength={256} placeholder="再次输入新密码"/>
-    </label>
+    <AccountPasswordField label={forced?'临时密码':'当前密码'} name="currentPassword" autoComplete="current-password"/>
+    <AccountPasswordField label="新密码" name="newPassword" autoComplete="new-password" placeholder="8–256 个字符"/>
+    <AccountPasswordField label="确认新密码" name="confirmPassword" autoComplete="new-password" placeholder="再次输入新密码"/>
     <p className="account-tip">仅保留本次登录，其他会话将退出。
       {user.demo && <strong>演示账号的快捷登录将关闭。</strong>}
     </p>
@@ -165,9 +171,9 @@ export function AccountEditor({user,busy,onSave,onLogout}){
       <b>{user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号'}</b>
     </div>
     {forced ? <p className="account-tip">管理员已重置你的密码。请在临时密码签发后 24 小时内设置新密码，再进入工作台。</p>
-      : <div className="account-modes" role="group" aria-label="账号设置">
-          <button type="button" disabled={busy} aria-pressed={!password} onClick={()=>select(false)}><Icon name="user" size={17}/>个人资料</button>
-          <button type="button" disabled={busy} aria-pressed={password} onClick={()=>select(true)}><Icon name="lock" size={16}/>修改密码</button>
+      : <div className="account-modes" role="tablist" aria-label="账号设置">
+          <button type="button" role="tab" disabled={busy} aria-selected={!password} onClick={()=>select(false)}><Icon name="user" size={17}/>个人资料</button>
+          <button type="button" role="tab" disabled={busy} aria-selected={password} onClick={()=>select(true)}><Icon name="lock" size={16}/>修改密码</button>
         </div>}
     <form onSubmit={submit} aria-busy={busy} onInput={()=>{if(error)setError('');}}>
       <fieldset disabled={busy}>

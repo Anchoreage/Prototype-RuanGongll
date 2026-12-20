@@ -6,6 +6,13 @@
 .teach-drawer-content { background:var(--surface); min-height:100%; display:grid; grid-template-columns:minmax(0,1fr); padding:0 24px 32px; align-content:start; gap:18px; overflow-wrap:anywhere; }
 .teach-drawer-content>.case-bar:first-child { display:flex; align-items:center; justify-content:space-between; padding:16px 0; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--surface); z-index:2; }
 .teach-drawer-content>.case-bar:first-child .button { padding:8px; border-color:var(--border); }
+.teach-drawer-actions {
+  position:sticky; bottom:0; z-index:2;
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  padding:14px 0 24px; margin:0 0 -32px;
+  justify-content:flex-end;
+}
 .teach-drawer-content h3 { font-size:16px; font-family:var(--ui-font); }
 body:has(.teach-drawer[open]) { overflow:hidden; }
 @media(max-width:520px) {
@@ -18,6 +25,19 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .teaching-space :is(.case-detail,.case-box,.teaching-editor) { min-width:0; grid-template-columns:minmax(0,1fr); }
 .teaching-space .case-detail { gap:18px; }
 .teaching-space .case-box { padding:20px; gap:16px; border:1px solid var(--border); border-radius:min(8px,var(--radius)); background:var(--surface); }
+.case-ui.teaching-space .case-columns { align-items:stretch; }
+.case-ui.teaching-space .case-columns > .teaching-picks { height:100%; display:flex; flex-direction:column; }
+.case-ui.teaching-space .case-columns > .teaching-picks > .teach-pick-list { flex:1; }
+.teaching-space .version-editor { --graph-editor-height:clamp(420px,calc(100dvh - 300px),680px); }
+.teaching-space .teach-sticky-actions {
+  position:sticky; bottom:calc(-1 * var(--gutter, 22px)); z-index:3;
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  padding:12px 20px 14px; margin:0 -20px -20px;
+  border-radius:0 0 min(8px,var(--radius)) min(8px,var(--radius));
+  box-shadow:0 -4px 12px -6px rgb(15 23 42 / .1);
+  justify-content:flex-end;
+}
 .teaching-space h2 { color:var(--ink); }
 .teaching-space .teach-detail-title h1 { margin:0; font-size:clamp(18px,1.6vw,23px); line-height:1.45; overflow-wrap:anywhere; }
 .teach-save-status { color:var(--success); font-size:13px; font-weight:600; }

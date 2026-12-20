@@ -81,7 +81,7 @@ function AttemptEditor({record,busy,save,actorId}) {
         <VersionEditor actorId={actorId} item={{...standard,text}} version={version} setVersion={setVersion} busy={busy}/>
       </>}
       {error && <p className="case-error" role="alert">{error}</p>}
-      {!editing && <div className="case-actions"><button className="button" onClick={()=>persist(phase)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存作业草稿</button>
+      {!editing && <div className="case-actions teach-sticky-actions"><button className="button" onClick={()=>persist(phase)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存作业草稿</button>
         {phase==='cut' ? <button className="button primary" disabled={!version.props.length} onClick={()=>persist('annotate')}>完成切割，开始标注</button> :
         <><button className="button" onClick={()=>persist('cut')}>返回修改切割</button>
           <button className="button primary" onClick={()=>persist('annotate',true)}>提交作业并查看反馈</button></>}
@@ -172,7 +172,7 @@ function TaskList({title,items,onOpen}) {
   </section>;
 }
 
-function TeachingHome({token,onExit,initialMode,initialId,onHome,user:initialUser}) {
+function TeachingHome({token,onExit,initialMode,initialId,onHome,onManage,user:initialUser}) {
   const [user,setUser]=useState(initialUser);
   const [standards,setStandards]=useState([]);
   const [manage,setManage]=useState(initialMode==='manage' && !initialId);
@@ -206,7 +206,7 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome,user:initialUse
     <div className="page-heading"><h1>教学任务</h1>
       <div className="case-actions">
         <button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button>
-        {user?.canCreate && standards.length>0 && <button className="button primary" onClick={()=>setManage(true)}><Icon name="book"/>管理教学样例</button>}
+        {user?.canCreate && standards.length>0 && <button className="button primary" onClick={()=>onManage?onManage():setManage(true)}><Icon name="book"/>管理教学样例</button>}
       </div>
     </div>
     {error && <p className="case-error" role="alert">{error}</p>}
@@ -217,7 +217,7 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome,user:initialUse
         ? <p>从内置案例或本地文书建立样例，核校并发布标准答案后，即可在“任务分派与进度”中选择学生。</p>
         : <p>教师分派的作业和公开任务都会出现在这里。等待分派时，可以先用示例熟悉切割与标注。</p>}
       <div className="case-actions">
-        {user.canCreate && <button className="button primary" onClick={()=>setManage(true)}><Icon name="book"/>管理教学样例</button>}
+        {user.canCreate && <button className="button primary" onClick={()=>onManage?onManage():setManage(true)}><Icon name="book"/>管理教学样例</button>}
         <a href="#work" className={'button'+(user.canCreate?'':' primary')}>去独立练习<Icon name="arrow" size={16}/></a>
       </div>
     </section>}
@@ -241,8 +241,8 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome,user:initialUse
   </>;
 }
 
-export default function TeachingWorkspace({user,token,onExit,initialId,initialMode,onHome}) {
+export default function TeachingWorkspace({user,token,onExit,initialId,initialMode,onHome,onManage}) {
   return <div className="case-ui teaching-space">
-    <TeachingHome user={user} key={JSON.stringify([token,initialMode,initialId])} token={token} onExit={onExit} initialMode={initialMode} initialId={initialId} onHome={onHome}/>
+    <TeachingHome user={user} key={JSON.stringify([token,initialMode,initialId])} token={token} onExit={onExit} initialMode={initialMode} initialId={initialId} onHome={onHome} onManage={onManage}/>
   </div>;
 }

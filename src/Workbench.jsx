@@ -1,6 +1,7 @@
 import React,{useState,useRef,useEffect} from 'react';
-import {caseForAttempt,SUBTYPES,numbering,validateRelations,isPropositionLabel} from './data';
+import {caseForAttempt,SUBTYPES,numbering,validateRelations,isPropositionLabel,tagDescription} from './data';
 import Icon from './Icon';
+import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
 import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
 import GraphEditor from './GraphEditor';
@@ -117,6 +118,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const labelDisabled=locked||!selection;
   const [active,setActive]=useState(null);
   const [label,setLabel]=useState('SF');
+  const [guideOpen,setGuideOpen]=useState(false);
   const [relationFocus,setRelationFocus]=useState(null);
   const [tab,setTab]=useState('proposition');
   const [error,setError]=useState('');
@@ -284,7 +286,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     <header className="practice-head">
       <h1 title={title}>{title}</h1>
       <div className="practice-actions">
-        <button className="button" aria-label={training?'阅读标注指南':'查看指南'} onClick={onGuide}>
+        <button className="button" aria-label={training?'阅读标注指南':'查看指南'} aria-haspopup="dialog" onClick={()=>setGuideOpen(true)}>
           <Icon name="book"/>指南 {guide.version}
         </button>
         {!training && <>
@@ -383,5 +385,25 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         </footer>
       </div>
     </div>}
+    {guideOpen && <Drawer title={'标注指南 · '+guide.version} onClose={()=>setGuideOpen(false)}>
+      <div className="case-ui case-detail">
+        <div>
+          <h3>{guide.name}</h3>
+          <p className="case-hint">版本 {guide.version} · 来源 {guide.sourceName||'内置课程指南'}</p>
+        </div>
+        <dl className="case-meta">
+          {[...guide.tags,...(guide.subtypes||[]),...guide.relations].map((t,i)=><React.Fragment key={i}>
+            <dt data-label-base={labelBase(t.code,guide)}>{t.code}</dt>
+            <dd><strong>{t.name}</strong>{t.parent?' · 上级 '+t.parent:t.base?' · 基础关系 '+t.base:''}
+              {t.description && <div>{tagDescription(t)}</div>}
+              {t.example && <small>示例：{t.example}</small>}</dd>
+          </React.Fragment>)}
+        </dl>
+      </div>
+      <div className="case-ui case-actions teach-drawer-actions">
+        <button type="button" className="button" onClick={()=>{setGuideOpen(false);onGuide();}}>打开完整指南页<Icon name="arrow" size={16}/></button>
+        <button type="button" className="button primary" onClick={()=>setGuideOpen(false)}>继续练习</button>
+      </div>
+    </Drawer>}
   </div>;
 }

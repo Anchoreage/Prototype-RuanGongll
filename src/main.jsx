@@ -230,12 +230,12 @@ function App(){
           <button className="plain-action" aria-label="切换导航" title="切换导航"
             aria-expanded={mobile?dialog==='menu':!collapsed}
             onClick={()=>mobile?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
-          <div className="studio-crumb"><span>研习空间 / </span>{titles[page]}</div>
+          <div className="studio-crumb"><span>研习空间 / </span>{titles[page]}{page==='teaching'&&subpage==='manage'&&<span> / 教学管理</span>}</div>
           {lecture}
         </>}
         <ThemeToggle/>
-        {!entry && <button className="plain-action studio-person" aria-label={user?.displayName||user?.username||'登录工作台'} onClick={profile}>
-          <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'登录工作台'}</span><Icon name="chevron" size={15}/>
+        {!entry && <button className="plain-action studio-person" aria-haspopup="dialog" aria-label={user?.displayName||user?.username||'登录工作台'} onClick={profile}>
+          <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'登录工作台'}</span>
         </button>}
       </header>
       <main ref={mainRef}><NavigationGuard value={guard}>
@@ -246,7 +246,7 @@ function App(){
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
-          : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null}/>
+          : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={()=>go('teaching/manage')}/>
           : <CaseWorkspace key={token} token={token} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {(page==='guide'||page==='review') && <div className="practice-bar">
@@ -254,7 +254,7 @@ function App(){
           <select aria-label="演示角色" value={role} onChange={e=>{if(canLeave(guard))setRole(e.target.value);}}>
             <option value="student">学生</option><option value="teacher">教师 / 裁定者</option>
           </select>
-          {page==='guide' && user?.canCreate && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
+          {page==='guide' && user?.canCreate && role==='teacher' && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
         </div>}
         {local && storageError && <p className="error" role="alert">当前浏览器无法保存草稿，请导出标注备份。</p>}
         {page==='work' && <Workbench actorId={user?.id||'guest'} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
@@ -272,7 +272,7 @@ function App(){
     {entry && lectureRoute && lecture}
     {loginOpen && !token && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin}
       split={split} closing={closing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
-    {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy} tools={<ThemeToggle/>}
+    {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>
       <p>将清空本次标注，使用当前指南开启新的独立练习。需要保留结果时，请先导出标注。</p>

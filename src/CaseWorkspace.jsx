@@ -154,7 +154,8 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     <button className="button primary" disabled={busy} onClick={()=>{setNotice('');setCreate('single');}}><Icon name="plus"/>创建案件</button>
   </div>;
   function list(){
-    if(page==='quality')return <QualityReport token={token} onExit={onExit} onBack={()=>go('cases')}/>;
+    if(page==='quality')return <QualityReport token={token} onExit={onExit}
+      onBack={origin && ['cases','todo','adjudication'].includes(origin)?()=>go(origin):undefined}/>;
     if(page==='guides')return user.canCreate?<GuideLibrary token={token} onExpired={onExit}
       backLabel={origin==='guide'?'返回标注指南':'返回案件列表'}
       onBack={()=>go(origin==='guide'?'guide':'cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
@@ -189,7 +190,10 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     if(overview)return <Overview {...{cases,standards,user,go,createButtons,busy,queue}} onOpen={open}/>;
     return <div className="dashboard">
       <div className="case-bar"><h1>{names[page]}</h1>
-        {pending ? <button className="button" disabled={busy} onClick={()=>load('refresh')}><Icon name="refresh"/>刷新列表</button> : createButtons}
+        <div className="case-actions">
+          <button className="button" disabled={busy} onClick={()=>{setNotice('');load('refresh');}}><Icon name="refresh"/>刷新列表</button>
+          {!pending && createButtons}
+        </div>
       </div>
       <section className="panel case-box directory">
         <div className="case-queue">
@@ -222,9 +226,8 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
         <div className="case-bar">
           <span className="case-hint">共 {info.total} 件{pending?' · 按分派顺序处理待办':''}</span>
           <div className="case-actions">
-            {!pending && <button className="button" onClick={()=>{setNotice('');load('refresh');}} disabled={busy}><Icon name="refresh"/>刷新列表</button>}
             {review && <button className="button" onClick={()=>go('review')}>裁定练习（本机示例）</button>}
-            <button className="button" onClick={()=>go('quality')}>一致性与分歧</button>
+            <button className="button" onClick={()=>go('quality',{from:page})}>一致性与分歧</button>
             {user.canCreate && !pending && <button className="button" onClick={()=>go('guides',{from:'cases'})}>管理案件指南</button>}
           </div>
         </div>
