@@ -133,7 +133,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(q.locator('.version-relations'),'移除关系').last().click();
   await button(q,'收起原文栏').click();
   await button(q,'收起要素与关系栏').click();
-  await button(q,'课堂讲解').click();
+  await button(q,'演示此图').click();
   const stage=q.locator('dialog.lesson');
   await button(stage,'图节点 r9').waitFor();
   assert.equal(await stage.locator('[data-graph-node]').count(),22);

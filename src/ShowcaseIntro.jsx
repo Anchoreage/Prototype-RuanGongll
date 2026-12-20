@@ -5,16 +5,16 @@ import ArgumentField from './ArgumentField';
 import Icon from './Icon';
 import './showcaseIntro.css';
 
-export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,gathering}){
+export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,gathering,departing}){
   const slot=useRef(null);
   const {theme}=useTheme();
   useDockActions(slot,theme==='legaltech');
   return <section className="lt-hero" aria-labelledby="showcase-title">
-    <ArgumentField gathering={gathering}/>
+    <ArgumentField {...{gathering,departing}}/>
     <div className="lt-hero-copy">
       <span className="lt-eyebrow" aria-hidden="true"><Icon name="scale" size={32}/></span>
       <h1 id="showcase-title">法律论证标注系统</h1>
-      <p className="lt-hero-sub">面向裁判文书的命题切割、语义标注与双人协作论证图平台</p>
+      <p className="lt-hero-sub"><span>面向裁判文书的命题切割、</span><span>语义标注与双人协作论证图平台</span></p>
       <div className="lt-action-slot" ref={slot}>
         <div className="lt-hero-actions">
           <button type="button" className="button guest-practice" title="进入免登录独立练习" onClick={onPractice}>

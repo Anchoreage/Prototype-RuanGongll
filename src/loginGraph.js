@@ -15,6 +15,7 @@ const layout=[
 ];
 const links=[[0,2],[1,2],[2,3],[3,4],[4,5]];
 const halfHeight=17;
+export const GRAPH_HANDOFF=1/6;
 const clamp=x=>Math.min(1,Math.max(0,x));
 const mix=(from,to,t)=>from+(to-from)*t;
 
@@ -60,43 +61,58 @@ function wire(ctx,from,to,light,progress){
   }
 }
 
+function clearBehind(ctx,x,y,width,height,opacity){
+  ctx.save();
+  ctx.globalAlpha=opacity;
+  ctx.translate(x,y);
+  ctx.scale(width,height);
+  const wash=ctx.createRadialGradient(0,0,.56,0,0,1);
+  wash.addColorStop(0,'#fff');
+  wash.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=wash;
+  ctx.fillRect(-1,-1,2,2);
+  ctx.restore();
+}
+
 export function drawLoginGraph(ctx,nodes,frame){
-  const {x,y,scale,progress,elapsed}=frame;
+  const {x,y,scale,progress,elapsed,retreat=0}=frame;
+  if(retreat>=1)return;
+  // Retrace the explanation from the conclusion back to the two premises.
+  const steps=nodes.at(-1).arrival+1;
+  const remaining=steps*(1-retreat);
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(scale,scale);
-  // Wash out both the scattered symbols and the fine grid behind the figure.
-  ctx.save();
-  ctx.globalAlpha=progress;
-  ctx.translate(0,8);
-  ctx.scale(1,1.12);
-  const wash=ctx.createRadialGradient(0,0,110,0,0,274);
-  wash.addColorStop(0,'#fff');
-  wash.addColorStop(.44,'rgba(255,255,255,.96)');
-  wash.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle=wash;
-  ctx.fillRect(-274,-274,548,548);
-  ctx.restore();
+  // Protect the upper fork and the stem without hiding the whole circle field.
+  clearBehind(ctx,0,-100,210,104,progress*(1-retreat));
+  clearBehind(ctx,0,45,112,214,progress*(1-retreat));
   const gatheredAt=.96;
-  const gather=clamp(progress/gatheredAt);
+  const gather=clamp((progress-GRAPH_HANDOFF)/(gatheredAt-GRAPH_HANDOFF));
   for(const node of nodes){
     const p=node.source;
-    node.px=mix(p?(p.px-x)/scale:node.x*1.6,node.x,gather);
-    node.py=mix(p?(p.py-y)/scale:node.y*1.6,node.y,gather);
+    node.px=p?mix((p.px-x)/scale,node.x,gather):node.x;
+    node.py=p?mix((p.py-y)/scale,node.y,gather):node.y;
   }
   ctx.lineCap='round';
   ctx.lineJoin='round';
   const lines=clamp((progress-gatheredAt)/(1-gatheredAt));
   const pulse=(elapsed-1000)/380;
   ctx.globalAlpha=lines;
-  if(lines>0)for(const [i,j] of links)wire(ctx,nodes[i],nodes[j],pulse-nodes[i].arrival,lines);
+  if(lines>0)for(const [i,j] of links){
+    const length=lines*clamp(remaining-nodes[i].arrival-.5);
+    if(length>0)wire(ctx,nodes[i],nodes[j],length===1?pulse-nodes[i].arrival:0,length);
+  }
   for(const node of nodes){
     const {key,px,py}=node;
+    const visible=clamp(remaining-node.arrival);
+    if(!visible)continue;
     const final=node===nodes.at(-1);
     ctx.save();
-    ctx.globalAlpha=clamp(progress*2);
+    // Only the circles travel in from the background. Proposition labels
+    // appear in place when the diagram is ready to connect.
+    ctx.globalAlpha=visible*(node.source?clamp(progress/GRAPH_HANDOFF):clamp((gather-.68)/.32));
     ctx.translate(px,py);
-    const size=.46+.54*progress;
+    const size=(.46+.54*progress)*visible;
     ctx.scale(size,size);
     ctx.beginPath();
     if(key.startsWith('P')){
@@ -128,8 +144,9 @@ export function drawLoginGraph(ctx,nodes,frame){
     }
     ctx.restore();
   }
-  const caption=clamp((elapsed-2500)/420)*clamp((5450-elapsed)/850);
+  const caption=clamp((elapsed-2500)/420)*clamp((5450-elapsed)/850)*clamp(1-steps*retreat);
   if(caption>0){
+    clearBehind(ctx,0,179,150,30,caption*progress);
     ctx.globalAlpha=caption*progress;
     ctx.font='500 12px "Workspace Mono",monospace';
     ctx.fillStyle='#526e9a';

@@ -165,6 +165,49 @@ async function checkCarousel(p){
   await p.mouse.wheel(-180,0);
   await verify('互动试标');
 }
+async function checkModernGestures(p){
+  const stage=p.locator('.lt-stage-panel');
+  assert.equal(await stage.getAttribute('data-playing'),'false');
+  async function checkEdges(){
+    assert.ok(await stage.evaluate(el=>{
+      const front=el.querySelector('.lt-slide:not([inert])').getBoundingClientRect();
+      const apps=[...el.querySelectorAll('.lt-slide[inert] > .lt-app')];
+      const back=apps.map(app=>app.getBoundingClientRect());
+      return back.some(r=>r.left<front.left && r.right>front.left) &&
+        back.some(r=>r.right>front.right && r.left<front.right) && back.every(r=>r.height<front.height) &&
+        apps.every(app=>{
+          const opacity=getComputedStyle(app).opacity*getComputedStyle(app.parentElement).opacity;
+          return opacity>0 && opacity<1 && getComputedStyle(app).visibility==='visible' &&
+            app.querySelector('.lt-window-title')?.textContent.trim();
+        });
+    }),'左右两侧应露出缩小、淡化后的原窗口内容');
+  }
+  await checkEdges();
+
+  // Use deterministic event times so a slow test runner cannot turn an
+  // inertial tail into a separate swipe. Autoplay stays off throughout.
+  const wheel=async samples=>stage.evaluate((el,samples)=>{
+    for(const [timeStamp,deltaX] of samples){
+      const event=new WheelEvent('wheel',{deltaX,bubbles:true,cancelable:true});
+      Object.defineProperty(event,'timeStamp',{value:timeStamp});
+      el.dispatchEvent(event);
+    }
+  },samples);
+  await wheel([[1000,19],[1040,15],[1080,9],[1120,4]]);
+  await checkSlide(p,'四类命题示例');
+  await checkEdges();
+  await wheel([[1140,21]]);
+  await checkSlide(p,'七步协作流程');
+  await wheel([[1150,-18]]);
+  await checkSlide(p,'四类命题示例');
+  const bar=await stage.locator('.lt-slide:not([inert]) .lt-window-bar').boundingBox();
+  const x=bar.x+bar.width/2,y=bar.y+bar.height/2;
+  await p.mouse.move(x,y);
+  await p.mouse.down();
+  await p.mouse.move(x+46,y+5,{steps:5});
+  await p.mouse.up();
+  await checkSlide(p,'互动试标');
+}
 async function checkAutoplay(pageFor,reducedMotion){
   const p=await pageFor(null,'overview');
   await p.emulateMedia({reducedMotion});
@@ -186,6 +229,10 @@ async function checkAutoplay(pageFor,reducedMotion){
     await after(3000,'四类命题示例');
     await button(p,'下一张').click();
     await checkSlide(p,'七步协作流程');
+    // Hovering the controls pauses the deck, even with autoplay enabled.
+    assert.equal(await playing.count(),0);
+    await p.mouse.move(0,0);
+    await playing.waitFor();
     await after(4999,'七步协作流程');
     await after(1,'互动试标');
     await button(p,'暂停自动播放').click();
@@ -193,6 +240,8 @@ async function checkAutoplay(pageFor,reducedMotion){
   await button(p,'开始自动播放').waitFor();
   await after(20000,'互动试标');
   await button(p,'开始自动播放').click();
+  // The icon under the pointer is replaced when play changes to pause.
+  await p.mouse.move(0,0,{steps:5});
   await playing.waitFor();
   await after(5000,'四类命题示例');
   await p.close();
@@ -228,6 +277,19 @@ async function checkSplitLogin(pageFor){
       return Math.abs(r.left-innerWidth*.55)<1 && r.top>=16 && r.top<=24 && radius>=20 &&
         Math.abs(innerWidth-r.right-r.top)<1 && Math.abs(innerHeight-r.bottom-r.top)<1;
     }),'桌面悬浮面板三侧等距，手机使用全屏，表单居中');
+    assert.ok(await d.evaluate(el=>{
+      const surface=el.querySelector('.login-surface').getBoundingClientRect();
+      const form=el.querySelector('.case-auth').getBoundingClientRect();
+      const stacks=el.querySelectorAll('.login-lines');
+      return stacks.length===2 && [...stacks].every((stack,index)=>{
+        const lines=[...stack.children].map(line=>line.getBoundingClientRect());
+        if(lines.length!==8)return false;
+        const inset=index?surface.bottom-lines[0].bottom:lines[0].top-surface.top;
+        return Math.abs(inset-16)<1 && Math.abs(lines.at(-1).width-form.width)<1 &&
+          lines.every((line,i)=>line.height>0 && (index?line.top>form.bottom:line.bottom<form.top) &&
+            (!i || line.width<lines[i-1].width));
+      });
+    }),'上下各八条白线应从距卡片边缘 16px 处逐渐缩至表单宽度，且不遮挡控件');
     assert.equal(await d.locator('.theme-picker').count(),0);
     assert.equal(await p.locator('.studio-bar .theme-picker').evaluate(el=>getComputedStyle(el).opacity),'0');
     return d;
@@ -262,6 +324,7 @@ async function checkSplitLogin(pageFor){
     assert.equal(await field(d,'密码').getAttribute('type'),'text');
     await button(d,'注册新账号').click();
     assert.equal(await field(d,'密码').getAttribute('type'),'password');
+    await button(d,'退出登录').waitFor();
     await button(d,'使用已有账号').click();
     await closeLogin(p);
     assert.equal(await main.evaluate(el=>el.scrollTop),top,'关闭后应留在第二屏原位置');
@@ -272,10 +335,31 @@ async function checkSplitLogin(pageFor){
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   await p.close();
 }
+async function checkLoginArrival(pageFor,actor){
+  const p=await pageFor(null,'overview');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const dialog=await openLogin(p);
+  await field(dialog,'用户名').fill(actor.username);
+  await button(dialog,'登录').click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await p.locator('.login-arriving').count(),0);
+  await field(dialog,'密码').fill(actor.password);
+  await button(dialog,'登录').click();
+  await p.locator('.login-arriving .login-split').waitFor();
+  await p.keyboard.press('Escape');
+  const welcome=p.locator('.login-welcome');
+  await welcome.waitFor();
+  assert.equal(await welcome.textContent(),'欢迎，管理员 '+actor.username);
+  await p.locator('.studio-rail').waitFor();
+  await welcome.waitFor({state:'detached'});
+  await button(p,actor.username).waitFor();
+  await p.close();
+}
 async function checkSandbox(p,key){
   await explore(p);
   const stage=p.locator('.lt-stage-panel');
   await checkCarousel(p);
+  if(key==='legaltech')await checkModernGestures(p);
   const panel=p.getByRole('group',{name:'裁判理由试标'});
   const json=async()=>JSON.parse(await panel.locator('pre').innerText());
   const prose=panel.locator('.lt-statute-prose');
@@ -379,6 +463,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await checkAutoplay(pageFor,'reduce');
   const teacher=await account('陈老师'),writer=await account('课堂标注示例用户');
   await checkSplitLogin(pageFor);
+  await checkLoginArrival(pageFor,teacher);
   let {case:item}=await api('/cases',teacher,{
     title:example.title+'（关系标注中）',type:'普通裁判文书',text:example.text,
     reviewerId:teacher.id,annotatorIds:[writer.id]
@@ -447,6 +532,12 @@ await runBrowserCheck(async({api,pageFor,account})=>{
         const group=copy.getBoundingClientRect(),hero=copy.parentElement.getBoundingClientRect();
         return Math.abs(group.top+group.height/2-hero.top-hero.height*.4)<1;
       }),name+' '+width+'px 主屏标题和按钮整体应位于可用高度的 40% 处');
+      if(key==='legaltech')assert.ok(await visitor.locator('.lt-hero-sub').evaluate(el=>{
+        const top=el.previousElementSibling.getBoundingClientRect().bottom;
+        const sub=el.getBoundingClientRect();
+        const bottom=el.nextElementSibling.getBoundingClientRect().top;
+        return sub.top>top && Math.abs(sub.top-top-2*(bottom-sub.bottom))<1;
+      }),width+'px 副标题到标题及按钮的间距应为 2:1');
       assert.ok(await visitor.locator('#showcase-title').evaluate(async title=>{
         await document.fonts.ready;
         const style=getComputedStyle(title);
@@ -612,7 +703,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   }
   const teacherPage=await pageFor(teacher,'overview');
   await button(teacherPage,'标注指南').click();
-  await teacherPage.locator('.guide-grid').waitFor();
+  await teacherPage.locator('.guide-grid:not(.guide-grid-aux)').waitFor();
   assert.equal(await field(teacherPage,'演示角色').inputValue(),'teacher');
   const upload=teacherPage.locator('.import-area input');
   await upload.setInputFiles({name:'导入预览.txt',mimeType:'text/plain',buffer:Buffer.from('待核对指南')});

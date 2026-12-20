@@ -75,10 +75,18 @@ html[data-theme="legaltech"] .lt-hero {
   --field-accent:#1f4494;
 }
 html[data-theme="legaltech"] .lt-hero .argument-field {
+  background:#fff;
   position:fixed;top:var(--entry-height);height:calc(100% - var(--entry-height));z-index:0;
 }
 html[data-theme="legaltech"] .lt-trial-grid { position:relative;z-index:1 }
 html[data-theme="legaltech"] .lt-hero-copy { position:relative;animation:none }
+html[data-theme="legaltech"] .lt-hero-copy h1 { margin-bottom:0 }
+html[data-theme="legaltech"] .lt-hero-sub {
+  --subtitle-gap:clamp(9px,1.8vh,14px);
+  margin:calc(2 * var(--subtitle-gap)) auto var(--subtitle-gap);
+  font-size:clamp(13px,1.05vw,14px);letter-spacing:.12em;
+}
+html[data-theme="legaltech"] .lt-hero-sub span { display:inline-block }
 html[data-theme="legaltech"] .is-showcase .studio-bar { z-index:auto }
 .lt-hero-actions[data-dock] {
   position:fixed;top:0;left:0;z-index:10;gap:calc(16px - var(--dock) * 8px);
@@ -116,7 +124,7 @@ html[data-theme="avantgarde"] .lt-hero-actions .entry-login {
   .is-showcase .studio-bar .theme-menu { animation:lt-menu-reveal .14s ease-out }
   @keyframes lt-menu-reveal { from { opacity:0 } }
   .lt-hero-copy { animation:lt-fade-up .4s cubic-bezier(.22,1,.36,1) both }
-  html[data-theme="legaltech"] .lt-hero-copy :is(h1,.lt-eyebrow),html[data-theme="legaltech"] .lt-hero-actions .button {
+  html[data-theme="legaltech"] .lt-hero-copy :is(h1,.lt-eyebrow,.lt-hero-sub),html[data-theme="legaltech"] .lt-hero-actions .button {
     animation:lt-fade-up .4s cubic-bezier(.22,1,.36,1) backwards;
   }
   .lt-hero .explore svg { animation:explore-hint 2.8s ease-in-out infinite }

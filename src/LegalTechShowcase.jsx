@@ -403,14 +403,14 @@ function ShowcaseDeck({stage,paused}){
   </section>;
 }
 
-export default function LegalTechShowcase({onPractice,onLogin,loginButton,paused,gathering}){
+export default function LegalTechShowcase({onPractice,onLogin,loginButton,paused,gathering,departing}){
   const stage=useRef(null);
   function explore(){
     stage.current.focus({preventScroll:true});
     stage.current.closest('section').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   return <div className="case-ui lt-showcase">
-    <ShowcaseIntro {...{onLogin,onPractice,loginButton,gathering}} onExplore={explore}/>
+    <ShowcaseIntro {...{onLogin,onPractice,loginButton,gathering,departing}} onExplore={explore}/>
     <ShowcaseDeck stage={stage} paused={paused}/>
   </div>;
 }

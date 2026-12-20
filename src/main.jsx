@@ -6,7 +6,7 @@ import Icon from './Icon';
 import Dialog from './Dialog';
 import {NavigationGuard,canLeave} from './SharedUI';
 import CaseWorkspace from './CaseWorkspace';
-import {AccountEditor,LoginDialog,useCaseSession} from './CaseAccount';
+import {AccountEditor,accountIdentity,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
 import {useHashRoute} from './useHashRoute';
@@ -75,6 +75,7 @@ function App(){
   const workspace=useWorkspace();
   const {state,change,replace,storageError}=workspace;
   const [token,session,isCurrentSession]=useCaseSession();
+  const [arrival,setArrival]=useState(null);
   const [user,setUser]=useState(null);
   const [accountBusy,setAccountBusy]=useState(false);
   const [accountError,setAccountError]=useState('');
@@ -130,7 +131,7 @@ function App(){
     return ()=>ctrl.abort();
   },[token,retry]);
   function exit(){
-    session('');setUser(null);setDialog(null);setAccountError('');
+    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);
   }
   async function logout(){
     if(!canLeave(guard))return;
@@ -185,14 +186,30 @@ function App(){
   const notice=toast?.hash===location.hash?toast.message:'';
   const pageNotice=page==='feedback'||page==='review';
   const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
-  const entry=!local&&!token;
   const {theme}=useTheme();
+  // Start reading /me immediately, but keep the live graph until it has unwound.
+  const arriving=arrival?.route===route && theme==='legaltech';
+  const departing=arriving && !arrival.welcome;
+  const welcoming=arriving && arrival.welcome;
+  const showRail=local || Boolean(token);
+  const entry=!showRail || departing;
+  useEffect(()=>{
+    if(!arrival)return;
+    const motion=matchMedia('(prefers-reduced-motion: reduce)');
+    const finish=()=>setArrival(null);
+    const next=departing?()=>setArrival({...arrival,welcome:true}):finish;
+    // On phones the full-screen card has no visible graph to dismiss.
+    const delay=departing?(matchMedia('(max-width:800px)').matches?360:830):1230;
+    const id=setTimeout(next,arriving?delay:0);
+    motion.addEventListener('change',finish);
+    return ()=>{clearTimeout(id);motion.removeEventListener('change',finish);};
+  },[arrival,arriving,departing]);
   const loginButton=useRef(null);
   const dismissLogin=useCallback(()=>setDialog(null),[]);
-  const loginOpen=dialog==='login' || dialog==='closingLogin';
+  const loginOpen=departing || (!token && (dialog==='login' || dialog==='closingLogin'));
   const split=entry && theme==='legaltech' && loginOpen;
   const closing=dialog==='closingLogin';
-  const loginClass=split?(closing?' login-leaving':' login-active'):'';
+  const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(arriving?' login-arriving':'');
   const lectureRoute=page==='overview' && (subpage==='lecture'||subpage==='course');
   const lecture=<LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} showTrigger={!entry} course={subpage==='course'} token={user?token:null}
     onOpen={page==='overview'?()=>go('overview/lecture'):undefined}
@@ -205,7 +222,10 @@ function App(){
   function openLogin(){
     if(canLeave(guard))setDialog('login');
   }
-  function loggedIn(value){
+  function loggedIn({token:value,user:identity}){
+    if(split && !identity.mustChangePassword && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      setArrival({user:identity,route:page==='overview'?'overview':route,welcome:false});
+    }
     session(value);
     setDialog(null);
     // Keep direct links to a case or assignment. Guests entering from practice
@@ -213,7 +233,7 @@ function App(){
     if(local || page==='overview')go('overview',{replace:!local,confirmed:true});
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
-  const navigation=<Navigation active={active} go={go} user={user} onLogin={openLogin}/>;
+  const navigation=<Navigation active={active} go={go} user={user||arrival?.user} onLogin={openLogin}/>;
   const mode=['draft','submitted','manage'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
@@ -222,10 +242,13 @@ function App(){
       {editor}
     </section>
   </main>;
-  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user?' has-case':'')}>
-    {!entry && <aside className="studio-rail">{navigation}</aside>}
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user && !entry?' has-case':'')}>
+    {showRail && <aside className="studio-rail">{navigation}</aside>}
     <div className="studio-body">
-      <header className="studio-bar">
+      {welcoming && <div className="login-welcome" role="status">
+        <p>欢迎，{accountIdentity(arrival.user)} <strong>{arrival.user.username}</strong></p>
+      </div>}
+      <header className="studio-bar" inert={welcoming}>
         {entry ? <strong className="lt-brand"><Icon name="scale" size={24}/>法律论证标注系统</strong> : <>
           <button className="plain-action" aria-label="切换导航" title="切换导航"
             aria-expanded={mobile?dialog==='menu':!collapsed}
@@ -238,12 +261,12 @@ function App(){
           <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'登录工作台'}</span>
         </button>}
       </header>
-      <main ref={mainRef}><NavigationGuard value={guard}>
+      <main ref={mainRef} inert={welcoming}><NavigationGuard value={guard}>
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (!token ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}
-            loginButton={loginButton} paused={loginOpen} gathering={split && !closing}/>
+        {!local && (entry ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}
+            loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
           : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={()=>go('teaching/manage')}/>
@@ -270,8 +293,8 @@ function App(){
     {notice && !pageNotice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
     {entry && lectureRoute && lecture}
-    {loginOpen && !token && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin}
-      split={split} closing={closing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
+    {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin}
+      split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>

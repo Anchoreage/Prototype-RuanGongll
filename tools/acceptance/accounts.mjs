@@ -29,10 +29,11 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   execFileSync(process.execPath,['tools/demo-account.mjs'],{cwd:root,env:{...process.env,CASE_DATA_DIR:data}});
   assert.equal((await api('/status')).demo,true);
   const admin=await pageFor(null,'overview');
-  await openLogin(admin);
+  const adminLogin=await openLogin(admin);
   await button(admin,'登录演示账号').waitFor();
   await check(admin,'演示账号登录');
   await button(admin,'登录演示账号').click();
+  await button(adminLogin,'登录').click();
   await button(admin,'人员与权限').click();
   await admin.getByText('受保护',{exact:true}).waitFor();
   for(const [index,theme] of ['经典原版','现代法科','法理蓝图','先锋法理'].entries()){
@@ -57,7 +58,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await p.reload();
     await button(p,display).click();
     assert.equal(await field(dialog,'班级或单位').inputValue(),'软件工程二班');
-    await button(dialog,'修改密码').click();
+    await dialog.getByRole('tab',{name:'修改密码'}).click();
     await check(p,theme+'修改密码');
     const passwordRequests=[];
     const trackPassword=r=>{if(r.url().endsWith('/api/me/password'))passwordRequests.push(r.method());};

@@ -8,13 +8,25 @@ import './splitLogin.css';
 const SESSION = 'case-account-session';
 const DEMO = {username:'admin',password:'123456'};
 
-export function LoginDialog({onSession,onClose,teaching=false,split,closing,trigger,onClosing}) {
+export function accountIdentity(user){
+  return user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号';
+}
+
+function LoginLines(){
+  return <div className="login-lines" aria-hidden="true">
+    {Array.from({length:8},(_,step)=><i key={step} style={{'--step':step}}/>)}
+  </div>;
+}
+
+export function LoginDialog({onSession,onClose,teaching=false,split,closing,departing,trigger,onClosing}) {
   const [signup,setSignup] = useState(false);
   const [status,setStatus] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const authRequest=useRef(null);
   const username=useRef(null);
+  const password=useRef(null);
+  const submitButton=useRef(null);
   const surface=useRef(null);
   const [reveal,setReveal]=useState(false);
   useLayoutEffect(()=>{username.current.focus({preventScroll:true});},[]);
@@ -51,30 +63,35 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
       authRequest.current?.abort();
     };
   },[]);
+  function fillDemo(){
+    username.current.value=DEMO.username;
+    password.current.value=DEMO.password;
+    setReveal(false);
+    setError('');
+    submitButton.current.focus();
+  }
   async function submit(credentials) {
-    if(busy || closing)return;
-    if(credentials!==DEMO){
-      const name=String(credentials.username||'').trim();
-      const pass=String(credentials.password||'');
-      if(!name){setError('请输入用户名。');username.current?.focus();return;}
-      if(!pass){setError('请输入密码。');return;}
-      if(signup && pass.length<8){setError('密码至少需要 8 个字符。');return;}
-    }
+    if(busy || closing || departing)return;
+    const name=String(credentials.username||'').trim();
+    const pass=String(credentials.password||'');
+    if(!name){setError('请输入用户名。');username.current?.focus();return;}
+    if(!pass){setError('请输入密码。');return;}
+    if(signup && pass.length<8){setError('密码至少需要 8 个字符。');return;}
     const ctrl=new AbortController();
     authRequest.current=ctrl;
     setBusy(true); setError('');
     try {
       const result = await caseRequest(signup?'/register':'/login',null,'POST',credentials,ctrl.signal);
-      if(!ctrl.signal.aborted)onSession(result.token);
+      if(!ctrl.signal.aborted)onSession(result);
     } catch (e) {
       if(ctrl.signal.aborted)return;
-      if(credentials===DEMO && e.status===401)setStatus({...status,demo:false});
+      if(demo && e.status===401 && name===DEMO.username && pass===DEMO.password)setStatus({...status,demo:false});
       setError(e.message);
     } finally {setBusy(false);}
   }
   const title=signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台';
   function dismiss(){
-    if(closing)return;
+    if(closing || departing)return;
     authRequest.current?.abort();
     if(!split){onClose();return;}
     // Esc may interrupt the opening transition. Collapse from the visible shape.
@@ -82,28 +99,34 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
     onClosing();
   }
   const demo=!signup && status?.demo;
-  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} tools={!split && <ThemeToggle/>}
-    onClose={dismiss} dismissOnBackdrop={!busy}>
+  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} showHeading={!split} tools={<ThemeToggle/>}
+    onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
-    <div className="login-pane">
+    <div className="login-pane" inert={departing}>
+      {split && <LoginLines/>}
       <section className="case-auth" aria-busy={busy}>
         {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
-        {split && <h2>{signup?'创建账号':teaching?'登录教学任务':'欢迎回来'}</h2>}
+        {split && <div className="login-heading">
+          <h2>{signup?'创建账号':teaching?'登录教学任务':'欢迎回来'}</h2>
+          {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
+            <Icon name="projector" size={16}/>登录演示账号
+          </button>}
+        </div>}
         {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
         <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
           <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
           {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} placeholder="选填，用于界面展示" autoComplete="name" /></label>}
           <div className="login-password">
-            <label>密码<input type={split && reveal?'text':'password'} name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':'请输入密码'} autoComplete={signup?'new-password':'current-password'} required /></label>
+            <label>密码<input ref={password} type={split && reveal?'text':'password'} name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':'请输入密码'} autoComplete={signup?'new-password':'current-password'} required /></label>
             {split && <button className="password-eye" type="button" aria-label={reveal?'隐藏密码':'显示密码'} onClick={()=>setReveal(!reveal)}>
               <Icon name={reveal?'eyeOff':'eye'} size={19}/>
             </button>}
           </div>
           {error && <p className="case-error" role="alert">{error}</p>}
           <div className="case-actions">
-            <button className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}{split && <Icon name="arrow" size={17}/>}</button>
+            <button ref={submitButton} className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
             <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setReveal(false);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button>
-            {demo && split && <button type="button" className="button login-demo" onClick={()=>submit(DEMO)} disabled={busy}><Icon name="projector" size={16}/>登录演示账号</button>}
+            {split && <button type="button" className="button" onClick={dismiss}>退出登录</button>}
           </div>
         </form>
         {demo && !split && <aside className="account-demo" aria-label="课堂演示">
@@ -111,6 +134,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
           <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
         </aside>}
       </section>
+      {split && <LoginLines/>}
     </div>
   </Dialog>;
 }
@@ -176,7 +200,7 @@ export function AccountEditor({user,busy,onSave,onLogout}){
     <div className="account-identity">
       <span aria-hidden="true">{Array.from(user.displayName||user.username)[0]}</span>
       <div><strong>{user.displayName}</strong><span>用户名 · {user.username}</span></div>
-      <b>{user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号'}</b>
+      <b>{accountIdentity(user)}</b>
     </div>
     {forced ? <p className="account-tip">管理员已重置你的密码。请在临时密码签发后 24 小时内设置新密码，再进入工作台。</p>
       : <div className="account-modes" role="tablist" aria-label="账号设置">

@@ -39,7 +39,10 @@ export async function openLogin(p){
 export async function closeLogin(p,escape=false){
   const dialog=loginDialog(p);
   if(escape)await p.keyboard.press('Escape');
-  else await button(dialog,'关闭').click();
+  else {
+    const split=await dialog.locator('.login-surface').count();
+    await button(dialog,split?'退出登录':'关闭').click();
+  }
   await dialog.waitFor({state:'hidden'});
   assert.ok(await loginTrigger(p).evaluate(el=>document.activeElement===el),'关闭登录应恢复主屏登录按钮焦点');
 }
@@ -95,7 +98,8 @@ export async function checkEntry(p,mode='login'){
     '交互体验应位于主屏下方');
   const dialog=await openLogin(p);
   const card=dialog.locator('.case-auth');
-  await button(card,mode==='signup'?'注册并登录':'登录').waitFor();
+  const primary=button(card,mode==='signup'?'注册并登录':'登录');
+  await primary.waitFor();
   if(mode==='demo')await button(card,'登录演示账号').waitFor();
   assert.equal(await button(card,'登录演示账号').count(),mode==='demo'?1:0);
   assert.equal(await card.locator('form').count(),1,'登录弹窗只能有一个账号表单');
@@ -115,6 +119,16 @@ export async function checkEntry(p,mode='login'){
   const label=view.theme+' '+mode+' '+view.size;
   assert.equal(view.scrollY,0,label+' 首页应停在顶部');
   assert.deepEqual(view.clipped,[],label+' 弹窗输入框及操作必须在首屏完整可用');
+  if(view.theme==='legaltech'){
+    assert.equal(await button(dialog,'关闭').count(),0,label+' 登录卡片不显示关闭叉号');
+    assert.equal(await primary.locator('svg').count(),0,label+' 提交按钮仅显示文字');
+    const switcher=button(card,mode==='signup'?'使用已有账号':'注册新账号');
+    assert.ok(await switcher.or(button(card,'退出登录')).evaluateAll(items=>{
+      if(items.length!==2)return false;
+      const [left,right]=items.map(item=>item.getBoundingClientRect());
+      return right.left>=left.right && Math.abs(right.top+right.height/2-left.top-left.height/2)<1;
+    }),label+' 退出登录应在注册或切换按钮同一行的右侧');
+  }
 }
 export async function captureEvidence(locator,name) {
   if (!process.env.QA_EVIDENCE_DIR) return;

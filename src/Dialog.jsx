@@ -1,7 +1,7 @@
 import React,{useLayoutEffect,useRef} from 'react';
 import Icon from './Icon';
 
-export default function Dialog({title,children,onClose,drawer=false,busy=false,tools,className='',dismissOnBackdrop=false}) {
+export default function Dialog({title,children,onClose,drawer=false,busy=false,tools,className='',dismissOnBackdrop=false,showHeading=true}) {
   const ref=useRef(null);
   useLayoutEffect(()=>{
     const dialog=ref.current;
@@ -15,8 +15,8 @@ export default function Dialog({title,children,onClose,drawer=false,busy=false,t
   }
   return <dialog ref={ref} className={[(drawer?'navigation-sheet':'dialog'),className].filter(Boolean).join(' ')} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}
     onClick={backdropClick}>
-    <div className="dialog-heading"><h2>{title}</h2>{tools}
+    {showHeading && <div className="dialog-heading"><h2>{title}</h2>{tools}
       <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={onClose}><Icon name="close"/></button>
-    </div>{children}
+    </div>}{children}
   </dialog>;
 }
