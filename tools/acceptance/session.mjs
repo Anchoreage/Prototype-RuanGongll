@@ -109,6 +109,8 @@ export async function checkEntry(p,mode='login'){
   // Measure before interacting. Playwright would otherwise scroll the field into view.
   const view=await dialog.evaluate(async el=>{
     await document.fonts.ready;
+    // The expanding panel clips pointer targets until it reaches the form.
+    await Promise.all(el.querySelector('.login-pane').getAnimations().map(animation=>animation.finished));
     const clipped=[...el.querySelectorAll('input, button')].filter(control=>{
       const r=control.getBoundingClientRect();
       return !r.width || !r.height || r.left<0 || r.top<0 || r.right>innerWidth+1 || r.bottom>innerHeight+1 ||

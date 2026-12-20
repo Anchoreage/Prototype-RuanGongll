@@ -280,16 +280,25 @@ async function checkSplitLogin(pageFor){
     assert.ok(await d.evaluate(el=>{
       const surface=el.querySelector('.login-surface').getBoundingClientRect();
       const form=el.querySelector('.case-auth').getBoundingClientRect();
-      const stacks=el.querySelectorAll('.login-lines');
-      return stacks.length===2 && [...stacks].every((stack,index)=>{
-        const lines=[...stack.children].map(line=>line.getBoundingClientRect());
-        if(lines.length!==8)return false;
+      const stacks=[...el.querySelectorAll('.login-lines')].map(stack=>
+        [...stack.querySelectorAll(':scope > i')].map(line=>line.getBoundingClientRect()));
+      if(stacks.length!==2 || stacks.some(lines=>lines.length!==8))return false;
+      const [lights,steps]=stacks;
+      if(lights.at(-1).bottom-lights[0].top>=steps[0].bottom-steps.at(-1).top)return false;
+      // Both groups run from the card edge towards the form.
+      if(lights.slice(1).some((line,i)=>line.top<=lights[i].bottom))return false;
+      const gaps=steps.slice(1).map((line,i)=>steps[i].top-line.bottom);
+      if(!gaps.every((gap,i)=>gap>0 && (!i || gap<gaps[i-1])))return false;
+      return stacks.every((lines,index)=>{
         const inset=index?surface.bottom-lines[0].bottom:lines[0].top-surface.top;
         return Math.abs(inset-16)<1 && Math.abs(lines.at(-1).width-form.width)<1 &&
           lines.every((line,i)=>line.height>0 && (index?line.top>form.bottom:line.bottom<form.top) &&
             (!i || line.width<lines[i-1].width));
       });
-    }),'上下各八条白线应从距卡片边缘 16px 处逐渐缩至表单宽度，且不遮挡控件');
+    }),'灯带和台阶各八条，从距边缘 16px 处缩至表单宽度。灯带更紧凑，台阶越接近表单越密');
+    assert.ok(await d.locator('.login-pane').evaluate(pane=>
+      ['::before','::after'].every(side=>getComputedStyle(pane,side).pointerEvents==='none')),
+    '左右纹理不应拦截表单操作');
     assert.equal(await d.locator('.theme-picker').count(),0);
     assert.equal(await p.locator('.studio-bar .theme-picker').evaluate(el=>getComputedStyle(el).opacity),'0');
     return d;

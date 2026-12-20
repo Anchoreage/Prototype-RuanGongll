@@ -12,9 +12,16 @@ export function accountIdentity(user){
   return user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号';
 }
 
-function LoginLines(){
-  return <div className="login-lines" aria-hidden="true">
-    {Array.from({length:8},(_,step)=><i key={step} style={{'--step':step}}/>)}
+// Project equal distances down the passage. The change in depth between
+// two edges also sets the size of the reflective surface of each step.
+const depthAt=step=>2*step/(7+step);
+const portalLines=Array.from({length:8},(_,step)=>({
+  '--step':step,'--depth':depthAt(step),'--pitch':depthAt(step+1)-depthAt(step)
+}));
+
+function LoginLines({ceiling=false}){
+  return <div className={'login-lines '+(ceiling?'login-ceiling':'login-steps')} aria-hidden="true">
+    {portalLines.map((style,i)=><i key={i} style={style}/>)}
   </div>;
 }
 
@@ -28,6 +35,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   const password=useRef(null);
   const submitButton=useRef(null);
   const surface=useRef(null);
+  const pane=useRef(null);
   const [reveal,setReveal]=useState(false);
   useLayoutEffect(()=>{username.current.focus({preventScroll:true});},[]);
   useLayoutEffect(()=>{
@@ -35,22 +43,27 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       if(closing)onClose();
       return;
     }
-    // Animate just the plate so its shadow can extend beyond the rounded edge.
-    // The empty keyframe resolves to the responsive panel geometry in CSS.
+    // The plate moves, but the fields keep their final layout. Clip the
+    // decorations to its moving edge without clipping the plate's shadow.
     const fill=surface.current;
     const {clientWidth,clientHeight}=fill.parentElement;
+    const bounds=pane.current.getBoundingClientRect();
     const {top,right,bottom,left}=trigger.current.getBoundingClientRect();
     const {borderRadius,boxShadow}=getComputedStyle(trigger.current);
     const button={
       top:top+'px',right:clientWidth-right+'px',bottom:clientHeight-bottom+'px',left:left+'px',
       borderRadius,boxShadow
     };
-    const animation=fill.animate(closing?[{},button]:[button,{}],{
+    const edges=[top-bounds.top,bounds.right-right,bounds.bottom-bottom,left-bounds.left];
+    const crop={clipPath:`inset(${edges.join('px ')}px round ${borderRadius})`};
+    const morph=(element,start)=>element.animate(closing?[{},start]:[start,{}],{
       duration:closing?465:700,delay:closing?85:65,fill:closing?'both':'backwards',
       easing:closing?'cubic-bezier(.52,0,.22,1)':'cubic-bezier(.22,1,.32,1)'
     });
+    const animation=morph(fill,button);
+    const reveal=morph(pane.current,crop);
     if(closing)animation.onfinish=onClose;
-    return ()=>animation.cancel();
+    return ()=>{animation.cancel();reveal.cancel();};
   },[split,closing,trigger,onClose]);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -95,15 +108,17 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     authRequest.current?.abort();
     if(!split){onClose();return;}
     // Esc may interrupt the opening transition. Collapse from the visible shape.
-    for(const animation of surface.current.getAnimations())animation.commitStyles();
+    for(const el of [surface.current,pane.current]){
+      for(const animation of el.getAnimations())animation.commitStyles();
+    }
     onClosing();
   }
   const demo=!signup && status?.demo;
   return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} showHeading={!split} tools={<ThemeToggle/>}
     onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
-    <div className="login-pane" inert={departing}>
-      {split && <LoginLines/>}
+    <div className="login-pane" ref={pane} inert={departing}>
+      {split && <LoginLines ceiling/>}
       <section className="case-auth" aria-busy={busy}>
         {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
         {split && <div className="login-heading">
