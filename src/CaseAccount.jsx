@@ -53,6 +53,13 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
   },[]);
   async function submit(credentials) {
     if(busy || closing)return;
+    if(credentials!==DEMO){
+      const name=String(credentials.username||'').trim();
+      const pass=String(credentials.password||'');
+      if(!name){setError('请输入用户名。');username.current?.focus();return;}
+      if(!pass){setError('请输入密码。');return;}
+      if(signup && pass.length<8){setError('密码至少需要 8 个字符。');return;}
+    }
     const ctrl=new AbortController();
     authRequest.current=ctrl;
     setBusy(true); setError('');
@@ -80,13 +87,14 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,trig
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
     <div className="login-pane">
       <section className="case-auth" aria-busy={busy}>
+        {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
         {split && <h2>{signup?'创建账号':teaching?'登录教学任务':'欢迎回来'}</h2>}
         {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
-        <form onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
-          <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} autoComplete="username" required /></label>
-          {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} autoComplete="name" /></label>}
+        <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
+          <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
+          {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} placeholder="选填，用于界面展示" autoComplete="name" /></label>}
           <div className="login-password">
-            <label>密码<input type={split && reveal?'text':'password'} name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':undefined} autoComplete={signup?'new-password':'current-password'} required /></label>
+            <label>密码<input type={split && reveal?'text':'password'} name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':'请输入密码'} autoComplete={signup?'new-password':'current-password'} required /></label>
             {split && <button className="password-eye" type="button" aria-label={reveal?'隐藏密码':'显示密码'} onClick={()=>setReveal(!reveal)}>
               <Icon name={reveal?'eyeOff':'eye'} size={19}/>
             </button>}

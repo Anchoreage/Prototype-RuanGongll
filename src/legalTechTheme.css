@@ -77,6 +77,7 @@ html[data-theme="legaltech"] .rail-inner section h2 {
   font-size:11px;font-weight:600;letter-spacing:.06em;color:#53657a;
 }
 html[data-theme="legaltech"] .rail-inner nav button {
+  position:relative;
   color:#334155;border-radius:8px;font-weight:500;
   transition:background-color .16s,color .16s,transform .16s;
 }
@@ -85,7 +86,10 @@ html[data-theme="legaltech"] .rail-inner nav button:hover {
 }
 html[data-theme="legaltech"] .rail-inner nav button[aria-current] {
   background:#EAF2FE;color:var(--brand);font-weight:650;transform:none;
-  box-shadow:inset 3px 0 var(--brand);
+}
+html[data-theme="legaltech"] .rail-inner nav button[aria-current]::before {
+  content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;
+  border-radius:99px;background:var(--brand);
 }
 html[data-theme="legaltech"] .studio-bar {
   background:#FFFFFF;
@@ -263,6 +267,24 @@ html[data-theme="legaltech"] .result-diff {
 }
 html[data-theme="legaltech"] :is(.result-missing,.result-extra) {
   background:#FEE2E2;color:#991B1B;font-weight:600;
+}
+html[data-theme="legaltech"] .relation-feedback code {
+  font-family:var(--mono);font-size:13px;font-weight:500;
+  color:var(--brand);background:var(--subtle);
+  padding:3px 9px;border-radius:6px;width:fit-content;
+}
+html[data-theme="legaltech"] .guide-grid.guide-grid-aux {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+@media (max-width:1200px) {
+  html[data-theme="legaltech"] .guide-grid.guide-grid-aux { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width:720px) {
+  html[data-theme="legaltech"] .guide-grid.guide-grid-aux { grid-template-columns:1fr }
+}
+html[data-theme="legaltech"] .teaching-publish-form :is(input:not([type=checkbox]),textarea),
+html[data-theme="legaltech"] .case-box > label input[aria-label="导出文件名"] {
+  max-width:640px;
 }
 html[data-theme="legaltech"] .lesson-output .lesson-statement {
   border:2px solid #1E3A5F;box-shadow:0 12px 28px -8px rgba(15,23,42,.12);

@@ -45,6 +45,10 @@ html[data-theme=legaltech] .studio .login-split.dialog {
 .studio .login-split .case-auth {
   flex:none;margin-block:auto;gap:26px;width:min(100%,336px);color:white;
 }
+.login-mobile-brand {
+  display:none;align-items:center;gap:8px;
+  font:600 15px/1.3 var(--ui-font);color:#dbeafe;letter-spacing:.02em;
+}
 .studio .login-split .case-auth h2 { font:600 27px/1.38 var(--ui-font);letter-spacing:.03em;color:white }
 .studio .login-split .case-auth p:not(.case-error) { font-size:14px;color:#e0ebff }
 .studio .login-split form { gap:20px }
@@ -101,6 +105,7 @@ html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-colo
 @media(max-width:800px) {
   html[data-theme=legaltech] .studio .login-split.dialog { --login-gap:0px;--login-radius:0px }
   .login-split::before { display:none }
+  .login-mobile-brand { display:inline-flex }
 }
 @media(max-height:680px) {
   .login-split .login-pane { top:calc(var(--login-gap) + 56px);padding-block:12px 64px;border-top-left-radius:0;border-top-right-radius:0 }

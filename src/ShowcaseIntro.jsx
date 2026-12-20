@@ -14,6 +14,7 @@ export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,
     <div className="lt-hero-copy">
       <span className="lt-eyebrow" aria-hidden="true"><Icon name="scale" size={32}/></span>
       <h1 id="showcase-title">法律论证标注系统</h1>
+      <p className="lt-hero-sub">面向裁判文书的命题切割、语义标注与双人协作论证图平台</p>
       <div className="lt-action-slot" ref={slot}>
         <div className="lt-hero-actions">
           <button type="button" className="button guest-practice" title="进入免登录独立练习" onClick={onPractice}>
@@ -26,7 +27,8 @@ export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,
       </div>
     </div>
     <button type="button" className="plain-action explore" aria-label="向下探索" title="向下探索" onClick={onExplore}>
-      <Icon name="chevron" size={24}/>
+      <span className="explore-label">向下探索</span>
+      <Icon name="chevron" size={20}/>
     </button>
   </section>;
 }

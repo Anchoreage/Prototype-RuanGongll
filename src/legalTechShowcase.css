@@ -2,6 +2,17 @@
    Legal-Tech Landing Showcase — Fine Paper, Chisel-Tip Highlighter Ink & Motion
    ========================================================================== */
 .lt-showcase { height:100%;color:var(--ink);font-family:var(--ui-font) }
+.lt-hero-sub {
+  margin:10px auto 0;max-width:34em;
+  font:400 clamp(14px,1.25vw,16px)/1.65 var(--ui-font);
+  color:var(--muted);letter-spacing:.02em;
+}
+.login-active .lt-hero-copy .lt-hero-sub { opacity:0 }
+.lt-hero .explore {
+  display:inline-flex;flex-direction:column;align-items:center;gap:2px;
+  width:auto;height:auto;padding:6px 14px;white-space:nowrap;
+}
+.lt-hero .explore-label { font-size:12px;font-weight:500;letter-spacing:.06em;color:var(--muted);white-space:nowrap }
 
 /* ---- Realistic Chisel-Tip Highlighter Ink Strokes (真实荧光笔彩色笔迹) ---- */
 .lt-chip,.lt-tag-btn kbd { background:var(--type-soft);color:var(--type-ink) }
@@ -335,6 +346,10 @@
   .lt-flow li button { padding:9px 2px }
   .lt-export-row { gap:6px }
   .lt-export-row code { font-size:11px }
+}
+@container (max-width:680px) {
+  .lt-sandbox-grid { grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto }
+  .lt-sandbox-left { border-right:0;border-bottom:1px solid var(--border) }
 }
 @container (max-width:585px) {
   .lt-sandbox-grid { grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto }
