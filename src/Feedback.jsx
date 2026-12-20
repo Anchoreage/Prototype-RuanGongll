@@ -46,19 +46,26 @@ export default function Feedback({state,onWork,onRestart,onTeaching}){
       </div>
       <div className="table-scroll"><table>
         <thead><tr><th>命题</th><th>原文与学习提示</th><th>你的标签</th><th>标准标签</th><th>对照结果</th></tr></thead>
-        <tbody>{f.expected.map(x=><tr key={x.id}>
-          <td>{x.id}</td>
-          <td><p>{x.text}</p><small>{x.hint}</small></td>
-          <td data-label="你的标签">{x.actual}</td>
-          <td data-label="标准标签">{x.expected}</td>
-          <td><span className={x.status==='正确'?'result-ok':'result-diff'}>{x.status}</span></td>
-        </tr>)}</tbody>
+        <tbody>{[...f.expected,...(f.extraProps||[])].map(x=>{
+          const badgeClass=x.status==='正确'?'result-ok':x.status==='缺少要素'||x.status==='额外要素'?'result-missing':'result-diff';
+          return <tr key={x.id}>
+            <td>{x.id}</td>
+            <td><p>{x.text}</p><small>{x.hint}</small></td>
+            <td data-label="你的标签">{x.actual}</td>
+            <td data-label="标准标签">{x.expected}</td>
+            <td><span className={badgeClass}>{x.status}</span></td>
+          </tr>;
+        })}</tbody>
       </table></div>
     </section>
     <section className="panel relation-feedback"><h2>关系结构对照</h2>
       {f.expectedR.map(r=><div key={r.id}>
-        <span className={r.correct?'result-ok':'result-diff'}>{r.correct?'一致':'缺少或不同'}</span>
+        <span className={r.correct?'result-ok':'result-missing'}>{r.correct?'一致':'缺少或不同'}</span>
         <code>{r.expected}</code><p>{relationHint(r.expected)}</p>
+      </div>)}
+      {(f.extraRels||[]).map(r=><div key={r.id}>
+        <span className="result-extra">额外关系</span>
+        <code>{r.actual}</code><p>该关系未出现在课程参考结构中，请核对端点编号、方向与嵌套层级。</p>
       </div>)}
     </section>
     <p className="muted">此对照衡量与教学标注框架的一致程度。学习成效需结合独立前后测的正确率、关系完整率及用时验证。</p>

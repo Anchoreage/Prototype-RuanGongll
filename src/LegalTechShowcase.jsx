@@ -186,6 +186,10 @@ function CaseSandbox(){
   }
 
   const props=spans.map(({id,label,start,end})=>({id,label,start,end,text:SAMPLE_TEXT.slice(start,end)}));
+  const selectedProp=selected && props.find(p=>p.start===selected.start && p.end===selected.end);
+  const outputTitle=selected
+    ? (selectedProp?selectedProp.id.toLowerCase()+' 对应 '+selectedProp.id:'已选原文 · 按 1–4 试标')
+    : (props[0]?props[0].id.toLowerCase()+' 对应 '+props[0].id:'暂无命题');
   const rels=linked?[SUPPORT]:[];
   const jsonPreview=`{
  "props": ${previewRows(props)},
@@ -225,7 +229,7 @@ function CaseSandbox(){
       </div>
       <div className="lt-sandbox-json">
         <div className="lt-json-head">
-          <span>结构化输出 · {props[0]?props[0].id.toLowerCase()+' 对应 '+props[0].id:'暂无命题'}</span>
+          <span>结构化输出 · {outputTitle}</span>
           <span className="lt-json-sync">已同步</span>
           <code>JSON</code>
         </div>
@@ -342,7 +346,8 @@ function ShowcaseSummary(){
 
 const TITLES=['互动试标','四类命题示例','七步协作流程'];
 function ShowcaseDeck({stage,paused}){
-  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length,paused);
+  const [hoverPaused,setHoverPaused]=useState(false);
+  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length,paused||hoverPaused);
   const playbackLabel=playback.enabled?'暂停自动播放':'开始自动播放';
   const [activeTag,setActiveTag]=useState('ALL');
   function toggleFilter(code){
@@ -365,9 +370,10 @@ function ShowcaseDeck({stage,paused}){
   const windows=[<CaseSandbox/>,<PropositionPreview {...{activeTag,setActiveTag,toggleFilter}}/>,<Workflow/>];
   return <section {...areaProps} className="lt-trial-grid" aria-label="交互体验与流程">
     <div className="lt-stage-panel" role="group" aria-roledescription="轮播" aria-label="示例窗口"
-      tabIndex={0} ref={stage} onKeyDown={keyDown} data-playing={playback.playing}>
+      tabIndex={0} ref={stage} onKeyDown={keyDown} data-playing={playback.playing}
+      onPointerEnter={()=>setHoverPaused(true)} onPointerLeave={()=>setHoverPaused(false)}>
       <div className="lt-deck" ref={track} onFocus={()=>playback.setEnabled(false)}
-        onClick={e=>{if(e.target.closest('button'))playback.setEnabled(false);}}>
+        onClick={e=>{if(e.target.closest('button,[role=button],.lt-statute-prose,.lt-tri-prose'))playback.setEnabled(false);}}>
         {windows.map((card,i)=><div className="lt-slide" key={TITLES[i]} role="group" aria-label={TITLES[i]} inert={i!==index}>
           {card}
         </div>)}

@@ -104,7 +104,7 @@
 }
 .ge-members { max-width:55%;max-height:54px;overflow:auto;overflow-wrap:anywhere }
 .ge-quiet,.ge-selection span { color:var(--muted);font-size:13px }
-.ge-help,.ge-preview {
+.ge-preview {
   position:absolute;
   background:var(--surface);
   padding:12px 14px;
@@ -117,9 +117,22 @@
   line-height:1.6;
   text-align:left;
 }
-.ge-help { top:49px;right:10px;width:min(330px,94%);max-height:70%;overflow:auto }
-.ge-help .ge-button { float:right;margin:-6px -6px 0 4px }
-.ge-help p,.ge-preview p { color:var(--ink);margin:5px 0 0 }
+/* Keep canvas help docked above the canvas so it never obscures nodes while working. */
+.ge-help {
+  flex-shrink:0;
+  background:var(--subtle);
+  padding:10px 14px;
+  border-top:1px solid var(--border);
+  border-bottom:1px solid var(--border);
+  max-height:36%;
+  overflow:auto;
+  overflow-wrap:anywhere;
+  font-size:12.5px;
+  line-height:1.55;
+  text-align:left;
+}
+.ge-help .ge-button { float:right;margin:-4px -6px 0 8px }
+.ge-help p,.ge-preview p { color:var(--ink);margin:4px 0 0 }
 .ge-empty { margin:auto;padding:24px;text-align:center;color:var(--muted) }
 .ge-canvas {
   min-height:0;

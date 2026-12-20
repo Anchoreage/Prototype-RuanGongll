@@ -258,6 +258,12 @@ html[data-theme="legaltech"] .lesson .lesson-guess {
   background-color:var(--paper-warm);background-image:var(--lt-paper-grain);
   border:1px solid #CBD5E1;box-shadow:0 3px 12px rgba(15,23,42,.05);
 }
+html[data-theme="legaltech"] .result-diff {
+  background:#FEF3C7;color:#92400E;font-weight:600;
+}
+html[data-theme="legaltech"] :is(.result-missing,.result-extra) {
+  background:#FEE2E2;color:#991B1B;font-weight:600;
+}
 html[data-theme="legaltech"] .lesson-output .lesson-statement {
   border:2px solid #1E3A5F;box-shadow:0 12px 28px -8px rgba(15,23,42,.12);
 }

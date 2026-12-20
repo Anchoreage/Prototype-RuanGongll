@@ -155,7 +155,9 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   </div>;
   function list(){
     if(page==='quality')return <QualityReport token={token} onExit={onExit} onBack={()=>go('cases')}/>;
-    if(page==='guides')return user.canCreate?<GuideLibrary token={token} onExpired={onExit} onBack={()=>go('cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
+    if(page==='guides')return user.canCreate?<GuideLibrary token={token} onExpired={onExit}
+      backLabel={origin==='guide'?'返回标注指南':'返回案件列表'}
+      onBack={()=>go(origin==='guide'?'guide':'cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
     if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={onBack} onExpired={onExit} onNext={listRoute==='cases/final'?undefined:()=>load('next')}/>;
     if(create)return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
       <CreateCase onExpired={onExit} batch={create==='batch'} users={users.filter(person=>!person.disabled)} token={token} onCancel={cancelCreate} onCreate={async data=>{
@@ -223,7 +225,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
             {!pending && <button className="button" onClick={()=>{setNotice('');load('refresh');}} disabled={busy}><Icon name="refresh"/>刷新列表</button>}
             {review && <button className="button" onClick={()=>go('review')}>裁定练习（本机示例）</button>}
             <button className="button" onClick={()=>go('quality')}>一致性与分歧</button>
-            {user.canCreate && !pending && <button className="button" onClick={()=>go('guides')}>管理案件指南</button>}
+            {user.canCreate && !pending && <button className="button" onClick={()=>go('guides',{from:'cases'})}>管理案件指南</button>}
           </div>
         </div>
       </section>

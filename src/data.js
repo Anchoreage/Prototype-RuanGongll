@@ -146,7 +146,14 @@ export function feedback(state){
  });
  const relationRows=compareRelations({props:standardProps,rels:standardRels},state,state.guide);
  const expectedR=relationRows.filter(row=>row.expected).map(({expected,status})=>({id:expected.id,expected:expected.expression,correct:status==='correct'}));
- const extras=remaining.size;
- const extraR=relationRows.filter(row=>row.status==='extra').length;
- return {expected,expectedR,extras,extraR,propCorrect:expected.filter(x=>x.status==='正确').length,relCorrect:expectedR.filter(x=>x.correct).length};
+ const extraProps=[...remaining].map((x,i)=>({
+   id:'额外 '+(i+1),text:text.slice(x.start,x.end),actual:x.label||'未标注',expected:'—',
+   status:'额外要素',hint:'该片段未对应课程参考命题，请核对切割边界或合并范围。'
+ }));
+ const extraRels=relationRows.filter(row=>row.status==='extra').map((row,i)=>({
+   id:row.actual?.id||'extra-r-'+i,actual:row.actual?.expression||'',number:row.actual?.number||''
+ }));
+ const extras=extraProps.length;
+ const extraR=extraRels.length;
+ return {expected,expectedR,extras,extraR,extraProps,extraRels,propCorrect:expected.filter(x=>x.status==='正确').length,relCorrect:expectedR.filter(x=>x.correct).length};
 }

@@ -254,7 +254,7 @@ function App(){
           <select aria-label="演示角色" value={role} onChange={e=>{if(canLeave(guard))setRole(e.target.value);}}>
             <option value="student">学生</option><option value="teacher">教师 / 裁定者</option>
           </select>
-          {page==='guide' && user?.canCreate && <button className="button" onClick={()=>go('guides')}>管理案件指南</button>}
+          {page==='guide' && user?.canCreate && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
         </div>}
         {local && storageError && <p className="error" role="alert">当前浏览器无法保存草稿，请导出标注备份。</p>}
         {page==='work' && <Workbench actorId={user?.id||'guest'} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}

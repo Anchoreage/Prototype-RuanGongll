@@ -21,7 +21,7 @@ export function useReviewNavigation(rows) {
   useLayoutEffect(()=>{
     const box=table.current, head=box?.querySelector('thead');
     if(!head)return;
-    const update=()=>box.style.scrollPaddingTop=head.offsetHeight+'px';
+    const update=()=>box.style.scrollPaddingTop=Math.ceil(head.getBoundingClientRect().height)+'px';
     update();
     const observer=new ResizeObserver(update);
     observer.observe(head);
@@ -32,9 +32,9 @@ export function useReviewNavigation(rows) {
     const row=box?.querySelector('tr[aria-current="true"]');
     if(!row)return;
     const top=row.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientTop;
-    const header=box.querySelector('thead')?.offsetHeight||0;
-    if(top<header||top+row.offsetHeight>box.clientHeight)
-      box.scrollTop+=top-header;
+    const header=Math.ceil(box.querySelector('thead')?.getBoundingClientRect().height||0);
+    if(top<header) box.scrollTop+=Math.floor(top-header);
+    else if(top+row.offsetHeight>box.clientHeight) box.scrollTop+=Math.ceil(top+row.offsetHeight+8-box.clientHeight);
   },[active?.key,filter]);
   return {active,shown,changes,differences,current,move,select:setKey,table,filter,choose};
 }
@@ -78,8 +78,8 @@ function Evidence({row,side,title,version,guide,onAdopt,match}) {
     <div className="rv-formula">{value(node)}</div>
     <ReviewFigure node={node} version={version} title={title} guide={guide}/>
     {onAdopt && <button type="button" className="button" aria-pressed={!!selected}
-      aria-label={(node?'采纳':'按')+title+(node?' 的 '+node.number:' 移除此关系')}
-      onClick={()=>onAdopt(row,side)}>{selected?'当前重标稿已采用':node?'采纳此项':'移除此关系'}</button>}
+      aria-label={(node?'采纳':'按')+title+(node?' 的 '+node.number:' 不采纳此关系')}
+      onClick={()=>onAdopt(row,side)}>{selected?'当前重标稿已采用':node?'采纳此项':'不采纳此关系'}</button>}
   </section>;
 }
 

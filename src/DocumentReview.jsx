@@ -47,7 +47,7 @@ export function DocumentFields({doc,onChange,single=false,teaching=false}) {
       </select></label>
     </div>
     {doc.original && <OriginalText doc={doc} onChange={onChange}/>}
-    <label>裁判理由<textarea aria-label="裁判理由" required rows={single?9:5} className="case-source"
+    <label>裁判理由<textarea aria-label="裁判理由" required rows={single?6:5} className="case-source"
       value={doc.text} onChange={e=>change({text:e.target.value.replace(/\r\n?/g,'\n')})}/></label>
     {!doc.original && single && <div className="case-actions"><button type="button" className="button" disabled={!doc.text.trim()} onClick={extractPastedText}>从粘贴全文提取裁判理由</button></div>}
     {doc.reference && doc.reference.text!==doc.text && <p className="case-warning">

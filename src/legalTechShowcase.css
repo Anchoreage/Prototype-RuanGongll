@@ -42,10 +42,11 @@
   box-shadow:inset 0 -2px 0 rgba(124,58,237,.30);
 }
 .lt-statute-prose mark { cursor:pointer }
-/* A wrapped phrase retains one hit area, including the space between lines. */
+/* Use inline clone decoration so wrapped lines highlight smoothly without a rectangular tail gap. */
 .lt-statute-prose mark[role=button] {
-  display:inline-block;max-width:100%;vertical-align:middle;margin-block:3px;
-  line-height:1.62;text-wrap:balance;
+  display:inline;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;
+  line-height:1.95;
 }
 .lt-statute-prose mark.lt-hl:hover {
   filter:saturate(1.16) contrast(1.03);

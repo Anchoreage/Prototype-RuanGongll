@@ -38,20 +38,19 @@
 .rv-table {
   overflow:auto;
   min-width:0;
-  max-height:clamp(315px,47vh,520px);
+  max-height:clamp(340px,56vh,580px);
   border:1px solid var(--rv-line);
   border-radius:min(6px,var(--radius));
   background:var(--surface);
   scrollbar-gutter:stable;
   overscroll-behavior:contain;
-  scroll-snap-type:y proximity;
   scroll-padding-bottom:8px;
 }
 .rv-table table { width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:14px; }
-.rv-table thead { position:sticky; top:0; background:var(--rv-head); z-index:1; }
+.rv-table thead { position:sticky; top:0; background:var(--rv-head); z-index:2; }
 .rv-table th,.rv-table td { padding:10px; border-bottom:1px solid var(--rv-line); text-align:left; line-height:1.6; overflow-wrap:anywhere; vertical-align:middle; }
 .rv-table thead th:first-child { width:41%; }
-.rv-table thead th { vertical-align:middle; color:var(--ink); white-space:normal; }
+.rv-table thead th { vertical-align:middle; color:var(--ink); white-space:normal; background:var(--rv-head); box-shadow:0 1px 0 var(--rv-line),0 3px 6px -4px rgb(15 23 42 / .14); }
 .rv-table tbody tr { cursor:pointer; scroll-snap-align:start; }
 .rv-table tbody tr:last-child>* { border-bottom:none; }
 .rv-table tbody tr:hover { background:var(--subtle); }
@@ -77,12 +76,12 @@
   font-family:var(--doc-font);
   line-height:2;
   color:var(--muted);
-  padding-inline:13px;
+  padding:2px 13px 6px;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
   overflow:auto;
-  max-height:10em;
-  max-height:5lh;
+  max-height:12em;
+  max-height:6lh;
   scrollbar-gutter:stable;
 }
 .rv-original mark::before { content:attr(data-number); font-size:11px; line-height:1; font-family:system-ui,sans-serif; font-weight:650; margin:0 4px 0 2px; }
@@ -170,6 +169,7 @@
 
 /* Practice uses a read-only example before the teacher role is selected. */
 .review-preview { margin-top:20px; padding:clamp(16px,2vw,28px); line-height:1.75; }
+.review-layout .review-preview { margin-top:0; }
 .review-preview-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--border); }
 .review-preview-bar p { color:var(--muted); }
 .review-preview-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:14px; margin-top:14px; }

@@ -47,7 +47,13 @@
 .case-ui .case-wizard { max-width:1060px;margin:auto;grid-template-columns:minmax(0,1fr) }
 .case-wizard .workflow-steps { padding:14px 20px;background:var(--subtle);border-radius:min(6px,var(--radius)) }
 .case-wizard .teaching-editor,.case-wizard form { min-width:0;grid-template-columns:minmax(0,1fr) }
-.case-wizard .teaching-editor>.case-actions:last-child { border-top:1px solid var(--border);padding-top:15px;justify-content:flex-end }
+.case-wizard .teaching-editor>.case-actions:last-child {
+  position:sticky;bottom:0;z-index:2;
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  padding:14px 0 4px;margin-bottom:-4px;
+  justify-content:flex-end;
+}
 .case-ui .case-focus .annotation-session { padding:0;grid-template-columns:minmax(0,1fr);gap:0;border:0;background:transparent }
 .annotation-session>h2:not(.case-sr),.annotation-session>p { padding:5px 15px }
 .annotation-session>p { margin-bottom:10px }

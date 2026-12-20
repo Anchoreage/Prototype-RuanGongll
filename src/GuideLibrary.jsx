@@ -73,7 +73,7 @@ function Definition({entry,group,guide,change,remove}){
 
 function blank(guide){return {...guideSnapshot(guide),basedOn:guide.version,version:'',notes:''};}
 
-export function GuideLibrary({token,onBack,onExpired}){
+export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpired}){
   const {guides,setGuides,error,setError}=useGuides(token,onExpired);
   const [draft,setDraft]=useState(()=>blank(DEFAULT_GUIDE));
   const [code,setCode]=useState(''),[name,setName]=useState(''),[parent,setParent]=useState('SF');
@@ -122,7 +122,7 @@ export function GuideLibrary({token,onBack,onExpired}){
     }catch(e){if(e.status===401)onExpired();else setError(e.message);}finally{setBusy(false);}
   }
   return <section className="panel case-box">
-    <div className="case-bar"><h1>案件标注指南</h1><button className="button" disabled={busy} onClick={onBack}>返回案件列表</button></div>
+    <div className="case-bar"><h1>案件标注指南</h1><button className="button" disabled={busy} onClick={onBack}>{backLabel}</button></div>
     <p>已发布版本只读。选择基础版本后修改副本，发布新版本供后续任务使用。已有案件及教学标准保留创建时的快照。</p>
     <fieldset className="teaching-editor" disabled={busy}>
       <div className="case-people">

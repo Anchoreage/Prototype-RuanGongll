@@ -73,7 +73,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     const node=row[side];
     setReturnMode(false);setLast({draft,source});
     setSource('custom');setDraft(result.version);markDirty();
-    const note=node?'已采纳版本 '+name(id)+' 的 '+node.number:'已按版本 '+name(id)+' 移除此关系';
+    const note=node?'已采纳版本 '+name(id)+' 的 '+node.number:'已按版本 '+name(id)+' 不采纳此关系';
     feedback(note+(result.dependentCount?'，同步更新 '+result.dependentCount+' 条引用':'')+'。');
   }
   function undo() {
