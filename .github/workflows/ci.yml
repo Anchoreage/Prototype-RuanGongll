@@ -42,7 +42,35 @@ jobs:
         run: python tools/package_release.py
       - uses: actions/upload-artifact@v7
         with:
+          name: ArgumentLearning-${{ matrix.target }}
           path: deliverables/portable/ArgumentLearning-${{ matrix.target }}.zip
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish portable downloads
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: portable
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ArgumentLearning-*
+          path: release-assets
+          merge-multiple: true
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-assets/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/*.zip \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --generate-notes \
+              --title "论证研习 $GITHUB_REF_NAME"
+          fi

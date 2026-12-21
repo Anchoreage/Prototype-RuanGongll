@@ -10,15 +10,31 @@ fail() {
 }
 
 cd -P "$(dirname "$0")/.." || fail '无法进入程序目录。'
-[ -f dist/index.html ] && [ -f tools/serve.cjs ] && [ -f server/api.js ] ||
-  fail '启动文件不完整。请完整解压 ZIP。源码目录请先运行 npm ci 和 npm run build。'
+[ -f tools/serve.cjs ] && [ -f server/api.js ] ||
+  fail '启动文件不完整。请重新完整解压 ZIP。'
 
 if [ -d runtime ]; then
   node=./runtime/node
-  [ -x "$node" ] || fail '内置 Node.js 缺失或没有执行权限。请用系统归档工具重新解压，或执行 chmod +x runtime/node。'
+  [ -x "$node" ] ||
+    fail '免安装包不完整，内置 Node.js 缺失或没有执行权限。请重新解压，或执行 chmod +x runtime/node。'
 else
   node=node
-  command -v node >/dev/null 2>&1 || fail '未找到 Node.js。请安装 Node.js 24，或下载适合当前系统的免安装包。'
+  command -v node >/dev/null 2>&1 ||
+    fail '未找到 Node.js。请安装 Node.js 24，或下载适合当前系统的免安装包。'
+fi
+
+if [ ! -f dist/index.html ]; then
+  [ ! -d runtime ] ||
+    fail '免安装包不完整，缺少 dist/index.html。请重新完整解压免安装包。'
+  [ -f package.json ] && [ -f package-lock.json ] ||
+    fail '源码文件不完整，缺少 package.json 或 package-lock.json。请重新下载源码 ZIP。'
+  command -v npm >/dev/null 2>&1 ||
+    fail '已找到 Node.js，但缺少 npm，无法自动构建。请重新安装 Node.js 24。'
+  printf '\n首次运行需要准备前端资源，正在自动安装依赖并构建。\n此步骤只需执行一次，请保持窗口开启。\n\n'
+  npm ci --no-audit --no-fund &&
+    npm run build &&
+    [ -f dist/index.html ] ||
+    fail '自动准备失败。请检查网络连接和上方错误信息，或改用适合当前系统的免安装包。'
 fi
 
 if [ ! -t 0 ] || [ "$ARG_NO_BROWSER" = 1 ]; then
