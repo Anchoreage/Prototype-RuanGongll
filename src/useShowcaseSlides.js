@@ -1,5 +1,4 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {useTheme} from './ThemeSwitch';
 
 const REDUCE='(prefers-reduced-motion: reduce)';
 export const SLIDE_INTERVAL=5000;
@@ -78,8 +77,7 @@ function paint(track,position,stacked){
   }
 }
 
-export function useShowcaseSlides(stage,count,paused){
-  const stacked=useTheme().theme==='legaltech';
+export function useShowcaseSlides(stage,count,paused,stacked){
   const area=useRef(null);
   const track=useRef(null);
   const gesture=useRef(null);

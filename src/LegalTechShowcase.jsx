@@ -1,6 +1,7 @@
 import React,{useRef,useState} from 'react';
 import Icon from './Icon';
 import ShowcaseIntro from './ShowcaseIntro';
+import {useTheme} from './ThemeSwitch';
 import {SLIDE_INTERVAL,useShowcaseSlides} from './useShowcaseSlides';
 import {STAGES} from './caseQueue';
 import {GUIDE_EXAMPLE,TAGS,expression} from './data';
@@ -347,7 +348,8 @@ function ShowcaseSummary(){
 const TITLES=['互动试标','四类命题示例','七步协作流程'];
 function ShowcaseDeck({stage,paused}){
   const [hoverPaused,setHoverPaused]=useState(false);
-  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length,paused||hoverPaused);
+  const stacked=useTheme().theme==='legaltech';
+  const {index,step,track,playback,areaProps}=useShowcaseSlides(stage,TITLES.length,paused||hoverPaused,stacked);
   const playbackLabel=playback.enabled?'暂停自动播放':'开始自动播放';
   const [activeTag,setActiveTag]=useState('ALL');
   function toggleFilter(code){
