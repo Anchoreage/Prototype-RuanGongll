@@ -102,6 +102,9 @@ html[data-theme=classic] .marked-field .marked-mirror mark[data-located] { backg
 .case-ui .case-spans li .button { font-size:13px; min-height:32px; padding:5px 10px; line-height:1.3 }
 .case-ui .case-spans li .span-remove { color:var(--red) }
 .case-ui .case-spans li>span { white-space:pre-wrap; }
+.case-ui .marked-mirror [data-cut-gap=short] { box-shadow:inset 0 -3px #dc8a12 }
+.case-ui .cut-gap { padding:8px 12px;background:var(--subtle);border-left:3px solid #dc8a12;overflow-wrap:anywhere }
+.case-ui .cut-gap[data-progress] { border-color:var(--border);color:var(--muted) }
 .case-ui .case-spans li[aria-current="true"] { background:var(--green-soft);box-shadow:inset 3px 0 var(--accent); }
 .case-ui ol.case-spans li { padding:8px; border-bottom:1px solid var(--border); }
 .case-ui .case-spans li::marker { color:var(--green); font-weight:600; }

@@ -6,12 +6,16 @@ export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end
 
 // Keep the text nodes identical to the original, including all gaps and
 // whitespace. Numbering is painted by CSS and never counts towards offsets.
-function Runs({text,spans,focusId,related,onLocate,guide,current}) {
+function Runs({text,spans,focusId,related,onLocate,guide,current,gap}) {
   const content=[];
+  function appendGap(left,right){
+    if(!gap || gap.start<left || gap.end>right){content.push(text.slice(left,right));return;}
+    content.push(text.slice(left,gap.start),<span key="gap" data-cut-gap={gap.value.length<=28?'short':'long'}>{gap.value}</span>,text.slice(gap.end,right));
+  }
   let last=0;
   const ordered=React.useMemo(()=>orderedSpans(spans),[spans]);
   for (const [index,{start,end,label,id}] of ordered.entries()) {
-    if (start>last) content.push(text.slice(last,start));
+    if (start>last) appendGap(last,start);
     content.push(<mark key={start} data-number={'p'+(index+1)} data-start={start} data-end={end}
       data-label={label} data-label-base={label?labelBase(label,guide):undefined} data-located={start===current||undefined}
       {...(onLocate && {role:'button',tabIndex:0,'aria-current':focusId===id||undefined,'data-related':related?.has(id)||undefined,
@@ -21,7 +25,7 @@ function Runs({text,spans,focusId,related,onLocate,guide,current}) {
       title={'p'+(index+1)+(label?' · '+label:'')+' ['+start+', '+end+')'}>{text.slice(start,end)}</mark>);
     last=end;
   }
-  if (last<text.length) content.push(text.slice(last));
+  if (last<text.length) appendGap(last,text.length);
   return content;
 }
 
@@ -45,7 +49,7 @@ export default MarkedText;
 // A read-only textarea supplies the browser's native selection semantics. A
 // non-interactive backdrop uses its client box (excluding the scrollbar), not
 // its outer width, so resizing cannot shift a highlighted boundary.
-export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current}) {
+export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current,gap}) {
   useLayoutEffect(()=>{
     const field=inputRef.current, mirror=mirrorRef.current;
     function sync() {
@@ -70,7 +74,7 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current})
   return <label>裁判理由原文
     <span className="marked-field">
       <span aria-hidden="true" ref={mirrorRef} className="marked-prose marked-mirror">
-        <Runs text={text} spans={spans} current={current}/>{text.endsWith('\n')?'\u200b':null}
+        <Runs text={text} spans={spans} current={current} gap={gap}/>{text.endsWith('\n')?'\u200b':null}
       </span>
       <textarea aria-label="裁判理由原文" className="case-source" rows={10} ref={inputRef}
         readOnly value={text} onClick={pick} onScroll={e=>{
@@ -101,11 +105,11 @@ function loadLayout(kind) {
 }
 
 const paneNames=['原文','要素','论证图'];
-function Workspace({kind,original,annotations,graph,excerpt,practice}) {
+function Workspace({kind,original,annotations,graph,excerpt,practice,initialPane}) {
   const layout=practice?'practice':kind;
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
-  const [active,setActive]=useState(practice?0:2);
+  const [active,setActive]=useState(initialPane??(practice?0:2));
   const uid=React.useId();
   // Observe the actual pane width: editors can also be embedded in narrower
   // review layouts. Hidden panes stay mounted to keep drafts and selection.
@@ -134,6 +138,17 @@ function Workspace({kind,original,annotations,graph,excerpt,practice}) {
   const {initial,minimum}=layouts[layout];
   const [edges,setEdges]=useState(()=>loadLayout(layout));
   const [folded,setFolded]=useState([false,false]);
+  function showAnnotations(){
+    setFolded(([original])=>[original,false]);
+    if(compact)setActive(1);
+    requestAnimationFrame(()=>{
+      const pane=grid.current?.querySelector('.annotation-pane');
+      const form=pane?.querySelector('.version-form');
+      if(form)form.open=true;
+      const input=pane?.querySelector('[aria-label="起点"],input[type="checkbox"]') || pane?.querySelector('[aria-label="关系类型"]');
+      input?.focus();
+    });
+  }
   useLayoutEffect(()=>{
     if(kind!=='graph')return;
     // A selection made on the map while a pane was folded could not scroll
@@ -207,16 +222,16 @@ function Workspace({kind,original,annotations,graph,excerpt,practice}) {
           id={uid+'-tab-'+i} aria-controls={uid+'-pane-'+i} aria-selected={active===i}
           tabIndex={active===i?0:-1} onKeyDown={e=>tabKey(e,i)} onClick={()=>setActive(i)}>{name}</button>)}
       </div>
-      {active===2 && excerpt && <button type="button" className="pane-excerpt" onClick={()=>{
+      {active===2 && <button type="button" className="pane-excerpt" onClick={()=>{
         setActive(0);
         document.getElementById(uid+'-tab-0')?.focus();
-      }}><span>{excerpt}</span>查看原文</button>}
+      }}><span>{excerpt || '点选命题可定位原文'}</span>查看原文</button>}
     </>}
     <div ref={grid} className={'adjustable-panes panes-'+kind} style={compact?undefined:{gridTemplateColumns:columns}}>
       <div {...panel(0)} className="workspace-pane original-pane" data-folded={folded[0]||undefined}>{toggle(0,'原文')}{original}</div>
       {!compact && handle(0,'调整原文栏宽度')}
       <div {...panel(1)} className="workspace-pane annotation-pane" data-folded={folded[1]||undefined}>{toggle(1,'要素与关系')}{annotations}</div>
-      {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} className="workspace-pane diagram-pane">{graph}</div></>}
+      {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} className="workspace-pane diagram-pane">{typeof graph==='function'?graph(showAnnotations):graph}</div></>}
     </div>
     {practice && compact && active===0 && excerpt && <button type="button" className="button primary pane-mark" onClick={()=>{
       setActive(1);
@@ -224,7 +239,7 @@ function Workspace({kind,original,annotations,graph,excerpt,practice}) {
     }}>标注所选文字</button>}
   </div>;
 }
-export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false,practice=false}) {
+export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false,practice=false,initialPane}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} kind={kind} practice={practice} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
+  return <Workspace key={kind} kind={kind} practice={practice} initialPane={initialPane} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

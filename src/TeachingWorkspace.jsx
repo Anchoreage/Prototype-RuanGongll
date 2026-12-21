@@ -3,8 +3,8 @@ import {GuideRules} from './GuideLibrary';
 import {makeId} from './makeId.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {useCanLeave,useUnsavedChanges} from './SharedUI';
-import {Pages,Status} from './TeachingUI';
-import {containsTerm,pageOf,progressNames,taskStatus} from './teachingProgress';
+import {TaskList,Status} from './TeachingUI';
+import {containsTerm,progressNames,taskStatus} from './teachingProgress';
 import Icon from './Icon';
 import {caseRequest} from './CaseApi';
 import {SpanEditor} from './CaseCut';
@@ -75,7 +75,7 @@ function AttemptEditor({record,busy,save,actorId}) {
             {attempt.text && <button className="case-link" onClick={()=>{setError('');setEditing('restore');}}>恢复题面原文</button>}
           </div>
         </div>
-        <SpanEditor text={text} spans={version.props} onChange={changeSpans}/>
+        <SpanEditor text={text} spans={version.props} rels={version.rels} onChange={changeSpans}/>
       </> : <>
         <p>为自己切分的片段逐一选择标签，并建立论证关系。提交后可查看与教师标准的逐项对照。</p>
         <VersionEditor actorId={actorId} item={{...standard,text}} version={version} setVersion={setVersion} busy={busy}/>
@@ -148,28 +148,6 @@ function Assignment({id,token,onExit,onBack,actorId}) {
        attempt && <AttemptEditor key={reload} actorId={actorId} record={record} busy={busy||!!conflict} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;
-}
-
-function TaskList({title,items,onOpen}) {
-  const [page,setPage]=useState(1);
-  const info=pageOf(items,page);
-  return <section className="panel case-box">
-    <div className="case-bar"><h2>{title}</h2><small>共 {info.total} 项</small></div>
-    <div className="teaching-table"><table aria-label={title}>
-      <thead><tr>{['任务名称','教师','标准版本','状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
-      <tbody>{info.items.map(s=><tr key={s.id}>
-        <td><div className="teach-title"><Icon name="file" size={17}/><div><b>{s.title}</b>
-          <small>{s.type} · 指南 {s.guideVersion}</small>
-          {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div></div></td>
-        <td data-label="教师">{s.teacherName}</td><td data-label="标准版本">版本 {s.version}</td>
-        <td data-label="状态"><Status value={taskStatus(s)}/></td>
-        <td><button className="teach-link" onClick={()=>onOpen(s.id)}>
-          {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>
-        </button></td>
-      </tr>)}</tbody>
-    </table></div>
-    <Pages name={title} info={info} onPage={setPage}/>
-  </section>;
 }
 
 function TeachingHome({token,onExit,initialMode,initialId,onHome,onManage,user:initialUser}) {

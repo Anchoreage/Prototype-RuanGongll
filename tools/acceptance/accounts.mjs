@@ -41,7 +41,8 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     const p=await pageFor(person,'overview');
     const nav=p.getByRole('navigation',{name:'主导航'});
     await button(nav,'教学任务').waitFor();
-    for(const name of ['案件管理','我的待办','裁定中心','一致性分析','人员与权限']){
+    await button(nav,'我的待办').waitFor();
+    for(const name of ['案件管理','裁定中心','一致性分析','人员与权限']){
       assert.equal(await button(nav,name).count(),0,'纯学生不应看到'+name);
     }
     await p.setViewportSize({width:[1280,390,320,1024][index],height:[860,844,700,920][index]});

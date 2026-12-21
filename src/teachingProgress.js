@@ -4,6 +4,12 @@ export function taskStatus(standard) {
   return standard.attemptStatus || (standard.canClaim ? 'assigned' : 'blocked');
 }
 
+// Public exercises only become personal work after the student claims them.
+export function teachingTodos(standards) {
+  return standards.filter(s=>s.attemptStatus==='draft'||(s.assigned && taskStatus(s)==='assigned'))
+    .sort((a,b)=>Number(b.attemptStatus==='draft')-Number(a.attemptStatus==='draft'));
+}
+
 export function progressRows(data) {
   const standards=new Map(data.standards.map(s=>[s.id,s]));
   const students=new Map(data.students.map(s=>[s.id,s]));

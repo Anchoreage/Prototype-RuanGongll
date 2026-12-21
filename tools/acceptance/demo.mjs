@@ -38,7 +38,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await metrics.waitFor();
   page.off('request',trackLogin);
   assert.deepEqual(requests,['POST'],'点击登录才应提交一次登录请求');
-  assert.deepEqual(await metrics.locator('strong').allTextContents(),['3','1','1','1']);
+  assert.deepEqual(await metrics.locator('strong').allTextContents(),['4','1','1','1']);
   assert.equal(await page.locator('[data-open-case]').count(),3);
   await captureEvidence(page.locator('body'),'课程演示工作概览');
 

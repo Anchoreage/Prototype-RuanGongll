@@ -113,6 +113,43 @@ export function expression(id, props, rels, options) {
   return expressionFormatter(props,rels,options)(id);
 }
 
+function matchingSource(id,prop,rel,guide) {
+  const individual=ref=>['SF','SM'].includes(labelBase(prop.get(ref)?.label,guide));
+  const group=rel.get(id);
+  return individual(id) || (group && relationBase(group.type,guide)==='J' && group.sources.every(individual));
+}
+const matchingTarget=(p,guide)=>['GM','GF'].includes(labelBase(p?.label,guide));
+
+// New relations use the same effective identity members as final validation.
+// Keep all propositions available when editing the identity groups themselves.
+export function relationOptions(code,props,rels,guide,first) {
+  const base=relationBase(code,guide);
+  const elements=props.filter(p=>isPropositionLabel(p.label,guide));
+  if(base==='I')return {sources:elements,targets:[]};
+  const {root}=identityIndex(props,rels,guide);
+  const nodes=[...elements.filter(p=>root(p.id)===p.id),...rels.filter(r=>relationBase(r.type,guide)!=='I')];
+  if(base==='J')return {sources:nodes,targets:[]};
+  const prop=new Map(elements.map(p=>[p.id,p]));
+  const rel=new Map(canonicalizeRelations(props,rels,guide).map(r=>[r.id,r]));
+  const sources=base==='M'?nodes.filter(n=>matchingSource(n.id,prop,rel,guide)):nodes;
+  const excluded=new Set();
+  if(sources.some(n=>n.id===first))excluded.add(first);
+  for(const id of excluded){
+    const r=rel.get(id);
+    if(r && ['J','M'].includes(relationBase(r.type,guide))){
+      r.sources.forEach(ref=>excluded.add(ref));
+      if(r.target)excluded.add(r.target);
+    }
+  }
+  const targets=nodes.filter(n=>{
+    // A may attack a supporting relation even when it belongs to a joint premise.
+    if(n.id===first || (prop.has(n.id) && excluded.has(n.id)))return false;
+    if(base==='M')return matchingTarget(n,guide);
+    return prop.has(n.id) || (base==='A' && ['S','A'].includes(relationBase(n.type,guide)));
+  });
+  return {sources,targets};
+}
+
 function checkEndpoints(r, prop, rel, guide, legacy=false) {
   const type=relationBase(r.type,guide);
   const referencedType=id=>relationBase(rel.get(id)?.type,guide);
@@ -130,11 +167,8 @@ function checkEndpoints(r, prop, rel, guide, legacy=false) {
   if (type === 'I' && r.sources.some(id => !prop.has(id))) return '同一关系只能连接命题。';
   if (type === 'M') {
     const source = r.sources[0];
-    const target = prop.get(r.target);
-    const individual = id => ['SF','SM'].includes(labelBase(prop.get(id)?.label,guide));
-    if (!['GM','GF'].includes(labelBase(target?.label,guide))) return '匹配的终点须为一般规范或一般事实判断。';
-    if (prop.has(source) && !individual(source)) return '匹配的起点须为个别判断。';
-    if (rel.has(source) && (referencedType(source) !== 'J' || !rel.get(source).sources.every(individual))) return '匹配的组合起点须由个别判断组成。';
+    if (!matchingTarget(prop.get(r.target),guide)) return '匹配的终点须为一般规范或一般事实判断。';
+    if (!matchingSource(source,prop,rel,guide)) return prop.has(source)?'匹配的起点须为个别判断。':'匹配的组合起点须由个别判断组成。';
   }
   return null;
 }

@@ -29,7 +29,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   for(const [index,label] of ['GM-L','SF','GM-L'].entries()) await field(p,'p'+(index+1)+' 标签').selectOption(label);
   await p.getByText('表单建关系',{exact:true}).click();
   const source=field(p,'起点'), target=field(p,'终点');
-  await source.selectOption({index:2});await target.selectOption({index:3});
+  await source.selectOption({index:2});await target.selectOption({label:'p3 · GM-L'});
   await button(p,'加入关系').click();
   await source.selectOption({index:1});
   const formValue=await source.inputValue();

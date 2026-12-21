@@ -26,7 +26,7 @@ function GuidePreview({props,rels,guide}) {
   </>;
 }
 
-export default function GraphEditor({title,layoutKey,props,rels,text='',guide,onChange,readOnly=false,focusId,onFocusNode}) {
+export default function GraphEditor({title,layoutKey,props,rels,text='',guide,onChange,readOnly=false,focusId,onFocusNode,onOpenForm}) {
   const root=useRef(null),canvas=useRef(null);
   const {full,button}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false);
@@ -40,6 +40,10 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
   const multi=grouped(relationBase(type,guide));
   const focus=focusId===undefined?localFocus:focusId;
   function locate(id){setLocalFocus(id);onFocusNode?.(id);}
+  function clearFeedback(){setError('');setMessage('');}
+  function toggleLayout(){
+    clearFeedback();setMoving(v=>!v);setHelp(false);
+  }
   function reset(which='create'){
     setMode(which);setEditingId(null);setSources([]);setTarget(null);setPart('source');
     setError('');setMessage('');setMoving(false);setHelp(false);
@@ -89,7 +93,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
     if(readOnly || moving)return;
     setError('');setMessage('');setHelp(false);
     if(mode==='pick'){setError('请先点选需要修改的关系节点。');return;}
-    if(from===to){setError('拖动时请选择两个不同的节点。');return;}
+    if(from===to){setError('请拖到另一个节点。');return;}
     if(multi){setSources(prev=>[...new Set([...prev,from,to])]);return;}
     setSources([from]);setTarget(to);setPart('target');
     if(mode==='create')commit([from],to);
@@ -111,7 +115,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
     if(e.key==='?'){setHelp(v=>!v);return;}
     if(readOnly)return;
     switch(e.key.toLowerCase()){
-      case 'l':setMoving(v=>!v);break;
+      case 'l':toggleLayout();break;
       case 'c':reset();break;
       case 'e':if(rels.length){reset('pick');if(byId.get(focus)?.kind==='relation')edit(focus);}break;
       default:return;
@@ -127,7 +131,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
       {!!rels.length && <LectureLaunch lesson={{title,nodes,text,guide}} focusId={focus} showMap/>}
       <div className="ge-tabs" role="group" aria-label="论证图视图">
         <Tool aria-pressed={!preview} onClick={()=>setPreview(false)}>编辑视图</Tool>
-        <Tool aria-pressed={preview} onClick={()=>{setPreview(true);setHelp(false);}}>指南标准图</Tool>
+        <Tool aria-pressed={preview} onClick={()=>{clearFeedback();setPreview(true);setHelp(false);}}>指南标准图</Tool>
       </div>
       <i className="ge-divider"/>{button}
     </header>
@@ -137,12 +141,12 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
           <Tool icon="select" shortLabel="选择" label="选择图中关系修改" title="选择图中关系修改 (E)" disabled={!rels.length}
             aria-pressed={!moving && mode!=='create'} onClick={()=>reset('pick')}/>
           <Tool icon="move" shortLabel="移动" label={moving?'返回连线':'调整布局'} aria-pressed={moving}
-            onClick={()=>{setMoving(!moving);setHelp(false);}}/>
+            onClick={toggleLayout}/>
           <Tool icon="new" shortLabel="连线" label="新建图上关系" title="新建图上关系 (C)"
             aria-pressed={!moving && mode==='create'} onClick={()=>reset()}/>
           <i className="ge-divider"/>
         </>}
-        <Tool icon="reset" shortLabel="重置" label="重置布局" disabled={!nodes.length} onClick={()=>canvas.current?.reset()}/>
+        <Tool icon="reset" shortLabel="重置" label="重置布局" disabled={!nodes.length} onClick={()=>{clearFeedback();canvas.current?.reset();}}/>
         {!readOnly && <Tool icon="align" shortLabel="吸附" label="吸附对齐" aria-pressed={snap} onClick={()=>setSnap(!snap)}/>}
         <i className="ge-divider"/>
         {readOnly ? <span className="ge-quiet">只读</span> : <select className="ge-type" aria-label="图上关系类型"
@@ -151,9 +155,13 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
         </select>}
         <Tool icon="help" label="图上操作说明" aria-expanded={help} onClick={()=>setHelp(!help)}/>
       </div>
-      {!readOnly && (moving || mode==='pick' || drawing) && <div className="ge-selection">
+      {!readOnly && <div className="ge-selection">
         {moving?<span>拖动节点或按方向键移动，按住 Alt 暂停吸附。</span> :
-          mode==='pick'?<span>请选择需要修改的关系节点 r。</span>:<>
+          mode==='pick'?<span>请选择需要修改的关系节点 r。</span>:!drawing?<>{!error && !message && !rels.length &&
+            <span>{nodes.length<2?'标注至少两个命题后可建立关系':multi?'选择至少两个成员后建立关系':'从起点拖到终点建立关系'}</span>}
+            {message && <span className="graph-editor-message" role="status">{message}</span>}
+            {onOpenForm && !full && !error && nodes.length>1 && <button type="button" className="ge-button ge-form" onClick={()=>{clearFeedback();onOpenForm(type);}}>用表单建立</button>}
+          </>:<>
             {mode==='edit' && <strong>{names([editingId])}</strong>}
             {multi ? <span className="ge-members">已选成员　{names(sources)}</span> : <>
               <Tool aria-pressed={part==='source'} onClick={()=>setPart('source')}>选起点 · {names(sources)}</Tool>
@@ -163,7 +171,8 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
               disabled={multi?sources.length<2:!sources.length || !target} onClick={()=>commit()}>{mode==='edit'?'保存':'建立'}</Tool>
             {mode==='edit' && <Tool icon="remove" label="移除选中的关系" onClick={remove}/>}
           </>}
-        <Tool icon="close" label="取消图上操作" onClick={()=>{reset();locate(null);}}/>
+        {error && <span className="graph-editor-error" role="alert">{error}</span>}
+        {(moving || mode==='pick' || drawing || error) && <Tool icon="close" label="取消图上操作" onClick={()=>{reset();locate(null);}}/>}
       </div>}
       {help && <div className="ge-help" role="region" aria-label="图上操作说明">
         <Tool icon="close" label="关闭操作说明" onClick={()=>setHelp(false)}/>
@@ -175,8 +184,6 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
       {nodes.length ? <GraphCanvas ref={canvas} key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide} visible={!preview}
         selected={selected} editingId={editingId} focusId={focus} moving={moving} snap={snap} disabled={readOnly} directed={!multi}
         onPick={pick} onConnect={connect}/> : <p className="ge-empty">先给原文片段标注命题标签，即可在图中建立关系。</p>}
-      {error && <p className="graph-editor-error" role="alert">{error}</p>}
-      {message && <p className="graph-editor-message" role="status">{message}</p>}
     </div>
     {preview && <GuidePreview props={props} rels={rels} guide={guide}/>}
   </section>;

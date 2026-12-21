@@ -1,12 +1,12 @@
 import React,{useState,useRef,useEffect} from 'react';
-import {caseForAttempt,SUBTYPES,numbering,validateRelations,isPropositionLabel,tagDescription} from './data';
+import {caseForAttempt,SUBTYPES,numbering,validateRelations,tagDescription} from './data';
 import Icon from './Icon';
 import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
 import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
 import GraphEditor from './GraphEditor';
 import {editGraphRelation} from './graphEditing';
-import {canonicalizeRelations,expressionFormatter,labelBase,relationBase} from './annotationRules';
+import {canonicalizeRelations,expressionFormatter,labelBase,relationBase,relationOptions} from './annotationRules';
 import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
@@ -52,19 +52,16 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
   const type=relation.code;
   const base=relationBase(type,guide);
   const grouped=base==='J'||base==='I';
-  const options=[
-    ...sorted.filter(p=>isPropositionLabel(p.label,guide)),
-    ...(base==='I'?[]:rels.filter(r=>relationBase(r.type,guide)!=='I'))
-  ];
+  const {sources:options,targets}=relationOptions(type,sorted,rels,guide,draft.sources[0]);
   const available=new Set(options.map(p=>p.id));
   const sources=draft.type===type?draft.sources.filter(x=>available.has(x)):[];
-  const target=draft.type===type && available.has(draft.target)?draft.target:'';
+  const target=draft.type===type && targets.some(n=>n.id===draft.target)?draft.target:'';
   const describe=p=>nums[p.id]+' · '+(p.type?format(p.id):caseText.slice(p.start,p.end));
 
   function pickSource(id,checked) {
     let next=id?[id]:[];
     if(grouped)next=checked?[...sources,id]:sources.filter(x=>x!==id);
-    setDraft({type,sources:next,target:next.includes(target)?'':target});
+    setDraft({type,sources:next,target:''});
   }
 
   return <div className="practice-fields">
@@ -95,11 +92,12 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
       <select aria-label="终点" disabled={submitted} value={target}
         onChange={e=>setDraft({type,sources,target:e.target.value})}>
         <option value="">请选择终点</option>
-        {options.filter(p=>!sources.includes(p.id)).map(p=>
+        {targets.map(p=>
           <option key={p.id} value={p.id}>{describe(p)}</option>)}
       </select>
     </label>}
-    <button className="button primary full" disabled={submitted}
+    {base==='M' && (!options.length || !targets.length) && <p>匹配需要个别判断（SF、SM）和一般判断（GF、GM）。</p>}
+    <button className="button primary full" disabled={submitted || (grouped?sources.length<2:!sources.length||!target)}
       onClick={()=>onSave({id:makeId(),type,sources,target:grouped?null:target})}>
       <Icon name="plus"/>建立关系
     </button>
@@ -367,8 +365,12 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
                 draft={draft} setDraft={next=>{setDraft(next);setError('');}} onSave={addRelation}/>}
             </div>
           </>}
-          graph={<div className="practice-graph">
+          graph={showAnnotations=><div className="practice-graph">
             <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':'+(stage==='trial'?'trial':'formal')} title={title} props={props} rels={rels} text={caseText} guide={guide}
+              onOpenForm={type=>{
+                if(draft.type!==type)setDraft({type,sources:[],target:''});
+                switchTab('relation');showAnnotations();
+              }}
               readOnly={locked} focusId={relationFocus||active} onFocusNode={focusNode} onChange={updateRelations}/>
             {!!rels.length&&<div className="practice-relations" ref={relations}>
               {rels.map(r=><div key={r.id} className="practice-item" aria-current={relationFocus===r.id||undefined}>

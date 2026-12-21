@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_GUIDE} from '../src/data.js';
 import {guideSnapshot} from '../src/guideSchema.js';
-import {canonicalizeRelations,checkRelation,expression,isPropositionLabel,labelBase,relationBase,validateRelations} from '../src/annotationRules.js';
+import {canonicalizeRelations,checkRelation,expression,isPropositionLabel,labelBase,relationBase,relationOptions,validateRelations} from '../src/annotationRules.js';
 import {editGraphRelation,graphEditorNodes,removeGraphRelation} from '../src/graphEditing.js';
 import {buildGraphFigures} from '../src/caseGraph.js';
 import {validateExpression} from '../src/relationExpression.js';
@@ -27,6 +27,23 @@ const joint=rel('j','PAIR_J',['p4','p1']),match=rel('m','MAP',['j'],'p5');
 const support=rel('s','TEST-S',['m'],'p6'),attack=rel('a','OPPOSE',['p4'],'s');
 const ab=rel('ab','ALIAS',['p2','p1']),bc=rel('bc','ALIAS',['p3','p2']);
 const rels=[joint,match,support,attack,ab,bc];
+
+test('表单按指南基础类型、同一组代表命题和组合前提过滤端点',()=>{
+  const ids=nodes=>nodes.map(n=>n.id);
+  const options=(type,first)=>relationOptions(type,props,rels,guide,first);
+  assert.deepEqual(ids(options('MAP').sources),['p3','p4','p6','j']);
+  assert.deepEqual(ids(options('MAP','j').targets),['p5']);
+  assert.deepEqual(ids(options('TEST-S','m').targets),['p6']);
+  assert.deepEqual(ids(options('S','p4').targets),['p3','p5','p6']);
+  assert.deepEqual(ids(options('OPPOSE','j').targets),['p5','p6','s','a']);
+  assert.deepEqual(ids(options('ALIAS').sources),['p1','p2','p3','p4','p5','p6']);
+  assert.ok(!options('S').sources.some(n=>['p7','ab','bc'].includes(n.id)));
+  const mixed=rel('mix','J',['p5','p6']);
+  assert.ok(!relationOptions('M',props,[mixed],guide).sources.includes(mixed));
+  const nested=[...rels,rel('group','J',['p4','s'])];
+  assert.equal(checkRelation(rel('attack','A',['group'],'s'),props,nested,guide),null);
+  assert.ok(relationOptions('A',props,nested,guide,'group').targets.includes(support));
+});
 
 test('按指南上级判定命题及匹配方向，图节点和多层公式保留用户代码',()=>{
   assert.equal(labelBase('LAW',guide),'GM');

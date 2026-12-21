@@ -83,7 +83,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await rendered(p);
   const cards=p.locator('.overview-numbers strong');
   const amounts=await cards.allTextContents();
-  assert.deepEqual(amounts,['5','2','1','0']);
+  assert.deepEqual(amounts,['7','2','1','0']);
   assert.equal(await p.locator('.dashboard .button.primary').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(36, 84, 71)');
   await p.evaluate(()=>localStorage.setItem('argument-appearance-v1','future'));
   await p.reload();

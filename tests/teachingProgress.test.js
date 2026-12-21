@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {containsTerm,feedbackLocations,pageOf,progressGroups,progressRows,progressTotals,taskStatus} from '../src/teachingProgress.js';
+import {containsTerm,feedbackLocations,pageOf,progressGroups,progressRows,progressTotals,taskStatus,teachingTodos} from '../src/teachingProgress.js';
+
+test('个人待办只计定向待领取和作答中，已领取不重复计入',()=>{
+  const assigned={assigned:true,canClaim:true},draft={attemptStatus:'draft'};
+  const rows=[assigned,{canClaim:true},{assigned:true,attemptStatus:'submitted'},draft,{...draft,assigned:true},{assigned:true,canClaim:false}];
+  assert.deepEqual(teachingTodos(rows),[draft,rows[4],assigned]);
+  assert.equal(rows[0],assigned);
+});
 
 test('分派统计以版本和学生为项，未分派的候选账号不计入，空组不显示虚假完成率',()=>{
   const data={

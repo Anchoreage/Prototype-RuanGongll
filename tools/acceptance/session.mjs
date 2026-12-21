@@ -141,7 +141,7 @@ export async function captureEvidence(locator,name) {
     style:'.studio:not(.is-entry) .studio-bar,.case-focus-bar { position:relative !important; top:auto !important }'
   });
 }
-export async function runBrowserCheck(scenario) {
+export async function runBrowserCheck(scenario,{deviceScaleFactor}={}) {
   const require=createRequire(import.meta.url);
   const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const data=await mkdtemp(join(tmpdir(),'argument-acceptance-'));
@@ -152,7 +152,10 @@ export async function runBrowserCheck(scenario) {
     const [banner]=await Promise.race([once(service.stdout,'data'),once(service,'exit').then(([code])=>{throw Error('服务启动失败 '+code);})]);
     const base=banner.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(base,'启动器应返回服务地址');
-    browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
+    // Playwright normally hides the scrollbars that consume layout space on desktops.
+    const desktop=deviceScaleFactor?{ignoreDefaultArgs:['--hide-scrollbars'],
+      args:['--disable-features=OverlayScrollbar','--force-device-scale-factor='+deviceScaleFactor]}:{};
+    browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined,...desktop});
     const errors=[];
     async function api(route,account,body,method=body===undefined?'GET':'POST') {
       const res=await fetch(base+'/api'+route,{method,headers:{'Content-Type':'application/json',...(account?{Authorization:'Bearer '+account.token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
@@ -166,7 +169,7 @@ export async function runBrowserCheck(scenario) {
       return {...user,token,password};
     }
     async function pageFor(actor,hash) {
-      const ctx=await browser.newContext({viewport:{width:1365,height:920},acceptDownloads:true});
+      const ctx=await browser.newContext({viewport:{width:1365,height:920},acceptDownloads:true,deviceScaleFactor});
       const p=await ctx.newPage();
       await p.route('**/*',route=>{
         const url=route.request().url();

@@ -47,7 +47,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await verify(p);
   const cards=p.locator('.overview-numbers');
-  assert.deepEqual(await cards.locator('strong').allTextContents(),['5','2','1','0']);
+  assert.deepEqual(await cards.locator('strong').allTextContents(),['7','2','1','0']);
   assert.equal(await p.locator('[data-open-case]').count(),5);
   await captureEvidence(p.locator('body'),'工作概览');
   await p.setViewportSize(mobile);await verify(p);

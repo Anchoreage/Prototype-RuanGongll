@@ -1,8 +1,8 @@
 import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
-import {labelBase,relationBase} from './annotationRules.js';
+import {labelBase,relationBase,relationOptions} from './annotationRules.js';
 import {makeId} from './makeId.js';
 import React, {useMemo, useState} from 'react';
-import {expression, isPropositionLabel, numbering, validateRelations} from './data';
+import {expression, numbering, validateRelations} from './data';
 import {editGraphRelation,removeGraphRelation} from './graphEditing';
 import {AdjustableWorkspace,MarkedText,orderedSpans} from './MarkedText';
 import ArgumentRoles from './ArgumentRoles.jsx';
@@ -31,8 +31,7 @@ export function VersionView({version,text,guide}) {
   </div>;
 }
 
-function RelationForm({guide,props,rels,onChange}) {
-  const [type,setType]=useState('S');
+function RelationForm({guide,props,rels,onChange,type,setType}) {
   const [members,setMembers]=useState([]);
   const [first,setFirst]=useState('');
   const [target,setTarget]=useState('');
@@ -40,23 +39,29 @@ function RelationForm({guide,props,rels,onChange}) {
   const nums=numbering(props,rels);
   const base=relationBase(type,guide);
   const unordered=['J','I'].includes(base);
-  const validElements=props.filter(p=>isPropositionLabel(p.label,guide));
-  const nodes=base==='I'?validElements:[...validElements,...rels];
+  const {sources:nodes,targets}=relationOptions(type,props,rels,guide,first);
+  const validMembers=members.filter(id=>nodes.some(n=>n.id===id));
+  const source=nodes.some(n=>n.id===first)?first:'';
+  const end=targets.some(n=>n.id===target)?target:'';
+  function pickFirst(id){setFirst(id);setTarget('');}
   function add() {
-    const candidate={id:makeId(),type,sources:unordered?members:[first],target:unordered?null:target};
+    const candidate={id:makeId(),type,sources:unordered?validMembers:[source],target:unordered?null:end};
     const result=editGraphRelation(props,rels,candidate,guide);
     if(result.error){setError(result.error);return;}
     onChange(result.rels);setError('');setMembers([]);setFirst('');setTarget('');
   }
   function nodeName(n) {return n.type ? nums[n.id]+' · '+expression(n.id,props,rels,{guide}) : nums[n.id]+' · '+n.label;}
   return <div>
-    <div className="case-people"><label>关系类型<select aria-label="关系类型" value={type} onChange={e=>{setType(e.target.value);setError('');setMembers([]);setFirst('');setTarget('');}}>
+    <div className="case-people"><label>关系类型<select aria-label="关系类型" value={type} onChange={e=>setType(e.target.value)}>
       {guide.relations.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
       {unordered ? <fieldset className="case-checks"><legend>成员（至少两个）</legend>{nodes.map(n=><label key={n.id}><input type="checkbox" checked={members.includes(n.id)} onChange={e=>setMembers(e.target.checked?[...members,n.id]:members.filter(id=>id!==n.id))}/>{nodeName(n)}</label>)}</fieldset>
-      : <>{[[first,setFirst,'起点'],[target,setTarget,'终点']].map(([value,set,label])=><label key={label}>{label}<select aria-label={label} value={value} onChange={e=>set(e.target.value)}>
-        <option value="">选择端点</option>{nodes.map(n=><option key={n.id} value={n.id}>{nodeName(n)}</option>)}</select></label>)}</>}
+      : <>{[[source,pickFirst,'起点',nodes],[end,setTarget,'终点',targets]].map(([value,set,label,options])=><label key={label}>{label}<select aria-label={label} value={value} onChange={e=>{
+        setError('');set(e.target.value);
+      }}>
+        <option value="">选择端点</option>{options.map(n=><option key={n.id} value={n.id}>{nodeName(n)}</option>)}</select></label>)}</>}
     </div>
-    <button className="button" type="button" onClick={add}>加入关系</button>
+    {base==='M' && (!nodes.length || !targets.length) && <p className="case-hint">匹配需要个别判断（SF、SM）和一般判断（GF、GM）。</p>}
+    <button className="button" type="button" disabled={unordered?validMembers.length<2:!source||!end} onClick={add}>加入关系</button>
     {error && <p className="case-error" role="alert">{error}</p>}
   </div>;
 }
@@ -68,13 +73,14 @@ function reveal(element) {
   if(top<0 || top+element.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
 }
 
-export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false}) {
+export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId=''}) {
   const {guide}=item;
   const props=useMemo(()=>orderedSpans(version.props),[version.props]);
   const {rels}=version;
   const [labelError,setLabelError]=useState('');
-  const [tab,setTab]=useState('props');
-  const [focusId,setFocus]=useState('');
+  const [tab,setTab]=useState(initialRelationId?'rels':'props');
+  const [formType,setFormType]=useState('S');
+  const [focusId,setFocus]=useState(initialRelationId);
   const markDirty=useMarkDirty();
   const selected=React.useRef(null);
   const nums=useMemo(()=>numbering(props,rels),[props,rels]);
@@ -94,6 +100,9 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   const activeProp=props.find(p=>p.id===focusId);
   const missing=props.filter(p=>!p.label).length;
   React.useLayoutEffect(()=>reveal(selected.current),[focusId,tab]);
+  React.useLayoutEffect(()=>{
+    if(initialRelationId)selected.current?.scrollIntoView({block:'center'});
+  },[initialRelationId]);
 
   function focus(id) {
     setFocus(id);
@@ -125,7 +134,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   }
   return <div className="version-editor" data-graph={!elementsOnly}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
-    <AdjustableWorkspace
+    <AdjustableWorkspace initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
       original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} related={related} onLocate={focus}/>}
       annotations={<>
@@ -157,10 +166,11 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
           {!rels.length && <li>在图上连接要素，或展开下方表单建立关系。</li>}
         </ul>}
         {!elementsOnly && <details className="version-form"><summary>表单建关系</summary>
-          <RelationForm guide={guide} props={props} rels={rels} onChange={relations}/>
+          <RelationForm key={formType} type={formType} setType={setFormType} guide={guide} props={props} rels={rels} onChange={relations}/>
         </details>}
       </>}
-      graph={elementsOnly?null:<GraphEditor {...version} title={item.title} text={item.text} guide={guide} focusId={focusId} onFocusNode={focus}
+      graph={elementsOnly?null:showAnnotations=><GraphEditor {...version} title={item.title} text={item.text} guide={guide} focusId={focusId} onFocusNode={focus}
+        onOpenForm={type=>{setFormType(type);setTab('rels');showAnnotations();}}
         layoutKey={actorId && item.id ? item.id+':'+actorId+':'+(item.round||1) : null}
         onChange={relations}/>}/>
     <div className="version-summary">

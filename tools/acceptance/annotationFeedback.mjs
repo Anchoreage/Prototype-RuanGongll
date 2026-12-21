@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+
+await runBrowserCheck(async ({account,api,pageFor})=>{
+  const teacher=await account('核校教师'),student=await account('学生');
+  const props=['SF','SM','GM-L','GF'].map((label,i)=>({id:'u'+i,start:i*5,end:i*5+5,label}));
+  const rels=[{id:'s',type:'S',sources:['u0'],target:'u1'}];
+  const text='甲已付款。乙已收款。双方合意。合同有效。';
+  const type='普通裁判文书';
+  await api('/teaching/import',teacher,{records:[{title:'核校测试',source:'合成样本',text,type,props,rels}]});
+  const t=await pageFor(teacher,'teaching/manage');
+  await button(t,'核校候选').click();
+  assert.ok(await button(t,'合并片段 1 与 2').isDisabled());
+  assert.ok(await button(t,'移除片段 2').isDisabled());
+  await button(t,'合并片段 3 与 4').click();
+  assert.equal(await t.locator('.case-spans li').count(),3);
+  await button(t,'撤销上次切割').click();
+  assert.equal(await t.locator('.case-spans li').count(),4);
+  assert.ok(await button(t,'保存候选校正').isDisabled(),'撤销应还原标签、片段标识与关系');
+  await t.setViewportSize({width:390,height:844});
+  await button(t,'查看 r1').first().click();
+  await t.locator('.version-relations [aria-current] code').waitFor();
+  await t.getByRole('tab',{name:'论证图'}).click();
+  await field(t,'图上关系类型').selectOption('J');
+  const canvasTop=()=>t.locator('.graph-editor-scroll').evaluate(el=>
+    el.getBoundingClientRect().top-el.closest('.pane-viewport').getBoundingClientRect().top);
+  const top=await canvasTop();
+  await button(t,'图节点 p1').click();
+  assert.equal(await canvasTop(),top,'显示原文摘录和组合成员时不应推移画布');
+  await t.keyboard.press('Escape');
+  assert.equal(await canvasTop(),top);
+  await field(t,'图上关系类型').selectOption('S');
+  await button(t,'用表单建立').click();
+  await t.locator('.version-form[open] [aria-label=起点]:focus').waitFor();
+  const labels=name=>field(t,name).locator('option').evaluateAll(opts=>opts.slice(1).map(o=>o.textContent));
+  assert.equal((await labels('起点')).length,5);
+  assert.equal((await labels('终点')).length,4);
+  await field(t,'起点').selectOption({index:1});
+  assert.equal((await labels('终点')).length,3);
+  await field(t,'关系类型').selectOption('M');
+  assert.deepEqual(await labels('起点'),['p1 · SF','p2 · SM']);
+  assert.deepEqual(await labels('终点'),['p3 · GM-L','p4 · GF']);
+  await captureEvidence(t.locator('.annotation-pane'),'窄屏核校关系表单');
+  await t.getByRole('checkbox',{name:/已核校此案/}).check();
+  await button(t,'发布当前标准版本').click();
+  await button(t,'查看版本 1').waitFor();
+  const {standards:[s]}=await api('/standards',teacher);
+  await api('/teaching/assign',teacher,{standardIds:[s.id],userIds:[student.id]});
+
+  const p=await pageFor(student,'overview');
+  const todo=button(p.getByRole('navigation',{name:'主导航'}),'我的待办');
+  const count=p.locator('.overview-numbers strong').first();
+  await button(p,'查看作业').waitFor();
+  assert.equal(await count.innerText(),'1');
+  await button(p,'查看作业').click();
+  await button(p,'查看任务').click();
+  await button(p,'领取作业').click();
+  await field(p,'裁判理由原文').waitFor();
+  await todo.click();
+  await button(p,'继续作业').waitFor();
+  assert.equal(await p.locator('table[aria-label=待办教学作业] tbody tr').count(),1);
+  await captureEvidence(p.locator('body'),'学生作答中待办');
+  const path='/standards/'+s.id;
+  const {attempt}=await api(path,student);
+  await api(path+'/attempt',student,{revision:attempt.revision,props,rels,submit:true});
+  await p.reload();
+  await p.getByText('暂无待办案件或教学作业。',{exact:true}).waitFor();
+  await button(p,'工作概览').click();
+  await p.getByRole('heading',{name:'工作概览'}).waitFor();
+  assert.equal(await count.innerText(),'0');
+
+  const {case:c}=await api('/cases',teacher,{title:'检查切割边界',type,text:text.slice(0,10),
+    annotatorIds:[student.id],reviewerId:teacher.id});
+  const open=async actor=>{
+    const page=await pageFor(actor,'cases');
+    await page.setViewportSize({width:1280,height:720});
+    await page.locator('[data-open-case]').click();
+    return page;
+  };
+  const a=await open(student);
+  for(const range of [[0,4],[5,10]]){
+    await field(a,'裁判理由原文').evaluate((el,[start,end])=>{el.focus();el.setSelectionRange(start,end);},range);
+    await button(a,'加入所选片段').click();
+  }
+  assert.match(await a.locator('.cut-gap').innerText(),/第 1、2 段之间「。」/);
+  a.once('dialog',dialog=>dialog.accept());
+  await button(a,'提交独立切割').click();
+  await a.getByRole('heading',{name:'等待边界裁定'}).waitFor();
+  const r=await open(teacher);
+  await button(r,'采用标注员 A 的切割').click();
+  const confirm=button(r,'确认统一边界');
+  assert.ok(await confirm.isDisabled());
+  await button(r,'定位未切原文').click();
+  assert.deepEqual(await field(r,'裁判理由原文').evaluate(e=>[e.selectionStart,e.selectionEnd]),[4,5]);
+  await captureEvidence(r.locator('.cut-gap'),'句号遗漏提示');
+  await button(r,'并入前段').click();
+  assert.equal(await r.locator('.cut-gap').count(),0);
+  assert.ok(await confirm.isEnabled());
+  const unified=r.waitForResponse(res=>res.url().endsWith('/cases/'+c.id+'/unify') && res.ok());
+  await confirm.click();await unified;
+  console.log('PASS  片段引用定位与撤销、窄屏关系入口、教学待办流转、漏切标点定位与补齐');
+});

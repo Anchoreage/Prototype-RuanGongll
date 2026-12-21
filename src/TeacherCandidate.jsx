@@ -52,6 +52,8 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
     ['props','rels'].some(key=>version[key]!==candidate[key] &&
       JSON.stringify(version[key])!==JSON.stringify(candidate[key])));
   const [phase,setPhase]=useState('cut');
+  const [cutHistory,setCutHistory]=useState([]);
+  const [inspect,setInspect]=useState('');
   const [approved,setApproved]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -60,6 +62,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
   const allowBack=useUnsavedChanges(dirty,'教学候选还有未保存的修改，确认放弃并离开吗？');
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   function synchronize(c){
+    setCutHistory([]);
     setCandidate(c);setVersion({props:c.props,rels:c.rels});
     setTitle(c.title);setInstructions(c.instructions || '');setApproved(false);
   }
@@ -70,12 +73,15 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
   },[id,token]);
   function changed(){setApproved(false);setError('');setMessage('');}
   function editVersion(next) {
-    changed();setVersion(next);
+    changed();setCutHistory([]);setVersion(next);
   }
   function editSpans(spans){
     const next=versionFromSpans(spans,version);
     if(validateRelations(next.props,next.rels,{guide:candidate.guide})){setError('该片段已被关系引用，请先在标签与关系中移除其依赖。');return;}
-    editVersion(next);
+    changed();setCutHistory(previous=>[...previous.slice(-29),version]);setVersion(next);
+  }
+  function undoCut(){
+    changed();setVersion(cutHistory.at(-1));setCutHistory(previous=>previous.slice(0,-1));
   }
   async function update(action) {
     if(pending.current)return;
@@ -100,9 +106,11 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
         <fieldset disabled={busy} className="teaching-lock"><div className="teaching-editor">
           <label>候选标题<input aria-label="候选标题" value={title} maxLength={500} onChange={e=>{changed();setTitle(e.target.value);}}/></label>
           <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
-          <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>setPhase('cut')}>校正切割</button>
+          <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>{setInspect('');setPhase('cut');}}>校正切割</button>
             <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} onChange={editSpans}/> : <VersionEditor actorId={actorId} item={candidate} version={version} setVersion={editVersion} busy={busy}/>}
+          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} rels={version.rels} onChange={editSpans}
+            onUndo={cutHistory.length?undoCut:null} onInspect={id=>{setInspect(id);setPhase('annotate');}}/>
+            : <VersionEditor actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={editVersion} busy={busy}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>
       </section>

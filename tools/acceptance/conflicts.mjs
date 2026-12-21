@@ -46,6 +46,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual((await api(path,a)).case.cuts[a.id].spans,[spans[0]]);
   assert.deepEqual((await api(path,b)).case.cuts[b.id].spans,[spans[1]]);
   await add(y,spans[1]);
+  x.once('dialog',d=>{assert.match(d.message(),/1 处非空白原文未切割/);return d.accept();});
   await button(x,'提交独立切割').click();
   await x.getByText(/你的切割已提交/).waitFor();
   await button(y,'刷新案件').click();

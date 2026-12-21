@@ -179,7 +179,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       await handle.waitFor();
     }
     await field(p,'起点').selectOption({index:reverse?2:1});
-    await field(p,'终点').selectOption({index:reverse?1:2});
+    await field(p,'终点').selectOption({index:1});
     await button(p,'加入关系').click();
     await p.locator('.case-list code').filter({hasText:reverse?'S(p2, p1)':'S(p1, p2)'}).waitFor();
     await post(p,'提交独立标注',path+'/annotations');

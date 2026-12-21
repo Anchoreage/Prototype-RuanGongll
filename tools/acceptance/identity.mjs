@@ -20,7 +20,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
  await add(y,props[0]);await add(y,props[1]);await button(y,'完成切割，开始标注').click();
  for(let [i,p] of props.entries())await field(y,'p'+(i+1)+' 标签').selectOption(p.label);
  await y.getByText('表单建关系',{exact:true}).click();
-  await field(y,'起点').selectOption({index:1});await field(y,'终点').selectOption({index:3});await button(y,'加入关系').click();
+  await field(y,'起点').selectOption({index:1});await field(y,'终点').selectOption({label:'p3 · SM'});await button(y,'加入关系').click();
  await field(y,'关系类型').selectOption('I');
  const members=y.locator('.case-checks input');await members.nth(0).check();await members.nth(1).check();await button(y,'加入关系').click();
  console.log('student answers',await y.locator('.case-list code').allTextContents());

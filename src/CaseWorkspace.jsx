@@ -5,7 +5,8 @@ import {caseRequest} from './CaseApi';
 import {Overview,CaseRows,reviewTodo} from './CaseTables';
 import People from './People';
 import {Pages} from './SharedUI';
-import {pageOf} from './teachingProgress';
+import {pageOf,teachingTodos} from './teachingProgress';
+import {TaskList} from './TeachingUI';
 import Icon from './Icon';
 import './caseStyles.css';
 import './caseQueue.css';
@@ -47,6 +48,8 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   const cache=useRef(new Map());
   const previousCase=useRef(openId);
   const overview=page==='overview';
+  const todo=page==='todo';
+  const assignments=teachingTodos(standards);
   const review=page==='adjudication';
   const pending=page==='todo'||review;
   const {type,stage,search,onlyTodo}=filters;
@@ -95,7 +98,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
       const [list,people,tasks]=await Promise.all([
         page==='users'?{cases:[]}:read('/cases'),
         (me.canCreate||me.isAdmin) && (overview||page==='cases'||page==='users')?read('/users'):{users:[]},
-        overview?read('/standards'):{standards:[]}
+        overview||todo?read('/standards'):{standards:[]}
       ]);
       if(generation!==latest.current)return;
       if(action==='refresh')onUser(me);
@@ -187,7 +190,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     </React.Suspense>;
     if(busy && !cases.length && !users.length)return <p role="status">正在读取工作空间…</p>;
     if(page==='users')return user.isAdmin ? <People users={users} busy={busy} onUpdate={updateAccount} onRefresh={()=>load('refresh')}/> : <p>仅管理员可以查看账号权限。</p>;
-    if(overview)return <Overview {...{cases,standards,user,go,createButtons,busy,queue}} onOpen={open}/>;
+    if(overview)return <Overview {...{cases,standards,assignments,user,go,createButtons,busy,queue}} onOpen={open}/>;
     return <div className="dashboard">
       <div className="case-bar"><h1>{names[page]}</h1>
         <div className="case-actions">
@@ -195,7 +198,12 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
           {!pending && createButtons}
         </div>
       </div>
+      {todo && !!assignments.length && <div className="teaching-space">
+        <TaskList title="待办教学作业" items={assignments} onOpen={id=>go('teaching/'+id)}/>
+      </div>}
+      {todo && !cases.length ? !assignments.length && <p className="table-empty">暂无待办案件或教学作业。</p> :
       <section className="panel case-box directory">
+        {todo && <h2>案件待办</h2>}
         <div className="case-queue">
           <input type="search" placeholder="搜索案件名称" aria-label="搜索案件名称" value={search} onChange={e=>filter({search:e.target.value})}/>
           <select aria-label="按案例类型筛选" value={type} disabled={busy} onChange={e=>filter({type:e.target.value})}>
@@ -231,7 +239,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
             {user.canCreate && !pending && <button className="button" onClick={()=>go('guides',{from:'cases'})}>管理案件指南</button>}
           </div>
         </div>
-      </section>
+      </section>}
     </div>;
   }
   return <div className="case-ui">

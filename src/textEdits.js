@@ -1,6 +1,21 @@
 // Runs of unedited text, in UTF-16 offsets. [start,end) in the current copy
 // corresponds to [origin,origin+end-start) in the earlier copy.
 export const initialRuns=text=>text ? [{start:0,end:text.length,origin:0}] : [];
+
+// Cut offsets are UTF-16. Ignore whitespace at a gap's edges, but never
+// move punctuation already assigned to either neighbouring span.
+export function cutGaps(text,spans) {
+  const gaps=[];
+  for(let i=0;i<=spans.length;i++){
+    const left=spans[i-1]?.end??0,right=spans[i]?.start??text.length;
+    const part=text.slice(left,right);
+    const value=part.trim();
+    if(!value)continue;
+    const start=left+part.indexOf(value);
+    gaps.push({start,end:start+value.length,index:i,value});
+  }
+  return gaps;
+}
 const limit=r=>r.origin+r.end-r.start;
 
 function append(out,start,end,origin) {

@@ -46,7 +46,7 @@ function Navigation({active,go,user,onLogin}) {
   function canShow(key){
     if(key==='users')return user?.isAdmin;
     if(key==='adjudication')return manager||user?.canReview;
-    if(['cases','todo','quality'].includes(key))return manager||user?.hasCases;
+    if(['cases','quality'].includes(key))return manager||user?.hasCases;
     return true;
   }
   const sections=user?groups:[

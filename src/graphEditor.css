@@ -92,11 +92,13 @@
   font-size:14px;
 }
 .ge-selection {
+  min-height:39px;
   padding:0 13px 7px;
   font-size:13px;
   flex-wrap:wrap;
 }
 .ge-selection .ge-button { font-size:13px }
+.ge-selection .ge-form { margin-left:auto;color:var(--accent);font-weight:600;background:var(--green-soft) }
 .ge-selection [data-tool="close"] { margin-left:auto }
 .ge-selection [data-tool="remove"] { color:var(--red,#92352a) }
 .ge-selection [data-tool="check"]:enabled {
@@ -156,7 +158,9 @@
   align-content:safe center;
   justify-content:safe center;
 }
-.graph-editor-scroll { flex:1 }
+/* Keep fractional device pixels from toggling both scrollbars on every
+   ResizeObserver pass as the drawing plane follows the available space. */
+.graph-editor-scroll { flex:1;scrollbar-gutter:stable }
 .graph-editor-scroll:active,.diagram-view figure:active { cursor:grabbing }
 .graph-editor-plane>svg { display:block;width:100%;height:100%;overflow:visible }
 .graph-editor-plane .ge-edge,.graph-editor-drag,.graph-editor-plane .ge-align { fill:none;stroke:var(--graph-wire);stroke-width:1.35;pointer-events:none }
@@ -213,24 +217,13 @@
 .ge-zoom { gap:1px;padding:1px 3px }
 .ge-zoom .ge-button { min-height:30px;padding:5px 6px;font-size:13px;font-variant-numeric:tabular-nums }
 .ge-zoom .ge-divider { height:17px }
-.graph-editor-error,.graph-editor-message {
-  position:absolute;
-  bottom:96px;
-  left:50%;
-  transform:translateX(-50%);
-  width:max-content;
-  max-width:94%;
-  padding:6px 10px;
-  margin:0;
-  z-index:3;
+.ge-selection .graph-editor-error,.ge-selection .graph-editor-message {
+  padding:4px 8px;
   border-radius:min(5px,var(--radius));
-  box-shadow:0 2px 9px rgb(0 0 0 / .08);
-  font-size:13px;
   overflow-wrap:anywhere;
-  pointer-events:none;
 }
-.graph-editor-error { color:#822727;background:#fff0ed }
-.graph-editor-message { color:var(--success);background:var(--success-bg) }
+.ge-selection .graph-editor-error { color:#822727;background:#fff0ed }
+.ge-selection .graph-editor-message { color:var(--success);background:var(--success-bg) }
 .case-ui .case-figures { grid-template-columns:minmax(0,1fr) }
 .ge-diagram-heading { margin-bottom:8px;flex-wrap:wrap }
 .ge-diagram-heading strong { margin-right:auto }
@@ -256,6 +249,13 @@
 }
 @container graph-space (min-width:550px) {
   .ge-short-label { display:inline }
+}
+@container graph-space (min-width:350px) {
+  .ge-toolbar [data-tool=new] .ge-short-label { display:inline }
+}
+@container graph-space (min-width:451px) and (max-width:549.99px) {
+  .ge-toolbar {gap:6px;padding-inline:9px}
+  .ge-toolbar .ge-button {padding-inline:7px}
 }
 @container graph-space (min-width:550px) and (max-width:609.99px) {
   .ge-toolbar { gap:6px;padding-inline:9px }

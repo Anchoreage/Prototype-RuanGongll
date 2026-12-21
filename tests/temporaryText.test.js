@@ -2,10 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {DEFAULT_GUIDE} from '../src/data.js';
-import {composeRuns,editsForCopy,editTextDraft,initialRuns,inverseRuns,replacement,replayEdits,transferVersion} from '../src/textEdits.js';
+import {composeRuns,cutGaps,editsForCopy,editTextDraft,initialRuns,inverseRuns,replacement,replayEdits,transferVersion} from '../src/textEdits.js';
 import {initializeClassroom,classroomRequest} from '../server/classroom.js';
 import {teachingSchema,teachingRequest} from '../server/teaching.js';
 import {workingCopy,compareWorkingCopy} from '../server/temporaryFeedback.js';
+
+test('切割提示保留原文 UTF-16 坐标，忽略纯空白和已划入下一段的标点',()=>{
+  assert.deepEqual(cutGaps('甲已付款。乙已收款。',[{start:0,end:4},{start:5,end:10}]),
+    [{index:1,start:4,end:5,value:'。'}]);
+  assert.deepEqual(cutGaps('甲 \n。乙',[{start:0,end:1},{start:3,end:5}]),[]);
+  assert.deepEqual(cutGaps(' 𠮷甲乙。\n',[{start:3,end:5}]),[
+    {index:0,start:1,end:3,value:'𠮷'},{index:1,start:5,end:6,value:'。'}]);
+});
 
 const text='甲。甲。乙。';
 const props=['a','b','c'].map((id,i)=>({id,label:i===2?'SM':'SF',start:i*2,end:i*2+2}));

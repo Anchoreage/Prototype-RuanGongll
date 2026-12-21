@@ -45,12 +45,12 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
   </table></div>;
 }
 
-export function Overview({cases,standards,user,go,createButtons,onOpen,busy,queue}) {
+export function Overview({cases,standards,assignments,user,go,createButtons,onOpen,busy,queue}) {
   const tasks=standards.filter(s=>s.assigned||s.attemptStatus||s.canClaim);
   const rank=s=>s.attemptStatus==='draft'?0:s.attemptStatus==='submitted'?3:s.assigned?1:2;
   tasks.sort((a,b)=>rank(a)-rank(b));
   const metrics=[
-    ['todo','我的待办',queue.length,()=>go('todo')],
+    ['todo','我的待办',queue.length+assignments.length,()=>go('todo')],
     ['judge','其中待裁定',cases.filter(reviewTodo).length,()=>go('adjudication')],
     ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
     ['final','已定稿',cases.filter(c=>c.stage==='final').length,()=>go('cases/final')]
@@ -81,8 +81,12 @@ export function Overview({cases,standards,user,go,createButtons,onOpen,busy,queu
     </section>
     <section className="panel overview-block">
       <div className="case-bar"><h2>我的待办</h2><button className="link-action" onClick={()=>go('todo')}>查看全部<Icon name="arrow"/></button></div>
-      {queue.length ? <CaseRows items={queue.slice(0,5)} user={user} onOpen={onOpen} busy={busy} compact/>
-       : <p className="table-empty">暂无待办。分派给你的切割、标注和裁定任务会出现在这里。</p>}
+      {!!assignments.length && <div className="case-bar">
+        <span>待办教学作业 · {assignments.length} 份</span>
+        <button className="link-action" onClick={()=>go('todo')}>查看作业<Icon name="arrow"/></button>
+      </div>}
+      {!!queue.length && <CaseRows items={queue.slice(0,5)} user={user} onOpen={onOpen} busy={busy} compact/>}
+      {!queue.length && !assignments.length && <p className="table-empty">暂无待办案件或教学作业。</p>}
     </section>
   </div>;
 }

@@ -5,7 +5,7 @@ import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes} from '.
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
-async function markFact(p,span,keyboard=false,selectionMode='mouse') {
+async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') {
   const content=p.locator('.workbench .case-content');
   const sentence=example.text.slice(span.start,span.end);
   const selected=await content.evaluate((el,{start,end})=>{
@@ -48,7 +48,7 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse') {
       assert.equal(await field(p,'要素标签').inputValue(),label);
     }
   }else{
-    await field(p,'要素标签').selectOption('SF');
+    await field(p,'要素标签').selectOption(label);
     await button(p,'保存要素').click();
   }
   await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
@@ -214,3 +214,45 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(result.rels.length,1);
   console.log('PASS  投影首屏、独立试标、1–4 赋标签、窄屏页签、关系修改重置复核、Ctrl / ⌘ S 保存、提交反馈与锁定');
 });
+
+// Fractional DPR and non-overlay scrollbars used to change the available
+// height on every frame while the pointer stayed still.
+await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('画布稳定性验收'),'overview');
+  await p.setViewportSize({width:1366,height:768});
+  await button(p,'独立练习').click();
+  await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
+  await button(p,'开始试标').click();
+  await markFact(p,{start:41,end:43});
+  await markFact(p,{start:43,end:47},false,'mouse','SM');
+  const node=button(p,'图节点 p1');
+  await node.hover();
+  // Wait for the one-off tooltip entrance before measuring idle frames.
+  await p.locator('.ge-preview').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  const samples=await p.locator('.graph-editor-scroll').evaluate(async box=>{
+    const frames=new Set();
+    for(let i=0;i<180;i++){
+      await new Promise(requestAnimationFrame);
+      const tip=document.querySelector('.ge-preview').getBoundingClientRect();
+      frames.add([box.clientWidth,box.clientHeight,tip.x,tip.y].join(','));
+    }
+    return frames.size;
+  });
+  assert.equal(samples,1,'静止时画布和提示框应保持稳定');
+  for(const shortcut of [false,true]){
+    const box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+    await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+8,y,{steps:3});await p.mouse.up();
+    await p.locator('.ge-selection [role=alert]').waitFor();
+    if(shortcut)await node.press('l');
+    else await button(p,'调整布局').click();
+    await button(p,'返回连线').waitFor();
+    assert.equal(await p.locator('.graph-editor-error').count(),0);
+    await button(p,'返回连线').click();
+  }
+  await field(p,'图上关系类型').selectOption('M');
+  await button(p,'用表单建立').click();
+  await field(p,'起点').waitFor();
+  assert.equal(await field(p,'终点').locator('option').count(),1);
+  assert.ok(await button(p,'建立关系').isDisabled());
+  console.log('PASS  分数像素下画布与悬浮框稳定、切换工具清除旧错误、关系表单按类型筛选');
+},{deviceScaleFactor:1.25});

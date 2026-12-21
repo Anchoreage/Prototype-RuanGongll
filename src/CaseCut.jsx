@@ -2,24 +2,41 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useRef, useState} from 'react';
 import {HeaderActions,useMarkDirty} from './CaseControls';
 import {authorName} from './CaseTeam';
+import {cutGaps} from './textEdits';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
 
-export function SpanList({spans,text,onRemove,onMerge,onLocate,current}) {
+export function SpanList({spans,text,onRemove,onMerge,onLocate,current,rels=[],onInspect}) {
   if (!spans?.length) return <p className="case-hint">暂无已框选片段。</p>;
-  return <ol className="case-spans">{spans.map(({start,end},index)=>
-    <li key={start+'-'+end} aria-current={start===current?'true':undefined}>
+  const references=new Map();
+  rels.forEach((r,i)=>{
+    for(const id of [...r.sources,r.target]){
+      if(id==null)continue;
+      if(!references.has(id))references.set(id,[]);
+      references.get(id).push({id:r.id,name:'r'+(i+1)});
+    }
+  });
+  return <ol className="case-spans">{spans.map(({start,end,id},index)=>{
+    const next=spans[index+1];
+    const adjacent=next && !text.slice(end,next.start).trim();
+    const own=references.get(id);
+    const blocked=own || (adjacent && references.get(next.id));
+    return <li key={start+'-'+end} aria-current={start===current?'true':undefined}>
       <span>{text.slice(start,end)}</span>
       <div>
         <small>[{start}, {end})</small>
         {onLocate && <button type="button" className="button" onClick={()=>onLocate(index)}
           aria-label={'定位片段 '+(index+1)}>定位</button>}
-        {onMerge && index+1<spans.length && !text.slice(end,spans[index+1].start).trim() &&
-          <button type="button" className="button" onClick={()=>onMerge(index)}
+        {onMerge && adjacent &&
+          <button type="button" className="button" disabled={!!blocked} onClick={()=>onMerge(index)}
             aria-label={'合并片段 '+(index+1)+' 与 '+(index+2)}>与下段合并</button>}
-        {onRemove && <button type="button" className="button span-remove" onClick={()=>onRemove(index)}
+        {onRemove && <button type="button" className="button span-remove" disabled={!!own} onClick={()=>onRemove(index)}
           aria-label={'移除片段 '+(index+1)}>移除</button>}
       </div>
-    </li>)}</ol>;
+      {blocked && <p className="case-hint">{own?'本段':'下段'}被 {blocked.map(r=>r.name).join('、')} 引用，请先调整关系。
+        {onInspect && blocked.map(r=><button key={r.id} type="button" className="case-link" onClick={()=>onInspect(r.id)}>查看 {r.name}</button>)}
+      </p>}
+    </li>;
+  })}</ol>;
 }
 
 function splitsSurrogate(text,index) {
@@ -27,10 +44,11 @@ function splitsSurrogate(text,index) {
     text.charCodeAt(index-1)<=0xDBFF && text.charCodeAt(index)>=0xDC00 && text.charCodeAt(index)<=0xDFFF;
 }
 
-export function SpanEditor({text,spans,onChange}) {
+export function SpanEditor({text,spans,onChange,rels,onInspect,onUndo,gaps=[],unifying=false}) {
   const ref=useRef(null),mirror=useRef(null),list=useRef(null);
   const [error,setError]=useState('');
   const [current,setCurrent]=useState(null);
+  const gap=gaps.find(g=>g.index>0 && g.index<spans.length) || gaps[0];
   function add() {
     const {selectionStart:start,selectionEnd:end}=ref.current;
     if(start===end || !text.slice(start,end).trim()){setError('请先在原文中选中一个完整片段。');return;}
@@ -39,20 +57,28 @@ export function SpanEditor({text,spans,onChange}) {
     setError('');setCurrent(start);
     onChange([...spans,{start,end}].sort((a,b)=>a.start-b.start));
   }
-  function locate(index,fromText=false) {
-    const {start,end}=spans[index];
+  function select({start,end},selector) {
     setCurrent(start);setError('');
     const field=ref.current;
     field.focus({preventScroll:true});
     field.setSelectionRange(start,end);
-    const mark=mirror.current.querySelector('[data-start="'+start+'"]');
+    const mark=mirror.current.querySelector(selector);
     const top=mark.getBoundingClientRect().top-field.getBoundingClientRect().top;
     if(top<16 || top>field.clientHeight-36)field.scrollTop+=top-field.clientHeight/3;
+  }
+  function locate(index,fromText=false) {
+    select(spans[index],'[data-start="'+spans[index].start+'"]');
     if (fromText) {
       const entry=list.current.querySelectorAll('li')[index];
       const box=entry.parentElement;
       box.scrollTop+=entry.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/3;
-    } else field.scrollIntoView({block:'nearest'});
+    } else ref.current.scrollIntoView({block:'nearest'});
+  }
+  function includePunctuation(){
+    const i=Math.max(0,gap.index-1);
+    const range=gap.index?{start:spans[i].start,end:gap.end}:{start:gap.start,end:spans[i].end};
+    setError('');setCurrent(range.start);
+    onChange(spans.map((s,j)=>i===j?range:s));
   }
   function merge(index) {
     const {start}=spans[index],{end}=spans[index+1];
@@ -63,14 +89,31 @@ export function SpanEditor({text,spans,onChange}) {
     setError('');setCurrent(null);
     onChange(spans.filter((_,i)=>i!==index));
   }
-  return <AdjustableWorkspace cut original={<>
-    <SelectableText text={text} spans={spans} current={current} inputRef={ref} mirrorRef={mirror} onLocate={index=>locate(index,true)}/>
+  const punctuation=gap && /^\p{P}+$/u.test(gap.value);
+  const trailing=gap?.index===spans.length;
+  const progress=trailing && !punctuation && !unifying;
+  const sample=gap && [...gap.value.slice(0,30)].slice(0,14).join('');
+  const notice=gap && <div className="case-actions cut-gap" data-progress={progress||undefined} role="status">
+    <span>{progress?'文末仍有原文未切割':gaps.length+' 处未切 · '+(trailing?'文末':gap.index?'第 '+gap.index+'、'+(gap.index+1)+' 段之间':'文首')+
+      '「'+sample+(sample.length<gap.value.length?'…':'')+'」'}</span>
+    <button type="button" className="case-link" onClick={()=>{
+      select(gap,'[data-cut-gap]');ref.current.scrollIntoView({block:'center'});
+    }}>定位未切原文</button>
+    {punctuation && <button type="button" className="button" onClick={includePunctuation}>{gap.index?'并入前段':'并入后段'}</button>}
+  </div>;
+  return <><AdjustableWorkspace cut original={<>
+    <SelectableText text={text} spans={spans} current={current} gap={gap} inputRef={ref} mirrorRef={mirror} onLocate={index=>locate(index,true)}/>
     <button className="button" type="button" onClick={add}>加入所选片段</button>
     {error && <p className="case-error" role="alert">{error}</p>}
+    {!unifying && notice}
   </>} annotations={<div className="case-detail" ref={list}>
-    <h3>切割片段（{spans.length}）</h3>
-    <SpanList spans={spans} text={text} current={current} onRemove={remove} onMerge={merge} onLocate={locate}/>
-  </div>}/>;
+    <div className="case-bar"><h3>切割片段（{spans.length}）</h3>
+      {onUndo && <button type="button" className="case-link" onClick={()=>{setCurrent(null);setError('');onUndo();}}>撤销上次切割</button>}
+    </div>
+    <SpanList spans={spans} text={text} current={current} onRemove={remove} onMerge={merge} onLocate={locate} rels={rels} onInspect={onInspect}/>
+  </div>}/>
+    {unifying && notice}
+  </>;
 }
 
 export default function CaseCut({item,user,act,busy,draftRef}) {
@@ -79,6 +122,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   const own=item.cuts?.[user.id];
   const markDirty=useMarkDirty();
   const [spans,update]=useState(()=>own?.spans || []);
+  const gaps=React.useMemo(()=>spans.length?cutGaps(item.text,spans):[],[item.text,spans]);
   function setSpans(next){markDirty();update(next);}
   const [reason,setReason]=useState('');
   React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
@@ -89,9 +133,11 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     <h2>独立切割</h2>
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
     {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
-    : <><SpanEditor text={item.text} spans={spans} onChange={setSpans}/>
+    : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps}/>
       <HeaderActions><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
-      <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('cuts',{spans,submit:true})}>提交独立切割</button></HeaderActions></>}
+      <button disabled={busy||!spans.length} className="button primary" onClick={()=>{
+        if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true});
+      }}>提交独立切割</button></HeaderActions></>}
   </section>;
   if (!isReviewer) return <section className="panel case-box"><h2>{item.stage==='cut'?'等待标注员提交切割':'等待边界裁定'}</h2>
     <p>全部标注员提交切割后，裁定者才能统一边界。请刷新案件查看进展。</p></section>;
@@ -103,8 +149,8 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
       {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name} 的切割</button>}</>:<p>等待提交。</p>}
     </div>)}</div>
     {ready && <><label>边界审查意见<textarea aria-label="边界审查意见" rows="2" maxLength={5000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录分歧、遗漏或需要重切的位置"/></label>
-      {eligible && <><h3>统一边界</h3><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans}/></>}
+      {eligible && <><h3>统一边界</h3><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} unifying/></>}
       <div className="case-actions"><button disabled={busy||!reason.trim()} className="button" onClick={()=>act('return-cuts',{reason})}>退回切割并反馈</button>
-      {eligible && <button disabled={busy||!spans.length} className="button primary" onClick={()=>act('unify',{spans,reason})}>确认统一边界</button>}</div></>}
+      {eligible && <button disabled={busy||!spans.length||!!gaps.length} className="button primary" onClick={()=>act('unify',{spans,reason})}>确认统一边界</button>}</div></>}
   </section>;
 }
