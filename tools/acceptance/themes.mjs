@@ -295,10 +295,26 @@ async function checkSplitLogin(pageFor){
           lines.every((line,i)=>line.height>0 && (index?line.top>form.bottom:line.bottom<form.top) &&
             (!i || line.width<lines[i-1].width));
       });
-    }),'灯带和台阶各八条，从距边缘 16px 处缩至表单宽度。灯带更紧凑，台阶越接近表单越密');
-    assert.ok(await d.locator('.login-pane').evaluate(pane=>
-      ['::before','::after'].every(side=>getComputedStyle(pane,side).pointerEvents==='none')),
-    '左右纹理不应拦截表单操作');
+    }),'上下各八条，从距边缘 16px 处缩至表单宽度。上方更紧凑，下方越接近表单越密');
+    assert.ok(await d.evaluate(el=>{
+      const plain=node=>['::before','::after'].every(side=>getComputedStyle(node,side).content==='none');
+      return [...el.querySelectorAll('.login-pane,.login-surface,.login-lines')].every(plain) &&
+        [...el.querySelectorAll('.login-lines > i')].every(line=>{
+          const style=getComputedStyle(line),radius=line.getBoundingClientRect().height/2;
+          return plain(line) && style.backgroundColor==='rgb(255, 255, 255)' &&
+            style.backgroundImage==='none' && style.boxShadow==='none' &&
+            [style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomLeftRadius,style.borderBottomRightRadius]
+              .every(value=>parseFloat(value)>=radius);
+        });
+    }),'登录卡片保留纯白圆头横条，无两侧纹理、反光和阴影');
+    assert.ok(await d.locator('.login-lines').evaluateAll(stacks=>stacks.every(stack=>{
+      const lines=[...stack.querySelectorAll(':scope > i')].map(line=>({
+        opacity:Number(getComputedStyle(line).opacity),height:line.getBoundingClientRect().height
+      }));
+      const outer=lines[0],inner=lines.at(-1);
+      return outer.opacity===1 && inner.opacity>0 && inner.height<outer.height &&
+        lines.slice(1).every((line,i)=>line.opacity<lines[i].opacity && line.height<=lines[i].height);
+    })),'上下两组白条从外到内由不透明逐条变淡，厚度不增加，最内侧更细且可见');
     assert.equal(await d.locator('.theme-picker').count(),0);
     assert.equal(await p.locator('.studio-bar .theme-picker').evaluate(el=>getComputedStyle(el).opacity),'0');
     return d;

@@ -12,11 +12,9 @@ export function accountIdentity(user){
   return user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号';
 }
 
-// Project equal distances down the passage. The change in depth between
-// two edges also sets the size of the reflective surface of each step.
-const depthAt=step=>2*step/(7+step);
+// Use the same perspective for the width and spacing of each bar.
 const portalLines=Array.from({length:8},(_,step)=>({
-  '--step':step,'--depth':depthAt(step),'--pitch':depthAt(step+1)-depthAt(step)
+  '--step':step,'--depth':2*step/(7+step)
 }));
 
 function LoginLines({ceiling=false}){
@@ -43,16 +41,15 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       if(closing)onClose();
       return;
     }
-    // The plate moves, but the fields keep their final layout. Clip the
-    // decorations to its moving edge without clipping the plate's shadow.
+    // Keep the fields stationary and clip the bars to the moving panel.
     const fill=surface.current;
     const {clientWidth,clientHeight}=fill.parentElement;
     const bounds=pane.current.getBoundingClientRect();
     const {top,right,bottom,left}=trigger.current.getBoundingClientRect();
-    const {borderRadius,boxShadow}=getComputedStyle(trigger.current);
+    const {borderRadius}=getComputedStyle(trigger.current);
     const button={
       top:top+'px',right:clientWidth-right+'px',bottom:clientHeight-bottom+'px',left:left+'px',
-      borderRadius,boxShadow
+      borderRadius
     };
     const edges=[top-bounds.top,bounds.right-right,bounds.bottom-bottom,left-bounds.left];
     const crop={clipPath:`inset(${edges.join('px ')}px round ${borderRadius})`};

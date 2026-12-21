@@ -16,77 +16,49 @@ html[data-theme=legaltech] .studio .login-split.dialog {
   position:absolute;inset:var(--login-gap) var(--login-gap) var(--login-gap) var(--login-edge);
   border-radius:var(--login-radius);
 }
-.login-surface {
-  background:var(--entry-blue);pointer-events:none;
-  box-shadow:0 16px 38px -12px #071e483b,0 4px 12px #0c275014;
-}
-.login-surface::before {
-  content:"";position:absolute;inset:0;border-radius:inherit;
-  background:
-    radial-gradient(ellipse 54% 45% at 50% 7%,#78b7ff42,transparent),
-    radial-gradient(ellipse 65% 23% at 50% 102%,#4080ce36,transparent),
-    linear-gradient(90deg,#030f2b75,transparent 25% 75%,#030f2b75),
-    linear-gradient(180deg,#122f60,#183b71 28%,#102c59 68%,#091e42);
-  box-shadow:inset 0 1px 1px #ffffff24,inset 0 0 0 1px #cce0ff18;
-}
+.login-surface { background:var(--entry-blue);pointer-events:none }
 .login-split .login-pane {
-  container-type:inline-size;
-  --form-width:min(336px,100cqw - 2 * clamp(24px,4vw,72px));
+  --form-width:min(336px,100% - 2 * clamp(24px,4vw,72px));
   display:flex;flex-direction:column;align-items:center;
   padding:16px 0;
   clip-path:inset(0 round var(--login-radius));
   overflow:auto;overscroll-behavior:contain;
 }
-/* Mirror the fluted reveals. Their width follows the space beside the fields. */
-.login-split .login-pane::before,.login-split .login-pane::after {
-  content:"";position:absolute;inset-block:0;left:0;pointer-events:none;
-  width:calc((100% - var(--form-width)) / 2 - clamp(8px,2.5cqw,28px));
-  background:
-    linear-gradient(90deg,#0b1d3f55,transparent 32%,#05183761 92%,#030f294d),
-    repeating-linear-gradient(90deg,#c0dcff24 0,#7db5ff18 1px,#2962a710 4px,#03152e35 9px,#08193666 10px);
-  mask-image:linear-gradient(transparent 4%,#000 27%,#000 62%,transparent 91%),
-    linear-gradient(90deg,#000 56%,transparent);
-  mask-composite:intersect;
-}
-.login-split .login-pane::after { left:auto;right:0;scale:-1 1 }
 .studio .login-split .case-auth {
   flex:none;margin-block:auto;gap:26px;width:var(--form-width);color:white;container:login-form / inline-size;
 }
 /* Leave the form centered and give its validation messages priority on short screens. */
 .login-lines {
-  position:relative;z-index:1;display:flex;justify-content:center;
+  position:relative;display:flex;justify-content:center;
   width:100%;flex:1 0 0;min-height:0;container:lines / size;pointer-events:none;
 }
 .login-lines i {
-  --spread:calc(100cqw - 32px - var(--form-width));
-  position:absolute;border-radius:99px;height:var(--stroke);
+  --spread:calc(100% - 32px - var(--form-width));
+  --weight:calc(var(--stroke) * (1 - .07 * var(--step)));
+  position:absolute;border-radius:99px;background:#fff;
+  opacity:calc(1 - .06 * var(--step));
+  height:var(--weight);
   width:calc(var(--form-width) + var(--spread) * (1 - var(--depth)));
 }
+@supports (height:round(nearest,2px,1px)) {
+  .login-lines i { height:round(nearest,var(--weight),1px) }
+}
 .login-ceiling i {
-  --stroke:clamp(1px,calc(1cqh * (1 - .48 * var(--depth))),2px);
+  --stroke:3px;
   top:calc((66% - var(--stroke)) * var(--depth));
-  color:#cfe8ff;background:linear-gradient(90deg,#b2d6ff9e,currentColor 24% 76%,#b2d6ff9e);
-  opacity:calc(.48 - .27 * var(--depth));
-  box-shadow:0 1px 7px #80bdffad,0 3px 14px #6cafff66;
 }
-.login-ceiling::before {
-  content:"";position:absolute;inset:0;
-  background:radial-gradient(ellipse 52% 70% at 50% 48%,#72b6ff35,transparent);
-  opacity:0;
-}
-.login-pane:has(input:not(:placeholder-shown)) .login-ceiling::before { opacity:1 }
 .login-steps i {
-  --stroke:clamp(1.5px,calc(3.6cqh * (1 - .64 * var(--depth))),9px);
+  --stroke:4px;
   bottom:calc((85% - var(--stroke)) * var(--depth));
-  background:linear-gradient(180deg,#fff,#c3dbfc 37%,#5b789f 48%,#284675);
-  opacity:calc(.82 - .43 * var(--depth));
-  box-shadow:0 1px 1px #031331ad,0 5px 12px #020b2499,0 -1px 6px #84c0ff29;
 }
-.login-steps i:not(:last-child)::before {
-  --inset:calc(var(--spread) * var(--pitch) * .36);
-  content:"";position:absolute;bottom:75%;left:0;right:0;height:calc(34cqh * var(--pitch));
-  background:linear-gradient(to top,#98c2fe38,#6c98d112);
-  clip-path:polygon(var(--inset) 0,calc(100% - var(--inset)) 0,100% 100%,0 100%);
+/* Set the outer bar thickness from the space available above and below the form. */
+@container lines (height >= 220px) {
+  .login-ceiling i { --stroke:4px }
+  .login-steps i { --stroke:5px }
+}
+@container lines (height < 156px) {
+  .login-ceiling i { --stroke:2px }
+  .login-steps i { --stroke:3px }
 }
 @container lines (height < 62px) { .login-lines i { display:none } }
 .login-mobile-brand {
@@ -126,7 +98,7 @@ html[data-theme=legaltech] .studio .login-split.dialog {
 .studio .login-split .case-actions { gap:16px 10px;margin-top:8px;justify-content:space-between }
 .studio .login-split .case-actions .button.primary {
   flex:1 0 100%;justify-content:center;min-height:46px;font-size:15px;color:var(--entry-blue);
-  background:#fff;border:0;border-radius:9px;box-shadow:0 3px 12px #00143425;
+  background:#fff;border:0;border-radius:9px;box-shadow:none;
 }
 .studio .login-split .case-actions .button.primary:hover:not(:disabled) { color:var(--entry-blue);background:#f0f6ff }
 .studio .login-split .case-actions .button:not(.primary) {
@@ -179,14 +151,10 @@ html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-colo
   .login-active .lt-hero-actions { transition:opacity .1s }
   .login-leaving .lt-hero-copy :is(.lt-eyebrow,h1,.lt-hero-sub,.lt-hero-actions),
   .login-leaving .lt-hero .explore,.login-leaving .lt-trial-grid { transition:opacity .23s .31s ease,translate .23s .31s ease,scale .23s .31s ease }
-  .login-split::before,.login-surface::before { animation:login-light .54s .06s ease-out backwards }
-  .login-split .login-pane::before,.login-split .login-pane::after {
-    animation:login-light .46s .35s ease-out backwards;
-  }
-  .login-ceiling::before { transition:opacity .45s ease-out }
+  .login-split::before { animation:login-light .54s .06s ease-out backwards }
   .login-ceiling i { animation:login-lamp .38s calc(.38s + var(--step) * 38ms) ease-out backwards }
   .login-steps i { animation:login-step .42s calc(.35s + var(--step) * 42ms) cubic-bezier(.17,.8,.26,1) backwards }
-  .login-leaving :is(.login-split,.login-surface)::before { opacity:0;transition:opacity .28s .15s }
+  .login-leaving .login-split::before { opacity:0;transition:opacity .28s .15s }
   .login-split .case-auth { animation:login-content .4s .41s cubic-bezier(.2,.8,.2,1) backwards }
   .login-split .case-auth form { animation:login-content .36s .47s ease-out backwards }
   .login-split .case-actions { animation:login-content .3s .53s ease-out backwards }
@@ -218,11 +186,6 @@ html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-colo
 @media(prefers-reduced-motion:no-preference) {
   html[data-theme=legaltech] .login-arriving .login-split.dialog {
     animation:login-slide-out .36s cubic-bezier(.53,0,.52,1) forwards;
-  }
-  .login-arriving .login-surface::after {
-    content:"";position:absolute;inset:0;border-radius:inherit;
-    background:linear-gradient(90deg,#fff,#badaff7d 2%,#70afff24 9%,transparent 30%);
-    animation:login-light .24s ease-out backwards;
   }
   .login-arriving .lt-brand { animation:login-light .23s .28s ease-in reverse forwards }
   .login-arriving .studio-rail { animation:login-rail .48s .54s cubic-bezier(.22,1,.32,1) both }
