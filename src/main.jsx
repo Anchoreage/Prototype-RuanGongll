@@ -21,6 +21,7 @@ import './themeSwitch.css';
 import './legalTechTheme.css';
 import './avantGardeTheme.css';
 import './blueprintTheme.css';
+import './classicDossier.css';
 import './account.css';
 
 import LegalTechShowcase from './LegalTechShowcase';
