@@ -646,6 +646,25 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     assert.equal(await p.getByRole('button',{name:/切换展示主题/}).count(),0);
     assert.ok(await p.locator('.case-focus-bar').evaluate(el=>el.clientHeight<70),name+'桌面顶栏');
     assert.ok(await button(p,'案件信息').evaluate(el=>el.innerText.startsWith('案件信息')),name+' 案件信息用连续文本显示');
+    const dossier=p.locator('.classic-dossier');
+    if(key==='classic'){
+      await dossier.waitFor();
+      assert.deepEqual(await dossier.locator('.classic-dossier-facts>div').evaluateAll(items=>
+        items.map(item=>item.dataset.record)),['source','case-number','evidence','clause','revision'],
+      '经典原版应显示完整的卷宗索引');
+      assert.match(await dossier.locator('.classic-dossier-spine').innerText(),/阅读页\s*01/);
+      assert.match(await dossier.locator('[data-record=source]').innerText(),/案件创建记录/);
+      assert.match(await dossier.locator('[data-record=case-number]').innerText(),/内部记录 #/);
+      assert.match(await dossier.locator('[data-record=evidence]').innerText(),/未编证据号/);
+      assert.doesNotMatch(await dossier.locator('[data-record=evidence]').innerText(),/证据[一二三四五六七八九十0-9A-Za-z]+号/,
+        '原文没有证据编号时不得生成假编号');
+      assert.match(await dossier.locator('[data-record=clause]').innerText(),/GM-L 规范 × 3/);
+      assert.match(await dossier.locator('[data-record=revision] b').innerText(),/^r\d+/);
+      assert.equal(await dossier.locator('.classic-dossier-margin li').count(),4);
+      assert.match(await dossier.locator('.classic-dossier-margin').innerText(),/页边批注/);
+    }else{
+      assert.equal(await dossier.count(),0,'卷宗索引只应出现在经典原版');
+    }
     await checkWidth(p,name+'标注');
     const p1=button(p,'图节点 p1');
     const firstMark=p.locator('.marked-prose mark[data-number=p1]');
@@ -667,7 +686,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.equal(await wire.evaluate(el=>getComputedStyle(el).stroke),'rgb(17, 17, 17)');
       assert.equal(await p.locator('.version-summary summary').evaluate(el=>getComputedStyle(el).color),'rgb(17, 17, 17)');
     }
-    if(key!=='classic')await shot(p,name+'关系标注');
+    await shot(p,name+'关系标注');
     await p.setViewportSize(phone);
     const tab=name=>p.getByRole('tab',{name,exact:true});
     await tab('论证图').waitFor();

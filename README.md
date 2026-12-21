@@ -8,7 +8,7 @@
 
 ### 一键启动（推荐用于答辩）
 
-从 [GitHub Actions 的 CI](https://github.com/Anchoreage/Prototype-RuanGongll/actions/workflows/ci.yml) 打开最近一次通过的构建，在 Artifacts 下载对应的 ZIP。完整解压后进入 `ArgumentLearning` 文件夹。包内已有 Node.js 和前端资源，使用时无需联网、安装依赖或单独配置数据库。
+从 [GitHub Releases](https://github.com/Anchoreage/Prototype-RuanGongll/releases/latest) 下载对应系统的 ZIP。完整解压后进入 `ArgumentLearning` 文件夹。包内已有 Node.js 和前端资源，使用时无需联网、安装依赖或单独配置数据库。
 
 | 系统 | 免安装包 | 演示入口 | 日常入口 |
 | --- | --- | --- | --- |
@@ -24,9 +24,9 @@
 
 ### 源码或通用离线包
 
-这两种方式需要安装 Node.js 22.13.0 及以上的 22.x 版本，或 Node.js 24 及以上版本。
+这两种方式需要安装 Node.js 22.13.0 及以上的 22.x 版本，或 Node.js 24 及以上版本。Release 中的免安装包不要求安装 Node.js。
 
-**从 Git 源码启动**　进入含 `package.json` 的项目目录，首次运行时安装依赖并构建前端。
+**从 Git 源码启动**　GitHub 的 `Download ZIP` 只提供源码。Windows 用户完整解压后可直接双击 `课堂演示.cmd`；启动器首次会发现缺少构建结果，并自动执行依赖安装和前端构建。后续启动不会重复执行。
 
 ```sh
 npm ci
@@ -34,7 +34,9 @@ npm run build
 npm start
 ```
 
-**从通用离线包启动**　将 `法律论证标注系统项目原型.zip` 完整解压到独立目录，使用上表的启动器，或在该目录运行 `npm start`。通用包已包含构建结果，无需安装项目依赖。GitHub 的 Download ZIP 只提供源码，需要先构建。
+自动准备需要联网下载依赖。如果电脑没有 Node.js，或网络不可用，请直接下载 Release 中的免安装包，不要使用代码页的 `Download ZIP`。
+
+**从通用离线包启动**　将 `法律论证标注系统项目原型.zip` 完整解压到独立目录，使用上表的启动器，或在该目录运行 `npm start`。通用包已包含构建结果，无需安装项目依赖。
 
 保持终端开启，打开[首页](http://127.0.0.1:4177/#overview)。四套主题的主屏中央都显示“法律论证标注系统”，两屏共用常驻顶栏，左侧显示天平图标和系统名称，右侧可以切换主题。点标题下方左侧的“游客”直接进入独立练习，点右侧的“登录”打开账号对话框。空库默认显示注册表单。
 

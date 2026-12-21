@@ -15,6 +15,8 @@ import DraftConflict from './DraftConflict';
 import TeachingPublication from './TeachingPublication';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
+import ClassicDossier from './ClassicDossier';
+import {useTheme} from './ThemeSwitch';
 
 function FinalCase({item, user, busy, onDownload}) {
   const [name,setName]=useState(item.title);
@@ -77,6 +79,7 @@ function serverDraft(item,stage,userId) {
 }
 
 export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
+  const {theme}=useTheme();
   const [item,setItem]=useState(null);
   const [conflict,setConflict]=useState(null);
   const draftRef=useRef(null);
@@ -216,6 +219,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
       <li key={key} aria-label={label} className={i<position?'complete':''} aria-current={key===item.stage?'step':undefined}>
         <b>{i<position?<Icon name="check"/>:i+1}</b><span>{label}</span>
       </li>)}</ol>}
+    {item && theme==='classic' && <ClassicDossier item={item} user={user}/>}
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {item ? <>
