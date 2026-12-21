@@ -113,17 +113,20 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
   min-height:40px;padding:7px 4px 4px;font-size:14px;
 }
 .pane-tabs button[aria-selected=true] { font-weight:700;color:var(--green);border-color:var(--green);background:var(--green-soft) }
+.pane-viewport { --excerpt-height:36px }
 .pane-excerpt {
-  display:flex;align-items:center;gap:12px;justify-content:space-between;min-height:36px;
+  display:flex;align-items:center;gap:12px;justify-content:space-between;min-height:var(--excerpt-height);
   border:0;border-bottom:1px solid var(--border);background:var(--subtle);color:var(--green);
   padding:6px 10px;width:100%;font-weight:600;font-size:13px;white-space:nowrap;
 }
 .pane-excerpt span { text-align:left;color:var(--ink);font-weight:400;overflow:hidden;text-overflow:ellipsis }
 .case-ui .version-editor .pane-tabs~.panes-graph { display:block }
 .case-ui .version-editor .panes-graph>.workspace-pane[hidden] { display:none }
+.pane-excerpt + .panes-graph { --excerpt-space:var(--excerpt-height) }
 /* Practice panes already share the available height with their status bar. */
 .case-ui .version-editor:not(.workbench) .pane-tabs~.panes-graph :is(.marked-original,.annotation-pane,.graph-editor:not(.ge-full)) {
-  height:max(360px,calc(100vh - 250px));height:max(360px,calc(100dvh - 250px));
+  height:max(360px,calc(100vh - 250px - var(--excerpt-space,0px)));
+  height:max(360px,calc(100dvh - 250px - var(--excerpt-space,0px)));
 }
 .case-ui .version-editor .pane-tabs~.panes-graph .marked-prose { max-height:none }
 @container pane-space (max-width:600px) {

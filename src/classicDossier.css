@@ -126,6 +126,6 @@ html[data-theme=classic] .case-focus .annotation-session .version-editor[data-gr
     --graph-editor-height:max(330px,calc(100dvh - 400px));
   }
   html[data-theme=classic] .case-focus .annotation-session .version-editor[data-graph=true] .pane-tabs~.panes-graph :is(.marked-original,.annotation-pane,.graph-editor:not(.ge-full)) {
-    height:max(330px,calc(100dvh - 400px));
+    height:max(330px,calc(100dvh - 400px - var(--excerpt-space,0px)));
   }
 }
