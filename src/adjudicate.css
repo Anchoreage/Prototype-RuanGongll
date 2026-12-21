@@ -76,12 +76,12 @@
   font-family:var(--doc-font);
   line-height:2;
   color:var(--muted);
-  padding:2px 13px 6px;
+  padding-inline:13px;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
   overflow:auto;
-  max-height:12em;
-  max-height:6lh;
+  max-height:10em;
+  max-height:5lh;
   scrollbar-gutter:stable;
 }
 .rv-original mark::before { content:attr(data-number); font-size:11px; line-height:1; font-family:system-ui,sans-serif; font-weight:650; margin:0 4px 0 2px; }
