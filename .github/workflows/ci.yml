@@ -44,7 +44,6 @@ jobs:
         with:
           name: ArgumentLearning-${{ matrix.target }}
           path: deliverables/portable/ArgumentLearning-${{ matrix.target }}.zip
-          archive: false
           if-no-files-found: error
           retention-days: 14
 
@@ -61,6 +60,11 @@ jobs:
           pattern: ArgumentLearning-*
           path: release-assets
           merge-multiple: true
+      - name: Verify portable archives
+        run: |
+          count="$(find release-assets -type f -name '*.zip' | wc -l)"
+          test "$count" -eq 4
+          find release-assets -type f -name '*.zip' -print
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
