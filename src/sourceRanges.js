@@ -10,6 +10,13 @@ export function sourceRange(text,start,end){
   return {start,end};
 }
 
+// Inverse mapping for locating a saved span in a textarea.
+export function fieldOffset(text,offset){
+  let position=offset;
+  for(let i=text.indexOf('\r\n');i!==-1 && i<offset;i=text.indexOf('\r\n',i+2))position--;
+  return position;
+}
+
 // Show the envelope of all changes. A pair of differing supplementary
 // characters can have a common high or low surrogate.
 export function sourceDifference(before,after){

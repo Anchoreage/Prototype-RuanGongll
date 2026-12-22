@@ -22,6 +22,8 @@ test('新选区仅自动吸附空闲的尾标点，原文、内部标点和数�
   assert.ok(rangeError(' ，。',{start:0,end:3}));
   assert.equal(rangeError('𠮷。',{start:0,end:2}),'');
   assert.ok(rangeError('𠮷。',{start:0,end:1}));
+  assert.deepEqual(stepBoundary('甲\r\n乙',{start:0,end:1},'end',1),{start:0,end:3});
+  assert.ok(rangeError('甲\r\n乙',{start:0,end:2}));
   assert.deepEqual(stepBoundary('甲𠮷。',{start:0,end:1},'end',1),{start:0,end:3});
   assert.deepEqual(stepBoundary('甲𠮷。',{start:0,end:3},'end',-1),{start:0,end:1});
 });

@@ -5,7 +5,10 @@ import {editsForCopy,transferVersion,withoutDependents} from './textEdits.js';
 // selections only. An explicit one-character adjustment remains exact.
 const separators=/^[，。；！？,;!?.]$/u;
 const betweenDigits=(text,i)=>/[.,，]/u.test(text[i]) && /\p{Nd}/u.test(text[i-1]) && /\p{Nd}/u.test(text[i+1]);
-const split=(text,i)=>i>0 && i<text.length && /[\uD800-\uDBFF]/.test(text[i-1]) && /[\uDC00-\uDFFF]/.test(text[i]);
+// Native textareas expose both CRLF and a supplementary character as one
+// cursor step. Never let a manual adjustment bisect either sequence.
+const split=(text,i)=>i>0 && i<text.length &&
+  ((text[i-1]==='\r' && text[i]==='\n') || (/[\uD800-\uDBFF]/.test(text[i-1]) && /[\uDC00-\uDFFF]/.test(text[i])));
 
 export function stepBoundary(text,range,edge,delta){
   let pos=range[edge]+delta;

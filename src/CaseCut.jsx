@@ -6,7 +6,7 @@ import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
 import {makeId} from './makeId';
 import {previewEdit,selectedSpan} from './editSession';
-import {sourceRange} from './sourceRanges';
+import {fieldOffset,sourceRange} from './sourceRanges';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
@@ -47,13 +47,9 @@ export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,current,
   })}</ol>;
 }
 
-function fieldOffset(text,offset){
-  return offset-(text.slice(0,offset).match(/\r\n/g)?.length||0);
-}
-
-function readSelection(field,session,target){
+function readSelection(field,session){
   const {selectionStart,selectionEnd}=field;
-  return selectedSpan(session.text,sourceRange(session.text,selectionStart,selectionEnd),session.props,target);
+  return selectedSpan(session.text,sourceRange(session.text,selectionStart,selectionEnd),session.props);
 }
 
 // A modal keeps pending boundary changes out of the parent form until confirmed.
@@ -62,17 +58,18 @@ function AdjustCut({session,target,onApply,onCancel}){
   const input=useRef(null);
   const [range,setRange]=useState({start:target.start,end:target.end});
   React.useEffect(()=>{
-    const field=input.current;
-    field.focus();
-    field.setSelectionRange(fieldOffset(text,target.start),fieldOffset(text,target.end));
-  },[target,text]);
+    input.current.focus();
+  },[]);
+  React.useLayoutEffect(()=>{
+    input.current.setSelectionRange(fieldOffset(text,range.start),fieldOffset(text,range.end));
+  },[range,text]);
   return <Dialog className="cut-boundary" title="调整边界" onClose={onCancel}>
     <textarea ref={input} readOnly className="case-source" aria-label="重新选取原文" rows={6}
       value={text} onSelect={e=>{
-        const field=e.currentTarget;
-        if(field.selectionStart!==field.selectionEnd &&
-          (field.selectionStart!==fieldOffset(text,range.start)||field.selectionEnd!==fieldOffset(text,range.end)))
-          setRange(readSelection(field,session,target));
+        const {selectionStart,selectionEnd}=e.currentTarget;
+        if(selectionStart===selectionEnd)return;
+        const raw=sourceRange(text,selectionStart,selectionEnd);
+        if(raw.start!==range.start||raw.end!==range.end)setRange(selectedSpan(text,raw,session.props,target));
       }}/>
     <BoundaryControls session={session} target={target} range={range} onRange={setRange} onApply={onApply} onCancel={onCancel}/>
   </Dialog>;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sourceDifference,sourceRange} from '../src/sourceRanges.js';
+import {fieldOffset,sourceDifference,sourceRange} from '../src/sourceRanges.js';
 
 test('浏览器文本框的 CRLF 选区还原为未归一化文书中的 UTF-16 半开区间',()=>{
   const text='\r\n甲\r\n𠀀。\r\n乙\r丙\n';
@@ -8,6 +8,8 @@ test('浏览器文本框的 CRLF 选区还原为未归一化文书中的 UTF-16 
   for(let i=0;i<=normalized.length;i++){
     for(let j=i;j<=normalized.length;j++){
       const {start,end}=sourceRange(text,i,j);
+      assert.equal(fieldOffset(text,start),i);
+      assert.equal(fieldOffset(text,end),j);
       assert.equal(text.slice(start,end).replace(/\r\n?/g,'\n'),normalized.slice(i,j));
     }
   }
