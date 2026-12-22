@@ -23,14 +23,44 @@ function workspace(t) {
     assert.equal(code,expected,method+' '+path+' '+(result.error||''));
     return result;
   };
+  const register=(username,password=original,status)=>request('POST','/register',null,{username,password},status);
+  const login=(username,password=original,status)=>request('POST','/login',null,{username,password},status);
+  async function newSession(username) {
+    await register(username);
+    return login(username);
+  }
   return {
-    dataDir,close:api.close,request,
-    register:(username,password=original,status)=>request('POST','/register',null,{username,password},status),
-    login:(username,password=original,status)=>request('POST','/login',null,{username,password},status),
+    dataDir,close:api.close,request,register,login,newSession,
     me:(actor,status)=>request('GET','/me',actor,null,status),
     change:(actor,currentPassword,newPassword,status)=>request('POST','/me/password',actor,{currentPassword,newPassword},status)
   };
 }
+
+test('注册仅创建账号，首次和后续注册均不签发会话，显式登录后才能进入工作空间',async t=>{
+  const {dataDir,register,login,me}=workspace(t);
+  const first=await register('Owner'),second=await register('Member');
+  assert.equal(first.user.username,'owner');
+  assert.equal(first.user.isAdmin,true);
+  assert.equal(second.user.isAdmin,false);
+  for(const result of [first,second]){
+    assert.deepEqual(Object.keys(result),['user']);
+    for(const key of ['token','password','salt','pwd','pending'])assert.ok(!Object.hasOwn(result.user,key));
+  }
+  await me(null,401);
+  const db=new DatabaseSync(join(dataDir,'workspace.sqlite'),{readOnly:true});
+  try {
+    const sessions=()=>db.prepare('SELECT count(*) AS n FROM sessions').get().n;
+    assert.equal(sessions(),0);
+    const signedIn=await login(first.user.username);
+    assert.equal(sessions(),1);
+    assert.equal((await me(signedIn)).user.id,first.user.id);
+    assert.deepEqual(signedIn.user.pending,{student:0,research:0});
+    await register('Third');
+    await register('owner',original,409);
+    assert.equal(sessions(),1);
+    await me(signedIn);
+  } finally {db.close();}
+});
 
 test('注册校验用户名和可选显示名，短时失败保护按工作区与账号隔离并按时解除',async t=>{
   t.mock.timers.enable({apis:['Date'],now:Date.now()});
@@ -40,7 +70,6 @@ test('注册校验用户名和可选显示名，短时失败保护按工作区�
   }
   const account=await request('POST','/register',null,{username:'Sample',password:original,displayName:'  \t '});
   assert.equal(account.user.displayName,'sample');
-  assert.deepEqual(account.user.pending,{student:0,research:0});
   await register('peer');
   // Malformed passwords exercise the same counter without running a password search.
   for (let i=0;i<8;i++) await login(i%2?'Sample':'sample',null,401);
@@ -101,8 +130,8 @@ test('旧库保留账号、会话及案件，展示管理员仅显式创建，�
 });
 
 test('同名 admin 不被覆盖，资料只由本人修改，目录不公开班级与简介',async t=>{
-  const {register,request,me,login,dataDir}=workspace(t);
-  const owner=await register('teacher'),student=await register('Admin');
+  const {newSession,request,me,login,dataDir}=workspace(t);
+  const owner=await newSession('teacher'),student=await newSession('Admin');
   assert.throws(()=>installDemoAccount(dataDir),{status:409});
   await login('admin','123456',401);
   assert.equal((await login('admin')).user.isAdmin,false);
@@ -120,8 +149,8 @@ test('同名 admin 不被覆盖，资料只由本人修改，目录不公开班�
 });
 
 test('改密校验旧密码、长度和重复密码，成功后只保留新会话',async t=>{
-  const {register,login,change,me}=workspace(t);
-  const owner=await register('teacher'),other=await login('teacher');
+  const {newSession,login,change,me}=workspace(t);
+  const owner=await newSession('teacher'),other=await login('teacher');
   await change(owner,'wrong-value',replacement,400);
   await change(owner,original,'123456',400);
   await change(owner,original,original,400);
@@ -136,8 +165,8 @@ test('改密校验旧密码、长度和重复密码，成功后只保留新会�
 });
 
 test('重置需要管理员权限，临时会话仅可改密和退出，签发满 24 小时失效',async t=>{
-  const {register,login,request,change,me}=workspace(t);
-  const owner=await register('teacher'),student=await register('student');
+  const {newSession,login,request,change,me}=workspace(t);
+  const owner=await newSession('teacher'),student=await newSession('student');
   const reset=(actor,target,status)=>request('POST','/users/'+target.user.id+'/reset-password',actor,{},status);
   await reset(student,owner,403);
   await reset(owner,owner,409);
@@ -167,8 +196,8 @@ test('重置需要管理员权限，临时会话仅可改密和退出，签发�
 });
 
 test('停用收回旧会话和分派资格，恢复后可重新登录并查看原来的稿件',async t=>{
-  const {register,login,request,me}=workspace(t);
-  const owner=await register('teacher'),student=await register('student'),other=await register('other');
+  const {newSession,login,request,me}=workspace(t);
+  const owner=await newSession('teacher'),student=await newSession('student'),other=await newSession('other');
   const action=(actor,target,data,status)=>request('PATCH','/users/'+target.user.id,actor,data,status);
   await action(student,other,{disabled:true},403);
   await action(owner,owner,{disabled:true},409);
@@ -192,10 +221,11 @@ test('停用收回旧会话和分派资格，恢复后可重新登录并查看�
 });
 
 test('新用户默认学生与研究员，管理员、教师和负责人独立授权，同一会话立即生效',async t=>{
-  const {register,request,me}=workspace(t);
-  const admin=await register('first');
-  const student=await request('POST','/register',null,{username:'second',password:original,
+  const {newSession,login,request,me}=workspace(t);
+  const admin=await newSession('first');
+  await request('POST','/register',null,{username:'second',password:original,
     isAdmin:true,canCreate:true,isTeacher:true,demo:true});
+  const student=await login('second');
   const patch=(by,target,input,status)=>request('PATCH','/users/'+target.user.id,by,input,status);
   for (const {user} of [admin,student]) {
     assert.equal(user.isAdmin,user===admin.user);
@@ -237,8 +267,8 @@ test('新用户默认学生与研究员，管理员、教师和负责人独立�
 });
 
 test('未完成作业阻止双方切换教学身份，已提交后保留本人反馈和教师进度',async t=>{
-  const {register,request,me}=workspace(t);
-  const teacher=await register('teacher'),student=await register('student');
+  const {newSession,request,me}=workspace(t);
+  const teacher=await newSession('teacher'),student=await newSession('student');
   const role=(target,isTeacher,status)=>request('PATCH','/users/'+target.user.id,teacher,{isTeacher},status);
   await role(teacher,true);
   const props=[{id:'p1',start:0,end:2,label:'SF'}];
@@ -274,8 +304,8 @@ test('未完成作业阻止双方切换教学身份，已提交后保留本人�
 });
 
 test('旧创建者迁移后可继续已分派或已领取的作业，不可再以学生身份领取新题',async t=>{
-  const {dataDir,register,request,close,me}=workspace(t);
-  const teacher=await register('owner'),student=await register('legacy');
+  const {dataDir,newSession,request,close,me}=workspace(t);
+  const teacher=await newSession('owner'),student=await newSession('legacy');
   for (const change of [{isTeacher:true},{canCreate:true}])
     await request('PATCH','/users/'+teacher.user.id,teacher,change);
   await request('PATCH','/users/'+student.user.id,teacher,{canCreate:true});

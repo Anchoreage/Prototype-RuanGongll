@@ -66,7 +66,9 @@ test('空库单次载入可展示各阶段待办、分歧、成果、反馈和�
   assert.ok(attempt.feedback.relations.some(e=>e.status==='missing'));
   const {assignments}=await request('teaching/progress',admin);
   assert.deepEqual(assignments.map(x=>x.status).sort(),['draft','submitted']);
-  const other=await request('register',null,{username:'unrelated',password:'sample-password'});
+  const unrelated={username:'unrelated',password:'sample-password'};
+  await request('register',null,unrelated);
+  const other=await request('login',null,unrelated);
   assert.deepEqual((await request('standards',other)).standards,[]);
   assert.deepEqual((await request('cases',other)).cases,[]);
 });
@@ -98,7 +100,9 @@ test('载入中途失败整批回滚，拒绝向同名非演示账号写入',asy
     throw Error('取消测试载入');
   },dataDir),/取消测试载入/);
   assert.deepEqual(await request('status'),{initialized:false});
-  const original=await request('register',null,{username:'admin',password:'my-own-password'});
+  const owner={username:'admin',password:'my-own-password'};
+  await request('register',null,owner);
+  const original=await request('login',null,owner);
   load(1);
   assert.deepEqual((await request('me',original)).user,original.user);
   assert.equal((await request('users',original)).users.length,1);

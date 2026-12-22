@@ -28,6 +28,13 @@ function client(api) {
   };
 }
 
+const password='password-for-local-test';
+async function newAccount(request,username) {
+  await request('/register',{method:'POST',data:{username,password,displayName:username}});
+  const {token,user}=await request('/login',{method:'POST',data:{username,password}});
+  return {...user,token};
+}
+
 const text = '甲乙'.repeat(10);
 const spans = Array.from({length:10},(_,i)=>({start:2*i,end:2*i+2}));
 const revised = [{start:0,end:1},{start:1,end:4},...spans.slice(2)];
@@ -59,13 +66,9 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   t.after(()=>{handles.forEach(api=>api.close());rmSync(dataDir,{recursive:true,force:true});});
   let request=connect();
   const other=connect();
-  const password='password-for-local-test';
-  async function register(username) {
-    const {token,user}=await request('/register',{method:'POST',data:{username,password,displayName:username}});
-    return {...user,token};
-  }
+  const account=username=>newAccount(request,username);
   assert.deepEqual(await request('/status'),{initialized:false});
-  const reviewer=await register('reviewer'), a=await register('annotatorA'), b=await register('annotatorB'), outsider=await register('outsider');
+  const reviewer=await account('reviewer'), a=await account('annotatorA'), b=await account('annotatorB'), outsider=await account('outsider');
   assert.equal(reviewer.isAdmin,true);
   assert.equal(a.canCreate,false);
   assert.deepEqual(await request('/status'),{initialized:true});
@@ -236,10 +239,7 @@ test('教师冻结真实定稿，两个独立学生各自领取、保存、提�
   let request=connect();
   const post=(path,user,data={},status=200)=>request(path,{method:'POST',token:user.token,data,status});
   const get=(path,user)=>request(path,{token:user.token});
-  async function account(username) {
-    const result=await request('/register',{method:'POST',data:{username,password:'teaching-test-password'}});
-    return {...result.user,token:result.token};
-  }
+  const account=username=>newAccount(request,username);
   const teacher=await account('teacher'), author=await account('original-annotator');
   const one=await account('student-one'), two=await account('student-two'), visitor=await account('another-creator');
   await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
@@ -321,12 +321,8 @@ test('批量案件导入原子分派，重试使用同一回执，追加案件�
   const dir=mkdtempSync(join(tmpdir(),'case-batch-test-'));
   const api=createCaseApi({dataDir:dir}), request=client(api);
   t.after(()=>{api.close();rmSync(dir,{recursive:true,force:true});});
-  const people=[];
-  for(const n of ['负责人','甲','乙']) {
-    const {user,token}=await request('/register',{method:'POST',data:{username:n,password:'local-test-password'}});
-    people.push({...user,token});
-  }
-  const [teacher,a,b]=people;
+  const account=username=>newAccount(request,username);
+  const teacher=await account('负责人'),a=await account('甲'),b=await account('乙');
   await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
   const doc=title=>({title,type:'普通裁判文书',text:'本案存在给付义务。',metadata:{source:'测试文书'}});
   const input={documents:[doc('首件'),doc('次件')],annotatorIds:[a.id,b.id],reviewerId:teacher.id,requestId:'batch-a'};
@@ -362,12 +358,9 @@ test('候选导入逐案核校，按版本分派，学生只能看到自己被�
   const request=client(api);
   const post=(path,user,data={},status=200)=>request(path,{method:'POST',token:user.token,data,status});
   const get=(path,user,status=200)=>request(path,{token:user.token,status});
-  async function register(username) {
-    const r=await request('/register',{method:'POST',data:{username,password:'another-teaching-password'}});
-    return {...r.user,token:r.token};
-  }
-  const teacher=await register('owner'), a=await register('first'), b=await register('second'), other=await register('other');
-  const lead=await register('lead');
+  const account=username=>newAccount(request,username);
+  const teacher=await account('owner'), a=await account('first'), b=await account('second'), other=await account('other');
+  const lead=await account('lead');
   await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
   await request('/users/'+other.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
   await request('/users/'+lead.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});

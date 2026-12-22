@@ -88,10 +88,12 @@ function prepareLessons(api,admin,a,b,teacher) {
 export function populate(api) {
   const admin=api('login',null,{username:'admin',password:'123456'});
   const suffix=randomBytes(4).toString('hex');
-  const register=(key,name)=>api('register',null,{
-    username:'demo-'+key+'-'+suffix,displayName:title(name),password:randomBytes(24).toString('base64url')
-  });
-  const a=register('a','标注员甲'),b=register('b','标注员乙'),teacher=register('teacher','授课教师');
+  function participant(key,name) {
+    const credentials={username:'demo-'+key+'-'+suffix,password:randomBytes(24).toString('base64url')};
+    api('register',null,{...credentials,displayName:title(name)});
+    return api('login',null,credentials);
+  }
+  const a=participant('a','标注员甲'),b=participant('b','标注员乙'),teacher=participant('teacher','授课教师');
   api('users/'+idOf(teacher),admin,{isTeacher:true},'PATCH');
   prepareCases(api,admin,a,b,teacher);
   prepareLessons(api,admin,a,b,teacher);

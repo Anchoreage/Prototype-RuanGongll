@@ -205,7 +205,8 @@ export async function runBrowserCheck(scenario,{deviceScaleFactor}={}) {
     }
     async function account(username) {
       const password=randomBytes(18).toString('hex');
-      const {token,user}=await api('/register',null,{username,displayName:username,password});
+      await api('/register',null,{username,displayName:username,password});
+      const {token,user}=await api('/login',null,{username,password});
       return {...user,token,password};
     }
     async function pageFor(actor,hash) {

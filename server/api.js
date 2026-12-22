@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import {accountStatus,authenticate,changePassword,initializeAccounts,listUsers,manageUser,pendingAssignments,
-  provisionDemo,signIn,signOut,updateProfile} from './accounts.js';
+  provisionDemo,registerAccount,signIn,signOut,updateProfile} from './accounts.js';
 import {activeUserIds} from './userDirectory.js';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -97,7 +97,8 @@ function sessionInfo(db,result) {
 function handle(db,method,p,input,header,address) {
   const route=p.join('/');
   if (method==='GET' && route==='status') return accountStatus(db);
-  if (method==='POST' && (route==='register' || route==='login')) return sessionInfo(db,signIn(db,input,route==='register',address));
+  if (method==='POST' && route==='register') return registerAccount(db,input);
+  if (method==='POST' && route==='login') return sessionInfo(db,signIn(db,input,address));
   const user=authenticate(db,header);
   if (method==='GET' && route==='me') return sessionInfo(db,{user});
   if (method==='POST' && route==='logout') return signOut(db,header);

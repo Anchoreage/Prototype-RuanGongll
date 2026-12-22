@@ -111,19 +111,23 @@ function checkPassword(db,username,address,row,password) {
   }
   fail(401,'账号或密码错误');
 }
-export function signIn(db,input,register,address='local') {
-  const username=string(input.username,'用户名',80).normalize('NFC').toLowerCase();
+function normalizeUsername(value) {
+  return string(value,'用户名',80).normalize('NFC').toLowerCase();
+}
+export function registerAccount(db,input) {
+  const username=normalizeUsername(input.username);
+  // Existing usernames retain their original login semantics.
+  if (/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(input.username)) fail(400,'用户名不能包含空白、控制或不可见字符');
+  if (username.length>80) fail(400,'用户名过长');
+  validatePassword(input.password);
+  const display=optionalString(input.displayName,'姓名',100)||username;
+  if (db.prepare('SELECT 1 FROM users WHERE username=?').get(username)) fail(409,'用户名已被使用');
+  const first=!accountStatus(db).initialized;
+  return {user:adminEntry(insertUser(db,username,display,input.password,first))};
+}
+export function signIn(db,input,address='local') {
+  const username=normalizeUsername(input.username);
   const {password}=input;
-  if (register) {
-    // Existing usernames retain their original login semantics.
-    if (/[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(input.username)) fail(400,'用户名不能包含空白、控制或不可见字符');
-    if (username.length>80) fail(400,'用户名过长');
-    validatePassword(password);
-    const display=optionalString(input.displayName,'姓名',100)||username;
-    if (db.prepare('SELECT 1 FROM users WHERE username=?').get(username)) fail(409,'用户名已被使用');
-    const first=!accountStatus(db).initialized;
-    return issueSession(db,insertUser(db,username,display,password,first));
-  }
   const row=db.prepare('SELECT * FROM users WHERE username=?').get(username);
   checkPassword(db,username,address,row,password);
   if (row.disabled) fail(403,'账号已停用，请联系管理员。');
