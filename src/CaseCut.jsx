@@ -2,6 +2,7 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useRef, useState} from 'react';
 import {HeaderActions,useMarkDirty} from './CaseControls';
 import {authorName} from './CaseTeam';
+import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
 
@@ -142,9 +143,10 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   if (!isReviewer) return <section className="panel case-box"><h2>{item.stage==='cut'?'等待标注员提交切割':'等待边界裁定'}</h2>
     <p>全部标注员提交切割后，裁定者才能统一边界。请刷新案件查看进展。</p></section>;
   const ready=item.stage==='unify';
-  const eligible=item.annotatorIds.length===1 || (item.agreement!==null && item.agreement>0.8);
+  const eligible=canUnify(item);
   return <section className="panel case-box"><h2>审查切割结果</h2>
-    {ready && <p>{item.agreement==null?'单人案例由裁定者审查切割。':'切割一致性 '+(item.agreement*100).toFixed(1)+'%。任意两人一致性须超过 80% 才可统一。'}</p>}
+    {ready && <p>{item.agreement==null?'单稿由裁定者人工审查。':'切割一致性 '+(item.agreement*100).toFixed(1)+'%。'+
+      (item.purpose==='team-pilot'?'团队试标保留各人的原始切割。可记录分歧并统一边界，继续比较要素与关系。':'任意两人一致性须超过 80% 才可统一。')}</p>}
     <div className="case-columns">{entries.map(({id,name,cut})=><div className="case-subpanel" key={id}><h3>{name}</h3>
       {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name} 的切割</button>}</>:<p>等待提交。</p>}
     </div>)}</div>
