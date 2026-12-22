@@ -18,6 +18,20 @@ export function purposeError(purpose,count){
   return count>=2?null:purposeNames[purpose]+'至少需要两名独立标注员。';
 }
 
+// Older cases have no explicit purpose. Once two authors were assigned
+// together, subsequent reductions are single submissions in a formal case.
+// Swapping one solo author for another never creates a multi-author round.
+export function largestTeam(item,submitted){
+  const current=Math.max(submitted,item.annotatorIds?.length??0,item.boundaryDecision?.annotatorIds?.length??0);
+  return (item.memberHistory||[]).reduce((size,h)=>
+    Math.max(size,h.before.annotatorIds.length,h.after.annotatorIds.length),current);
+}
+
+export function membershipError(item,count){
+  if(!item.purpose || item.inferredPurpose || item.purpose==='formal')return null;
+  return purposeError(item.purpose,count);
+}
+
 // The actual reviewers and earlier contributors must never inflate the
 // count. A private view may omit other authors' drafts, so count the frozen
 // submission receipts and not the draft map on the client.
@@ -30,8 +44,7 @@ export function caseResult(item,{stored=false}={}){
     return !stored || !item.annotations || (saved?.submitted && saved.version===v.version);
   }).map(v=>v.userId));
   const count=ids.size;
-  const initial=item.memberHistory?.[0]?.before.annotatorIds.length??item.annotatorIds?.length??count;
-  const purpose=item.purpose??item.boundaryDecision?.purpose??(initial===1?'solo-pilot':'formal');
+  const purpose=item.purpose??item.boundaryDecision?.purpose??(largestTeam(item,count)>1?'formal':'solo-pilot');
   if(!item.final)return {purpose};
   const outcome=!count?'unverified':count===1 && purpose!=='solo-pilot'?'single':purpose;
   return {purpose,submissionCount:count,outcome};

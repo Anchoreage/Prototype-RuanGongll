@@ -1,6 +1,6 @@
 import {guideSnapshot} from './guideSchema.js';
 import {validateRelations} from './annotationRules.js';
-import {caseResult,purposeError} from './casePurpose.js';
+import {caseResult,largestTeam,purposeError} from './casePurpose.js';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value,max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
@@ -64,13 +64,14 @@ function checkMembers(record,authors) {
   const cuts=boundary.annotatorIds??[...authors];
   if (!idList(cuts) || cuts.some(id=>!historicAuthors.has(id)) || [...authors].some(id=>!cuts.includes(id)) ||
       (cuts.length===1)!==(boundary.agreement===null)) return '历史提交人数与边界裁定记录不一致。';
-  const {purpose,outcome,submissionCount}=caseResult({purpose:record.purpose,boundaryDecision:boundary,memberHistory,final:record.final});
-  if(purposeError(purpose,team.annotatorIds.length) ||
+  const evidence={purpose:record.purpose,boundaryDecision:boundary,memberHistory,final:record.final};
+  const {purpose,outcome,submissionCount}=caseResult(evidence);
+  if(purposeError(purpose,largestTeam(evidence,submissionCount)) ||
       (boundary.purpose!==undefined && boundary.purpose!==purpose) ||
       (record.purpose!==undefined && record.purpose!==purpose) ||
       (record.outcome!==undefined && record.outcome!==outcome) ||
       (record.submissionCount!==undefined && record.submissionCount!==submissionCount) ||
-      (purpose==='team-pilot' && (submissionCount<2 || cuts.length<2)))return '历史标注用途、成果类型与提交凭据不一致。';
+      (purpose==='team-pilot' && (team.annotatorIds.length<2 || submissionCount<2 || cuts.length<2)))return '历史标注用途、成果类型与提交凭据不一致。';
   if(boundary.agreement!==null && boundary.agreement<=0.8 && boundary.purpose!=='team-pilot')
     return '正式标注的历史切割一致性须严格超过 80%。';
   return null;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
 import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
 import { validCaseNodeId, validCaseMetadata, validateCaseReference } from '../src/caseReference.js';
-import {calibrationStages,canUnify,caseResult,inspectsPilot,purposeError} from '../src/casePurpose.js';
+import {calibrationStages,canUnify,caseResult,inspectsPilot,membershipError,purposeError} from '../src/casePurpose.js';
 
 export const AGREEMENT_METHOD = '所有标注者两两比较，取完全相同区间的 Dice 系数最小值';
 export const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -157,6 +157,7 @@ export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
   const {reference,memberArchives=[],sourceReports=[],...visible}=c;
   Object.assign(visible,caseResult(c,{stored:true}));
+  if(!c.purpose)visible.inferredPurpose=true;
   visible.sourceReports=user.canCreate && c.creatorId===user.id
     ? sourceReports : sourceReports.filter(r=>r.reporterId===user.id);
   visible.reviewerIds=reviewers(c);
@@ -223,10 +224,8 @@ function updateMembers(c,input,user,known) {
     reviewerId:input.reviewerId
   },eligible);
   if(input.purpose!==undefined && input.purpose!==caseResult(c).purpose)fail(400,'进行中的案件不能变更用途');
-  if(c.purpose && c.purpose!=='formal'){
-    const problem=purposeError(c.purpose,after.annotatorIds.length);
-    if(problem)fail(400,problem);
-  }
+  const problem=membershipError(c,after.annotatorIds.length);
+  if(problem)fail(400,problem);
   const historical=[...(c.memberHistory||[]).map(h=>h.before),before];
   if(historical.some(h=>h.annotatorIds.some(id=>after.reviewerIds.includes(id)) ||
     h.reviewerIds.some(id=>after.annotatorIds.includes(id)))) fail(400,'本案标注者和裁定者不能互换角色');

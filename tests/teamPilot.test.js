@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {strFromU8,unzipSync} from 'fflate';
 import {apply,newCase,summary,view} from '../server/cases.js';
-import {caseResult} from '../src/casePurpose.js';
+import {caseResult,membershipError} from '../src/casePurpose.js';
 import {finalRecord,makeWorkbook} from '../src/caseExport.js';
 import {validateCaseReference} from '../src/caseReference.js';
 
@@ -177,4 +177,55 @@ test('减员和补员后按原轮次、原分派顺序恢复切割对照，不�
   assert.deepEqual(current.annotatorIds,['b','extra','a']);
   assert.equal(current.agreement,1);
   assert.deepEqual(current.cuts.a.spans,spans);
+});
+
+test('旧案无用途时，单人补员重开按实际多人流程判定，成员表、接口与回导一致',()=>{
+  const {c,act,read}=setup(undefined,['a']);
+  delete c.purpose;
+  act('a','cuts',{spans,submit:true});
+  act('r','unify',{spans});
+  const before=read('owner');
+  assert.equal(before.purpose,'solo-pilot');
+  assert.equal(before.inferredPurpose,true);
+  assert.equal(membershipError(before,2),null);
+  act('owner','members',{annotatorIds:['a','b'],reason:'增员',confirmReopen:true});
+  assert.equal(summary(c).purpose,'formal');
+  act('b','cuts',{spans,submit:true});
+  act('r','unify',{spans});
+  for(const id of c.annotatorIds)act(id,'elements',{props,submit:true});
+  act('r','approve-elements');
+  for(const id of c.annotatorIds)act(id,'annotations',{props,rels,submit:true});
+  act('r','finalize',{sourceUserId:'a',reason:'审核通过'});
+  assert.equal(read('a').outcome,'formal');
+  const record=finalRecord(read('a'));
+  assert.equal(validateCaseReference(record),null);
+  for(const field of ['purpose','outcome','submissionCount'])delete record[field];
+  delete record.boundaryDecision.purpose;
+  assert.deepEqual(caseResult(record),{purpose:'formal',outcome:'formal',submissionCount:2});
+  assert.equal(validateCaseReference(record),null);
+  assert.ok(validateCaseReference({...record,purpose:'solo-pilot'}));
+  assert.ok(validateCaseReference({...record,purpose:'team-pilot'}));
+
+  const explicit=setup('solo-pilot',['a']);
+  assert.match(membershipError(explicit.read('owner'),2),/只能分派一名/);
+  assert.throws(()=>explicit.act('owner','members',{annotatorIds:['a','b'],reason:'不能增员'}),/只能分派一名/);
+});
+
+test('旧案单人轮换不算多人，曾经多人后减员即使切割前只剩一人也属于单稿审查',()=>{
+  for(const added of [false,true]){
+    const {c,act,read}=setup(undefined,['a']);
+    delete c.purpose;
+    if(added)act('owner','members',{annotatorIds:['a','b'],reason:'增员'});
+    act('owner','members',{annotatorIds:['b'],reason:'轮换或者减员'});
+    act('b','cuts',{spans,submit:true});
+    act('r','unify',{spans});
+    act('b','elements',{props,submit:true});
+    act('r','approve-elements');
+    act('b','annotations',{props,rels,submit:true});
+    act('r','finalize',{sourceUserId:'b',reason:'单稿审查'});
+    assert.equal(summary(c).outcome,added?'single':'solo-pilot');
+    const record=finalRecord(read('b'));
+    assert.equal(validateCaseReference(record),null);
+    assert.equal(record.outcome,summary(c).outcome);
+  }
 });

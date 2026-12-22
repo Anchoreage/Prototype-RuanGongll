@@ -3,7 +3,7 @@ import {caseRequest,STAGES} from './CaseApi';
 import {VersionView} from './CaseAnnotation';
 import {MarkedText} from './MarkedText';
 import {authorName} from './CaseTeam';
-import {purposeError} from './casePurpose';
+import {membershipError} from './casePurpose';
 
 function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
   const [users,setUsers]=useState(null),[error,setError]=useState('');
@@ -43,7 +43,7 @@ function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
   const names=new Map(roster.map(u=>[u.id,(u.username?(u.displayName||u.username)+'（'+u.username+'）':slots.get(u.id))+(u.disabled?' · 已停用':'')]));
   const selections=roster.filter(u=>names.get(u.id).toLowerCase().includes(search.trim().toLowerCase()));
   const reopen=!!(item.boundaryDecision && added.length);
-  const problem=item.purpose!=='formal' && purposeError(item.purpose,authors.length);
+  const problem=membershipError(item,authors.length);
   function options(title,ids,setIds,others,pastOthers) {
     return <fieldset className="teaching-picks">
       <legend>{title}（{ids.length}）</legend>
@@ -59,6 +59,8 @@ function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
   return <fieldset className="teaching-editor" disabled={busy}>
     <p>曾承担另一角色的账号不能换组。可暂缓分配裁定者，补派后即可继续审查。</p>
     {problem && <p className="case-warning">{problem}</p>}
+    {item.inferredPurpose && item.purpose==='solo-pilot' && authors.length>1 &&
+      <p className="case-warning">旧案未指定用途。增加到两名或更多标注员后，将按正式多人流程处理。</p>}
     {item.purpose==='formal' && authors.length===1 && <p className="case-warning">仅剩一人时仍可人工审查，定稿归入单稿审查，不计入正式成果。</p>}
     {inactive.length>0 && <p className="case-warning">已停用的成员无法继续作业。可取消勾选并安排替补，或保留原分派等待账号恢复。</p>}
     <label>筛选参与人<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="姓名或用户名"/></label>
