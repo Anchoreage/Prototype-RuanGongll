@@ -1,0 +1,16 @@
+.teach-comparison td > small:not(:first-of-type),.teach-comparison td > code + small {
+  display:block;
+  margin-top:4px;
+}
+.teach-comparison .feedback-difference {
+  margin-top:4px;
+  color:var(--edit-ink);
+  font-size:13px;
+}
+.feedback-difference mark {
+  color:inherit;
+  background:var(--edit-bg);
+  white-space:break-spaces;
+  border-bottom:2px solid currentColor;
+}
+.practice-feedback { margin-bottom:20px }

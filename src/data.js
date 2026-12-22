@@ -1,5 +1,5 @@
 import {COURSE_CASE} from './courseCase.js';
-import {isPropositionLabel,validateRelations} from './annotationRules.js';
+import {isPropositionLabel,labelBase,numbering,validateRelations} from './annotationRules.js';
 import {compareRelations} from './relationComparison.js';
 export {numbering,expression,isPropositionLabel,checkRelation,canonicalizeRelation,validateRelations} from './annotationRules.js';
 
@@ -146,23 +146,33 @@ export function feedback(state){
    if(matches.has(p)||!remaining.delete(x))continue;
    matches.set(p,x);
  }
- const expected = standardProps.map((p,i) => {
+ // Project the local overlap matches onto the same two-sided rows as a
+ // submitted assignment. Display numbers never participate in matching.
+ const reference=numbering(standardProps,standardRels),answer=numbering(state.props,state.rels);
+ const element=(p,numbers)=>p?{id:p.id,number:numbers[p.id],start:p.start,end:p.end,
+   label:p.label,text:text.slice(p.start,p.end)}:null;
+ const guide=state.guide||DEFAULT_GUIDE;
+ const elements=standardProps.map(p=>{
    const x=matches.get(p);
-   const boundary=x && (x.start!==p.start||x.end!==p.end);
-   const status=!x?'缺少要素':boundary?(x.label!==p.label?'边界和标签均不同':'边界不同'):x.label===p.label?'正确':'标签不同';
-   const hint = TAGS.find(t => p.label === t.code || p.label.startsWith(t.code+'-'))?.description;
-   return {id:'p'+(i+1),text:text.slice(p.start,p.end),expected:p.label,actual:x?.label||'未标注',status,hint};
+   const status=!x?'missing':x.start!==p.start||x.end!==p.end?'boundary':x.label===p.label?'correct':'label';
+   const tag=guide.tags.find(t=>t.code===labelBase(p.label,guide));
+   return {status,expected:element(p,reference),actual:element(x,answer),hint:tag&&tagDescription(tag)};
  });
- const relationRows=compareRelations({props:standardProps,rels:standardRels},state,state.guide);
- const expectedR=relationRows.filter(row=>row.expected).map(({expected,status})=>({id:expected.id,expected:expected.expression,correct:status==='correct'}));
- const extraProps=[...remaining].map((x,i)=>({
-   id:'额外 '+(i+1),text:text.slice(x.start,x.end),actual:x.label||'未标注',expected:'—',
-   status:'额外要素',hint:'该片段未对应课程参考命题，请核对切割边界或合并范围。'
+ for(const x of remaining)elements.push({status:'extra',expected:null,actual:element(x,answer),
+   hint:'该片段未对应课程参考要素，请核对切割边界或合并范围。'});
+ const relations=compareRelations({props:standardProps,rels:standardRels},state,state.guide);
+ // Preserve the existing local feedback summary and its detailed status names.
+ const expected=elements.filter(row=>row.expected).map(({expected:p,actual:x,status,hint})=>({
+   id:p.number,text:p.text,expected:p.label,actual:x?.label||'未标注',hint,
+   status:status==='missing'?'缺少要素':status==='boundary'?(x.label!==p.label?'边界和标签均不同':'边界不同'):
+     status==='label'?'标签不同':'正确'
  }));
- const extraRels=relationRows.filter(row=>row.status==='extra').map((row,i)=>({
-   id:row.actual?.id||'extra-r-'+i,actual:row.actual?.expression||'',number:row.actual?.number||''
- }));
- const extras=extraProps.length;
- const extraR=extraRels.length;
- return {expected,expectedR,extras,extraR,extraProps,extraRels,propCorrect:expected.filter(x=>x.status==='正确').length,relCorrect:expectedR.filter(x=>x.correct).length};
+ const expectedR=relations.filter(row=>row.expected).map(({expected,actual,status})=>({
+   id:expected.id,expected:expected.expression,actual:actual?.expression,correct:status==='correct'}));
+ const extraProps=elements.filter(row=>!row.expected).map(({actual:x,hint})=>({
+   id:x.number,text:x.text,actual:x.label||'未标注',expected:'—',status:'额外要素',hint}));
+ const extraRels=relations.filter(row=>!row.expected).map(({actual:r})=>({
+   id:r.id,actual:r.expression,number:r.number}));
+ return {elements,relations,expected,expectedR,extras:extraProps.length,extraR:extraRels.length,extraProps,extraRels,
+   propCorrect:elements.filter(x=>x.status==='correct').length,relCorrect:relations.filter(x=>x.status==='correct').length};
 }

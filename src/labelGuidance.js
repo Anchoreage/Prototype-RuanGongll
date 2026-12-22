@@ -37,6 +37,7 @@ export function exampleHint(tag,guide){
 // difference without changing the exact-code comparison used for grading.
 export function labelDifference(expected,actual,guide=DEFAULT_GUIDE){
   if(!expected || !actual || expected===actual)return '';
+  if(!entry(expected,guide))return '当前指南不含参考标签 '+expected+'，仍按完整代码核对。';
   const a=pathCodes(guide,actual).filter(Boolean),e=pathCodes(guide,expected).filter(Boolean);
   if(a[0]!==e[0])return '大类不同，应选 '+labelName(e[0],guide)+'。';
   if(e.includes(actual))return '父类正确，缺少子类 '+e.slice(a.length).map(c=>labelName(c,guide)).join(' → ')+'。';

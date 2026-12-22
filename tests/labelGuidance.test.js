@@ -18,6 +18,7 @@ test('指南示例将快捷键保存的父类与实际法律条文子类放在�
   assert.equal(exampleHint(gm,custom),'');
   assert.match(labelHint('GM'),/父类.*子类/);
   assert.doesNotMatch(labelHint('GM',custom),/子类/);
+  assert.match(labelDifference('GM-L','GM',custom),/不含参考标签/);
   assert.doesNotMatch(labelHint('GM-L'),/父类/);
 });
 

@@ -1,5 +1,6 @@
 import React from 'react';
-import {feedback} from './data';
+import {caseForAttempt,feedback} from './data';
+import {FeedbackComparison} from './TeachingFeedback';
 import Icon from './Icon';
 
 function relationHint(expression){
@@ -25,50 +26,35 @@ export default function Feedback({state,onWork,onRestart,onTeaching,onRecords}){
     <div className="empty page-empty">
       <Icon name="chart" size={42}/>
       <h2>{onTeaching?'当前本机练习还没有提交':'完成练习后，查看你的学习反馈'}</h2>
-      <p>提交练习后，这里会展示命题边界、标签和关系结构的具体差异与解释。</p>
+      <p>提交练习后，这里会展示要素边界、标签和关系结构的具体差异与解释。</p>
       <button className="button primary" onClick={onWork}>返回标注工作台<Icon name="arrow"/></button>
     </div>
   </>;
 
   const f=feedback(state);
+  const relations=f.relations.map(row=>({...row,hint:row.expected?relationHint(row.expected.expression):
+    '该关系未出现在课程参考结构中，请核对端点、方向与嵌套层级。'}));
   return <>
     {heading}
     <div className="feedback-summary">
-      <div><span>命题完全一致</span><strong>{f.propCorrect}<small> / {f.expected.length}</small></strong>
-        <p>边界与标签均一致</p><p>额外命题 {f.extras} 个</p></div>
+      <div><span>要素完全一致</span><strong>{f.propCorrect}<small> / {f.expected.length}</small></strong>
+        <p>边界与标签均一致</p><p>多标要素 {f.extras} 个</p></div>
       <div><span>关系结构一致</span><strong>{f.relCorrect}<small> / {f.expectedR.length}</small></strong>
-        <p>包含方向与嵌套</p><p>额外关系 {f.extraR} 个</p></div>
+        <p>包含方向与嵌套</p><p>多标关系 {f.extraR} 个</p></div>
       <div><span>本次用时</span><strong>{Math.floor(state.elapsedSeconds/60)}<small> 分 {state.elapsedSeconds%60} 秒</small></strong>
         <p>{state.mode==='guided'?'示例演练包含预置命题，不作为独立成绩':'独立练习'} · 指南 {state.guide.version}</p></div>
     </div>
-    <section className="panel feedback-table">
-      <div className="panel-heading"><h2>命题差异与解释</h2>
-        <button className="text-button" onClick={onWork}>回看原始标注<Icon name="arrow"/></button>
-      </div>
-      <div className="table-scroll"><table>
-        <thead><tr><th>命题</th><th>原文与学习提示</th><th>你的标签</th><th>标准标签</th><th>对照结果</th></tr></thead>
-        <tbody>{[...f.expected,...(f.extraProps||[])].map(x=>{
-          const badgeClass=x.status==='正确'?'result-ok':x.status==='缺少要素'||x.status==='额外要素'?'result-missing':'result-diff';
-          return <tr key={x.id}>
-            <td>{x.id}</td>
-            <td><p>{x.text}</p><small>{x.hint}</small></td>
-            <td data-label="你的标签">{x.actual}</td>
-            <td data-label="标准标签">{x.expected}</td>
-            <td><span className={badgeClass}>{x.status}</span></td>
-          </tr>;
-        })}</tbody>
-      </table></div>
-    </section>
-    <section className="panel relation-feedback"><h2>关系结构对照</h2>
-      {f.expectedR.map(r=><div key={r.id}>
-        <span className={r.correct?'result-ok':'result-missing'}>{r.correct?'一致':'缺少或不同'}</span>
-        <code>{r.expected}</code><p>{relationHint(r.expected)}</p>
-      </div>)}
-      {(f.extraRels||[]).map(r=><div key={r.id}>
-        <span className="result-extra">额外关系</span>
-        <code>{r.actual}</code><p>该关系未出现在课程参考结构中，请核对端点编号、方向与嵌套层级。</p>
-      </div>)}
-    </section>
+    <div className="case-ui teaching-space practice-feedback">
+      <section className="panel case-box teach-feedback">
+        <div className="case-bar">
+          <h2>逐项反馈</h2>
+          <button className="text-button" onClick={onWork}>回看原始标注<Icon name="arrow"/></button>
+        </div>
+        <p className="case-hint">要素按完整标签和选区计分。两侧各自编号，关系按原文位置、方向和嵌套结构核对。</p>
+        <FeedbackComparison feedback={{elements:f.elements,relations}} guide={state.guide}
+          text={caseForAttempt(state).text} reference="课程参考"/>
+      </section>
+    </div>
     <p className="muted">此对照衡量与教学标注框架的一致程度。学习成效需结合独立前后测的正确率、关系完整率及用时验证。</p>
   </>;
 }

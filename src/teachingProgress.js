@@ -69,7 +69,25 @@ export function pageOf(rows,current,size=10) {
 export function feedbackLocations(node,relation,elements,side) {
   if (!node) return [];
   if (!relation) return [node];
-  const numbers=new Set(node.expression.match(/\bp\d+\b/g));
+  const numbers=new Set(node.expression?.match(/\bp\d+\b/g));
   const byNumber=new Map(elements.filter(r=>r[side]).map(r=>[r[side].number,r[side]]));
   return [...numbers].map(n=>byNumber.get(n)).filter(Boolean);
+}
+
+// A temporary copy may put identical characters at different offsets.
+// Compare only on the original timeline and show the submitted text verbatim.
+export function boundaryDifferences({expected,actual},sameSource=true){
+  const pieces=[];
+  if(!expected || !actual)return pieces;
+  const mapped=actual.originalRange===undefined && sameSource ? actual : actual.originalRange;
+  if(!mapped || mapped.end-mapped.start!==actual.text?.length ||
+    expected.end-expected.start!==expected.text?.length)return pieces;
+  const start=Math.max(expected.start,mapped.start);
+  const end=Math.min(expected.end,mapped.end);
+  if(!(start<end))return pieces;
+  for(const [side,range,text] of [['expected',expected,expected.text],['actual',mapped,actual.text]]){
+    if(start>range.start)pieces.push({side,edge:'开头',text:text.slice(0,start-range.start)});
+    if(end<range.end)pieces.push({side,edge:'末尾',text:text.slice(end-range.start)});
+  }
+  return pieces;
 }
