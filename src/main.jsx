@@ -1,7 +1,8 @@
 import React,{useCallback,useState,useEffect,useLayoutEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useWorkspace} from './useWorkspace';
-import {freshAttempt,reviewComplete} from './data';
+import {reviewComplete} from './data';
+import PracticeRecords from './PracticeRecords';
 import Icon from './Icon';
 import Dialog from './Dialog';
 import {NavigationGuard,canLeave} from './SharedUI';
@@ -74,7 +75,7 @@ function Navigation({active,go,user,onLogin}) {
 
 function App(){
   const workspace=useWorkspace();
-  const {state,change,replace,storageError}=workspace;
+  const {state,change,storageError}=workspace;
   const [token,session,isCurrentSession]=useCaseSession();
   const [arrival,setArrival]=useState(null);
   const [user,setUser]=useState(null);
@@ -164,19 +165,23 @@ function App(){
     }finally{setAccountBusy(false);}
   }
   function restart(){setDialog('restart');}
-  function doRestart(){
-    replace(freshAttempt(false,state.guide));go('work');
+  function records(){setDialog('records');}
+  function openPractice(id){
+    const next=id===workspace.recordId?state:workspace.switchPractice({id});
+    if(next)go(next.submitted?'feedback':'work');
+  }
+  function doRestart(event){
+    event.preventDefault();
+    if(!workspace.switchPractice({guide:state.guide,name:new FormData(event.currentTarget).get('name')}))return;
+    go('work');
     notify('新练习已开始，请按训练、试标、正式标注、复核修订依次完成。');
   }
   function save(){
-    try{localStorage.setItem('argument-learning-v1',JSON.stringify(state));notify('草稿已保存到当前浏览器。');}
-    catch{notify('草稿保存失败，请使用导出标注。');}
+    if(workspace.save())notify('草稿已保存到当前浏览器。');
   }
   function activateGuide(guide){
-    const next=freshAttempt(false,guide);
-    try{localStorage.setItem('argument-learning-v1',JSON.stringify(next));}
-    catch{notify('指南保存失败，当前版本未替换。');return false;}
-    replace(next);go('work');return true;
+    if(!workspace.switchPractice({guide}))return false;
+    go('work');return true;
   }
   function submitPractice(){
     const now=new Date();
@@ -280,13 +285,13 @@ function App(){
           </select>
           {page==='guide' && user?.canCreate && role==='teacher' && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
         </div>}
-        {local && storageError && <p className="error" role="alert">当前浏览器无法保存草稿，请导出标注备份。</p>}
+        {local && storageError && <p className="error" role="alert">{storageError}</p>}
         {page==='work' && <Workbench actorId={user?.id||'guest'} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
           onSubmit={()=>reviewComplete(state)?setDialog('submit'):notify('请完成复核修订中的三项检查。')}
-          onRestart={restart} notify={notify}/>}
+          onRestart={restart} onRecords={records} notify={notify}/>}
         {page==='guide' && <Guide guide={state.guide} teacher={role==='teacher'} notify={notify} onActivate={activateGuide}/>}
         {page==='review' && <Review onSwitchRole={()=>setRole('teacher')} teacher={role==='teacher'} guide={state.guide} notify={notify}/>}
-        {page==='feedback' && <Feedback onTeaching={user?()=>go('teaching/submitted'):undefined} state={state} onWork={()=>go('work')} onRestart={restart}/>}
+        {page==='feedback' && <Feedback onTeaching={user?()=>go('teaching/submitted'):undefined} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
         </React.Suspense>
         </ErrorBoundary>
       </NavigationGuard></main>
@@ -298,12 +303,18 @@ function App(){
       split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
+    {dialog==='records' && <PracticeRecords currentId={workspace.recordId} onClose={()=>setDialog(null)}
+      onOpen={openPractice} onNew={restart} error={storageError}/>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>
-      <p>将清空本次标注，使用当前指南开启新的独立练习。需要保留结果时，请先导出标注。</p>
-      <div className="dialog-actions">
-        <button className="button" onClick={()=>setDialog(null)}>保留当前练习</button>
-        <button className="button primary" onClick={doRestart}>确认开始</button>
-      </div>
+      <p>将使用当前指南新建练习。已有草稿和提交结果可在“练习记录”中打开。</p>
+      {storageError && <p className="error" role="alert">{storageError}</p>}
+      <form className="practice-new" onSubmit={doRestart}>
+        <label>练习名称（选填）<input name="name" maxLength={60} placeholder="例如，第二次关系练习"/></label>
+        <div className="dialog-actions">
+          <button type="button" className="button" onClick={()=>setDialog(null)}>保留当前练习</button>
+          <button type="submit" className="button primary">确认开始</button>
+        </div>
+      </form>
     </Dialog>}
     {dialog==='submit' && <Dialog title="提交并查看学习反馈" onClose={()=>setDialog(null)}>
       <p>提交后，本次命题和关系将锁定，系统会展示与课程示例的差异和解释。缺少的命题与关系也会计入反馈。</p>

@@ -95,7 +95,7 @@ function RelationFields({state,nums,caseText,format,draft,onSave}) {
   </div>;
 }
 
-export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onSave,notify,notice}) {
+export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onRecords,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked,stage}=state;
   const {title,text:caseText}=caseForAttempt(state);
@@ -287,8 +287,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         <button className="button" aria-label={training?'阅读标注指南':'查看指南'} aria-haspopup="dialog" onClick={()=>setGuideOpen(true)}>
           <Icon name="book"/>指南 {guide.version}
         </button>
+        <button className="button" aria-label="练习记录" aria-haspopup="dialog" onClick={onRecords}><Icon name="folder"/>记录</button>
         {!training && <>
-          <button className="button" aria-label="开始新的独立练习" onClick={onRestart}><Icon name="refresh"/>重开</button>
+          <button className="button" aria-label="开始新的独立练习" onClick={onRestart}>新建</button>
           <button className="button" aria-label="导出标注" disabled={!props.length} onClick={exportResult}><Icon name="download"/>导出</button>
           {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器 (Ctrl / ⌘ + S)"
             aria-keyshortcuts="Control+s Meta+s" onClick={onSave}><Icon name="save"/>保存草稿</button>}

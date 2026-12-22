@@ -1,39 +1,16 @@
-import {useState,useEffect} from 'react';
-import {
-  freshAttempt,validateGuide,caseForAttempt,validateRelations,FLOW_STAGES,emptyReviewChecks
-} from './data.js';
+import {useState,useEffect,useRef} from 'react';
+import {freshAttempt,emptyReviewChecks} from './data.js';
 import {canonicalizeRelations} from './annotationRules.js';
+import {loadPractice,savePractice,selectPractice} from './practiceStore.js';
+export {restoreAttempt} from './practiceStore.js';
 
-const KEY='argument-learning-v1';
 const HISTORY_LIMIT=30;
-
-export function restoreAttempt(saved) {
-  if(saved?.schemaVersion!==1)return null;
-  const {guide,props,rels}=saved;
-  const legacy=saved.caseKey!=='guide-v1.2';
-  if(validateGuide(guide,{legacy}) || !Array.isArray(props) || !Array.isArray(rels))return null;
-  const {text}=caseForAttempt(saved);
-  const validSpan=p=>p && Number.isInteger(p.start) && Number.isInteger(p.end)
-    && p.start>=0 && p.start<p.end && p.end<=text.length
-    && typeof p.id==='string' && typeof p.label==='string';
-  if(!props.every(validSpan))return null;
-  if(validateRelations(props,rels,{legacy,stored:!saved.identityPolicy,guide}))return null;
-
-  let stage=saved.stage;
-  if(!FLOW_STAGES.some(s=>s.code===stage)){
-    stage=saved.submitted?'revision':saved.mode==='guided'?'training':'annotation';
-  }
-  return {...saved,stage,reviewChecks:saved.reviewChecks||emptyReviewChecks()};
-}
+const unavailable='本机存储不可用或空间不足，请先导出标注备份。';
 
 function initialHistory() {
-  let saved=null;
-  try {
-    saved=restoreAttempt(JSON.parse(localStorage.getItem(KEY)));
-  } catch {
-    // Storage may be blocked or contain a malformed draft.
-  }
-  return {past:[],present:saved||freshAttempt(),future:[],restored:Boolean(saved)};
+  let record;
+  try{record=loadPractice(localStorage);}catch{/* Work in memory if storage is blocked. */}
+  return {record,past:[],present:record?.attempt||freshAttempt(),future:[]};
 }
 
 function invalidateReview(previous,next) {
@@ -49,15 +26,41 @@ function invalidateReview(previous,next) {
 
 export function useWorkspace() {
   const [history,setHistory]=useState(initialHistory);
-  const [storageError,setStorageError]=useState(false);
-  useEffect(()=>{
-    try {
-      localStorage.setItem(KEY,JSON.stringify(history.present));
-      setStorageError(false);
-    } catch {
-      setStorageError(true);
+  const saved=useRef(history.record);
+  const [recordId,setRecordId]=useState(history.record?.id);
+  const [storageError,setStorageError]=useState('');
+  function persist(){
+    if(saved.current?.revision && saved.current.attempt===history.present)return true;
+    try{
+      saved.current=savePractice(localStorage,history.present,saved.current);
+      setRecordId(saved.current.id);
+      setStorageError('');
+      return true;
+    }catch(error){
+      setStorageError(error instanceof DOMException?unavailable:error.message);
+      return false;
     }
+  }
+  useEffect(()=>{
+    if(history.present.stage!=='training' || saved.current)persist();
   },[history.present]);
+
+  // A phase change clears undo history inside the same attempt. Opening
+  // another attempt changes identity and clears both undo and redo stacks.
+  function switchPractice({id,guide,name}){
+    if((saved.current || history.present.stage!=='training') && !persist())return null;
+    try{
+      const record=id?selectPractice(localStorage,id):savePractice(localStorage,freshAttempt(false,guide),null,name);
+      saved.current=record;
+      setRecordId(record.id);
+      setHistory({record,past:[],present:record.attempt,future:[]});
+      setStorageError('');
+      return record.attempt;
+    }catch(error){
+      setStorageError(error instanceof DOMException?unavailable:error.message);
+      return null;
+    }
+  }
 
   function change(fn) {
     setHistory(h=>({
@@ -84,11 +87,11 @@ export function useWorkspace() {
     } : h);
   }
   function replace(present) {
-    setHistory({past:[],present,future:[],restored:false});
+    setHistory(h=>({...h,past:[],present,future:[]}));
   }
 
   return {
-    state:history.present,restored:history.restored,storageError,
+    state:history.present,recordId,storageError,save:persist,switchPractice,
     change,undo,redo,replace,canUndo:history.past.length>0,canRedo:history.future.length>0
   };
 }

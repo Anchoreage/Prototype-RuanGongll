@@ -234,6 +234,38 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.deepEqual(result.trialResult.props.map(x=>x.start),example.props.slice(4,9).map(x=>x.start));
   assert.deepEqual(result.props.map(x=>x.start),[example.props[6].start,example.props[7].start]);
   assert.equal(result.rels.length,1);
+  const records=p.getByRole('dialog',{name:'练习记录'});
+  for(const span of example.props.slice(0,2)){
+    await button(p,'开始新的独立练习').click();
+    await field(p,'练习名称（选填）').fill(span.id==='P1'?'合同效力练习':'履行义务练习');
+    await button(p,'确认开始').click();
+    await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
+    await button(p,'开始试标').click();
+    await markFact(p,span);
+  }
+  await p.reload();
+  await button(p,'练习记录').click();
+  assert.equal(await records.getByRole('listitem').count(),3,'切换阶段不应创建额外记录');
+  await button(records,'草稿').click();
+  assert.equal(await records.getByRole('listitem').count(),2);
+  await button(records.locator('li:not([aria-current])').filter({hasText:'合同效力练习'}),'继续练习').click();
+  const earlier=example.props[0];
+  await p.locator('.practice-props').getByText(example.text.slice(earlier.start,earlier.end),{exact:true}).waitFor();
+  assert.ok(await button(p,'撤销').isDisabled(),'不可跨练习撤销');
+  await p.reload();
+  await p.locator('.practice-props').getByText(example.text.slice(earlier.start,earlier.end),{exact:true}).waitFor();
+  await p.setViewportSize({width:375,height:812});
+  await button(p,'练习记录').click();
+  await captureEvidence(records,'多份草稿与提交记录');
+  assert.ok(await records.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(records,'已提交').click();
+  await button(records,'查看反馈').click();
+  await summary.waitFor();
+  assert.equal(await p.locator('.relation-feedback .result-ok').count(),1);
+  await button(p,'练习记录').click();
+  await button(records,'草稿').click();
+  assert.equal(await records.getByRole('listitem').count(),2);
+  console.log('PASS  多草稿独立恢复、切换后撤销隔离、手机打开已提交反馈');
   console.log('PASS  投影首屏、独立试标、1–4 赋标签、窄屏页签、关系修改重置复核、Ctrl / ⌘ S 保存、提交反馈与锁定');
 });
 

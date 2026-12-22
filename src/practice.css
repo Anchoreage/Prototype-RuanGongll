@@ -165,6 +165,9 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
   .practice-assistant .practice-props:not(:empty) { min-height:42px }
 }
 @media (max-width:410px) {
+  .practice-actions { gap:4px }
+  .practice-actions .button { padding-inline:4px;flex:1 1 auto }
+  .training .practice-actions { flex-basis:100% }
   .practice-progress .workflow-steps li { gap:3px;font-size:12px }
   .practice-progress .workflow-steps li:not(:last-child)::after { margin-inline:1px;min-width:3px }
 }

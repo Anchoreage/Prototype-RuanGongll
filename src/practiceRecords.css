@@ -1,0 +1,12 @@
+.practice-new,.practice-new label { display:grid;gap:10px;min-width:0 }
+.practice-new input { width:100%;min-width:0;padding:9px 12px;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius) }
+.practice-record-actions,.practice-records li {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.practice-record-actions { flex-wrap:wrap }
+.practice-records { list-style:none;padding:0;margin:0 }
+.practice-records li { padding:15px 0;border-top:1px solid var(--border) }
+.practice-records li>div { min-width:0 }
+.practice-records li p,.practice-records time { margin:3px 0 0;color:var(--muted);font-size:14px }
+.practice-records b { color:var(--accent) }
+.practice-records button { flex:none }

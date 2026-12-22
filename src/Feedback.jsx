@@ -9,12 +9,13 @@ function relationHint(expression){
   return '核对支持者和被支持者，箭头从理由指向结论。';
 }
 
-export default function Feedback({state,onWork,onRestart,onTeaching}){
+export default function Feedback({state,onWork,onRestart,onTeaching,onRecords}){
   const heading=<div className="page-heading feedback-heading">
     <div><h1>学习反馈</h1>
       <p>{state.submitted?'本机独立练习与课程示例的逐项对照。':'这里展示本机独立练习的结果。'}</p>
     </div>
     <div className="case-actions">
+      <button className="button" aria-haspopup="dialog" onClick={onRecords}>练习记录</button>
       {onTeaching&&<button className="button" onClick={onTeaching}>查看教学作业反馈<Icon name="arrow"/></button>}
       {state.submitted&&<button className="button primary" onClick={onRestart}>重新独立练习<Icon name="arrow"/></button>}
     </div>

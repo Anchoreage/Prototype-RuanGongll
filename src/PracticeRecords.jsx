@@ -1,0 +1,44 @@
+import React,{useState} from 'react';
+import {caseForAttempt,FLOW_STAGES} from './data';
+import {Drawer,Pages} from './SharedUI';
+import {pageOf} from './teachingProgress';
+import {listPractices} from './practiceStore';
+import './practiceRecords.css';
+
+function loadRecords(){
+  try{return listPractices(localStorage);}catch{return null;}
+}
+
+export default function PracticeRecords({currentId,onClose,onOpen,onNew,error}){
+  const [records]=useState(loadRecords);
+  const [filter,setFilter]=useState('all');
+  const [page,setPage]=useState(1);
+  const rows=(records||[]).filter(({attempt})=>filter==='all'||!!attempt.submitted===(filter==='submitted'));
+  const info=pageOf(rows,page,6);
+  return <Drawer title="练习记录" onClose={onClose}>
+    <p>记录保存在当前浏览器，使用同一浏览器的人都能看到。提交后可查看反馈或回看原稿。</p>
+    <div className="practice-record-actions">
+      <div className="teach-switch" role="group" aria-label="按练习状态筛选">
+        {[['all','全部'],['draft','草稿'],['submitted','已提交']].map(([key,name])=>
+          <button key={key} aria-pressed={filter===key} onClick={()=>{setFilter(key);setPage(1);}}>{name}</button>)}
+      </div>
+      <button className="button primary" onClick={onNew}>新建练习</button>
+    </div>
+    {(error || !records) && <p className="error" role="alert">{error||'无法读取本机练习记录。'}</p>}
+    {records && !info.total && <p>暂无符合条件的记录。</p>}
+    <ul className="practice-records">{info.items.map(({id,name,attempt,updatedAt})=>{
+      const {submitted,stage,guide,props,rels}=attempt;
+      const phase=FLOW_STAGES.find(s=>s.code===stage).name;
+      return <li key={id} aria-current={id===currentId?'true':undefined}>
+        <div><strong>{name||caseForAttempt(attempt).title}</strong>
+          {name && <p>{caseForAttempt(attempt).title}</p>}
+          <p>{id===currentId && <b>当前 · </b>}{submitted?'已提交':'草稿 · '+phase} · 指南 {guide.version}</p>
+          <p>{props.length} 个要素 · {rels.length} 条关系</p>
+          <time dateTime={new Date(updatedAt).toISOString()}>{new Date(updatedAt).toLocaleString('zh-CN',{hour12:false})}</time>
+        </div>
+        <button className="button" onClick={()=>onOpen(id)}>{submitted?'查看反馈':'继续练习'}</button>
+      </li>;
+    })}</ul>
+    <Pages name="练习记录" info={info} onPage={setPage}/>
+  </Drawer>;
+}
