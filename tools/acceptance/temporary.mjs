@@ -46,13 +46,22 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   for (const [i,label] of ['SF','SF','SF','SM'].entries()) await field(p,'p'+(i+1)+' 标签').selectOption(label);
   await p.getByText('表单建关系',{exact:true}).click();
   await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({label:'p4 · SM'});
+  await click('加入关系');
+  // Both links refer to p2. Only r2 refers to the newly inserted prefix.
+  await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({label:'p1 · SF'});
   await click('加入关系');await click('返回修改切割');
   const second=p.locator('.case-spans li').nth(1);
   await second.waitFor();
   const prior=await current();
   await p.setViewportSize({width:390,height:844});
-  await second.getByRole('button',{name:'保存并查看 r1'}).click();
-  await p.locator('.version-relations [aria-current] code').waitFor();
+  const inspect=second.getByRole('button',{name:'保存并查看 r2'});
+  await p.route('**'+task+'/attempt',route=>route.fulfill({status:503,json:{error:'暂时无法保存'}}),{times:1});
+  await inspect.click();
+  await p.getByText('暂时无法保存',{exact:true}).waitFor();
+  assert.equal((await current()).revision,prior.revision);
+  assert.ok(await second.isVisible());
+  await inspect.click();
+  assert.equal(await p.locator('.version-relations [aria-current] b').innerText(),'r2');
   await click('返回修改切割');
   await p.locator('.case-spans li[aria-current]').waitFor();
   assert.equal(await second.getAttribute('aria-current'),'true');

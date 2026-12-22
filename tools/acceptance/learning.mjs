@@ -6,7 +6,8 @@ import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes,checkRel
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
 async function selectText(p,span) {
-  const content=p.locator('.workbench .case-content');
+  // The sign-in transition can mount the editor before it is interactive.
+  const content=p.locator('main:not([inert]) .workbench .case-content');
   const sentence=example.text.slice(span.start,span.end);
   const selected=await content.evaluate((el,{start,end})=>{
     const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
@@ -328,7 +329,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await tag.textContent(),'GM');
   await p.locator('.practice-meaning').filter({hasText:/父类.*子类/}).waitFor();
   await button(p,'查看指南').click();
-  await p.getByRole('dialog').getByText(/GM 一般规范判断 → GM-L 法律条文/).waitFor();
+  await p.getByRole('dialog').locator('.example-hint').filter({hasText:/GM 一般规范判断 → GM-L 法律条文/}).waitFor();
   await button(p,'继续练习').click();
   assert.equal(await tag.textContent(),'GM','查看指南应保留已保存的选区');
   await field(p,'要素标签').selectOption('GM-L');

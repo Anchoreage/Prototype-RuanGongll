@@ -4,7 +4,7 @@ import {button,captureEvidence,runBrowserCheck} from './session.mjs';
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('编辑工作稿'),'work');
   const click=name=>button(p,name).click();
-  const original=p.getByRole('region',{name:'标注原文'});
+  const original=p.locator('main:not([inert])').getByRole('region',{name:'标注原文'});
   await original.waitFor();
   const first='依法成立的合同，自成立时生效';
   const start=await original.evaluate((el,text)=>el.textContent.indexOf(text),first);
