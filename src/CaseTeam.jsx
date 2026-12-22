@@ -19,6 +19,7 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
   const [query,setQuery]=useState('');
   const matches=users.filter(u=>[u.username,u.displayName].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const visible=new Set(matches);
+  const occupied=new Set([...annotatorIds,...reviewerIds].filter(Boolean));
   const count=annotatorIds.length;
   const later=!reviewerIds.length;
   const update=patch=>onChange({...team,...patch});
@@ -37,7 +38,10 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
       }}>
         <option value="">选择账号</option>
         {reviewer && i===0 && <option value="later">暂不指定，稍后分配</option>}
-        {users.filter(u=>u.id===ids[i]||visible.has(u)).map(u=><option key={u.id} value={u.id}>{u.displayName || u.username}（{u.username}）</option>)}
+        {users.filter(u=>u.id===ids[i]||visible.has(u)).map(u=>{
+          const used=u.id!==ids[i] && occupied.has(u.id);
+          return <option key={u.id} value={u.id} disabled={used}>{u.displayName || u.username}（{u.username}）{used?' · 本案已分派':''}</option>;
+        })}
       </select>
     </label>;
   }

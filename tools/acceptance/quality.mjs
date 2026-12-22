@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {button,field,runBrowserCheck,captureEvidence,finalizeExample} from './session.mjs';
+import {button,field,runBrowserCheck,captureEvidence,finalizeExample,promoteLead} from './session.mjs';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('质量教师'), annotators=[await account('质检甲'),await account('质检乙')];
+  await promoteLead(api,teacher);
   await finalizeExample({api,teacher,annotators,example});
-  const p=await pageFor(teacher,'cases');
+  const p=await pageFor(teacher,'cases/final');
   await button(p,'一致性与分歧').click();
   await p.locator('.quality-case').first().waitFor();
   assert.equal(await p.getByText('年 / 月 / 日',{exact:true}).count(),2);
@@ -24,9 +25,12 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const data=JSON.parse(await readFile(await (await downloading).path(),'utf8'));
   assert.equal(data.summary.pairs,1);
   assert.equal(data.summary.metrics.relations.matched,10);
-  const student=await pageFor(annotators[0],'cases');
+  const student=await pageFor(annotators[0],'cases/final');
   await button(student,'一致性与分歧').click();
   await student.locator('.quality-case').first().waitFor();
   assert.equal(await button(student,'标注员之间').count(),0);
+  await button(student,'返回研究成果').click();
+  await student.getByRole('heading',{name:'研究成果',exact:true}).waitFor();
+  assert.equal(await button(student,'创建案件').count(),0);
   console.log('PASS  质控统计可筛选、导出，标注员只见个人对照');
 });

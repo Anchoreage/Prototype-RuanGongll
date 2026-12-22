@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {runBrowserCheck,button,field,captureEvidence} from './session.mjs';
+import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const reviewer=await account('要素裁定人'), a=await account('要素甲'), b=await account('要素乙');
-  const t=await pageFor(reviewer,'cases');
+  await promoteLead(api,reviewer);
+  const t=await pageFor(reviewer,'manage');
   const first='双方已签字。', second='综上，合同有效。', text=first+'\n'+second;
   const source='课堂案例\r\n本院认为，'+first+'\r\n'+second+'\r\n依照有关规定，判决如下：\r\n一、准许。';
   async function select(p,label,start,end) {

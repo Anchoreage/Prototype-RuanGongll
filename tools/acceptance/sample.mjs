@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import {unzipSync,strFromU8} from 'fflate';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {validateCaseReference} from '../../src/caseReference.js';
-import {button,field,captureEvidence,runBrowserCheck} from './session.mjs';
+import {button,field,captureEvidence,runBrowserCheck,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const reviewer=await account('流程验收·裁定'),a=await account('流程验收·甲'),b=await account('流程验收·乙');
+  await promoteLead(api,reviewer);
   const {text,title,metadata,props,rels}=example;
   const people={reviewerId:reviewer.id,annotatorIds:[a.id,b.id]};
   let c=(await api('/cases',reviewer,{text,title,metadata,type:'普通裁判文书',...people})).case;
@@ -22,7 +23,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await act(reviewer,'approve-elements',{reason:'依修订版指南第 7 节核对全部 13 个要素。'});
   await act(a,'annotations',{props,rels,submit:true});
   await act(b,'annotations',{props,rels:rels.slice(0,-1),submit:true});
-  const t=await pageFor(reviewer,'cases');
+  const t=await pageFor(reviewer,'manage');
   await t.locator('[data-open-case]').click();await button(t,'采用版本 A').click();
   await field(t,'裁定理由').fill('对照修订版指南表 10 与图示，采纳甲的完整关系，保留 p11 对 p13 的支持。此案为自动化流程验收样例。');
   await button(t,'确认定稿并锁定').click();

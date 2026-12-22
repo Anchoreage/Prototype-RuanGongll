@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
-import {runBrowserCheck,button,field,captureEvidence} from './session.mjs';
+import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
 import {validateCaseReference} from '../../src/caseReference.js';
 import {DEFAULT_GUIDE} from '../../src/data.js';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('规则维护者'),a=await account('规则标注者');
-  const p=await pageFor(t,'cases');
+  await promoteLead(api,t);
+  const p=await pageFor(t,'manage');
   await button(p,'管理案件指南').click();
   await field(p,'新版本号').fill('v2.0');
   const guideURL=p.url();

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {button,field,runBrowserCheck,captureEvidence} from './session.mjs';
+import {button,field,runBrowserCheck,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async({api,account,pageFor})=>{
   const owner=await account('组长'),a=await account('甲'),b=await account('乙'),added=await account('丙');
+  await promoteLead(api,owner);
   const first=await account('复核甲'),second=await account('复核乙');
   const spans=[{start:0,end:4},{start:4,end:9}];
   const props=spans.map((s,i)=>({...s,id:'p'+(i+1),label:i?'SM':'SF'}));
@@ -16,7 +17,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
     return (await api(path+'/'+op,user,{revision,...data})).case;
   }
   async function open(user) {
-    const p=await pageFor(user,'cases');
+    const p=await pageFor(user,user===owner?'manage':'cases');
     await p.locator('[data-open-case]').click();
     await p.getByRole('heading',{name:title,exact:true}).waitFor();
     return p;

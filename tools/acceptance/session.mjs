@@ -227,3 +227,7 @@ export async function finalizeExample({api,teacher,annotators,example}) {
   await update(teacher,'finalize',{sourceUserId:annotators[0].id,reason:'核对教学案例'});
   return result;
 }
+
+// Tests grant each business role explicitly. System management alone grants neither.
+export const promoteTeacher=(api,admin,target=admin)=>api('/users/'+target.id,admin,{isTeacher:true},'PATCH');
+export const promoteLead=(api,admin,target=admin)=>api('/users/'+target.id,admin,{canCreate:true},'PATCH');

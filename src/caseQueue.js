@@ -12,10 +12,13 @@ const drafts={cut:'cuts',elements:'elements',annotate:'annotations'};
 const reviewStages=new Set(['unify','elementReview','review']);
 const reviewers=c=>c.reviewerIds ?? (c.reviewerId ? [c.reviewerId] : []);
 
-export function caseRole(c,id) {
-  if (reviewers(c).includes(id)) return '裁定者';
-  return c.annotatorIds.includes(id) ? '标注员' : '创建者';
+export function caseDuty(c,id) {
+  if (reviewers(c).includes(id)) return 'review';
+  return c.annotatorIds.includes(id) ? 'annotate' : '';
 }
+
+const roleNames={review:'裁定者',annotate:'标注者','':'创建者'};
+export const caseRole=(c,id)=>roleNames[caseDuty(c,id)];
 
 // Compute on the server. The list needs no draft contents or peer status.
 export function caseTodo(c,user) {

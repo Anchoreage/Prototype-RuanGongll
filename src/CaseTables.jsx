@@ -1,6 +1,6 @@
 import React from 'react';
 import Icon from './Icon';
-import {STAGES,caseRole} from './caseQueue';
+import {STAGES,caseRole,caseDuty} from './caseQueue';
 import {progressNames,taskStatus} from './teachingProgress';
 import './overview.css';
 
@@ -22,7 +22,7 @@ function OpenTitle({title,onOpen,disabled}) {
   </button>;
 }
 
-export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
+export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort,caption}) {
   function heading(key,title) {
     if(compact)return <th scope="col">{title}</th>;
     const active=sort.key===key;
@@ -30,9 +30,9 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
       <button onClick={()=>onSort({key,desc:active&&!sort.desc})}>{title}<span aria-hidden="true">{active?sort.desc?' ↓':' ↑':' ↕'}</span></button>
     </th>;
   }
-  return <div className="studio-table"><table aria-label={compact?'待办案件':'案件列表'}>
+  return <div className="studio-table"><table aria-label={caption || (compact?'待办案件':'案件列表')}>
     <thead><tr>{heading('title','案件名称')}{!compact && heading('type','案例类型')}{heading('stage','当前阶段')}
-      <th scope="col">我的角色</th>{!compact && heading('createdAt','创建日期')}<th scope="col">操作</th>
+      <th scope="col">我的职责</th>{!compact && heading('createdAt','创建日期')}<th scope="col">操作</th>
     </tr></thead>
     <tbody>{items.map(c=><tr key={c.id}>
       <td><OpenTitle title={c.title} disabled={busy} onOpen={()=>onOpen(c.id)}/></td>
@@ -45,48 +45,94 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
   </table></div>;
 }
 
-export function Overview({cases,standards,assignments,user,go,createButtons,onOpen,busy,queue}) {
-  const tasks=standards.filter(s=>s.assigned||s.attemptStatus||s.canClaim);
-  const rank=s=>s.attemptStatus==='draft'?0:s.attemptStatus==='submitted'?3:s.assigned?1:2;
-  tasks.sort((a,b)=>rank(a)-rank(b));
-  const metrics=[
-    ['todo','我的待办',queue.length+assignments.length,()=>go('todo')],
-    ['judge','其中待裁定',cases.filter(reviewTodo).length,()=>go('adjudication')],
-    ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
-    ['final','已定稿',cases.filter(c=>c.stage==='final').length,()=>go('cases/final')]
-  ];
+function Overview({metrics,actions,children}) {
   return <div className="dashboard account-overview">
-    <div className="case-bar overview-masthead"><h1>工作概览</h1>{createButtons}</div>
+    <div className="case-bar overview-masthead"><h1>工作概览</h1>{actions}</div>
     <div className="panel overview-numbers">
       {metrics.map(([icon,label,n,open])=><button key={label} onClick={open}>
         <span><Icon name={icon} size={32}/></span>
         <div>{label}<strong>{n}</strong></div>
       </button>)}
     </div>
-    <section className="panel overview-block">
-      <div className="case-bar"><h2>教学任务</h2>
-        <div className="case-actions">{user.canCreate && <button className="link-action" onClick={()=>go('teaching/manage')}>管理教学样例</button>}
-          <button className="link-action" onClick={()=>go('teaching')}>全部任务<Icon name="arrow"/></button>
-        </div>
-      </div>
-      {tasks.length ? <div className="studio-table"><table aria-label="近期教学任务"><thead><tr>
-        <th scope="col">任务名称</th><th scope="col">任务版本</th><th scope="col">状态</th><th scope="col">操作</th>
-      </tr></thead><tbody>{tasks.slice(0,3).map(s=><tr key={s.id}>
-        <td><OpenTitle title={s.title} onOpen={()=>go('teaching/'+s.id)}/></td>
-        <td>版本 {s.version}</td><td><span className={'stage-tag '+taskStatus(s)}>{progressNames[taskStatus(s)]}</span></td>
-        <td><button className="link-action" onClick={()=>go('teaching/'+s.id)}>{s.attemptStatus==='submitted'?'查看反馈':'进入任务'}<Icon name="arrow" size={17}/></button></td>
-      </tr>)}</tbody></table></div> : <div className="table-empty practice-start">暂无可领取的教学任务。
-        <button className="link-action" onClick={()=>go('work')}>用课程示例练习<Icon name="arrow"/></button>
-      </div>}
-    </section>
+    {children}
+  </div>;
+}
+
+function RecentTasks({tasks,go,teacher=false}){
+  const title=teacher?'最近发布':'近期教学任务';
+  const open=task=>go('teaching/'+task.id);
+  return <section className="panel overview-block">
+    <div className="case-bar"><h2>{title}</h2>
+      <button className="link-action" onClick={()=>go('teaching')}>{teacher?'管理作业':'全部作业'}<Icon name="arrow"/></button>
+    </div>
+    {tasks.length ? <div className="studio-table"><table aria-label={title}><thead><tr>
+      <th scope="col">任务名称</th><th scope="col">任务版本</th><th scope="col">{teacher?'已交 / 定向分派':'状态'}</th><th scope="col">操作</th>
+    </tr></thead><tbody>{tasks.slice(0,5).map(s=><tr key={s.id}>
+      <td><OpenTitle title={s.title} onOpen={()=>open(s)}/></td>
+      <td>版本 {s.version}</td>
+      <td>{teacher?(s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派')
+        :<span className={'stage-tag '+taskStatus(s)}>{progressNames[taskStatus(s)]}</span>}</td>
+      <td><button className="link-action" onClick={()=>open(s)}>{teacher?'查看任务':s.attemptStatus==='submitted'?'查看反馈':'进入任务'}<Icon name="arrow" size={17}/></button></td>
+    </tr>)}</tbody></table></div>
+    :<div className="table-empty practice-start">{teacher?'尚未发布作业。核校教学案例后即可发布标准答案。':'暂无可领取的教学作业。'}
+      <button className="link-action" onClick={()=>go(teacher?'teaching/manage':'work')}>
+        {teacher?'准备教学案例':'用课程示例练习'}<Icon name="arrow"/>
+      </button>
+    </div>}
+  </section>;
+}
+
+export function StudentOverview({tasks,assignments,go}) {
+  const metrics=[
+    ['todo','我的待办',assignments.length,()=>go('todo')],
+    ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
+    ['final','已提交',tasks.filter(s=>s.attemptStatus==='submitted').length,()=>go('teaching/submitted')],
+    ['teach','全部作业',tasks.length,()=>go('teaching')]
+  ];
+  return <Overview metrics={metrics} actions={<button className="button" onClick={()=>go('work')}><Icon name="pen"/>开始练习</button>}>
+    <RecentTasks tasks={tasks} go={go}/>
+  </Overview>;
+}
+
+export function TeacherOverview({standards,candidates,go}) {
+  const tasks=standards.filter(s=>s.managedByMe).reverse();
+  const count=field=>tasks.reduce((sum,s)=>sum+s.progress[field],0);
+  const progress=()=>go('teaching/progress');
+  const metrics=[
+    ['book','待核校',candidates.filter(c=>c.status==='draft').length,()=>go('teaching/manage')],
+    ['file','发布版本',tasks.length,()=>go('teaching')],
+    ['users','定向分派',count('total'),progress],
+    ['final','已交作业',count('submitted'),progress]
+  ];
+  return <Overview metrics={metrics} actions={<div className="case-actions">
+    <button className="button" onClick={()=>go('lecture')}><Icon name="projector"/>开始课堂讲解</button>
+    <button className="button primary" onClick={progress}><Icon name="users"/>任务分派与进度</button>
+  </div>}>
+    <RecentTasks tasks={tasks} go={go} teacher/>
+  </Overview>;
+}
+
+export function ResearchOverview({cases,lead,user,go,createButtons,onOpen,busy,queue}) {
+  const personal=cases.filter(c=>caseDuty(c,user.id));
+  const managed=lead && cases.filter(c=>c.creatorId===user.id);
+  const metrics=[
+    ['todo','我的待办',queue.length,()=>go('todo')],
+    ['judge','其中待裁定',queue.filter(reviewTodo).length,()=>go('cases/review')],
+    ['folder','我的案件',personal.length,()=>go('cases')],
+    ['final','已定稿',cases.filter(c=>c.stage==='final').length,()=>go('cases/final')]
+  ];
+  return <Overview metrics={metrics} actions={createButtons}>
     <section className="panel overview-block">
       <div className="case-bar"><h2>我的待办</h2><button className="link-action" onClick={()=>go('todo')}>查看全部<Icon name="arrow"/></button></div>
-      {!!assignments.length && <div className="case-bar">
-        <span>待办教学作业 · {assignments.length} 份</span>
-        <button className="link-action" onClick={()=>go('todo')}>查看作业<Icon name="arrow"/></button>
-      </div>}
-      {!!queue.length && <CaseRows items={queue.slice(0,5)} user={user} onOpen={onOpen} busy={busy} compact/>}
-      {!queue.length && !assignments.length && <p className="table-empty">暂无待办案件或教学作业。</p>}
+      {queue.length?<CaseRows items={queue.slice(0,5)} user={user} onOpen={onOpen} busy={busy} compact/>
+        :<div className="table-empty practice-start">{personal.length?'已处理完当前案件待办。':'暂无分派给你的标注或裁定任务。'}
+          <button className="link-action" onClick={()=>go('guide')}>查看标注指南<Icon name="arrow"/></button>
+        </div>}
     </section>
-  </div>;
+    {lead && <section className="panel overview-block">
+      <div className="case-bar"><h2>我创建的案件</h2><button className="link-action" onClick={()=>go('manage')}>管理案件<Icon name="arrow"/></button></div>
+      {managed.length?<CaseRows items={managed.slice(0,5)} user={user} onOpen={onOpen} busy={busy} caption="我创建的案件" compact/>
+        :<p className="table-empty">尚未创建案件。可导入一篇文书，也可批量导入并分派给研究员。</p>}
+    </section>}
+  </Overview>;
 }

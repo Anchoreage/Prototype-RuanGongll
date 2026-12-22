@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {button,field,captureEvidence,runBrowserCheck} from './session.mjs';
+import {button,field,captureEvidence,runBrowserCheck,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('裁定复核'),a=await account('审查甲'),b=await account('审查乙'),c=await account('审查丙');
+  await promoteLead(api,teacher);
   const authors=[a,b,c];
   const texts=['甲乙双方已签字。','双方已实际履行。','故本案合同成立。',
     ['甲主张合同未成立。','甲称签名仅供登记。','乙提交了交货单。','交货单载明收货时间。','甲在收货栏签字。','甲未举证证明另有约定。'].join('\n')];

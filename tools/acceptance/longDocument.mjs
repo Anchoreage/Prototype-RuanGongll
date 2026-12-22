@@ -2,14 +2,15 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {unzipSync,strFromU8} from 'fflate';
 import assert from 'node:assert/strict';
-import {button,captureEvidence,field,runBrowserCheck,selectTheme} from './session.mjs';
+import {button,captureEvidence,field,runBrowserCheck,selectTheme,promoteLead} from './session.mjs';
 import {validateCaseReference} from '../../src/caseReference.js';
 
 // Synthetic load test. First and last UI selections exercise range visibility,
 // while the API populates the intervening paragraphs for end-to-end export.
 for(const pages of [2,10])await runBrowserCheck(async({account,api,pageFor})=>{
   const teacher=await account('长文裁定人'),a=await account('长文试标人');
-  const t=await pageFor(teacher,'cases');
+  await promoteLead(api,teacher);
+  const t=await pageFor(teacher,'manage');
   await button(t,'创建案件').click();
   const fixtures=process.env.QA_DOCUMENTS||fileURLToPath(new URL('../../tests/fixtures',import.meta.url));
   const filename=pages===10?'十页合成文书.pdf':'两页合成文书.pdf';

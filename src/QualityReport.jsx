@@ -104,19 +104,19 @@ function CaseRow({item,mode}) {
   </details>;
 }
 
-export default function QualityReport({token,onExit,onBack}) {
+export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
   const [data,setData]=useState(null),[refresh,setRefresh]=useState(0),[page,setPage]=useState(1);
   const [error,setError]=useState(''),[busy,setBusy]=useState(true);
   const [selection,setSelection]=useState(''),[filters,setFilters]=useState(blank);
   useEffect(()=>{
     const ctrl=new AbortController();
     setError('');setBusy(true);
-    caseRequest('/quality',token,'GET',undefined,ctrl.signal)
+    caseRequest(lead?'/quality':'/quality/self',token,'GET',undefined,ctrl.signal)
       .then(value=>{if(!ctrl.signal.aborted)setData(value);})
       .catch(e=>{if(!ctrl.signal.aborted){if(e.status===401)onExit();else setError(e.message);}})
       .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
     return ()=>ctrl.abort();
-  },[token,refresh]);
+  },[token,refresh,lead]);
   const cases=data?.cases || [];
   const team=cases.some(c=>c.scope==='team');
   const mode=team?(selection || (data.peer.pairs?'peer':'final')):'final';
@@ -134,7 +134,7 @@ export default function QualityReport({token,onExit,onBack}) {
     <div className="page-heading">
       <h1>一致性分析</h1>
       <div className="case-actions">
-        {onBack && <button className="button" onClick={onBack}>返回案件列表</button>}
+        {onBack && <button className="button" onClick={onBack}>{backLabel}</button>}
         <button className="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>刷新统计</button>
         <button className="button primary" onClick={download} disabled={busy || !filtered.length}>
           <Icon name="download"/>导出筛选结果（JSON）
@@ -144,7 +144,7 @@ export default function QualityReport({token,onExit,onBack}) {
     {error&&<p role="alert" className="case-error">{error}</p>}
     {busy&&<p role="status">正在核对已提交版本…</p>}
     {!busy && !error && !cases.length && <section className="panel case-box"><h2>一致性与分歧</h2>
-      <p>暂无可统计的已定稿案件。案件完成裁定后，可在这里查看对照结果。</p></section>}
+      <p>{lead?'暂无可统计的已定稿案件。案件完成裁定后，可在这里查看对照结果。':'尚无可对照的个人标注。你参与标注的案件定稿后，可以在这里查看提交稿与定稿的差异。'}</p></section>}
     {!!cases.length && <>
       <section className="panel case-box">
         <div className="case-bar"><h2>一致性与分歧</h2>

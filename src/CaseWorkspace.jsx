@@ -2,7 +2,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {GuideLibrary} from './GuideLibrary';
 import {caseQueue,compareCases,STAGES} from './caseQueue';
 import {caseRequest} from './CaseApi';
-import {Overview,CaseRows,reviewTodo} from './CaseTables';
+import {ResearchOverview,StudentOverview,TeacherOverview,CaseRows} from './CaseTables';
+import {baseView,initialFilters,matchingCases,scopeCases,studentTasks} from './workspaceLists';
 import People from './People';
 import {Pages} from './SharedUI';
 import {pageOf,teachingTodos} from './teachingProgress';
@@ -15,19 +16,36 @@ const QualityReport=React.lazy(()=>import('./QualityReport'));
 const CaseDetail=React.lazy(()=>import('./CaseDetail'));
 const CreateCase=React.lazy(()=>import('./CreateCase'));
 
-const names={cases:'案件管理',adjudication:'裁定中心',todo:'我的待办'};
+const names={cases:'我的案件',manage:'案件管理',todo:'我的待办'};
 const cacheLifetimeMs=30_000;
-const initialFilters={type:'',stage:'',search:'',onlyTodo:false};
+const duties=[['','全部'],['annotate','我标注的'],['review','我裁定的']];
 
-const defaultView={filters:initialFilters,sort:{},current:1};
-const finalView={...defaultView,filters:{...initialFilters,stage:'final'}};
+function emptyCases(route,{search,stage,type,duty,onlyTodo},total){
+  if(search||stage||type)return '当前筛选范围没有匹配的案件。';
+  if(route==='cases/final')return '尚无已定稿案件。定稿后可以在这里查看、对照和导出成果。';
+  if(route==='manage'&&!total)return '尚未创建案件。请创建案件或批量导入并分派文书。';
+  if(duty==='review'&&onlyTodo)return '暂无待你裁定的案件。';
+  if(route==='todo'||onlyTodo)return '暂无待办案件。';
+  if(duty==='review')return '还没有分派给你的裁定任务。';
+  if(duty==='annotate')return '还没有分派给你的标注任务。';
+  return '暂无分派给你的案件。研究负责人分派后，标注和裁定任务会出现在这里。';
+}
 
-const baseView=route=>route==='cases/final'?finalView:defaultView;
-
-export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId,origin,go,onBack}) {
+export default function CaseWorkspace({token,user,identity,onUser,onExit,listRoute,openId,origin,go,onBack}) {
   const page=listRoute.split('/')[0];
+  const lead=identity==='lead' && user.canCreate;
+  const research=lead || identity==='researcher';
+  const student=identity==='student';
+  const teacher=identity==='teacher' && user.isTeacher;
+  const admin=identity==='admin' && user.isAdmin;
+  const overview=page==='overview';
+  const todo=page==='todo';
+  const final=listRoute==='cases/final';
+  const personal=page==='cases'&&!final;
+  const manage=page==='manage';
   const [cases,setCases]=useState([]);
   const [standards,setStandards]=useState([]);
+  const [candidates,setCandidates]=useState([]);
   const [directory,setDirectory]=useState([]);
   // Profile edits can arrive while the directory is still cached.
   const users=useMemo(()=>directory.map(person=>person.id===user.id
@@ -47,24 +65,19 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
   const latest=useRef(0);
   const cache=useRef(new Map());
   const previousCase=useRef(openId);
-  const overview=page==='overview';
-  const todo=page==='todo';
-  const assignments=teachingTodos(standards);
-  const review=page==='adjudication';
-  const pending=page==='todo'||review;
-  const {type,stage,search,onlyTodo}=filters;
-  function match(c) {
-    return (!review||reviewTodo(c)) && (!stage||stage===c.stage) &&
-      (!type||type===c.type) && String(c.title??'').toLowerCase().includes(search.trim().toLowerCase());
-  }
-  const queue=caseQueue(cases.filter(match));
-  const visible=pending||onlyTodo ? queue : cases.filter(match);
+  const tasks=student?studentTasks(standards):[];
+  const assignments=teachingTodos(tasks);
+  const {type,stage,search,onlyTodo,duty}=filters;
+  const scope=scopeCases(cases,listRoute,user.id,lead);
+  const matched=matchingCases(scope,user.id,filters);
+  const queue=caseQueue(matched);
+  const visible=todo||onlyTodo ? queue : matched;
   const sorted=sort.key ? [...visible].sort((a,b)=>compareCases(a,b,sort)) : visible;
   const info=pageOf(sorted,current);
   function filter(patch) {
-    const leaveFinal=listRoute==='cases/final' && 'stage' in patch && patch.stage!=='final';
-    updateView({current:1,filters:{...filters,...patch}},leaveFinal?'cases':listRoute);
-    if(leaveFinal)go('cases',{replace:true});
+    const leavePreset=listRoute==='cases/review' && ('duty' in patch || patch.onlyTodo===false);
+    updateView({current:1,filters:{...filters,...patch}},leavePreset?'cases':listRoute);
+    if(leavePreset)go('cases',{replace:true});
     setNotice('');
   }
   // Share in-flight reads and short-lived results between lists. Returning
@@ -95,16 +108,18 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     try {
       const {user:me}=action==='refresh'?await caseRequest('/me',token):{user};
       if(generation!==latest.current)return;
-      const [list,people,tasks]=await Promise.all([
-        page==='users'?{cases:[]}:read('/cases'),
-        (me.canCreate||me.isAdmin) && (overview||page==='cases'||page==='users')?read('/users'):{users:[]},
-        overview||todo?read('/standards'):{standards:[]}
+      if(action==='refresh')onUser(me);
+      const [list,people,teaching,samples]=await Promise.all([
+        research?read('/cases'):{cases:[]},
+        (lead && me.canCreate && (overview||manage)) || (admin && me.isAdmin && page==='users')?read('/users'):{users:[]},
+        student||teacher?read('/standards'):{standards:[]},
+        teacher && me.isTeacher?read('/teaching/candidates'):{candidates:[]}
       ]);
       if(generation!==latest.current)return;
-      if(action==='refresh')onUser(me);
-      setCases(list.cases);setDirectory(people.users);setStandards(tasks.standards);
+      setCases(list.cases);setDirectory(people.users);setStandards(teaching.standards);setCandidates(samples.candidates);
       if(action==='next') {
-        const [next]=caseQueue(list.cases.filter(match),'',openId);
+        const items=scopeCases(list.cases,listRoute,user.id,lead);
+        const [next]=caseQueue(matchingCases(items,user.id,filters),'',openId);
         if(next)open(next.id,true);
         else {
           if(openId)go(listRoute,{replace:true,confirmed:true});
@@ -123,12 +138,8 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     if(returning)cache.current.clear();
     if(!openId && page!=='guides' && page!=='quality')load(returning?'refresh':undefined);
     return ()=>{latest.current++;};
-  },[token,listRoute,openId]);
-  const batchNotice=useRef('');
-  useEffect(()=>{
-    setNotice(batchNotice.current);
-    batchNotice.current='';
-  },[listRoute]);
+  },[token,identity,listRoute,openId]);
+  useEffect(()=>{setNotice('');},[listRoute]);
   const updating=useRef(false);
   async function updateAccount(id,change) {
     if(updating.current)return;
@@ -144,6 +155,7 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
       if(generation!==latest.current)return;
       // Only the user record belongs in the list. A temporary password stays in the open dialog.
       setDirectory(current=>current.map(person=>person.id===id?result.user:person));
+      if(id===user.id)onUser({...user,...result.user});
       return result;
     } catch(e){
       if(generation!==latest.current)return;
@@ -152,18 +164,19 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
     } finally{updating.current=false;if(generation===latest.current)setBusy(false);}
   }
   function cancelCreate(){setCreate('');load('refresh');}
-  const createButtons=user.canCreate && <div className="case-actions">
+  const createButtons=lead && <div className="case-actions">
     <button className="button" disabled={busy} onClick={()=>{setNotice('');setCreate('batch');}}><Icon name="upload"/>批量导入与分派</button>
     <button className="button primary" disabled={busy} onClick={()=>{setNotice('');setCreate('single');}}><Icon name="plus"/>创建案件</button>
   </div>;
   function list(){
-    if(page==='quality')return <QualityReport token={token} onExit={onExit}
-      onBack={origin && ['cases','todo','adjudication'].includes(origin)?()=>go(origin):undefined}/>;
-    if(page==='guides')return user.canCreate?<GuideLibrary token={token} onExpired={onExit}
+    if(page==='quality'&&research)return <QualityReport token={token} onExit={onExit} lead={lead}
+      backLabel={origin==='cases/final'?'返回研究成果':'返回案件列表'}
+      onBack={['cases/final','manage'].includes(origin)?()=>go(origin):undefined}/>;
+    if(page==='guides')return lead?<GuideLibrary token={token} onExpired={onExit}
       backLabel={origin==='guide'?'返回标注指南':'返回案件列表'}
-      onBack={()=>go(origin==='guide'?'guide':'cases')}/>:<p>需要创建权限才能管理案件指南。</p>;
-    if(openId)return <CaseDetail key={openId} id={openId} token={token} user={user} onBack={onBack} onExpired={onExit} onNext={listRoute==='cases/final'?undefined:()=>load('next')}/>;
-    if(create)return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
+      onBack={()=>go(origin==='guide'?'guide':'manage')}/>:<p>研究负责人可管理案件指南。</p>;
+    if(openId&&research)return <CaseDetail key={openId} id={openId} token={token} user={lead?user:{...user,canCreate:false}} onBack={onBack} onExpired={onExit} onNext={final?undefined:()=>load('next')}/>;
+    if(create&&lead&&(manage||overview))return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
       <CreateCase onExpired={onExit} batch={create==='batch'} users={users.filter(person=>!person.disabled)} token={token} onCancel={cancelCreate} onCreate={async data=>{
         const generation=latest.current;
         const batch=create==='batch';
@@ -171,16 +184,9 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
         cache.current.delete('/cases');
         if(generation!==latest.current)return;
         if(batch){
-          const message='已分派 '+result.ids.length+' 份文书。';
-          if(listRoute==='cases/final'){
-            updateView({filters:initialFilters,current:1},'cases');
-            batchNotice.current=message;
-            go('cases',{replace:true,confirmed:true});
-          }else{
-            updateView({filters:initialFilters,current:1});
-            setNotice(message);
-            cancelCreate();
-          }
+          updateView({filters:initialFilters,current:1});
+          setNotice('已分派 '+result.ids.length+' 份文书。');
+          cancelCreate();
         }else{
           updateView({filters:baseView(listRoute).filters,current:1});
           setCreate('');
@@ -188,33 +194,45 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
         }
       }}/>
     </React.Suspense>;
-    if(busy && !cases.length && !users.length)return <p role="status">正在读取工作空间…</p>;
-    if(page==='users')return user.isAdmin ? <People users={users} busy={busy} onUpdate={updateAccount} onRefresh={()=>load('refresh')}/> : <p>仅管理员可以查看账号权限。</p>;
-    if(overview)return <Overview {...{cases,standards,assignments,user,go,createButtons,busy,queue}} onOpen={open}/>;
+    if(busy && !cases.length && !users.length && !standards.length)return <p role="status">正在读取工作空间…</p>;
+    if(page==='users')return admin ? <People users={users} user={user} busy={busy} onUpdate={updateAccount} onRefresh={()=>load('refresh')}/> : <p>仅管理员可以查看账号权限。</p>;
+    if(overview){
+      if(student)return <StudentOverview {...{tasks,assignments,go}}/>;
+      if(teacher)return <TeacherOverview {...{standards,candidates,go}}/>;
+      if(research)return <ResearchOverview cases={scope} {...{lead,user,go,createButtons,busy,queue}} onOpen={open}/>;
+    }
+    if(!(student&&todo) && (!research || (manage&&!lead)))return <p>请切换到对应身份。</p>;
     return <div className="dashboard">
-      <div className="case-bar"><h1>{names[page]}</h1>
+      <div className="case-bar"><h1>{final?'研究成果':names[page]}</h1>
         <div className="case-actions">
           <button className="button" disabled={busy} onClick={()=>{setNotice('');load('refresh');}}><Icon name="refresh"/>刷新列表</button>
-          {!pending && createButtons}
+          {manage && createButtons}
+          {final && <button className="button" onClick={()=>go('quality',{from:listRoute})}><Icon name="analysis"/>一致性与分歧</button>}
         </div>
       </div>
-      {todo && !!assignments.length && <div className="teaching-space">
+      {student ? (assignments.length ? <div className="teaching-space">
         <TaskList title="待办教学作业" items={assignments} onOpen={id=>go('teaching/'+id)}/>
-      </div>}
-      {todo && !cases.length ? !assignments.length && <p className="table-empty">暂无待办案件或教学作业。</p> :
+      </div>: <div className="panel table-empty">暂无待办教学作业。
+        <button className="link-action" onClick={()=>go('teaching')}>查看全部作业<Icon name="arrow"/></button>
+      </div>) :
       <section className="panel case-box directory">
-        {todo && <h2>案件待办</h2>}
+        {personal && <div className="case-bar">
+          <div className="teach-switch" role="group" aria-label="按案件职责筛选">
+            {duties.map(([key,label])=><button key={key} aria-pressed={duty===key} onClick={()=>filter({duty:key})}>{label}</button>)}
+          </div>
+          <button className="link-action" onClick={()=>go('review')}>裁定练习（本机示例）<Icon name="arrow"/></button>
+        </div>}
         <div className="case-queue">
           <input type="search" placeholder="搜索案件名称" aria-label="搜索案件名称" value={search} onChange={e=>filter({search:e.target.value})}/>
           <select aria-label="按案例类型筛选" value={type} disabled={busy} onChange={e=>filter({type:e.target.value})}>
             <option value="">全部类型</option>
-            {[...new Set([...cases.map(c=>c.type),type])].filter(Boolean).map(t=><option key={t}>{t}</option>)}
+            {[...new Set([...scope.map(c=>c.type),type])].filter(Boolean).map(t=><option key={t}>{t}</option>)}
           </select>
-          <select aria-label="按阶段筛选" value={stage} onChange={e=>filter({stage:e.target.value})}>
+          {!final && <select aria-label="按阶段筛选" value={stage} onChange={e=>filter({stage:e.target.value})}>
             <option value="">全部阶段</option>
-            {Object.entries(STAGES).filter(([k])=>review?['unify','elementReview','review'].includes(k):!pending||k!=='final').map(([k,v])=><option value={k} key={k}>{v}</option>)}
-          </select>
-          {!pending && <label className="teaching-confirm"><input type="checkbox" checked={onlyTodo} disabled={busy} onChange={e=>filter({onlyTodo:e.target.checked})}/>仅看我的待办</label>}
+            {Object.entries(STAGES).filter(([k])=>!todo||k!=='final').map(([k,v])=><option value={k} key={k}>{v}</option>)}
+          </select>}
+          {!todo&&!final && <label className="teaching-confirm"><input type="checkbox" checked={onlyTodo} disabled={busy} onChange={e=>filter({onlyTodo:e.target.checked})}/>仅看我的待办</label>}
           <select className="mobile-order" aria-label="案件排序" value={sort.key?sort.key+Number(sort.desc):''}
             onChange={e=>{
               const value=e.target.value;
@@ -224,20 +242,19 @@ export default function CaseWorkspace({token,user,onUser,onExit,listRoute,openId
             {Object.entries({title:'案件名称',type:'类型',stage:'阶段',createdAt:'创建日期'}).map(([key,label])=>
               <optgroup key={key} label={label}><option value={key+'0'}>{label}升序</option><option value={key+'1'}>{label}降序</option></optgroup>)}
           </select>
-          <div className="case-actions"><strong>待办 {queue.length} 件</strong>
+          {!final && <div className="case-actions"><strong>待办 {queue.length} 件</strong>
             <button className="button" disabled={busy || !queue.length} onClick={()=>load('next')}>下一条<Icon name="arrow"/></button>
-          </div>
+          </div>}
         </div>
         {info.total ? <CaseRows items={info.items} user={user} busy={busy} onOpen={open} sort={sort} onSort={setSort}/>
-          : <p className="table-empty">{cases.length && (!review||cases.some(reviewTodo))?'当前筛选范围没有匹配的案件。':review?'暂无待裁定的案件。标注员提交后，可在这里对照不同版本。':'暂无可访问的案件。创建者完成分配后，相应案件会出现在这里。'}</p>}
+          : <p className="table-empty">{emptyCases(listRoute,filters,scope.length)}</p>}
         <Pages name="案件" info={info} onPage={setCurrent}/>
         <div className="case-bar">
-          <span className="case-hint">共 {info.total} 件{pending?' · 按分派顺序处理待办':''}</span>
-          <div className="case-actions">
-            {review && <button className="button" onClick={()=>go('review')}>裁定练习（本机示例）</button>}
-            <button className="button" onClick={()=>go('quality',{from:page})}>一致性与分歧</button>
-            {user.canCreate && !pending && <button className="button" onClick={()=>go('guides',{from:'cases'})}>管理案件指南</button>}
-          </div>
+          <span className="case-hint">共 {info.total} 件{todo?' · 按分派顺序处理待办':''}</span>
+          {manage && <div className="case-actions">
+            <button className="button" onClick={()=>go('quality',{from:listRoute})}>一致性与分歧</button>
+            <button className="button" onClick={()=>go('guides',{from:'manage'})}>管理案件指南</button>
+          </div>}
         </div>
       </section>}
     </div>;

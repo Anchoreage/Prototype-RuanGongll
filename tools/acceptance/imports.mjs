@@ -2,12 +2,14 @@ import {DEFAULT_GUIDE} from '../../src/data.js';
 import {zipSync,strToU8} from 'fflate';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {button,field,runBrowserCheck} from './session.mjs';
+import {button,field,runBrowserCheck,promoteLead,promoteTeacher} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('文书教师');
+  await promoteLead(api,t);
+  await promoteTeacher(api,t);
   await api('/guides',t,{...DEFAULT_GUIDE,basedOn:DEFAULT_GUIDE.version,version:'v2.0'});
-  const p=await pageFor(t,'cases');
+  const p=await pageFor(t,'manage');
   const expected='双方已签字。\n综上，合同有效。';
   const raw='正文\r\n本院认为，'+expected+'\n依照有关规定，判决如下：\n附文。';
   const file={name:'合同纠纷.txt',mimeType:'text/plain',buffer:Buffer.from(raw)};
@@ -50,7 +52,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(p,'恢复初始范围').click();
   assert.equal(await field(p,'裁判理由').inputValue(),expected);
   p.once('dialog',d=>d.accept());
-  await button(p,'教学任务').click();await button(p,'管理教学样例').click();
+  await field(p,'切换身份').selectOption('teacher');
+  await button(p,'教学案例').click();
   await field(p,'批量选择文书或定稿文件').setInputFiles(file);
   await field(p,'导入文书的指南').selectOption('v2.0');
   await p.locator('summary').filter({hasText:'合同纠纷'}).click();
