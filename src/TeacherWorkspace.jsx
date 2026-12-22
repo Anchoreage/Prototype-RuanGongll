@@ -91,19 +91,20 @@ function Candidates({actorId,token,onExit,onAssign}) {
   </div>;
 }
 
-export default function TeacherWorkspace({actorId,token,onExit,onBack,initialPage='candidates'}) {
-  const [page,setPage]=useState({name:initialPage});
+export default function TeacherWorkspace({actorId,token,onExit,onBack,onManage,candidates,standardId}) {
   const allowBack=useCanLeave();
-  function openAssignments(standardId){
-    if(allowBack())setPage({name:'assign',standardId});
-  }
-  return <div className="case-detail"><div className="page-heading"><h1>教学管理</h1>
-    <button className="button" onClick={()=>{if(allowBack())onBack();}}>返回教学任务</button></div>
-    <div className="teach-tabs">
-      <button aria-pressed={page.name==='candidates'} onClick={()=>setPage({name:'candidates'})}>候选与版本</button>
-      <button aria-pressed={page.name==='assign'} onClick={()=>openAssignments()}>任务分派与进度</button>
+  return <div className="case-detail">
+    <div className="page-heading">
+      <h1>{candidates?'教学案例':'任务分派与进度'}</h1>
+      <div className="case-actions">
+        {candidates && <a className="button" href="#publications">从案件定稿发布</a>}
+        <button className="button" onClick={()=>{if(allowBack())onBack();}}>返回作业管理</button>
+        <button className="button" onClick={()=>onManage(candidates?'progress':'manage')}>
+          {candidates?'任务分派与进度':'管理教学案例'}<Icon name="arrow"/>
+        </button>
+      </div>
     </div>
-    {page.name==='candidates'?<Candidates actorId={actorId} token={token} onExit={onExit} onAssign={openAssignments}/>
-      :<TeacherAssignments actorId={actorId} token={token} onExit={onExit} initialStandardId={page.standardId}/>}
+    {candidates?<Candidates actorId={actorId} token={token} onExit={onExit} onAssign={id=>onManage('assign-'+id)}/>
+      :<TeacherAssignments actorId={actorId} token={token} onExit={onExit} initialStandardId={standardId}/>}
   </div>;
 }

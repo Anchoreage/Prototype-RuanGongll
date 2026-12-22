@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {captureEvidence,runBrowserCheck,finalizeExample,button,field} from './session.mjs';
+import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
 
 const example={
   title:'临时文本练习',text:'甲。甲。乙。',metadata:{},
@@ -9,6 +9,8 @@ const example={
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const teacher=await account('授课人'), student=await account('练习者'), other=await account('其他学生');
+  await promoteTeacher(api,teacher);
+  await promoteLead(api,teacher);
   const annotators=[await account('甲'),await account('乙')];
   const c=await finalizeExample({api,teacher,annotators,example});
   const {standard}=await api('/cases/'+c.id+'/publish-standard',teacher,{revision:c.revision,confirmed:true});

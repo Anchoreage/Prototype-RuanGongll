@@ -1,7 +1,8 @@
-import {runBrowserCheck,button,field,captureEvidence} from './session.mjs';
+import {runBrowserCheck,button,field,captureEvidence,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 await runBrowserCheck(async({api,account,pageFor})=>{
  const r=await account('授课教师'), u=await account('练习学生');
+ await promoteTeacher(api,r);
  const text='原告已付款。原告已履行付款义务。被告应交货。';
  const props=[{id:'x',label:'SF',start:0,end:6},{id:'y',label:'SF',start:6,end:16},{id:'z',label:'SM',start:16,end:text.length}];
  const rels=[{id:'i',type:'I',sources:['x','y'],target:null},{id:'s',type:'S',sources:['y'],target:'z'}];

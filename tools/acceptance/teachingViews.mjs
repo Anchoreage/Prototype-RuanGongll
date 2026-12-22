@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button,captureEvidence,field,finalizeExample,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,field,finalizeExample,promoteLead,promoteTeacher,runBrowserCheck} from './session.mjs';
 
 const example={
   title:'合同履行与价款结算',text:'已履行。应结清。',source:'验收用合成案例',type:'普通裁判文书',
@@ -13,6 +13,7 @@ const narrow=async page=>{
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const teacher=await account('教学检查员'),a=await account('练习甲'),b=await account('练习乙');
+  await promoteTeacher(api,teacher);
   const records=Array.from({length:6},(_,i)=>({...example,title:example.title+'（'+(i+1)+'）'}));
   const {candidates}=await api('/teaching/import',teacher,{records});
   const ids=[];
@@ -31,10 +32,12 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   assert.equal(await published.getByText('仅查看').count(),0);
   assert.equal(await t.getByRole('group',{name:'按作业进度筛选'}).count(),0);
   await captureEvidence(t.locator('.teaching-space'),'我管理的教学任务');
-  await button(t,'我参与的').click();
-  await t.getByText('暂无可参与的教学任务。').waitFor();
-  assert.equal(await published.count(),0);
-  await button(t,'我管理的').click();
+  assert.equal(await button(t,'我参与的').count(),0);
+  assert.equal(await button(t,'我管理的').count(),0);
+  await button(published,'查看任务').first().click();
+  await button(t,'分派此版本').click();
+  await t.getByText('已选《'+records[0].title+'》版本 1',{exact:true}).waitFor();
+  await button(t,'返回作业管理').click();
   await button(t,'任务分派与进度').click();
   await t.getByText('1 / 12 项已提交').waitFor();
   await t.getByRole('table',{name:'按作业汇总'}).waitFor();
@@ -91,7 +94,9 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const q=await pageFor(b,'teaching/draft');
   await button(q,'继续作业').waitFor();
   assert.equal(await button(q,'我管理的').count(),0);
+  assert.equal(await button(q,'管理教学案例').count(),0);
   assert.equal(await button(q,'查看任务').count(),0);
+  await promoteLead(api,teacher);
   await finalizeExample({api,teacher,annotators:[a,b],example});
   const r=await pageFor(teacher,'quality');
   await r.locator('.quality-case summary').click();

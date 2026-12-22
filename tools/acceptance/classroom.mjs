@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import {captureEvidence,runBrowserCheck,button,field} from './session.mjs';
+import {captureEvidence,runBrowserCheck,button,field,promoteLead,promoteTeacher} from './session.mjs';
 
 // These confirmations live only in the isolated acceptance database.
 await runBrowserCheck(async ({account,pageFor,api})=>{
   const teacher=await account('测试教师'), a=await account('学生甲'), b=await account('学生乙');
   const colleague=await account('其他授课人');
-  await api('/users/'+colleague.id,teacher,{canCreate:true},'PATCH');
+  await promoteTeacher(api,teacher);
+  await promoteTeacher(api,teacher,colleague);
+  await promoteLead(api,teacher,a);
   const t=await pageFor(teacher,'teaching');
-  await button(t,'管理教学样例').click();
+  await button(t,'管理教学案例').click();
   await button(t,'全选内置样例').click();
   await button(t,'导入所选候选').click();
   await t.getByText(/新增 10 份候选/).waitFor();
@@ -63,6 +65,9 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   await captureEvidence(t.getByRole('heading',{name:'学生作业进度'}).locator('..'),'十案作业进度');
   console.log('PASS  十案逐一发布、分派给两名学生、十份独立标准反馈、进度区分已交与作答中');
 
+  await promoteLead(api,teacher);
+  await t.reload();
+  await field(t,'切换身份').selectOption('lead');
   await button(t,'案件管理').click();
   await button(t,'批量导入与分派').click();
   await field(t,'选择多份文书').setInputFiles(['甲案','乙案'].map(name=>({name:name+'.txt',mimeType:'text/plain',buffer:Buffer.from(name+'\n本院认为，双方已经达成合意。')})));

@@ -1,21 +1,26 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {captureEvidence,runBrowserCheck,finalizeExample,button,field} from './session.mjs';
+import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const teacher=await account('验收教师'), student=await account('独立学生');
+  await promoteTeacher(api,teacher);
+  await promoteLead(api,teacher);
   const annotators=[await account('甲'),await account('乙')];
   const empty=await pageFor(student,'teaching');
-  await empty.getByRole('link',{name:'去独立练习'}).click();
+  await empty.getByRole('link',{name:'去自主练习'}).click();
   await empty.waitForURL(/#work$/);
   await empty.close();
-  await finalizeExample({api,teacher,annotators,example});
-  const t=await pageFor(teacher,'cases');
-  await t.locator('[data-open-case]').click();
+  const finalized=await finalizeExample({api,teacher,annotators,example});
+  const t=await pageFor(teacher,'publications/'+finalized.id);
   assert.ok(await button(t,'确认发布教学标准').isDisabled());
   await t.getByRole('checkbox',{name:/已核对定稿/}).check();
   await button(t,'确认发布教学标准').click();
   await t.getByText(/已发布《/).waitFor();
+  await t.getByRole('link',{name:'分派此版本'}).click();
+  await t.getByText('已选《'+example.title+'》版本 1',{exact:true}).waitFor();
+  assert.equal(await t.getByRole('checkbox',{checked:true}).count(),1);
+  assert.equal(await t.getByRole('checkbox',{name:'甲（甲）'}).count(),0);
   const p=await pageFor(student,'teaching');
   await button(p,'查看任务').click();
   await button(p,'领取作业').click();

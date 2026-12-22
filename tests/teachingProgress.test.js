@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {containsTerm,feedbackLocations,pageOf,progressGroups,progressRows,progressTotals,taskStatus,teachingTodos} from '../src/teachingProgress.js';
+import {containsTerm,feedbackLocations,pageOf,progressGroups,progressRows,progressTotals,taskAudience,taskStatus,teachingTodos} from '../src/teachingProgress.js';
+
+test('作业按当前教学身份展示，课堂演示的两种身份不混用',()=>{
+  const demo={demo:true,isTeacher:true};
+  const student={isAdmin:true,canCreate:true,isTeacher:false};
+  const teacher={isTeacher:true};
+  const publication={managedByMe:true},assigned={assigned:true},draft={attemptStatus:'draft'};
+  assert.equal(taskAudience(publication,'teacher',teacher),'managed');
+  assert.equal(taskAudience(publication,'teacher',demo),'managed');
+  assert.equal(taskAudience(publication,'student',demo),null);
+  assert.equal(taskAudience(publication,'teacher',student),null);
+  assert.equal(taskAudience(assigned,'student',student),'personal');
+  assert.equal(taskAudience(assigned,'teacher',demo),null);
+  assert.equal(taskAudience(assigned,'student',demo),'personal');
+  assert.equal(taskAudience(assigned,'teacher',teacher),'history');
+  assert.equal(taskAudience(draft,'teacher',teacher),'history');
+  assert.equal(taskAudience({attemptStatus:'submitted'},'teacher',teacher),'history');
+  assert.equal(taskAudience({canClaim:true},'teacher',teacher),null);
+  assert.equal(taskAudience(assigned,'student',teacher),null);
+});
+
+test('转为教师的学生仍可归入原先的分派统计，并保留真实启用状态',()=>{
+  const student={id:'former',isTeacher:true,disabled:false};
+  const [row]=progressRows({standards:[],students:[],inactiveStudents:[student],assignments:[{userId:student.id}]});
+  assert.deepEqual(row.student,student);
+});
 
 test('个人待办只计定向待领取和作答中，已领取不重复计入',()=>{
   const assigned={assigned:true,canClaim:true},draft={attemptStatus:'draft'};

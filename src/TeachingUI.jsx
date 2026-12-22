@@ -16,7 +16,7 @@ export function Completion({totals}) {
   </div>;
 }
 
-export function TaskList({title,items,onOpen,managed=false}) {
+export function TaskList({title,items,onOpen,managed=false,onAssign}) {
   const [page,setPage]=useState(1);
   const info=pageOf(items,page);
   return <section className="panel case-box">
@@ -31,7 +31,8 @@ export function TaskList({title,items,onOpen,managed=false}) {
         <td data-label="标准版本">版本 {s.version}</td>
         {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}</td>
           :<td data-label="状态"><Status value={taskStatus(s)}/></td>}
-        <td><button className="teach-link" onClick={()=>onOpen(s.id)}>
+        <td>{managed && onAssign && <button className="teach-link" onClick={()=>onAssign(s.id)}>分派此版本</button>}
+          <button className="teach-link" onClick={()=>onOpen(s.id)}>
           {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>
         </button></td>
       </tr>)}</tbody>

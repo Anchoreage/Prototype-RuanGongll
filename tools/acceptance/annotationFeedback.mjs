@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {button,captureEvidence,field,runBrowserCheck,checkRelationDraft} from './session.mjs';
+import {button,captureEvidence,field,promoteLead,promoteTeacher,runBrowserCheck,checkRelationDraft} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('核校教师'),student=await account('学生');
+  await promoteTeacher(api,teacher);
   const props=['SF','SM','GM-L','GF'].map((label,i)=>({id:'u'+i,start:i*5,end:i*5+5,label}));
   const rels=[{id:'s',type:'S',sources:['u0'],target:'u1'}];
   const text='甲已付款。乙已收款。双方合意。合同有效。';
@@ -68,9 +69,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const p=await pageFor(student,'overview');
   const todo=button(p.getByRole('navigation',{name:'主导航'}),'我的待办');
   const count=p.locator('.overview-numbers strong').first();
-  await button(p,'查看作业').waitFor();
+  await button(p,'进入任务').waitFor();
   assert.equal(await count.innerText(),'1');
-  await button(p,'查看作业').click();
+  await p.locator('.overview-numbers button').first().click();
   await button(p,'查看任务').click();
   await button(p,'领取作业').click();
   await field(p,'裁判理由原文').waitFor();
@@ -82,11 +83,13 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const {attempt}=await api(path,student);
   await api(path+'/attempt',student,{revision:attempt.revision,props,rels,submit:true});
   await p.reload();
-  await p.getByText('暂无待办案件或教学作业。',{exact:true}).waitFor();
+  await p.getByText('暂无待办教学作业。').waitFor();
+  assert.equal(await p.locator('table[aria-label=待办教学作业]').count(),0);
   await button(p,'工作概览').click();
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   assert.equal(await count.innerText(),'0');
 
+  await promoteLead(api,teacher);
   const {case:c}=await api('/cases',teacher,{title:'检查切割边界',type,text:text.slice(0,10),
     annotatorIds:[student.id],reviewerId:teacher.id});
   const open=async actor=>{
@@ -105,6 +108,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(a,'提交独立切割').click();
   await a.getByRole('heading',{name:'等待边界裁定'}).waitFor();
   const r=await open(teacher);
+  await r.getByRole('heading',{name:'审查切割结果'}).waitFor();
   await button(r,'采用标注员 A 的切割').click();
   const confirm=button(r,'确认统一边界');
   assert.ok(await confirm.isDisabled());

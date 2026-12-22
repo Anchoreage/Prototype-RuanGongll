@@ -4,6 +4,15 @@ export function taskStatus(standard) {
   return standard.attemptStatus || (standard.canClaim ? 'assigned' : 'blocked');
 }
 
+// Use the same audience rules for lists and bookmarked assignment details.
+// A teacher can only revisit work assigned or started before their role changed.
+export function taskAudience(standard,identity,user) {
+  if(identity==='student' && (!user.isTeacher || user.demo))return standard.managedByMe ? null : 'personal';
+  if(identity!=='teacher' || !user.isTeacher)return null;
+  if(standard.managedByMe)return 'managed';
+  return !user.demo && (standard.attemptStatus || standard.assigned) ? 'history' : null;
+}
+
 // Public exercises only become personal work after the student claims them.
 export function teachingTodos(standards) {
   return standards.filter(s=>s.attemptStatus==='draft'||(s.assigned && taskStatus(s)==='assigned'))
@@ -13,7 +22,7 @@ export function teachingTodos(standards) {
 export function progressRows(data) {
   const standards=new Map(data.standards.map(s=>[s.id,s]));
   const students=new Map(data.students.map(s=>[s.id,s]));
-  for (const s of data.inactiveStudents||[]) students.set(s.id,{...s,disabled:true});
+  for (const s of data.inactiveStudents||[]) students.set(s.id,{disabled:true,...s});
   return data.assignments.map(a=>({
     ...a,student:students.get(a.userId),standard:standards.get(a.standardId),
     latest:a.submittedAt || a.updatedAt || a.assignedAt

@@ -24,9 +24,8 @@ export function SelectMany({title,items,selected,setSelected,label}) {
   </fieldset>;
 }
 
-const isStudent=user=>!user.canCreate && !user.isAdmin;
 const views={standardId:'按作业汇总',userId:'按学生汇总',details:'分派明细'};
-const studentName=a=>(a.student?.displayName || a.student?.username || a.userId)+(a.student?.disabled?' · 已停用':'');
+const studentName=a=>(a.student?.displayName || a.student?.username || a.userId)+(a.student?.disabled?' · 已停用':a.student?.isTeacher?' · 已转教师':'');
 const standardName=a=>(a.standard?.title || a.standardId)+' · 版本 '+(a.standard?.version || '—');
 const recorded=a=>new Date(a.latest).toLocaleString('zh-CN',{hour12:false});
 
@@ -142,8 +141,9 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
   async function load(signal){
     const next=await caseRequest(path,token,'GET',undefined,signal);
     if(signal?.aborted)return;
-    const active=new Set(next.students.filter(isStudent).map(s=>s.id));
+    const active=new Set(next.students.map(s=>s.id));
     const available=new Set(next.standards.map(s=>s.id));
+    if(initialStandardId && !available.has(initialStandardId))setError('找不到可分派的标准版本。请返回作业管理重新选择。');
     setStandardIds(previous=>previous.filter(id=>available.has(id)));
     setUserIds(previous=>previous.filter(id=>active.has(id)));
     setData(next);
@@ -171,7 +171,7 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
   const excluded=ids=>new Set(ids.flatMap(id=>standards.get(id)?.excludedUserIds || []));
   const ineligible=excluded(standardIds);
   // Keep historical assignments visible even after a student becomes a teacher.
-  const students=(data?.students||[]).filter(isStudent);
+  const students=data?.students||[];
   const eligibleStudents=students.filter(u=>!ineligible.has(u.id));
   function chooseVersions(ids){
     const blocked=excluded(ids);
@@ -196,7 +196,7 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
       {data && showPicker && <fieldset disabled={busy} className="teaching-editor">
         <h3 ref={pickerTitle} tabIndex={-1}>批量分派</h3>
         {selectedVersion && <p className="case-hint">已选《{selectedVersion.title}》版本 {selectedVersion.version}</p>}
-        {!data.standards.length && <p>请先在“候选与版本”中核校并发布作业。</p>}
+        {!data.standards.length && <p>请先在“教学案例”中核校并发布作业。</p>}
         <div className="case-columns"><SelectMany title="标准版本" items={data.standards} selected={standardIds} setSelected={chooseVersions} label={s=>s.title+' · 版本 '+s.version}/>
           <SelectMany key={eligibleStudents.length} title="学生" items={eligibleStudents} selected={userIds} setSelected={setUserIds} label={u=>u.displayName+'（'+u.username+'）'}/></div>
         {eligibleStudents.length<students.length && <p className="case-hint">已参与所选源案的账号无法独立作答，已从可选学生中移除。</p>}

@@ -12,10 +12,10 @@ function relationHint(expression){
 export default function Feedback({state,onWork,onRestart,onTeaching,onRecords}){
   const heading=<div className="page-heading feedback-heading">
     <div><h1>学习反馈</h1>
-      <p>{state.submitted?'本机独立练习与课程示例的逐项对照。':'这里展示本机独立练习的结果。'}</p>
+      <p>{onTeaching?'本机练习与课程示例对照。已交作业按教师发布的标准核对。':'这里展示本机独立练习的结果。'}</p>
     </div>
     <div className="case-actions">
-      <button className="button" aria-haspopup="dialog" onClick={onRecords}>练习记录</button>
+      <button className="button" aria-haspopup="dialog" onClick={onRecords}>{onTeaching?'本机练习记录':'练习记录'}</button>
       {onTeaching&&<button className="button" onClick={onTeaching}>查看教学作业反馈<Icon name="arrow"/></button>}
       {state.submitted&&<button className="button primary" onClick={onRestart}>重新独立练习<Icon name="arrow"/></button>}
     </div>
@@ -24,8 +24,8 @@ export default function Feedback({state,onWork,onRestart,onTeaching,onRecords}){
     {heading}
     <div className="empty page-empty">
       <Icon name="chart" size={42}/>
-      <h2>完成练习后，查看你的学习反馈</h2>
-      <p>提交后会展示命题边界、标签和关系结构的具体差异与解释。</p>
+      <h2>{onTeaching?'当前本机练习还没有提交':'完成练习后，查看你的学习反馈'}</h2>
+      <p>提交练习后，这里会展示命题边界、标签和关系结构的具体差异与解释。</p>
       <button className="button primary" onClick={onWork}>返回标注工作台<Icon name="arrow"/></button>
     </div>
   </>;

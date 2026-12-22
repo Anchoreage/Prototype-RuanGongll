@@ -128,7 +128,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
           <button className="button" onClick={onBack}>返回候选列表</button>
         </div>
       </section> : <section className="panel case-box"><h2>逐案确认发布</h2>
-        <p>发布前核对原文来源、完整切割、所有标签和关系。分派任务时选择具体版本。</p>
+        <p>核对原文来源、切割、标签和关系。发布后仅分派给指定学生，后续修改会生成新版本。</p>
         <label className="teaching-confirm"><input type="checkbox" disabled={busy||dirty} checked={approved} onChange={e=>setApproved(e.target.checked)}/>我已核校此案并确认发布此版本。</label>
         <div className="case-actions"><button className="button primary" disabled={busy||dirty||!approved} onClick={()=>update('publish')}>发布当前标准版本</button></div>
         {dirty && <p className="case-hint">请先保存本次校正。</p>}

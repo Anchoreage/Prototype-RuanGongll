@@ -12,7 +12,6 @@ import {GuideRules} from './GuideLibrary';
 import CaseElements,{ElementHistory} from './CaseElements';
 import CaseComparison from './CaseComparison';
 import DraftConflict from './DraftConflict';
-import TeachingPublication from './TeachingPublication';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
 import ClassicDossier from './ClassicDossier';
@@ -253,8 +252,8 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={[item.stage,item.round,item.elementRound,item.annotationRound,item.annotations[user.id]?.version||0].join('-')} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
-         {user.canCreate && (user.id===item.creatorId || caseRole(item,user.id)==='裁定者') &&
-           <TeachingPublication item={item} token={token} onExpired={onExpired}/>}</>}
+         {user.isTeacher && (user.id===item.creatorId || caseRole(item,user.id)==='裁定者') &&
+           <a className="button" href={'#publications/'+item.id}>以教师身份核对教学标准</a>}</>}
       </fieldset>
       </CaseControls>
     </> : !error && <p role="status">正在读取案件…</p>}
