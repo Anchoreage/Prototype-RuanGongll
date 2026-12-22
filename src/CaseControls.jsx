@@ -7,6 +7,12 @@ export function HeaderActions({children}) {
   const {target}=useContext(Controls);
   return target ? createPortal(children,target) : children;
 }
+// A mounted editor owns the source actions. Outside the editor the case
+// detail page renders them alongside the case information.
+export function SourceActionsSlot(){
+  const {setSourceTarget}=useContext(Controls);
+  return setSourceTarget?<div ref={setSourceTarget} className="case-source-actions"/>:null;
+}
 const noop=()=>{};
 export function useMarkDirty() {
   return useContext(Controls).markDirty || noop;

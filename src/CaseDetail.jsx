@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {caseRequest, STAGES} from './CaseApi';
 import LectureLaunch from './LectureLaunch';
 import CaseCut from './CaseCut';
@@ -86,6 +87,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
   const [item,setItem]=useState(null);
   const [conflict,setConflict]=useState(null);
   const draftRef=useRef(null);
+  const [sourceTarget,setSourceTarget]=useState(null);
   const memberRef=useRef(null);
   const [memberDirty,setMemberDirty]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -198,6 +200,11 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
     setEditorKey(n=>n+1);
     setItem(conflict.latest);setConflict(null);setError('');
   }
+  const sourceActions=item && <SourceRevisions item={item} user={user} token={token} busy={busy||!!conflict} dirty={dirty} onExpired={onExpired}
+    onChange={next=>{
+      if(next.supersededBy){setEditing(false);setMemberDirty(false);}
+      setItem(next);
+    }}/>;
   return <div className="case-detail case-focus">
     <header className="case-focus-bar">
       <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={onBack}><Icon name="back"/><span>返回</span></button>
@@ -247,14 +254,10 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
           {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView guide={item.guide} version={v} text={item.text}/></div>)}</details>)}
         {item.elementDecision && <ElementHistory item={item} user={user}/>}
       </section>}
-      <SourceRevisions item={item} user={user} token={token} busy={busy||!!conflict} dirty={dirty} onExpired={onExpired}
-        onChange={next=>{
-          if(next.supersededBy){setEditing(false);setMemberDirty(false);}
-          setItem(next);
-        }}/>
+      {sourceTarget?createPortal(sourceActions,sourceTarget):sourceActions}
       {item.purpose==='team-pilot' && <PilotCalibration item={item} user={user} token={token} busy={busy||!!conflict}
         dirty={dirty} onChange={setItem} onOpen={onOpen} onExpired={onExpired}/>}
-      <CaseControls value={{target,markDirty,setReadingSources:theme==='classic'?setReadingSources:null}}>
+      <CaseControls value={{target,markDirty,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null,setReadingSources:theme==='classic'?setReadingSources:null}}>
       <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}
         onChangeCapture={e=>{
           if(item.stage!=='final' && !e.target.dataset.cleanControl && !e.target.closest('.version-editor'))markDirty();

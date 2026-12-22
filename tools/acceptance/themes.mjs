@@ -834,6 +834,13 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       el.getBoundingClientRect().bottom+scrollY<=innerHeight),name+' 手机首屏应完整显示命题角色');
     await tab('原文').click();
     await p.locator('.marked-original').waitFor();
+    const report=button(p.locator('.marked-original'),'反馈原文范围');
+    await report.click();
+    const feedback=p.getByRole('dialog',{name:'反馈原文范围'});
+    await feedback.waitFor();
+    assert.ok(await feedback.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await p.keyboard.press('Escape');
+    await feedback.waitFor({state:'hidden'});
     if(key==='classic'){
       await dossier.getByText('阅读进度').waitFor();
       await p.getByRole('region',{name:'编号原文'}).evaluate(el=>el.scrollTop=el.scrollHeight);

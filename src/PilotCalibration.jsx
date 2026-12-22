@@ -100,6 +100,7 @@ export default function PilotCalibration({item,user,token,busy,dirty,onChange,on
     }catch(e){if(e.status===401)onExpired();else setError(e.message);}
     finally{setSaving(false);}
   }
+  if(!inspect && !notes.length && (item.stage==='elements'||item.stage==='annotate'))return null;
   if(!inspect && !notes.length)return <p className="case-hint">团队试标 · 各人独立提交。定稿后可查看校准意见。</p>;
   const titles={note:'记录校准意见',guide:'修订试标指南',retry:'再次试标'};
   return <section className="panel case-box">

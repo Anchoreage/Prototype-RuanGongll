@@ -1,7 +1,7 @@
 import {sourceRange} from './sourceRanges';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {labelBase} from './annotationRules.js';
-import {useReadingSource} from './CaseControls';
+import {SourceActionsSlot,useReadingSource} from './CaseControls';
 import './markedText.css';
 
 export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end-b.end);
@@ -45,6 +45,7 @@ export function MarkedText({text,spans,focusId,related,onLocate,guide}) {
   return <div className="marked-original">
     <h3>裁判理由原文</h3>
     <div ref={prose} className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans} guide={guide} focusId={focusId} related={related} onLocate={onLocate}/></div>
+    {onLocate && <SourceActionsSlot/>}
   </div>;
 }
 export default MarkedText;
