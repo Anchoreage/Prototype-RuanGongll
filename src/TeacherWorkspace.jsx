@@ -91,8 +91,8 @@ function Candidates({actorId,token,onExit,onAssign}) {
   </div>;
 }
 
-export default function TeacherWorkspace({actorId,token,onExit,onBack}) {
-  const [page,setPage]=useState({name:'candidates'});
+export default function TeacherWorkspace({actorId,token,onExit,onBack,initialPage='candidates'}) {
+  const [page,setPage]=useState({name:initialPage});
   const allowBack=useCanLeave();
   function openAssignments(standardId){
     if(allowBack())setPage({name:'assign',standardId});

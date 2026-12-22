@@ -31,6 +31,7 @@ export function casePublication(db,c) {
 function summary(s,user,attempt,assigned=false) {
   const known = s.sourceMembers.includes(user.id) || s.teacherId === user.id;
   return {...publication(s),type:s.type,instructions:s.instructions,guideVersion:s.guide.version,
+    managedByMe:user.canCreate && s.teacherId===user.id,
     canClaim:!known && !attempt,claimRestriction:known?'已参与原案或发布标准，不能作为独立学生领取。':null,
     assigned,attemptStatus:attempt?.status || null};
 }
@@ -74,7 +75,18 @@ export function teachingRequest(db,method,path,input,user) {
       LEFT JOIN teaching_attempts a ON a.standard_id=s.id AND a.user_id=?
       LEFT JOIN teaching_assignments x ON x.standard_id=s.id AND x.user_id=?
       WHERE s.case_id IS NOT NULL OR x.user_id IS NOT NULL OR json_extract(s.data,'$.teacherId')=? ORDER BY s.rowid`).all(user.id,user.id,user.id);
-    return {standards:rows.map(r=>summary(JSON.parse(r.standard),user,r.attempt && JSON.parse(r.attempt),Boolean(r.recipient)))};
+    const standards=rows.map(r=>summary(JSON.parse(r.standard),user,r.attempt && JSON.parse(r.attempt),Boolean(r.recipient)));
+    if(standards.some(s=>s.managedByMe)){
+      // Match the progress page: only direct assignments by this teacher count.
+      const counts=db.prepare(`SELECT x.standard_id AS id,COUNT(*) AS total,
+        COUNT(CASE WHEN json_extract(a.data,'$.status')='submitted' THEN 1 END) AS submitted
+        FROM teaching_assignments x LEFT JOIN teaching_attempts a
+        ON a.standard_id=x.standard_id AND a.user_id=x.user_id
+        WHERE x.assigned_by=? GROUP BY x.standard_id`).all(user.id);
+      const progress=new Map(counts.map(({id,...totals})=>[id,totals]));
+      for(const s of standards)if(s.managedByMe)s.progress=progress.get(s.id)||{total:0,submitted:0};
+    }
+    return {standards};
   }
   if (path.length!==2 && path.length!==3) fail(404,'教学接口不存在');
   const s=standardById(db,path[1]);

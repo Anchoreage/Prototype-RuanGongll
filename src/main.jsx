@@ -235,7 +235,7 @@ function App(){
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
   const navigation=<Navigation active={active} go={go} user={user||arrival?.user} onLogin={openLogin}/>;
-  const mode=['draft','submitted','manage'].includes(subpage)?subpage:undefined;
+  const mode=['draft','submitted','manage','progress'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
     <section className="panel">
@@ -270,7 +270,7 @@ function App(){
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
-          : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={()=>go('teaching/manage')}/>
+          : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go('teaching/'+section)}/>
           : <CaseWorkspace key={token} token={token} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {(page==='guide'||page==='review') && <div className="practice-bar">

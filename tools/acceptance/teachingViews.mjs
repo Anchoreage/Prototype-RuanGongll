@@ -25,7 +25,16 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const {attempt}=await api(path+'/claim',a,{});
   await api(path+'/attempt',a,{revision:attempt.revision,props:[example.props[0]],rels:[],submit:true});
   await api('/standards/'+ids[1]+'/claim',b,{});
-  const t=await pageFor(teacher,'teaching/manage');
+  const t=await pageFor(teacher,'teaching');
+  const published=t.getByRole('table',{name:'我发布的任务'});
+  await published.getByText('1 / 2',{exact:true}).waitFor();
+  assert.equal(await published.getByText('仅查看').count(),0);
+  assert.equal(await t.getByRole('group',{name:'按作业进度筛选'}).count(),0);
+  await captureEvidence(t.locator('.teaching-space'),'我管理的教学任务');
+  await button(t,'我参与的').click();
+  await t.getByText('暂无可参与的教学任务。').waitFor();
+  assert.equal(await published.count(),0);
+  await button(t,'我管理的').click();
   await button(t,'任务分派与进度').click();
   await t.getByText('1 / 12 项已提交').waitFor();
   await t.getByRole('table',{name:'按作业汇总'}).waitFor();
@@ -61,7 +70,6 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await captureEvidence(dialog,'学生进度抽屉');
   await button(t,'关闭详情').click();
   await t.reload();
-  await button(t,'任务分派与进度').click();
   await t.getByRole('table',{name:'按学生汇总'}).waitFor();
   assert.equal(await t.locator('.teach-progress tbody tr').count(),2,'记住视图但不保留上次的姓名筛选');
   const p=await pageFor(a,'teaching/'+ids[0]);
@@ -82,6 +90,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await narrow(p);
   const q=await pageFor(b,'teaching/draft');
   await button(q,'继续作业').waitFor();
+  assert.equal(await button(q,'我管理的').count(),0);
   assert.equal(await button(q,'查看任务').count(),0);
   await finalizeExample({api,teacher,annotators:[a,b],example});
   const r=await pageFor(teacher,'quality');

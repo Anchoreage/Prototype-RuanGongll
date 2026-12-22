@@ -138,10 +138,10 @@ function Assignment({id,token,onExit,onBack,actorId}) {
     {standard ? <>
       {conflict && <DraftConflict guide={standard.guide} title={standard.title} text={standard.text} local={conflict.local}
         remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setReload(n=>n+1);setConflict(null);}}/>}
-      <section className="panel case-box teach-detail-title"><div className="case-bar"><h1>{standard.title}</h1><Status value={taskStatus(standard)}/></div><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
+      <section className="panel case-box teach-detail-title"><div className="case-bar"><h1>{standard.title}</h1>{standard.managedByMe?<span>我发布的任务</span>:<Status value={taskStatus(standard)}/>}</div><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
         <GuideRules guide={standard.guide}/>
         {standard.instructions && <p className="case-original">{standard.instructions}</p>}
-        {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : <p>{standard.claimRestriction}</p>)}
+        {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : !standard.managedByMe && <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
       {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/> :
@@ -153,7 +153,8 @@ function Assignment({id,token,onExit,onBack,actorId}) {
 function TeachingHome({token,onExit,initialMode,initialId,onHome,onManage,user:initialUser}) {
   const [user,setUser]=useState(initialUser);
   const [standards,setStandards]=useState([]);
-  const [manage,setManage]=useState(initialMode==='manage' && !initialId);
+  const manage=['manage','progress'].includes(initialMode) && initialUser.canCreate;
+  const [scope,setScope]=useState(['draft','submitted'].includes(initialMode)?'personal':'managed');
   const [id,setId]=useState(initialId);
   const [filter,setFilter]=useState(['draft','submitted'].includes(initialMode)?initialMode:'');
   const [term,setTerm]=useState('');
@@ -169,22 +170,25 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome,onManage,user:i
     }catch(e){if(generation===latest.current){if(e.status===401)onExit();else setError(e.message);}}
     finally{if(generation===latest.current)setBusy(false);}
   }
-  useEffect(()=>{if(!initialId)refresh();return ()=>{latest.current++;};},[token]);
+  useEffect(()=>{if(!initialId && !manage)refresh();return ()=>{latest.current++;};},[token]);
   if(id)return <Assignment key={id} actorId={user?.id} id={id} token={token} onExit={onExit} onBack={initialId && onHome ? onHome : ()=>{setId(null);refresh();}}/>;
-  if(manage && user?.canCreate)return <TeacherWorkspace actorId={user.id} token={token} onExit={onExit} onBack={initialMode==='manage' && onHome ? onHome : ()=>{setManage(false);refresh();}}/>;
-  const filtered=standards.filter(s=>(!filter || taskStatus(s)===filter) && containsTerm(term,s.title,s.teacherName,s.type));
+  if(manage)return <TeacherWorkspace actorId={user.id} token={token} onExit={onExit} onBack={onHome}
+    initialPage={initialMode==='progress'?'assign':'candidates'}/>;
+  const managed=user.canCreate && scope==='managed';
+  const tasks=standards.filter(s=>Boolean(s.managedByMe)===managed);
+  const filtered=tasks.filter(s=>(managed || !filter || taskStatus(s)===filter) && containsTerm(term,s.title,s.teacherName,s.type));
   const assigned=filtered.filter(s=>s.assigned);
   const open=filtered.filter(s=>!s.assigned && taskStatus(s)!=='blocked');
   const blocked=filtered.filter(s=>!s.assigned && taskStatus(s)==='blocked');
-  const searching=term.trim() || filter;
+  const searching=term.trim() || (!managed && filter);
   const key=JSON.stringify([filter,term]);
   const tabs=['','assigned','draft','submitted'];
-  if(standards.some(s=>taskStatus(s)==='blocked'))tabs.push('blocked');
+  if(tasks.some(s=>taskStatus(s)==='blocked'))tabs.push('blocked');
   return <>
     <div className="page-heading"><h1>教学任务</h1>
       <div className="case-actions">
         <button className="button" disabled={busy} onClick={refresh}>刷新教学任务</button>
-        {user?.canCreate && standards.length>0 && <button className="button primary" onClick={()=>onManage?onManage():setManage(true)}><Icon name="book"/>管理教学样例</button>}
+        {user?.canCreate && standards.length>0 && <button className="button primary" onClick={()=>onManage('manage')}><Icon name="book"/>管理教学样例</button>}
       </div>
     </div>
     {error && <p className="case-error" role="alert">{error}</p>}
@@ -195,26 +199,33 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome,onManage,user:i
         ? <p>从内置案例或本地文书建立样例，核校并发布标准答案后，即可在“任务分派与进度”中选择学生。</p>
         : <p>教师分派的作业和公开任务都会出现在这里。等待分派时，可以先用示例熟悉切割与标注。</p>}
       <div className="case-actions">
-        {user.canCreate && <button className="button primary" onClick={()=>onManage?onManage():setManage(true)}><Icon name="book"/>管理教学样例</button>}
+        {user.canCreate && <button className="button primary" onClick={()=>onManage('manage')}><Icon name="book"/>管理教学样例</button>}
         <a href="#work" className={'button'+(user.canCreate?'':' primary')}>去独立练习<Icon name="arrow" size={16}/></a>
       </div>
     </section>}
     {user && standards.length>0 && <div className="case-detail">
+      {user.canCreate && <div className="teach-tabs" role="group" aria-label="教学任务范围">
+        {[['managed','我管理的'],['personal','我参与的']].map(([value,label])=>
+          <button key={value} aria-pressed={value===scope} onClick={()=>{setScope(value);setTerm('');}}>{label}</button>)}
+      </div>}
       <div className="teach-controls">
-        <div className="teach-switch" role="group" aria-label="按作业进度筛选">
+        {managed?<button className="button" onClick={()=>onManage('progress')}>任务分派与进度<Icon name="arrow"/></button>
+        :<div className="teach-switch" role="group" aria-label="按作业进度筛选">
           {tabs.map(k=><button key={k} type="button" aria-pressed={filter===k} onClick={()=>setFilter(k)}>
-            {progressNames[k] || '全部'} <span>{k?standards.filter(s=>taskStatus(s)===k).length:standards.length}</span>
+            {progressNames[k] || '全部'} <span>{k?tasks.filter(s=>taskStatus(s)===k).length:tasks.length}</span>
           </button>)}
-        </div>
-        <input type="search" value={term} aria-label="搜索教学任务" placeholder="搜索任务、类型或教师" onChange={e=>setTerm(e.target.value)}/>
+        </div>}
+        <input type="search" value={term} aria-label="搜索教学任务" placeholder={managed?'搜索任务或类型':'搜索任务、类型或教师'} onChange={e=>setTerm(e.target.value)}/>
       </div>
       {searching && !filtered.length && <div className="panel case-box">
         <div className="case-bar"><p>没有符合筛选条件的任务。</p>
           <button className="button" onClick={()=>{setTerm('');setFilter('');}}>清空筛选</button></div>
       </div>}
-      {!!assigned.length && <TaskList key={'mine'+key} title="分派给我的作业" items={assigned} onOpen={setId}/>}
-      {!!open.length && <TaskList key={'open'+key} title="公开教学任务" items={open} onOpen={setId}/>}
-      {!!blocked.length && <TaskList key={'blocked'+key} title="仅供查看" items={blocked} onOpen={setId}/>}
+      {!searching && !tasks.length && <p className="teach-empty">{managed?'还没有发布任务。可在“管理教学样例”中核校并发布。':'暂无可参与的教学任务。'}</p>}
+      {managed && !!filtered.length && <TaskList key={term} managed title="我发布的任务" items={filtered} onOpen={setId}/>}
+      {!managed && !!assigned.length && <TaskList key={'mine'+key} title="分派给我的作业" items={assigned} onOpen={setId}/>}
+      {!managed && !!open.length && <TaskList key={'open'+key} title="公开教学任务" items={open} onOpen={setId}/>}
+      {!managed && !!blocked.length && <TaskList key={'blocked'+key} title="仅供查看" items={blocked} onOpen={setId}/>}
     </div>}
   </>;
 }

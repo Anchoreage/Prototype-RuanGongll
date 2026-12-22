@@ -390,10 +390,15 @@ test('候选导入逐案核校，按版本分派，学生只能看到自己被�
   assert.deepEqual(await dispatch([v1],[a.id,b.id]),{created:0,existing:2});
   const s1=(await get('/standards',a)).standards[0];
   assert.equal(s1.assigned,true);
+  assert.equal(s1.managedByMe,false);
+  assert.equal(s1.progress,undefined);
   const path='/standards/'+v1;
   const draft=(await post(path+'/claim',a)).attempt;
   const first=(await post(path+'/attempt',a,{revision:draft.revision,props:original,rels,submit:true})).attempt;
   assert.equal(first.feedback.summary.elements.labelCorrect,10);
+  const managed=(await get('/standards',teacher)).standards.find(s=>s.id===v1);
+  assert.equal(managed.managedByMe,true);
+  assert.deepEqual(managed.progress,{submitted:1,total:2});
   const newProps=props.map((p,i)=>i===2?{...p,label:'SM'}:p);
   c=(await post(cPath+'/save',teacher,{revision:c.revision,title:'独立标准第二版',props:newProps,rels})).candidate;
   const latest=await pub(), v2=latest.standard.id;

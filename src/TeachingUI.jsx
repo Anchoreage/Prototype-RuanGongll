@@ -16,19 +16,21 @@ export function Completion({totals}) {
   </div>;
 }
 
-export function TaskList({title,items,onOpen}) {
+export function TaskList({title,items,onOpen,managed=false}) {
   const [page,setPage]=useState(1);
   const info=pageOf(items,page);
   return <section className="panel case-box">
     <div className="case-bar"><h2>{title}</h2><small>共 {info.total} 项</small></div>
     <div className="teaching-table"><table aria-label={title}>
-      <thead><tr>{['任务名称','教师','标准版本','状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
+      <thead><tr>{['任务名称',managed?'发布时间':'教师','标准版本',managed?'已提交 / 分派':'状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
       <tbody>{info.items.map(s=><tr key={s.id}>
         <td><div className="teach-title"><Icon name="file" size={17}/><div><b>{s.title}</b>
           <small>{s.type} · 指南 {s.guideVersion}</small>
-          {s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div></div></td>
-        <td data-label="教师">{s.teacherName}</td><td data-label="标准版本">版本 {s.version}</td>
-        <td data-label="状态"><Status value={taskStatus(s)}/></td>
+          {!managed && s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div></div></td>
+        {managed?<td data-label="发布时间">{new Date(s.publishedAt).toLocaleDateString('zh-CN')}</td>:<td data-label="教师">{s.teacherName}</td>}
+        <td data-label="标准版本">版本 {s.version}</td>
+        {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}</td>
+          :<td data-label="状态"><Status value={taskStatus(s)}/></td>}
         <td><button className="teach-link" onClick={()=>onOpen(s.id)}>
           {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>
         </button></td>
