@@ -90,3 +90,49 @@ test('正式案统一后减员只算独立单稿。旧包无用途也按实际�
   assert.ok(validateCaseReference(invalid));
   assert.equal(caseResult(invalid).submissionCount,1);
 });
+
+test('团队试标交齐才开放对照，校准意见保留当轮凭据，退回与定稿都不改写原始分歧',()=>{
+  const {act,c,read}=setup('team-pilot');
+  act('a','cuts',{spans,submit:true});
+  act('b','cuts',{spans:[{start:0,end:4}],submit:false});
+  for(const id of ['owner','r']) {
+    assert.deepEqual(read(id).cuts,{});
+    assert.throws(()=>act(id,'calibrate',{reason:'提前校准'}),/交齐/);
+  }
+  act('b','cuts',{spans:[{start:0,end:4}],submit:true});
+  assert.deepEqual(read('owner').cuts,c.cuts);
+  assert.throws(()=>act('a','calibrate',{reason:'越权'}),/负责人/);
+  assert.throws(()=>act('owner','calibrate',{reason:' '}),/校准意见/);
+  const revision=c.revision;
+  act('owner','calibrate',{reason:'明确断句依据'});
+  assert.throws(()=>act('owner','calibrate',{revision,reason:'重复校准'}),/版本已变化/);
+  assert.equal(read('a').calibrations,undefined);
+  assert.equal(c.calibrations[0].submittedVersions[1].version,c.cuts.b.version);
+  act('r','return-cuts',{reason:'核对句号'});
+  for(const id of ['a','b'])act(id,'cuts',{spans,submit:true});
+  act('r','unify',{spans});
+  act('a','elements',{props,submit:true});
+  assert.deepEqual(read('owner').elements,{});
+  act('b','elements',{props:divergent,submit:true});
+  act('r','approve-elements');
+  act('a','annotations',{props,rels,submit:true});
+  assert.deepEqual(read('owner').annotations,{});
+  act('b','annotations',{props:divergent,rels:[],submit:true});
+  act('r','calibrate',{reason:'核对事实与规范的边界'});
+  act('r','finalize',{sourceUserId:'a',reason:'采用第一稿'});
+  const original=structuredClone(c.final);
+  act('owner','calibrate',{reason:'补充指南示例'});
+  assert.deepEqual(c.final,original);
+  assert.equal(read('a').calibrations.length,3);
+  assert.equal(read('owner').history[0].cuts.b.spans.length,1);
+  assert.deepEqual(read('owner').annotations.b.props,divergent);
+  assert.equal(read('a').annotations.b,undefined);
+  assert.throws(()=>setup('formal').act('owner','calibrate',{reason:'无效'}),/团队试标/);
+});
+
+test('负责人亲自参与时在定稿前也只能看到本人提交',()=>{
+  const {act,read}=setup('team-pilot',['owner','b']);
+  for(const id of ['owner','b'])act(id,'cuts',{spans,submit:true});
+  assert.deepEqual(Object.keys(read('owner').cuts),['owner']);
+  assert.throws(()=>act('owner','calibrate',{reason:'提前查看'}),/团队试标/);
+});

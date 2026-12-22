@@ -45,3 +45,10 @@ export function resultLabel(item){
 export function canUnify(item){
   return item.annotatorIds.length===1 || item.purpose==='team-pilot' || item.agreement>0.8;
 }
+
+export function inspectsPilot(item,user){
+  return item.purpose==='team-pilot' && (item.reviewerIds.includes(user.id) ||
+    (user.canCreate && item.creatorId===user.id && (item.stage==='final'||!item.annotatorIds.includes(user.id))));
+}
+
+export const calibrationStages={unify:'cuts',elementReview:'elements',review:'annotations',final:'annotations'};

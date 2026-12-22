@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
 import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
 import { validCaseNodeId, validCaseMetadata, validateCaseReference } from '../src/caseReference.js';
-import {canUnify,caseResult,purposeError} from '../src/casePurpose.js';
+import {calibrationStages,canUnify,caseResult,inspectsPilot,purposeError} from '../src/casePurpose.js';
 
 export const AGREEMENT_METHOD = '所有标注者两两比较，取完全相同区间的 Dice 系数最小值';
 export const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -132,13 +132,21 @@ export function view(c,user) {
   visible.sourceReports=user.canCreate && c.creatorId===user.id
     ? sourceReports : sourceReports.filter(r=>r.reporterId===user.id);
   visible.reviewerIds=reviewers(c);
-  if (reviewers(c).includes(user.id)) {
-    const submitted=versions=>Object.fromEntries(Object.entries(versions).filter(([,v])=>v.submitted));
+  const reviewer=reviewers(c).includes(user.id);
+  const inspect=inspectsPilot(c,user);
+  if(!inspect && c.stage!=='final')delete visible.calibrations;
+  const submitted=versions=>Object.fromEntries(Object.entries(versions).filter(([,v])=>v.submitted));
+  if (reviewer) {
     // Archived private drafts must not become visible when the case is finalized.
     visible.memberArchives=memberArchives.map(h=>({...h,cuts:submitted(h.cuts),
       elements:submitted(h.elements),annotations:submitted(h.annotations)}));
-    if (c.stage==='final') return reference ? {...visible,reference} : visible;
-    return {...visible,cuts:submitted(c.cuts),elements:submitted(c.elements||{}),annotations:submitted(c.annotations)};
+    if (c.stage==='final' && reference)visible.reference=reference;
+  }
+  if (reviewer || inspect) {
+    // Pilot comparisons open only after all assigned authors have handed in
+    // this phase. A lead who is also annotating stays in the personal view.
+    const collective=map=>inspect && !c.annotatorIds.every(id=>map[id]?.submitted)?{}:submitted(map);
+    return {...visible,cuts:collective(c.cuts),elements:collective(c.elements||{}),annotations:collective(c.annotations)};
   }
   const own=map=>Object.hasOwn(map,user.id)?{[user.id]:map[user.id]}:{};
   const personalHistory=(key,list=[])=>list.filter(h=>h.targets.includes(user.id))
@@ -249,6 +257,18 @@ export function apply(c,action,input,user,known) {
   }
   if (c.supersededBy) fail(409,'此原文已修订，旧案只读，请打开修正版重新标注。');
   if (input.revision!==c.revision) fail(409,'版本已变化。请保留本地草稿，刷新案件后再提交。');
+  if (action==='calibrate') {
+    if(!inspectsPilot(c,user))fail(403,'团队试标由本案负责人或裁定者记录校准意见。');
+    const kind=calibrationStages[c.stage];
+    if(!kind || !c.annotatorIds.every(id=>c[kind][id]?.submitted))fail(409,'请等待本阶段所有独立稿件交齐。');
+    // Append observations alongside the case. Never rewrite a decision,
+    // independent version or the guide that was used to annotate this text.
+    const reason=string(input.reason,'校准意见');
+    (c.calibrations??=[]).push({reason,stage:c.stage,guideVersion:c.guide.version,
+      round:kind==='cuts'?c.round:kind==='elements'?c.elementRound:c.annotationRound,
+      submittedVersions:versions(c,kind),authorId:user.id,authorName:user.displayName,at:now(),revision:++c.revision});
+    return;
+  }
   if (c.stage==='final') fail(409,'输出阶段已锁定，需重标请创建新任务');
   switch (action) {
     case 'members': updateMembers(c,input,user,known); break;
