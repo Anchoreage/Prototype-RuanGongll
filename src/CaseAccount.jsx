@@ -3,6 +3,7 @@ import {caseRequest} from './CaseApi';
 import Icon from './Icon';
 import Dialog from './Dialog';
 import {ThemeToggle} from './ThemeSwitch';
+import {loginExampleDescription} from './loginGraph';
 import './splitLogin.css';
 
 const SESSION = 'case-account-session';
@@ -114,6 +115,11 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} showHeading={!split} tools={<ThemeToggle/>}
     onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
+    {split && <figure className="login-example">
+      <strong>课程示例 · 劳务合同纠纷</strong>
+      <figcaption>P6 与 P8 共同构成前提，匹配 P3 的规则后支持结论 P9。</figcaption>
+      <span className="sr-only">{loginExampleDescription}</span>
+    </figure>}
     <div className="login-pane" ref={pane} inert={departing}>
       {split && <LoginLines ceiling/>}
       <section className="case-auth" aria-busy={busy}>

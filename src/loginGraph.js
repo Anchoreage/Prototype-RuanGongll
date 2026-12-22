@@ -2,19 +2,26 @@ import {GUIDE_EXAMPLE,expression} from './data.js';
 
 // The second half of the course example: combine P6 and P8, match P3,
 // then support P9. Reuse the field's own objects, including their motion.
-const {props,rels}=GUIDE_EXAMPLE;
+const {props,rels,text}=GUIDE_EXAMPLE;
 const relation=id=>rels.find(item=>item.id===id);
 const support=relation('R7');
 const match=relation(support.sources[0]);
 const [a,b]=relation(match.sources[0]).sources;
 const formula=expression(support.id,props,rels).toUpperCase();
+const debt=props.find(p=>p.id===b);
+const amount=text.slice(debt.start,debt.end).match(/\d+元/)?.[0];
+const meanings={
+  [a]:'应按约付报酬',[b]:amount?'尚欠 '+amount:'尚欠劳务报酬',
+  [match.target]:'可请求支付欠款',[support.target]:amount?'应支付 '+amount:'应支付欠款'
+};
+export const loginExampleDescription=Object.entries(meanings).map(([id,meaning])=>id+' '+meaning).join('，')+'。'+formula;
 // Guide §6.3: J and M share a single ⊕. The support stem leaves M's target.
 const layout=[
   [a,-91,-128,0],[b,91,-128,0],['join',0,-66,1],
   [match.target,0,0,2],['dot',0,63,3],[support.target,0,128,4]
 ];
 const links=[[0,2],[1,2],[2,3],[3,4],[4,5]];
-const halfHeight=17;
+const halfHeight=19;
 export const GRAPH_HANDOFF=1/6;
 const clamp=x=>Math.min(1,Math.max(0,x));
 const mix=(from,to,t)=>from+(to-from)*t;
@@ -116,16 +123,18 @@ export function drawLoginGraph(ctx,nodes,frame){
     ctx.scale(size,size);
     ctx.beginPath();
     if(key.startsWith('P')){
-      ctx.roundRect(-29,-halfHeight,58,halfHeight*2,4);
+      ctx.roundRect(-80,-halfHeight,160,halfHeight*2,5);
       ctx.shadowColor='#1d4f9b1f';ctx.shadowBlur=10;ctx.shadowOffsetY=3;
       const lit=final?clamp((pulse-node.arrival+.45)/.55):0;
       ctx.fillStyle='#fff';ctx.fill();
       ctx.shadowColor='transparent';
       if(lit){ctx.fillStyle='rgba(24,62,129,'+lit+')';ctx.fill();}
       ctx.strokeStyle=final?'#183e81':'#6386cb';ctx.lineWidth=1.25;ctx.stroke();
-      ctx.font='500 15px "Workspace Mono",monospace';
+      ctx.font='600 14px "Workspace Mono",monospace';
       ctx.fillStyle=lit>.5?'white':'#204788';
-      ctx.fillText(key,0,.5);
+      ctx.fillText(key,-58,.5);
+      ctx.font='500 14px system-ui,sans-serif';
+      ctx.fillText(meanings[key],14,.5,114);
     }else{
       const r=key==='join'?12:5.5;
       ctx.arc(0,0,r,0,Math.PI*2);
@@ -143,14 +152,6 @@ export function drawLoginGraph(ctx,nodes,frame){
       ctx.stroke();
     }
     ctx.restore();
-  }
-  const caption=clamp((elapsed-2500)/420)*clamp((5450-elapsed)/850)*clamp(1-steps*retreat);
-  if(caption>0){
-    clearBehind(ctx,0,179,150,30,caption*progress);
-    ctx.globalAlpha=caption*progress;
-    ctx.font='500 12px "Workspace Mono",monospace';
-    ctx.fillStyle='#526e9a';
-    ctx.fillText(formula,0,179);
   }
   ctx.restore();
 }

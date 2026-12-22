@@ -571,6 +571,15 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       }),name+' '+width+'px 主标题应紧凑、单行显示并保留两侧边距');
       if(width===390 || width===1280)await shot(visitor,name+'主屏'+width);
       await checkEntry(visitor);
+      if(key==='legaltech'){
+        const context=visitor.locator('.login-example');
+        if(width>800){
+          await context.getByText('课程示例 · 劳务合同纠纷').waitFor();
+          assert.match(await context.textContent(),/P6 与 P8.*P3.*P9/);
+          assert.ok(await context.evaluate(el=>el.getBoundingClientRect().right<=
+            el.closest('dialog').querySelector('.login-pane').getBoundingClientRect().left+1));
+        }else assert.equal(await context.isVisible(),false);
+      }
       if(width===390 || width===1280)await shot(visitor,name+'首页登录'+width);
       await closeLogin(visitor);
 

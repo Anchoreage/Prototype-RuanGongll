@@ -75,8 +75,9 @@ test('流程图由结论向前提逐层撤回，最后清空',()=>{
     drawLoginGraph(ctx,nodes,{x:300,y:320,scale:1,progress:1,elapsed:6000,retreat});
     return seen;
   }
-  assert.deepEqual(labels(0),['P6','P8','P3','P9']);
-  assert.deepEqual(labels(.3),['P6','P8','P3']);
-  assert.deepEqual(labels(.7),['P6','P8']);
+  const steps=['P6','应按约付报酬','P8','尚欠 11000元','P3','可请求支付欠款','P9','应支付 11000元'];
+  assert.deepEqual(labels(0),steps);
+  assert.deepEqual(labels(.3),steps.slice(0,6));
+  assert.deepEqual(labels(.7),steps.slice(0,4));
   assert.deepEqual(labels(1),[]);
 });
