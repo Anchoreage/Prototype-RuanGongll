@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {button,currentIdentity,field,identityOptions,runBrowserCheck} from './session.mjs';
+
+await runBrowserCheck(async({account,pageFor})=>{
+  const person=await account('已注册用户');
+  const p=await pageFor(null,'overview');
+  const main=p.locator('.studio-body>main'),hero=p.locator('.lt-hero');
+  const form=p.getByRole('form',{name:'注册账号'});
+  const register=button(hero,'注册'),name=field(form,'用户名'),pass=field(form,'密码');
+  const waitForPage=page=>p.waitForFunction(n=>{
+    const main=document.querySelector('.studio-body>main');
+    return Math.abs(main.scrollTop-n*main.querySelector('.lt-hero').offsetHeight)<=1;
+  },page);
+  const atForm=()=>p.waitForFunction(()=>document.activeElement===document.querySelector('.entry-registration input'));
+  await register.waitFor();
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.mouse.move(240,300);
+  await p.mouse.wheel(0,72);
+  await p.waitForFunction(()=>{
+    const y=document.querySelector('.studio-body>main').scrollTop;
+    return y>0 && y<innerHeight*.85;
+  });
+  await waitForPage(1);
+  await p.mouse.wheel(0,-64);
+  await waitForPage(0);
+  // Interruption and trackpad release must not strand two half-visible screens.
+  await main.evaluate(el=>el.scrollTop=el.clientHeight*.64);
+  await waitForPage(1);
+  await main.evaluate(el=>el.scrollTop=el.clientHeight*.35);
+  await waitForPage(0);
+  await p.keyboard.press('PageDown');
+  await waitForPage(1);
+  await p.keyboard.press('PageUp');
+  await waitForPage(0);
+  // Do not override an explicit focus choice during the last part of a turn.
+  await register.click();
+  await p.waitForFunction(()=>{
+    const main=document.querySelector('.studio-body>main');
+    if(main.scrollTop<main.clientHeight*.8)return false;
+    document.querySelector('.entry-registration input[name=password]').focus({preventScroll:true});
+    return true;
+  });
+  await waitForPage(1);
+  assert.ok(await pass.evaluate(el=>document.activeElement===el),'翻页结束应保留手动选择的密码框');
+  await p.mouse.wheel(0,-80);
+  await waitForPage(0);
+  await p.waitForFunction(()=>!document.activeElement.closest('.entry-registration'));
+  await p.keyboard.type('abc');
+  assert.equal(await pass.inputValue(),'','回到首页后打字不能进入屏外表单');
+  await register.click();
+  await atForm();
+  await waitForPage(1);
+  const layout=await p.locator('.lt-trial-grid').evaluate(grid=>{
+    const rect=q=>grid.querySelector(q).getBoundingClientRect();
+    const strip=rect('.lt-metrics-card'),example=rect('.lt-slide:not([inert])'),form=rect('form');
+    return strip.bottom<example.top && strip.left===example.left && strip.right<form.left &&
+      example.right<form.left && form.bottom<=innerHeight && form.top>=grid.getBoundingClientRect().top;
+  });
+  assert.ok(layout,'桌面课程样例横条在展示上方，注册独立位于右侧');
+  await name.fill('新成员');
+  await field(form,'显示名称').fill('同学甲');
+  await pass.fill('short');
+  await button(form,'注册并登录').click();
+  await form.getByText(/至少需要 8 个字符/).waitFor();
+  await button(form,'立即登录').click();
+  const login=p.locator('dialog.login-dialog');
+  await login.waitFor();
+  assert.equal(await field(login,'密码').inputValue(),'','注册密码不能带入登录');
+  await button(login,'注册新账号').click();
+  await login.waitFor({state:'hidden'});
+  await atForm();
+  assert.equal(await name.inputValue(),'新成员');
+  assert.equal(await field(form,'显示名称').inputValue(),'同学甲');
+  await name.fill(person.username);
+  await pass.fill(randomBytes(14).toString('hex'));
+  await button(form,'注册并登录').click();
+  await form.getByText(/用户名已被使用/).waitFor();
+  await name.fill('新成员');
+  await button(form,'注册并登录').click();
+  await button(p,'同学甲').waitFor();
+  assert.equal(await currentIdentity(p),'student');
+  assert.deepEqual(await identityOptions(p),['student','researcher']);
+  const phone=await pageFor(null,'overview');
+  await phone.emulateMedia({reducedMotion:'reduce'});
+  await phone.setViewportSize({width:844,height:390});
+  await button(phone,'向下探索').click();
+  const atSecond=()=>phone.waitForFunction(()=>{
+    const main=document.querySelector('.studio-body>main');
+    return Math.abs(main.scrollTop-main.querySelector('.lt-hero').offsetHeight)<=1;
+  });
+  await atSecond();
+  await phone.setViewportSize({width:390,height:844});
+  await atSecond();
+  await phone.locator('.studio-body>main').evaluate(m=>m.scrollTop=0);
+  await phone.setViewportSize({width:320,height:640});
+  await button(phone,'注册').click();
+  const controls=phone.locator('.entry-registration input,.entry-registration button');
+  await phone.waitForFunction(()=>document.activeElement===document.querySelector('.entry-registration input'));
+  assert.ok(await controls.evaluateAll(items=>items.length>=5 && items.every(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.top>=document.querySelector('.studio-bar').getBoundingClientRect().bottom &&
+      rect.bottom<=innerHeight && rect.left>=0 && rect.right<=innerWidth;
+  })),'手机点击注册直接看见完整表单');
+  console.log('PASS  双屏上下缓动与停靠、手机直达注册、登录返回、重名重试与新账号身份');
+});

@@ -4,6 +4,15 @@ import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,exp
 
 const desktop={width:1440,height:900};
 const phone={width:390,height:844};
+const registration=p=>p.getByRole('form',{name:'注册账号',exact:true});
+
+async function waitForSecondScreen(p){
+  await p.waitForFunction(()=>{
+    const bar=document.querySelector('.studio-bar').getBoundingClientRect();
+    const grid=document.querySelector('.lt-trial-grid').getBoundingClientRect();
+    return bar.top===0 && bar.bottom>0 && Math.abs(grid.top-bar.bottom)<=1;
+  });
+}
 
 async function checkThemeMenu(p){
   const toggle=p.getByRole('button',{name:/切换展示主题/});
@@ -40,12 +49,8 @@ async function scrollToSandbox(p){
   const main=p.locator('.studio-body>main');
   const area=await main.boundingBox();
   await p.mouse.move(area.x+area.width/2,area.y+area.height/2);
-  await p.mouse.wheel(0,Math.round(area.height));
-  await p.waitForFunction(()=>{
-    const r=document.querySelector('.lt-stage-panel').getBoundingClientRect();
-    const bar=document.querySelector('.studio-bar').getBoundingClientRect();
-    return bar.top===0 && bar.bottom>0 && r.top>=bar.bottom-1 && r.top<innerHeight;
-  });
+  await p.mouse.wheel(0,96);
+  await waitForSecondScreen(p);
   const top=await main.evaluate(el=>el.scrollTop);
   await p.locator('.studio-bar .theme-toggle').click();
   await p.getByRole('menu',{name:'选择展示主题'}).waitFor();
@@ -112,11 +117,19 @@ async function checkSlide(p,title){
 }
 async function checkCarousel(p){
   const stage=p.locator('.lt-stage-panel'),summary=p.locator('.lt-metrics-card');
-  const position=await summary.boundingBox();
+  const form=registration(p);
+  const positions=()=>Promise.all([summary.boundingBox(),form.boundingBox()]);
+  const original=await positions();
+  const [banner,signup]=original,preview=await stage.boundingBox();
+  assert.ok(banner.y+banner.height<=preview.y && Math.abs(banner.x-preview.x)<=1 &&
+    Math.abs(banner.width-preview.width)<=1,'案例说明应横跨左侧示例窗口上方');
+  assert.ok(signup.x>=preview.x+preview.width && signup.y<preview.y+preview.height &&
+    signup.y+signup.height>preview.y,'注册表单位于轮播右侧');
   async function verify(title){
     await checkSlide(p,title);
-    const now=await summary.boundingBox();
-    assert.ok(Object.keys(position).every(key=>Math.abs(now[key]-position[key])<=1),'切换窗口时右栏应保持原位');
+    const now=await positions();
+    assert.ok(original.every((box,i)=>Object.keys(box).every(k=>Math.abs(now[i][k]-box[k])<=1)),
+      '切换窗口时说明横条和右侧注册表单应保持原位');
   }
   assert.equal(await stage.getByRole('tab').count(),0);
   assert.equal(await stage.locator('.lt-slide').count(),3);
@@ -129,12 +142,14 @@ async function checkCarousel(p){
   const rows=await summary.locator('.lt-metrics-row > div').evaluateAll(items=>items.map(item=>{
     const mid=el=>{const r=el.getBoundingClientRect();return r.top+r.height/2;};
     const number=item.querySelector('strong'),label=item.querySelector('b');
-    return {offset:Math.abs(mid(item)-mid(label)),size:parseFloat(getComputedStyle(label).fontSize),
+    const rect=item.getBoundingClientRect();
+    return {x:rect.x,y:mid(item),offset:Math.abs(mid(item)-mid(label)),size:parseFloat(getComputedStyle(label).fontSize),
       color:getComputedStyle(number).color.match(/\d+/g).map(Number)};
   }));
-  assert.ok(rows.every(r=>r.offset<1 && r.size>=16),'右栏说明文字应放大且垂直居中');
+  assert.ok(rows.every((r,i)=>r.offset<1 && r.size>=14 && Math.abs(r.y-rows[0].y)<1 && (!i || r.x>rows[i-1].x)),
+    '案例说明横条中的三个指标应从左到右排列，标签垂直居中');
   const [[red,rg],[gold,gg,gb],[gr,green]]=rows.map(row=>row.color);
-  assert.ok(red>rg*2 && gold>gg && gg>gb*2 && green>gr*2,'右栏数字依次为红、金黄、绿');
+  assert.ok(red>rg*2 && gold>gg && gg>gb*2 && green>gr*2,'三个指标数字依次为红、金黄、绿');
   await verify('互动试标');
   await button(stage,'上一张').click();
   await verify('七步协作流程');
@@ -244,6 +259,14 @@ async function checkAutoplay(pageFor,reducedMotion){
   await p.mouse.move(0,0,{steps:5});
   await playing.waitFor();
   await after(5000,'四类命题示例');
+  const name=field(registration(p),'用户名');
+  await name.focus();
+  await playing.waitFor({state:'hidden'});
+  await p.keyboard.press('4');
+  await p.keyboard.press('ArrowLeft');
+  await after(10000,'四类命题示例');
+  assert.equal(await name.inputValue(),'4','在注册表单中输入不应激活左侧快捷键');
+  assert.equal(await button(p.locator('.lt-window'),'GM').getAttribute('aria-pressed'),'false');
   await p.close();
 }
 async function checkPreviewScroll(p){
@@ -252,8 +275,15 @@ async function checkPreviewScroll(p){
   const main=p.locator('.studio-body>main');
   const top=await main.evaluate(el=>el.scrollTop);
   assert.ok(top>0);
+  // The JSON preview can sit below the fold on a phone. Include any scroll
+  // needed to reach it before sending a small upward wheel gesture.
+  const second=await p.locator('.lt-hero').evaluate(el=>el.offsetHeight);
+  if(top>second+1){
+    await p.mouse.wheel(0,second-top);
+    await waitForSecondScreen(p);
+  }
   await p.mouse.wheel(0,-118);
-  await p.waitForFunction(y=>document.querySelector('.studio-body>main').scrollTop<y,top);
+  await p.waitForFunction(()=>document.querySelector('.studio-body>main').scrollTop===0);
   assert.equal(await code.evaluate(el=>el.scrollTop),0,'滚轮应滚动页面并保留 JSON 开头');
 }
 async function checkSplitLogin(pageFor){
@@ -324,12 +354,19 @@ async function checkSplitLogin(pageFor){
   await closeLogin(p,true); // Esc also works during the opening animation.
   const home=await actions.boundingBox();
   await main.evaluate((el,y)=>el.scrollTop=y,home.y-85);
-  await p.locator('[data-dock=moving]').waitFor();
-  const midway=await actions.boundingBox();
+  const midway=await (await p.waitForFunction(()=>{
+    const box=document.querySelector('[data-dock=moving]')?.getBoundingClientRect();
+    return box && {x:box.x,width:box.width};
+  })).jsonValue();
   assert.ok(midway.x>home.x && midway.width<home.width,'按钮应随滚动向右收拢');
+  await p.waitForFunction(()=>document.querySelector('.studio-body>main').scrollTop===0);
+  await p.mouse.move(20,home.y);
+  await p.mouse.wheel(0,96);
+  await waitForSecondScreen(p);
   for(const [width,height] of [entrySizes[0],entrySizes[3],entrySizes[4]]){
     await p.setViewportSize({width,height});
     await main.evaluate(el=>el.scrollTo({top:el.clientHeight,behavior:'instant'}));
+    await waitForSecondScreen(p);
     await p.locator('[data-dock=pinned]').waitFor();
     // A resize while already pinned keeps the same state. Measure after the
     // ResizeObserver has positioned the controls for the new viewport.
@@ -347,17 +384,31 @@ async function checkSplitLogin(pageFor){
     await field(d,'密码').fill('test-login');
     await button(d,'显示密码').click();
     assert.equal(await field(d,'密码').getAttribute('type'),'text');
-    await button(d,'注册新账号').click();
+    await button(d,'隐藏密码').click();
     assert.equal(await field(d,'密码').getAttribute('type'),'password');
-    await button(d,'退出登录').waitFor();
-    await button(d,'使用已有账号').click();
     await closeLogin(p);
     assert.equal(await main.evaluate(el=>el.scrollTop),top,'关闭后应留在第二屏原位置');
     assert.equal(await stage.locator('.lt-caption').innerText(),before);
     await p.emulateMedia({reducedMotion:'reduce'});
   }
-  await button(p,'游客').click();
-  await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
+  const form=registration(p);
+  const ready=()=>p.waitForFunction(()=>{
+    const input=document.querySelector('form[aria-label="注册账号"] input[name="username"]');
+    const box=input?.getBoundingClientRect();
+    return box && input===document.activeElement && input.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  });
+  await button(actions,'注册').click();
+  await ready();
+  await field(form,'用户名').fill('注册草稿');
+  await button(form,'立即登录').click();
+  const d=p.locator('dialog.login-dialog[open]');
+  assert.equal(await field(d,'用户名').inputValue(),'','登录和注册不共用输入');
+  await field(d,'密码').fill('login-only');
+  await button(d,'注册新账号').click();
+  await d.waitFor({state:'hidden'});
+  await ready();
+  assert.equal(await field(form,'用户名').inputValue(),'注册草稿');
+  assert.equal(await field(form,'密码').inputValue(),'','登录密码不能带入注册表单');
   await p.close();
 }
 async function checkLoginArrival(pageFor,actor){
@@ -509,17 +560,17 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await visitor.emulateMedia({reducedMotion:'reduce'});
   await visitor.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','showcase'));
   await visitor.reload();
-  await button(visitor,'游客').waitFor();
+  await button(visitor.locator('.lt-hero'),'注册').waitFor();
   await checkThemeMenu(visitor);
   await selectTheme(visitor,'classic','经典原版');
   const dialog=await openLogin(visitor);
-  await field(visitor,'用户名').fill('访客试填');
-  await field(visitor,'密码').fill('draft-password');
+  await field(dialog,'用户名').fill('访客试填');
+  await field(dialog,'密码').fill('draft-password');
   await visitor.setViewportSize(desktop);
   for(const [key,name] of dialogThemes){
     await selectTheme(visitor,key,name,dialog);
-    assert.equal(await field(visitor,'用户名').inputValue(),'访客试填');
-    assert.equal(await field(visitor,'密码').inputValue(),'draft-password');
+    assert.equal(await field(dialog,'用户名').inputValue(),'访客试填');
+    assert.equal(await field(dialog,'密码').inputValue(),'draft-password');
     assert.ok(await button(dialog,'登录').evaluate(submit=>
       submit.offsetWidth>submit.parentElement.clientWidth/2),'登录按钮占主位');
   }
@@ -574,13 +625,8 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       if(width===390 || width===1280)await shot(visitor,name+'主屏'+width);
       await checkEntry(visitor);
       if(key==='legaltech'){
-        const context=visitor.locator('.login-example');
-        if(width>800){
-          await context.getByText('课程示例 · 劳务合同纠纷').waitFor();
-          assert.match(await context.textContent(),/P6 与 P8.*P3.*P9/);
-          assert.ok(await context.evaluate(el=>el.getBoundingClientRect().right<=
-            el.closest('dialog').querySelector('.login-pane').getBoundingClientRect().left+1));
-        }else assert.equal(await context.isVisible(),false);
+        assert.equal(await visitor.locator('.login-example').count(),0,'登录时不再显示案件讲解');
+        assert.doesNotMatch(await dialog.textContent(),/劳务合同纠纷|P6 与 P8/);
       }
       if(width===390 || width===1280)await shot(visitor,name+'首页登录'+width);
       await closeLogin(visitor);
@@ -599,8 +645,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
           return rect.top>=0 && rect.bottom<=innerHeight;
         }),'投影画面可同时看到命题和关系');
         await checkPreviewScroll(visitor);
-        await visitor.locator('.studio-body>main').evaluate(el=>el.scrollTo(0,0));
-        // scrollTo updates scrollTop synchronously, but dispatches scroll at the next frame.
+        // The dock follows scrollTop on the next frame.
         await visitor.locator('.lt-hero-actions:not([data-dock])').waitFor();
       }
     }
@@ -821,5 +866,5 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   await studentPage.getByRole('heading',{name:'我的作业',exact:true}).waitFor();
   assert.equal(await main.evaluate(node=>node.scrollTop),0);
   await studentPage.close();
-  console.log('PASS  主题回退、四主题主屏与登录弹窗、法理蓝图制图视觉、下滑试标与草稿保留、整窗轮播与固定右栏、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
+  console.log('PASS  主题回退、四主题主屏与登录弹窗、法理蓝图制图视觉、两屏吸附、试标草稿、说明横条与注册表单、轮播和输入隔离、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
 });

@@ -110,15 +110,17 @@ export async function checkEntry(p,mode='login'){
   await loginTrigger(p).waitFor();
   const hero=p.locator('.lt-hero');
   assert.equal(await hero.locator('h1').textContent(),'法律论证标注系统');
-  assert.equal(await p.locator('.case-auth').count(),0,'访客首屏不应挂载账号表单');
+  assert.equal(await hero.locator('form').count(),0,'首屏不重复展示注册表单');
+  assert.equal(await p.getByRole('form',{name:'注册账号'}).count(),1);
   const bar=p.locator('.studio-bar');
   assert.equal(await bar.locator('.lt-brand').textContent(),'法律论证标注系统');
   assert.equal(await bar.locator('.lt-brand svg').count(),1);
   assert.equal(await bar.getByRole('button').count(),1,'主屏顶栏只保留主题入口');
   assert.equal(await bar.getByRole('button',{name:/切换展示主题/}).count(),1);
   assert.equal(await bar.locator('.theme-toggle').innerText(),'主题','访客顶栏应固定显示“主题”');
-  assert.equal(await hero.getByRole('button').count(),3,'主屏中只保留游客、登录及探索箭头');
-  assert.equal(await button(hero,'游客').count(),1);
+  assert.equal(await hero.getByRole('button').count(),3,'主屏中只保留注册、登录及探索箭头');
+  assert.equal(await button(hero,'注册').count(),1);
+  assert.equal(await button(p,'游客').count(),0);
   assert.equal(await button(hero,'向下探索').count(),1);
   assert.equal(await p.locator('.lt-metrics-card button').count(),0,'课程样例只展示信息');
   const blocked=await hero.evaluate(async el=>{
@@ -136,14 +138,14 @@ export async function checkEntry(p,mode='login'){
     '交互体验应位于主屏下方');
   const dialog=await openLogin(p);
   const card=dialog.locator('.case-auth');
-  const primary=button(card,mode==='signup'?'注册并登录':'登录');
+  const primary=button(card,'登录');
   await primary.waitFor();
   if(mode==='demo')await button(card,'登录演示账号').waitFor();
   assert.equal(await button(card,'登录演示账号').count(),mode==='demo'?1:0);
   assert.equal(await card.locator('form').count(),1,'登录弹窗只能有一个账号表单');
   assert.ok(await field(card,'用户名').evaluate(el=>el===document.activeElement),'打开登录应聚焦用户名');
   assert.equal(await field(card,'密码').inputValue(),'','重开登录不应保留密码');
-  if(mode==='signup')await field(card,'显示名称').waitFor();
+  assert.equal(await field(card,'显示名称').count(),0);
   // Measure before interacting. Playwright would otherwise scroll the field into view.
   const view=await dialog.evaluate(async el=>{
     await document.fonts.ready;
@@ -162,7 +164,7 @@ export async function checkEntry(p,mode='login'){
   if(view.theme==='legaltech'){
     assert.equal(await button(dialog,'关闭').count(),0,label+' 登录卡片不显示关闭叉号');
     assert.equal(await primary.locator('svg').count(),0,label+' 提交按钮仅显示文字');
-    const switcher=button(card,mode==='signup'?'使用已有账号':'注册新账号');
+    const switcher=button(card,'注册新账号');
     assert.ok(await switcher.or(button(card,'退出登录')).evaluateAll(items=>{
       if(items.length!==2)return false;
       const [left,right]=items.map(item=>item.getBoundingClientRect());

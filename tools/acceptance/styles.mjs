@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,closeLogin,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectIdentity} from './session.mjs';
+import {button,captureEvidence,closeLogin,field,login,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectIdentity} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 
@@ -20,10 +20,16 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await guest.reload();
   await button(guest,'切换展示主题，当前为经典原版').waitFor();
   await rendered(guest);
-  await openLogin(guest);
-  await field(guest,'显示名称').fill('首位用户');
-  await captureEvidence(guest.locator('body'),'手机首次注册');
-  await button(guest,'注册并登录').waitFor();
+  await button(guest.locator('.lt-hero'),'注册').click();
+  const registration=guest.getByRole('form',{name:'注册账号'});
+  await guest.waitForFunction(()=>{
+    const field=document.querySelector('form[aria-label="注册账号"] input[name="username"]');
+    const box=field?.getBoundingClientRect();
+    return box && document.activeElement===field && field.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  });
+  await field(registration,'显示名称').fill('首位用户');
+  await button(registration,'注册并登录').waitFor();
+  await captureEvidence(registration,'手机首次注册');
   await guest.close();
 
   const owner=await account('李思远'),teacher=await account('陈老师'),student=await account('林若文');
@@ -138,11 +144,14 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await search.waitFor();
   await button(p,owner.displayName).click();
   await button(p,'退出登录').click();
-  await openLogin(p);
-  await field(p,'用户名').fill('访客试填');
-  assert.equal(await field(p,'用户名').inputValue(),'访客试填');
+  const dialog=await openLogin(p);
+  await field(dialog,'用户名').fill('访客试填');
+  assert.equal(await field(dialog,'用户名').inputValue(),'访客试填');
   await closeLogin(p);
-  await button(p,'游客').click();
+  assert.equal(await button(p,'游客').count(),0);
+  assert.equal(await button(p,'用户与身份管理').count(),0);
+  await login(p,student.username,student.password);
+  await button(p,'自主练习').click();
   const understood=p.getByRole('checkbox',{name:/我已阅读并理解当前指南/});
   await understood.check();
   assert.ok(await understood.isChecked());

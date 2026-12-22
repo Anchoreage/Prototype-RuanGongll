@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
-import {promoteTeacher,promoteLead,button,captureEvidence,checkEntry,closeLogin,field,login,runBrowserCheck,selectIdentity,currentIdentity} from './session.mjs';
+import {promoteTeacher,promoteLead,button,captureEvidence,checkEntry,closeLogin,field,login,openLogin,runBrowserCheck,selectIdentity,currentIdentity} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 async function verify(p) {
@@ -11,7 +11,7 @@ async function verify(p) {
   assert.ok(content<=width+1,'页面宽度 '+content+' 超过窗口 '+width);
 }
 
-await runBrowserCheck(async({api,account,pageFor})=>{
+await runBrowserCheck(async({api,account,pageFor,base})=>{
   const writer=await account('李思远'),reviewer=await account('陈老师'),other=await account('王明');
   await promoteLead(api,writer);
   await promoteTeacher(api,writer,reviewer);
@@ -145,22 +145,27 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await closeLogin(p);
   await p.setViewportSize(mobile);
   await verify(p);
-  await button(p,'游客').click();
+  for(const route of ['guide','feedback','work']){
+    await p.goto(base+'/#'+route);
+    await button(p.locator('.lt-hero'),'注册').waitFor();
+    assert.equal(await p.getByRole('navigation',{name:'主导航'}).count(),0,'未登录不得通过旧链接进入 '+route);
+  }
+  await openLogin(p);
+  await closeLogin(p,true);
+  assert.equal(new URL(p.url()).hash,'#work','取消登录应保留深链接');
+  await login(p,other.username,other.password);
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
+  assert.equal(await currentIdentity(p),'student');
+  assert.equal(new URL(p.url()).hash,'#work');
   await verify(p);
-  const dialog=p.locator('dialog.login-dialog[open]');
-  await button(p,'登录工作台').click();
-  await button(dialog,'关闭').click();
-  assert.equal(new URL(p.url()).hash,'#work','访客取消登录应保留练习页');
   for(const name of ['标注指南','学习反馈']){
     await button(p,'切换导航').click();
     await button(p.getByRole('dialog'),name).click();
     await p.getByRole('heading',{name,exact:true}).waitFor();
     await verify(p);
   }
-  await button(p,'切换导航').click();
-  await button(p.getByRole('dialog'),'登录协作工作台').click();
-  await dialog.waitFor();
+  await button(p,other.displayName).click();
+  await button(p,'退出登录').click();
   await login(p,writer.username,writer.password);
   await p.getByRole('heading',{name:'用户与身份管理',exact:true}).waitFor();
   assert.equal(new URL(p.url()).hash,'#users');

@@ -1,7 +1,7 @@
-import {promoteLead} from './session.mjs';
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,currentIdentity,dialogThemes,entrySizes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const bookmark=await pageFor(null,'overview/lecture');
@@ -23,18 +23,19 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await bookmark.close();
   const p=await pageFor(null,'overview');
   await selectTheme(p,'classic','经典原版');
-  const registration=await openLogin(p);
-  await field(p,'显示名称').fill('课堂演示');
+  const login=await openLogin(p);
+  assert.equal(await field(login,'显示名称').count(),0,'空库也只显示登录表单');
+  await field(login,'用户名').fill('课堂演示');
   for(const [key,name] of dialogThemes){
-    await selectTheme(p,key,name,registration);
-    assert.equal(await field(registration,'显示名称').inputValue(),'课堂演示');
+    await selectTheme(p,key,name,login);
+    assert.equal(await field(login,'用户名').inputValue(),'课堂演示');
   }
   await closeLogin(p);
   for(const [key,name] of themes){
     await selectTheme(p,key,name);
     for(const [width,height] of entrySizes){
       await p.setViewportSize({width,height});
-      await checkEntry(p,'signup');
+      await checkEntry(p);
       await closeLogin(p);
     }
   }
@@ -105,17 +106,32 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(await action('第 4 步').getAttribute('aria-current'),'step');
   await p.keyboard.press('Escape');
   await room.waitFor({state:'hidden'});
-  assert.equal(await p.locator('.case-auth').count(),0,'退出讲解后不应自动弹出注册表单');
+  assert.equal(await login.count(),0,'退出讲解后不应自动弹出登录表单');
   await main.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
   const reopened=await openLogin(p);
-  assert.equal(await field(reopened,'显示名称').inputValue(),'','关闭后重新注册不应残留之前的输入');
-  await closeLogin(p);
-  await button(p,'游客').click();
+  assert.equal(await field(reopened,'用户名').inputValue(),'','重开登录不应残留之前的输入');
+  await button(reopened,'注册新账号').click();
+  await reopened.waitFor({state:'hidden'});
+  const registration=p.getByRole('form',{name:'注册账号'});
+  await p.waitForFunction(()=>document.activeElement.matches('form[aria-label="注册账号"] input[name="username"]'));
+  await field(registration,'用户名').fill('演示裁定者');
+  await field(registration,'显示名称').fill('课堂演示');
+  await field(registration,'密码').fill(randomBytes(18).toString('hex'));
+  const [created]=await Promise.all([
+    p.waitForResponse(r=>r.url().endsWith('/api/register') && r.request().method()==='POST'),
+    button(registration,'注册并登录').click()
+  ]);
+  const {user,token}=await created.json();
+  assert.equal(user.isAdmin,true,'通过第二屏注册的首位用户应取得管理员身份');
+  await p.getByRole('heading',{name:'工作概览',exact:true}).waitFor();
+  assert.equal(await currentIdentity(p),'student');
+  await button(p,'切换导航').click();
+  await button(p.getByRole('dialog'),'自主练习').click();
   await p.waitForURL('**/#work');
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   await p.close();
 
-  const reviewer=await account('演示裁定者'),writer=await account('演示标注员');
+  const reviewer={...user,token},writer=await account('演示标注员');
   await promoteLead(api,reviewer);
   let item=(await api('/cases',reviewer,{title:example.title,type:'普通裁判文书',text:example.text,
     annotatorIds:[writer.id],reviewerId:reviewer.id})).case;
@@ -149,5 +165,5 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(q,'关系 9').waitFor();
   await q.locator('.save-state.dirty').waitFor();
   assert.equal((await api(path,writer)).case.revision,item.revision);
-  console.log('PASS  课堂讲解、聚光笔、案例切换、弹窗注册、手机布局与路由、只读展示当前稿、折叠恢复');
+  console.log('PASS  课堂讲解、聚光笔、案例切换、从登录转到第二屏注册、手机布局与路由、只读展示当前稿、折叠恢复');
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button,field,captureEvidence,runBrowserCheck,promoteLead} from './session.mjs';
+import {button,field,captureEvidence,runBrowserCheck,promoteLead,login,currentIdentity} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('裁定复核'),a=await account('审查甲'),b=await account('审查乙'),c=await account('审查丙');
@@ -179,8 +179,13 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual(attack,directed(attack.id,'A','a4',support.id));
   assert.deepEqual((await api(path,teacher)).case.final,item.final);
   const practice=await pageFor(null,'review');
-  await button(practice,'切换为教师 / 裁定者').click();
+  await button(practice.locator('.lt-hero'),'登录').waitFor();
+  assert.equal(await practice.getByRole('heading',{name:'复核清单'}).count(),0);
+  await login(practice,a.username,a.password);
   await practice.getByRole('heading',{name:'复核清单'}).waitFor();
-  assert.equal(await field(practice,'演示角色').inputValue(),'teacher');
+  assert.equal(await currentIdentity(practice),'researcher');
+  assert.equal(await field(practice,'演示角色').count(),0);
+  await button(practice,'采用版本 A').click();
+  await button(practice,'已选择此版本').waitFor();
   console.log('PASS  三稿互换、定向退回、差异定位、无效要素拦截、跨稿采纳与嵌套重标');
 });
