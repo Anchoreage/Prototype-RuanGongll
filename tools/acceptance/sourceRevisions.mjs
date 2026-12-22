@@ -47,6 +47,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(author,'反馈原文范围').click();
   await field(feedback,'问题位置').selectOption('start');
   await field(feedback,'问题说明').fill('文首漏掉订立合同的事实。');
+  assert.equal(await feedback.locator('span').filter({hasText:'文首遗漏'}).count(),0);
   assert.ok(await feedback.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await captureEvidence(feedback,'原文反馈-窄屏');
   await button(feedback,'提交原文反馈').click();
@@ -57,6 +58,8 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await field(review,'选择核对文书').setInputFiles({name:'核对文书.txt',mimeType:'text/plain',buffer:Buffer.from(revised)});
   assert.equal(await field(review,'核对文书.txt').inputValue(),revised);
   await field(review,'处理方式').selectOption('revise');
+  await review.getByRole('heading',{name:'原案 · 独立切割',exact:true}).waitFor();
+  await review.getByRole('heading',{name:'修正版 v2 · 正式标注',exact:true}).waitFor();
   assert.equal(await field(review,'修正后原文').inputValue(),text);
   await field(review,'修正后原文').fill(revised);
   await field(review,'核对依据与结论').fill('核对文书第 2 页后补齐文首。');

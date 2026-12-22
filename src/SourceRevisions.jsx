@@ -1,4 +1,4 @@
-import React,{useRef,useState} from 'react';
+import React,{useMemo,useRef,useState} from 'react';
 import {caseRequest,STAGES} from './CaseApi';
 import {Drawer,useUnsavedChanges} from './SharedUI';
 import {MarkedText} from './MarkedText';
@@ -61,18 +61,22 @@ function ReferenceDocument(){
 function RevisionImpact({item,text,others}){
   const count=item.annotatorIds.length;
   const purpose=purposeError(item.purpose,count)?(count===1?'solo-pilot':'formal'):item.purpose;
-  const {start,removed,added}=sourceDifference(item.text,text);
+  const diff=useMemo(()=>text===item.text?null:sourceDifference(item.text,text),[item.text,text]);
   return <>
-    {text!==item.text && <div>
-      <h3>改动范围 · 从位置 {start} 起</h3>
+    {diff && <div>
+      <h3>改动范围 · 从位置 {diff.start} 起</h3>
       <dl className="case-meta">
-        <dt>修正前</dt><dd className="source-excerpt">{removed||'（无）'}</dd>
-        <dt>修正后</dt><dd className="source-excerpt">{added||'（无）'}</dd>
+        <dt>修正前</dt><dd className="source-excerpt">{diff.removed||'（无）'}</dd>
+        <dt>修正后</dt><dd className="source-excerpt">{diff.added||'（无）'}</dd>
       </dl>
     </div>}
     <div className="case-warning">
-      <p>原案将只读留档，保留已保存的稿件、定稿和教学记录。未保存的修改不能再提交到原案。</p>
-      <p>新案沿用指南 {item.guide.version} 和现有分派，{count} 名标注员从独立切割开始{purposeNames[purpose]}。旧坐标、要素、关系和定稿均不迁移。</p>
+      <h3>原案 · {STAGES[item.stage]}{item.unified?.length>0 && ' · 已统一 '+item.unified.length+' 个片段'}</h3>
+      {item.final ? <p>保留原定稿的 {item.final.props.length} 个要素和 {item.final.rels.length} 条关系。
+        {item.teachingStandard && '已发布的教学标准和学生答卷继续对应原文。'}</p>
+        : <p>已保存的稿件将只读留档。未保存的修改不能再提交到原案。</p>}
+      <h3>修正版 v{(item.sourceVersion??1)+1} · {purposeNames[purpose]}</h3>
+      <p>沿用指南 {item.guide.version} 和现有分派，{count} 名标注员重新独立切割。旧坐标、要素、关系和定稿均不迁移。</p>
       {others.length>0 && <details><summary>另有 {others.length} 条待核对反馈将随原案归档</summary>
         {others.map(r=><Report key={r.id} report={r} text={item.text}/>)}
       </details>}
@@ -80,7 +84,7 @@ function RevisionImpact({item,text,others}){
   </>;
 }
 
-function SourcePanel({item,user,token,dirty,reporting,manage,onExpired,onChange,close}){
+function SourcePanel({item,token,dirty,reporting,manage,onExpired,onChange,close}){
   const [base,setBase]=useState(item);
   const [draft,setDraft]=useState(()=>reporting?{requestId:makeId(),position:'range',reason:''}:null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(null);
@@ -99,7 +103,7 @@ function SourcePanel({item,user,token,dirty,reporting,manage,onExpired,onChange,
     else close();
   }
   function edit(patch){
-    setDraft({...draft,confirmed:false,...patch});
+    setDraft({...draft,...(!reporting && {confirmed:false}),...patch});
   }
   async function save(refresh=false){
     if(submitting.current)return;
@@ -149,7 +153,7 @@ function SourcePanel({item,user,token,dirty,reporting,manage,onExpired,onChange,
           <label>问题位置<select aria-label="问题位置" value={draft.position} onChange={e=>edit({position:e.target.value,start:undefined,end:undefined})}>
             {Object.entries(positions).map(([key,label])=><option key={key} value={key}>{label}</option>)}
           </select></label>
-          <Location text={base.text} location={draft}/>
+          {draft.position==='range' && <Location text={base.text} location={draft}/>}
           <p className="case-hint">只向案件创建者反馈原文问题。请勿填写个人标注、标签或关系。</p>
         </> : <>
           <ReferenceDocument/>
@@ -198,7 +202,7 @@ export default function SourceRevisions({item,user,busy,...context}){
       {pending?'核对原文（'+pending+'）':'原文反馈记录（'+reports.length+'）'}
     </button>}
     {message && <span role="status">{message}</span>}
-    {mode && <SourcePanel {...context} item={item} user={user} manage={manage} reporting={mode==='report'}
+    {mode && <SourcePanel {...context} item={item} manage={manage} reporting={mode==='report'}
       close={notice=>{setMode('');setMessage(notice||'');}}/>}
   </div>;
 }
