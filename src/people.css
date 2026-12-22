@@ -59,3 +59,16 @@ html[data-theme=avantgarde] .people-dialog .button.primary.people-danger:not(:di
   .people-actions .button { flex:1 0 auto;min-height:38px;padding-inline:6px }
   .people-dialog .dialog-actions { margin-top:16px;flex-wrap:wrap }
 }
+.person-grants { display:flex;flex-wrap:wrap;gap:4px 10px;white-space:normal;line-height:1.55 }
+.person-grants span { white-space:nowrap }
+.grant-list section { padding:14px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;justify-content:space-between }
+.grant-list section:first-child { padding-top:0 }
+.grant-list strong { font-size:14px }
+.grant-list small { display:block;margin-top:5px;color:var(--muted);line-height:1.6 }
+.grant-list .button { flex:none;font-size:13px;padding:7px 10px }
+.grant-list .button[aria-pressed=true] { background:var(--green-soft);border-color:var(--brand);color:var(--brand) }
+.people-directory .studio-table td:first-child { width:25% }
+@media(max-width:760px) {
+  .people-directory .studio-table td:first-child { width:100% }
+  .grant-list section { flex-wrap:wrap;gap:8px }
+}

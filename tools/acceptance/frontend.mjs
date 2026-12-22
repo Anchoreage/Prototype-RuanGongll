@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,field,login,runBrowserCheck} from './session.mjs';
+import {promoteTeacher,promoteLead,button,captureEvidence,checkEntry,closeLogin,field,login,runBrowserCheck} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 async function verify(p) {
@@ -13,7 +13,8 @@ async function verify(p) {
 
 await runBrowserCheck(async({api,account,pageFor})=>{
   const writer=await account('李思远'),reviewer=await account('陈老师'),other=await account('王明');
-  await api('/users/'+reviewer.id,writer,{canCreate:true},'PATCH');
+  await promoteLead(api,writer);
+  await promoteTeacher(api,writer,reviewer);
   const doc={...sample,type:'普通裁判文书',source:'课堂练习'};
   const {candidates}=await api('/teaching/import',reviewer,{records:['民事判决书说理结构标注（合同纠纷专题）','侵权责任裁判论证要素识别'].map(title=>({...doc,title}))});
   const ids=[];
@@ -47,13 +48,18 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await verify(p);
   const cards=p.locator('.overview-numbers');
-  assert.deepEqual(await cards.locator('strong').allTextContents(),['7','2','1','0']);
-  assert.equal(await p.locator('[data-open-case]').count(),5);
+  assert.deepEqual(await cards.locator('strong').allTextContents(),['2','1','0','2']);
+  const picker=field(p,'切换身份');
+  await picker.selectOption('lead');
+  await button(p,'创建案件').waitFor();
+  assert.deepEqual(await cards.locator('strong').allTextContents(),['5','2','5','0']);
+  assert.equal(await p.getByRole('table',{name:'待办案件'}).locator('[data-open-case]').count(),5);
   await captureEvidence(p.locator('body'),'工作概览');
   await p.setViewportSize(mobile);await verify(p);
   await captureEvidence(p.locator('body'),'手机工作概览');
   await button(p,'切换导航').click();
-  await button(p.getByRole('dialog'),'裁定中心').click();
+  await button(p.getByRole('dialog'),'我的案件').click();
+  await button(p,'我裁定的').click();
   await p.getByRole('table',{name:'案件列表'}).waitFor();
   assert.equal(await p.locator('[data-open-case]').count(),2);
   await verify(p);
@@ -109,27 +115,30 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   p.once('dialog',d=>d.accept());
   await button(p,'返回案件列表').click();
   await button(p,'工作概览').click();
+  await picker.selectOption('student');
   await cards.getByText('作答中').click();
   await button(p,'继续作业').waitFor();
   await button(p,'工作概览').click();
   await button(p,'进入任务').first().click();
-  await button(p,'返回教学任务列表').waitFor();
+  await button(p,'返回我的作业').waitFor();
   await field(p,'裁判理由原文').evaluate(el=>{el.focus();el.setSelectionRange(0,6);});
   await button(p,'加入所选片段').click();
   p.once('dialog',d=>d.dismiss());
-  await button(p,'人员与权限').click();
+  await picker.selectOption('admin');
   await button(p,'保存作业草稿').click();
   await p.getByText('作业草稿已保存。',{exact:true}).waitFor();
-  await button(p,'人员与权限').click();
+  await picker.selectOption('admin');
   await field(p,'搜索人员').fill('王明');
-  await button(p,'授予创建权限').click();
-  await button(p,'撤回创建权限').waitFor();
+  await button(p,'调整身份').click();
+  await button(p,'改为研究负责人').click();
+  await button(p,'确认调整').click();
+  await p.getByRole('row').filter({hasText:'王明'}).getByText('研究负责人',{exact:true}).waitFor();
   assert.equal((await api('/me',other)).user.canCreate,true);
   await button(p,writer.displayName).click();
   await button(p,'退出登录').click();
   await checkEntry(p);
   await verify(p);
-  assert.equal(await button(p,'人员与权限').count(),0);
+  assert.equal(await button(p,'用户与身份管理').count(),0);
   await captureEvidence(p.locator('body'),'账号登录');
   await closeLogin(p);
   await p.setViewportSize(mobile);
@@ -151,7 +160,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await button(p.getByRole('dialog'),'登录协作工作台').click();
   await dialog.waitFor();
   await login(p,writer.username,writer.password);
-  await p.getByRole('heading',{name:'工作概览',exact:true}).waitFor();
-  assert.equal(new URL(p.url()).hash,'#overview');
+  await p.getByRole('heading',{name:'用户与身份管理',exact:true}).waitFor();
+  assert.equal(new URL(p.url()).hash,'#users');
   console.log('PASS  登录、概览计数、移动导航、分组筛选、分页排序、三栏联动、草稿状态、建案回退及权限');
 });

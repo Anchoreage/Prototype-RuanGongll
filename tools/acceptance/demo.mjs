@@ -38,10 +38,18 @@ await runBrowserCheck(async({data,pageFor})=>{
   await metrics.waitFor();
   page.off('request',trackLogin);
   assert.deepEqual(requests,['POST'],'点击登录才应提交一次登录请求');
-  assert.deepEqual(await metrics.locator('strong').allTextContents(),['4','1','1','1']);
+  const picker=field(page,'切换身份');
+  assert.equal(await picker.inputValue(),'student');
+  assert.deepEqual(await metrics.locator('strong').allTextContents(),['1','1','1','2']);
+  assert.equal(await page.locator('[data-open-case]').count(),0);
+  await picker.selectOption('researcher');
+  await button(page,'我的案件').waitFor();
+  await page.locator('[data-open-case]').first().waitFor();
+  assert.deepEqual(await metrics.locator('strong').allTextContents(),['3','1','4','1']);
   assert.equal(await page.locator('[data-open-case]').count(),3);
   await captureEvidence(page.locator('body'),'课程演示工作概览');
 
+  await picker.selectOption('teacher');
   await button(page,'课堂讲解').click();
   const choice=page.getByRole('combobox',{name:'讲解案例'});
   const final=choice.locator('optgroup[label="我的定稿"] option');
@@ -55,6 +63,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await page.locator('.lesson-output').getByText(/11000元/).waitFor();
   await captureEvidence(page.locator('dialog.lesson'),'课程演示定稿推演');
   await button(page,'退出讲解').click();
+  await picker.selectOption('student');
   await button(page,'查看反馈').click();
   const feedback=page.locator('.teach-feedback');
   await feedback.getByRole('button',{name:/只看差异/}).click();
@@ -62,7 +71,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await feedback.getByRole('rowheader',{name:'漏标'}).waitFor();
   await captureEvidence(feedback,'课程演示作业反馈');
 
-  await button(page,'工作概览').click();
+  await picker.selectOption('lead');
   await metrics.getByText('其中待裁定').click();
   await button(page,'裁定标注').click();
   const comparison=page.getByRole('table',{name:'独立提交对照'});

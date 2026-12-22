@@ -34,15 +34,15 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   await check(admin,'演示账号登录');
   await button(admin,'登录演示账号').click();
   await button(adminLogin,'登录').click();
-  await button(admin,'人员与权限').click();
+  await field(admin,'切换身份').selectOption('admin');
   await admin.getByText('受保护',{exact:true}).waitFor();
   for(const [index,theme] of ['经典原版','现代法科','法理蓝图','先锋法理'].entries()){
     const person=await account('learner'+index);
     const p=await pageFor(person,'overview');
     const nav=p.getByRole('navigation',{name:'主导航'});
-    await button(nav,'教学任务').waitFor();
+    await button(nav,'我的作业').waitFor();
     await button(nav,'我的待办').waitFor();
-    for(const name of ['案件管理','裁定中心','一致性分析','人员与权限']){
+    for(const name of ['案件管理','裁定中心','一致性分析','用户与身份管理']){
       assert.equal(await button(nav,name).count(),0,'纯学生不应看到'+name);
     }
     await p.setViewportSize({width:[1280,390,320,1024][index],height:[860,844,700,920][index]});
@@ -96,7 +96,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await p.getByRole('heading',{name:'设置新密码'}).waitFor();
     await p.reload();
     await field(p,'临时密码').waitFor();
-    assert.equal(await button(p,'人员与权限').count(),0);
+    assert.equal(await button(p,'用户与身份管理').count(),0);
     await check(p,theme+'重置后换密');
     const final=secret();
     await confirmPassword(p,'临时密码',temporary,final);
@@ -107,7 +107,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await button(admin,'确认停用').click();
     await row.getByText('已停用',{exact:true}).waitFor();
     assert.equal(await button(row,'重置密码').count(),0);
-    await check(admin,theme+'人员与权限');
+    await check(admin,theme+'用户与身份管理');
     await admin.setViewportSize({width:390,height:844});
     await check(admin,theme+'手机账号管理');
     await button(row,'恢复账号').click();
@@ -128,7 +128,8 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
       await p.reload();
       await openLogin(p);
       await button(p,'登录演示账号').click();
-      await button(p,'人员与权限').waitFor();
+      await field(p,'切换身份').waitFor();
+      assert.equal(await field(p,'切换身份').locator('option').count(),5);
       assert.equal(new URL(p.url()).hash,'#overview');
     }
     await admin.setViewportSize({width:1365,height:920});
