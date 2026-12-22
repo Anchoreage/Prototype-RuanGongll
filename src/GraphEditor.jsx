@@ -5,7 +5,7 @@ import {editGraphRelation,removeGraphRelation,graphEditorNodes} from './graphEdi
 import LectureLaunch from './LectureLaunch';
 import GraphCanvas from './GraphCanvas';
 import DiagramView,{useDiagramFigures} from './DiagramView';
-import {Tool,useGraphFullscreen} from './GraphTools';
+import {GraphHelp,Tool,useGraphFullscreen} from './GraphTools';
 import './graphEditor.css';
 
 const grouped=type=>type==='J'||type==='I';
@@ -105,10 +105,14 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
     setSources([from]);setTarget(to);setPart('target');
     if(mode==='create')commit([from],to);
   }
+  function closeHelp(){
+    setHelp(false);
+    root.current.querySelector('[data-tool=help]')?.focus({preventScroll:true});
+  }
   function shortcut(e){
     if(e.defaultPrevented || e.target.closest('input,textarea,select,fieldset:disabled'))return;
     if(e.key==='Escape'){
-      if(help)setHelp(false);
+      if(help)closeHelp();
       else if(!preview){reset();locate(null);}
       return;
     }
@@ -181,13 +185,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
         {error && <span className="graph-editor-error" role="alert">{error}</span>}
         {(moving || mode==='pick' || drawing || error) && <Tool icon="close" label="取消图上操作" onClick={()=>{reset();locate(null);}}/>}
       </div>}
-      {help && <div className="ge-help" role="region" aria-label="图上操作说明">
-        <Tool icon="close" label="关闭操作说明" onClick={()=>setHelp(false)}/>
-        <strong>图上操作</strong>
-        <p>矩形表示命题，圆角框表示关系。拖动空白处平移。悬停查看原文，选择节点可追踪前提和结论。</p>
-        {!readOnly && <p>按 C 新建，拖动起点到终点，或依次点选节点后确认。J、I 可多选。按 E 修改关系，L 调整布局，位置只保存在本机。</p>}
-        <p>Tab 或方向键定位，回车选中。按 +、− 或 Ctrl 加滚轮缩放，0 恢复原始大小，F 适应画布，Esc 取消。{!readOnly && 'Ctrl + 回车确认关系。'}</p>
-      </div>}
+      {help && <GraphHelp readOnly={readOnly} moving={moving} onClose={closeHelp}/>}
       {nodes.length ? <GraphCanvas ref={canvas} key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide} visible={!preview}
         selected={selected} editingId={editingId} focusId={focus} moving={moving} snap={snap} disabled={readOnly} directed={!multi}
         onPick={pick} onConnect={connect}/> : <p className="ge-empty">先给原文片段标注命题标签，即可在图中建立关系。</p>}

@@ -24,6 +24,27 @@ export function Tool({icon,label,shortLabel,title=label,children,...props}) {
   </button>;
 }
 
+const helpTopics=[
+  ['连线','C 新建，E 修改。拖动起点到终点，或点选后按 Ctrl / ⌘ + 回车确认。J、I 可多选。Esc 取消。'],
+  ['布局','L 切换布局。拖动节点或用方向键移动，按住 Alt 暂停吸附。位置仅保存在本机。'],
+  ['导航','矩形是命题，圆角框是关系。拖动空白处平移，悬停看原文。用 Tab 或方向键定位，回车追踪关联。'],
+  ['缩放','按 +、− 或 Ctrl 加滚轮缩放。按 0 恢复原始大小，按 F 让全图适应画布。']
+];
+
+export function GraphHelp({readOnly,moving,onClose}){
+  const topics=readOnly?helpTopics.slice(2):helpTopics;
+  const [topic,setTopic]=useState(moving?'布局':topics[0][0]);
+  return <section className="ge-help" aria-label="图上操作说明">
+    <div role="group" aria-label="操作分类">
+      {topics.map(([name])=><Tool key={name} aria-pressed={name===topic} onClick={()=>setTopic(name)}>{name}</Tool>)}
+      <Tool icon="close" label="关闭操作说明" onClick={onClose}/>
+    </div>
+    <div className="ge-help-body" aria-live="polite">
+      {topics.map(([name,body])=><p key={name} aria-hidden={name!==topic}>{body}</p>)}
+    </div>
+  </section>;
+}
+
 export function useGraphFullscreen(ref) {
   const [full,setFull]=useState(false);
   useEffect(()=>{

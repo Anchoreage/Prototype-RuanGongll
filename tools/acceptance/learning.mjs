@@ -261,6 +261,20 @@ await runBrowserCheck(async ({account,pageFor})=>{
     return frames.size;
   });
   assert.equal(samples,1,'静止时画布和提示框应保持稳定');
+  await button(p,'图上操作说明').click();
+  const help=p.getByRole('region',{name:'图上操作说明'});
+  const tops=[];
+  for(const name of ['连线','布局','导航','缩放']){
+    await button(help,name).click();
+    assert.equal(await help.locator('p:visible').count(),1);
+    assert.ok(await help.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'短屏无需在帮助内滚动');
+    tops.push((await p.locator('.graph-editor-scroll').boundingBox()).y);
+  }
+  assert.equal(new Set(tops).size,1);
+  await captureEvidence(help,'图上操作分类');
+  await p.keyboard.press('Escape');
+  await help.waitFor({state:'detached'});
+  assert.ok(await button(p,'图上操作说明').evaluate(el=>el===document.activeElement));
   for(const shortcut of [false,true]){
     const box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
     await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+8,y,{steps:3});await p.mouse.up();

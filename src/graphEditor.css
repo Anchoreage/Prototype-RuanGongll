@@ -123,17 +123,21 @@
 .ge-help {
   flex-shrink:0;
   background:var(--subtle);
-  padding:10px 14px;
+  padding:6px 10px 8px;
   border-top:1px solid var(--border);
   border-bottom:1px solid var(--border);
-  max-height:36%;
-  overflow:auto;
   overflow-wrap:anywhere;
-  font-size:12.5px;
+  font-size:14px;
   line-height:1.55;
   text-align:left;
 }
-.ge-help .ge-button { float:right;margin:-4px -6px 0 8px }
+.ge-help [role=group] { display:flex;flex-wrap:wrap;gap:2px }
+.ge-help .ge-button { padding-inline:6px;font-size:14px }
+.ge-help [data-tool=close] { margin-left:auto }
+/* Size once to the longest topic so switching topics leaves the canvas still. */
+.ge-help-body { display:grid }
+.ge-help-body p { grid-area:1/1;line-height:1.5 }
+.ge-help-body p[aria-hidden=true] { visibility:hidden }
 .ge-help p,.ge-preview p { color:var(--ink);margin:4px 0 0 }
 .ge-empty { margin:auto;padding:24px;text-align:center;color:var(--muted) }
 .ge-canvas {
