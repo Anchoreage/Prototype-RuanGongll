@@ -2,6 +2,7 @@ import React,{useState,useRef} from 'react';
 import Icon from './Icon';
 import {readDocumentText} from './caseDocument.js';
 import {DEFAULT_GUIDE,validateGuide,isPropositionLabel,tagDescription} from './data';
+import {exampleHint,labelPath} from './labelGuidance';
 import {downloadJSON} from './downloadJSON.js';
 export default function Guide({guide,canImport,onActivate,notify}){
  const [candidate,setCandidate]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[fileName,setFileName]=useState('');const fileRef=useRef(null);
@@ -22,10 +23,12 @@ export default function Guide({guide,canImport,onActivate,notify}){
  const auxTags=current.tags.filter(t=>!isPropositionLabel(t.code));
  function renderTagCard(tag){
    const i=current.tags.indexOf(tag);
+   const hint=exampleHint(tag,current);
    return <section data-label-base={tag.code} className={'guide-type type-'+tag.code} key={tag.code}>
      <div className="type-heading"><span>{tag.code}</span><h3>{tag.name}</h3></div>
      {candidate?<textarea aria-label={tag.code+' 定义'} value={tag.description} onChange={e=>setCandidate({...candidate,tags:candidate.tags.map((t,j)=>j===i?{...t,description:e.target.value}:t)})}/>:<p>{tagDescription(tag)}</p>}
      <small>示例：{tag.example||'请结合正文核对规则。'}</small>
+   {hint && <small>{hint}</small>}
    </section>;
  }
  return <>
@@ -42,7 +45,8 @@ export default function Guide({guide,canImport,onActivate,notify}){
    <h2 className="section-label">辅助与非论证文本（{auxTags.length} 类）</h2>
    <div className="guide-grid guide-grid-aux" onChange={()=>setError('')}>{auxTags.map(renderTagCard)}</div>
  </>}
- <p className="rule-note">合同及合同解释使用 SM-C。一般规范子类型为 GM-L、GM-I、GM-U、GM-M、GM-O，按显性表达选择一个子类型。{current.tags.some(t=>t.code==='Non-O')&&'IS、AS、SS、JG、JD 与 Non-O 仅标注文本，不进入论证关系。'}</p>
+ {!!current.subtypes?.length && <p className="rule-note">{current.subtypes.map(t=>labelPath(t.code,current)).join('、')}。根据原文明确表达的内容选择子类。</p>}
+ {auxTags.length>0 && <p className="rule-note">{auxTags.map(t=>t.code).join('、')} 仅标注文本，不进入论证关系。</p>}
  <h2 className="section-label">五种关系</h2><div className="relation-guide" onChange={()=>setError('')}>{current.relations.map((r,i)=><div key={r.code}><span className="relation-symbol">{['J','M'].includes(r.code)?r.code:r.symbol||r.code}</span><strong>{r.name} {r.code}</strong>{candidate?<input aria-label={r.code+' 关系定义'} value={r.description} onChange={e=>setCandidate({...candidate,relations:candidate.relations.map((t,j)=>j===i?{...t,description:e.target.value}:t)})}/>:<p>{r.description}</p>}<code>{r.example||''}</code></div>)}</div>
  {current.sourceText&&<details className="source-text"><summary>查看导入的指南正文</summary><pre>{current.sourceText}</pre></details>}
  </>;

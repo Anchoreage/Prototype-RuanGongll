@@ -1,21 +1,53 @@
 import React from 'react';
 import {isPropositionLabel,tagDescription} from './data';
+import {exampleHint,labelPath} from './labelGuidance';
+import {labelBase} from './annotationRules';
+import {LABEL_KEYS} from './useAnnotationKeys';
+import './guideLearning.css';
+
+function Tag({tag,guide}){
+  const shortcut=LABEL_KEYS.indexOf(tag.code)+1;
+  const example=exampleHint(tag,guide);
+  const subtypes=guide.subtypes?.filter(t=>labelBase(t.code,guide)===tag.code);
+  return <article className="training-tag" data-label-base={tag.code}>
+    <div className="training-tag-heading">
+      <span className={'tag type-'+tag.code}>{tag.code}</span><h4>{tag.name}</h4>
+      {shortcut>0 && <kbd>按 {shortcut}</kbd>}
+    </div>
+    <p>{tagDescription(tag)}</p>
+    {tag.example && <p className="training-example"><span>示例</span>{tag.example}</p>}
+    {example && <p className="example-hint">{example}</p>}
+    {!!subtypes?.length && <details>
+      <summary>{tag.code} 的子类（{subtypes.length}）</summary>
+      {subtypes.map(t=><p key={t.code}><b>{labelPath(t.code,guide)}</b>
+        {t.description && <span>{t.description}</span>}{t.example && <span>示例　{t.example}</span>}</p>)}
+    </details>}
+  </article>;
+}
 
 export default function GuideLearning({guide}){
- return <section className="panel guide-learning" aria-label="第一阶段指南学习">
-  <div className="training-heading"><div><h2>先认识命题，再理解关系</h2></div><span className="training-badge">指南 {guide.version}</span></div>
-  <div className="training-content">
-   <section aria-label="文本切割"><h3>裁判理由怎样切割</h3><p>先按句号、分号分段，再审查逗号内外的子句。性质相同且没有明显支持或反对关系的连续子句可合并，性质不同或存在明显推理关系时分开编号。</p><p>带双引号的内容整体处理。“因此”“理由如下”等过渡语与后面的第一个要素一起切割。非论证成分通常按句号切割，判决依据和态度声明例外。</p></section>
-   <section aria-label="要素类型">{[true,false].map(proposition=>{
-    const tags=guide.tags.filter(t=>isPropositionLabel(t.code)===proposition);
-    return tags.length>0&&<section key={String(proposition)}><h3>{proposition?'四类命题':'六类非命题'}</h3><div className="training-tags">{tags.map(tag=><article key={tag.code} className="training-tag">
-     <div className="training-tag-heading"><span className={'tag type-'+tag.code}>{tag.code}</span><h4>{tag.name}</h4></div>
-     <p>{tagDescription(tag)}</p>{tag.example&&<p className="training-example"><span>示例</span>{tag.example}</p>}
-    </article>)}</div></section>;
-   })}<h3>规范判断子类型</h3><p>{guide.subtypes?.map(s=>s.code+' '+s.name).join('、')}</p></section>
-   <section aria-labelledby="training-relations-heading"><h3 id="training-relations-heading">五种关系</h3><ul className="training-relations">{guide.relations.map(relation=><li key={relation.code}>
-    <span className="training-relation-code">{relation.code}</span><div><strong>{relation.name}</strong><p>{relation.description}</p></div>
-   </li>)}</ul></section>
-  </div>
- </section>;
+  return <section className="guide-learning" aria-label="练习指引">
+    <div>
+      <h3>怎样标注</h3>
+      <p>在原文中拖选文字，按 1–4 或点击对应按钮保存一级标签。需要细分时，在“要素标签”中选好子类，再点“保存要素”。点选已标注的文字可以调整边界。</p>
+      <details><summary>裁判理由怎样切割</summary>
+        <p>先按句号、分号分段，再审查逗号内外的子句。性质相同且没有明显支持或反对关系的连续子句可合并，性质不同或存在明显推理关系时分开编号。</p>
+        <p>带双引号的内容整体处理。“因此”“理由如下”等过渡语与后面的第一个要素一起切割。非论证成分通常按句号切割，判决依据和态度声明例外。</p>
+        <p>拖选会自动带上紧邻且未被占用的句末标点。请将标点和对应文字标在一起。</p>
+      </details>
+    </div>
+    {[true,false].map(proposition=>{
+      const tags=guide.tags.filter(t=>isPropositionLabel(t.code,guide)===proposition);
+      return tags.length>0 && <section key={String(proposition)}>
+        <h3>{proposition?'命题':'非命题'}</h3>
+        {tags.map(tag=><Tag key={tag.code} tag={tag} guide={guide}/>)}
+      </section>;
+    })}
+    <section><h3>关系</h3>
+      <ul className="training-relations">{guide.relations.map(r=><li key={r.code}>
+        <span className="training-relation-code">{r.code}</span>
+        <div><strong>{r.name}</strong>{r.base && ' · 基础关系 '+r.base}<p>{r.description}</p>{r.example && <code>{r.example}</code>}</div>
+      </li>)}</ul>
+    </section>
+  </section>;
 }
