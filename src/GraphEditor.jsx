@@ -148,22 +148,24 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
     </header>
     <div className="ge-edit" hidden={preview}>
       <div className="ge-toolbar" role="group" aria-label="图上关系工具">
-        {!readOnly && <>
-          <Tool icon="select" shortLabel="选择" label="选择图中关系修改" title="选择图中关系修改 (E)" disabled={!rels.length}
-            aria-pressed={!moving && mode!=='create'} onClick={()=>reset('pick')}/>
-          <Tool icon="move" shortLabel="移动" label={moving?'返回连线':'调整布局'} aria-pressed={moving}
-            onClick={toggleLayout}/>
-          <Tool icon="new" shortLabel="连线" label="新建图上关系" title="新建图上关系 (C)"
-            aria-pressed={!moving && mode==='create'} onClick={()=>reset()}/>
-          <i className="ge-divider"/>
+        {readOnly?<span className="ge-quiet">只读</span>:<>
+          {!moving && <>
+            <Tool icon="new" shortLabel="连线" label="新建图上关系" title="新建图上关系 (C)"
+              aria-pressed={mode==='create'} onClick={()=>reset()}/>
+            <select className="ge-type" aria-label="图上关系类型" disabled={mode==='pick'}
+              value={type} onChange={e=>changeType(e.target.value)}>
+              {guide.relations.map(r=><option key={r.code} value={r.code}>{r.code}　{r.name}</option>)}
+            </select>
+            <i className="ge-divider"/>
+            <Tool icon="select" shortLabel="编辑" label="选择图中关系修改" title="选择图中关系修改 (E)" disabled={!rels.length}
+              aria-pressed={mode!=='create'} onClick={()=>reset('pick')}/>
+          </>}
+          <Tool icon="move" shortLabel={moving?'返回':'布局'} label={moving?'返回连线':'调整布局'}
+            title={moving?'返回连线 (L)':'调整布局 (L)'} aria-pressed={moving} onClick={toggleLayout}/>
+          {moving && <Tool icon="align" shortLabel="吸附" label="吸附对齐" aria-pressed={snap} onClick={()=>setSnap(!snap)}/>}
         </>}
-        <Tool icon="reset" shortLabel="重置" label="重置布局" disabled={!nodes.length} onClick={()=>{clearFeedback();canvas.current?.reset();}}/>
-        {!readOnly && <Tool icon="align" shortLabel="吸附" label="吸附对齐" aria-pressed={snap} onClick={()=>setSnap(!snap)}/>}
-        <i className="ge-divider"/>
-        {readOnly ? <span className="ge-quiet">只读</span> : <select className="ge-type" aria-label="图上关系类型"
-          disabled={moving || mode==='pick'} value={type} onChange={e=>changeType(e.target.value)}>
-          {guide.relations.map(r=><option key={r.code} value={r.code}>{r.code}　{r.name}</option>)}
-        </select>}
+        {(readOnly || moving) && <Tool icon="reset" shortLabel="重置" label="重置布局" disabled={!nodes.length}
+          onClick={()=>{clearFeedback();canvas.current?.reset();}}/>}
         <Tool icon="help" label="图上操作说明" aria-expanded={help} onClick={()=>setHelp(!help)}/>
       </div>
       {!readOnly && <div className="ge-selection">

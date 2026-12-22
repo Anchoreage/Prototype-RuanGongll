@@ -68,8 +68,10 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.locator('.case-list code').filter({hasText:'S(p7, p8)'}).waitFor();
   assert.equal(await node('r1').getAttribute('data-node-id'),id);
   assert.equal(await at(),moved);
+  await button(editor,'调整布局').click();
   await button(editor,'重置布局').click();
   assert.equal(await at(),original);
+  await button(editor,'返回连线').click();
   await button(p,'提交独立标注').click();
   await p.getByText(/独立标注已提交/).first().waitFor();
   const t=await pageFor(reviewer,'cases');

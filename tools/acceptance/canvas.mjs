@@ -49,7 +49,8 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   }
   await overview.evaluate(el=>{delete el.getScreenCTM;});
   const labels=await editor.locator('.ge-toolbar .ge-short-label').allTextContents();
-  assert.deepEqual(labels,['选择','移动','连线','重置','吸附']);
+  assert.deepEqual(labels,['连线','编辑','布局']);
+  assert.equal(await button(editor,'重置布局').count(),0);
   // The whole graph now fits at 100% on a wide pane. Zoom in first so
   // panning via the minimap can be verified even when no nodes were clipped.
   await button(editor,'放大').click();
@@ -80,10 +81,11 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.locator('mark[data-number="p4"]').click();
   assert.ok(await p4InView(),'再次从原文选择命题时应定位到节点');
   await surface.press('Escape');
-  await button(editor,'吸附对齐').click();
-  assert.equal(await button(editor,'吸附对齐').getAttribute('aria-pressed'),'false');
   await surface.press('l');
   await button(editor,'返回连线').waitFor();
+  await button(editor,'吸附对齐').click();
+  assert.equal(await button(editor,'吸附对齐').getAttribute('aria-pressed'),'false');
+  await button(editor,'重置布局').waitFor();
   await surface.press('l');
   await button(editor,'指南标准图').click();
   await editor.getByRole('img',{name:'论证图 1'}).waitFor();
@@ -115,6 +117,10 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
         return box?.clientWidth>0 && box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
       });
       assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
+      const tools=editor.getByRole('group',{name:'图上关系工具'});
+      assert.ok(await tools.getByText('连线',{exact:true}).isVisible());
+      assert.ok(await tools.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight<=54),'窄屏工具条应完整显示在一行');
+      if(theme==='classic' && width===320)await captureEvidence(tools,'320宽连线工具');
       assert.equal(await p.getByRole('tabpanel').count(),1);
       assert.ok((await header.boundingBox()).height<110);
       assert.ok((await p.locator('.case-focus .workflow-steps').boundingBox()).height<45);

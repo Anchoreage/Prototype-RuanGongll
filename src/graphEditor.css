@@ -76,14 +76,19 @@
 .ge-toolbar { min-height:44px;gap:10px;padding:6px 14px;flex-wrap:wrap }
 .ge-toolbar .ge-button { padding-inline:10px }
 .ge-toolbar [data-tool="help"] { margin-left:auto;color:var(--muted) }
-.ge-short-label { display:none }
+.ge-short-label { display:inline }
+.ge-edit .ge-toolbar .ge-button { font-size:14px;min-height:34px }
+.ge-edit .ge-toolbar [data-tool=new][aria-pressed=true] {
+  background:var(--accent);color:var(--on-accent);font-weight:650;
+}
+.ge-edit .ge-toolbar [data-tool=new][aria-pressed=true]:hover { filter:brightness(.93) }
 .ge-toolbar select.ge-type {
   min-height:32px;
   height:32px;
   width:auto;
   min-width:90px;
   max-width:145px;
-  max-width:min(145px,42cqw);
+  max-width:min(145px,29cqw);
   padding:3px 9px;
   color:inherit;
   background-color:var(--surface);
@@ -94,10 +99,10 @@
 .ge-selection {
   min-height:39px;
   padding:0 13px 7px;
-  font-size:13px;
+  font-size:14px;
   flex-wrap:wrap;
 }
-.ge-selection .ge-button { font-size:13px }
+.ge-selection .ge-button { font-size:14px }
 .ge-selection .ge-form { margin-left:auto;color:var(--accent);font-weight:600;background:var(--green-soft) }
 .ge-selection [data-tool="close"] { margin-left:auto }
 .ge-selection [data-tool="remove"] { color:var(--red,#92352a) }
@@ -105,7 +110,7 @@
   background:var(--accent);color:var(--on-accent);
 }
 .ge-members { max-width:55%;max-height:54px;overflow:auto;overflow-wrap:anywhere }
-.ge-quiet,.ge-selection span { color:var(--muted);font-size:13px }
+.ge-quiet,.ge-selection span { color:var(--muted);font-size:14px }
 .ge-preview {
   position:absolute;
   background:var(--surface);
@@ -247,15 +252,10 @@
   .graph-editor .ge-heading,.ge-bottom { flex-wrap:wrap }
   .ge-toolbar { gap:4px;padding-inline:8px }
   .ge-toolbar .ge-button { padding-inline:5px }
-  @media (min-width:961px) {
-    .ge-short-label { display:inline }
-  }
 }
-@container graph-space (min-width:550px) {
-  .ge-short-label { display:inline }
-}
-@container graph-space (min-width:350px) {
-  .ge-toolbar [data-tool=new] .ge-short-label { display:inline }
+@container graph-space (max-width:395px) {
+  .ge-toolbar [data-tool=select] .ge-short-label { display:none }
+  .ge-toolbar [data-tool=move][aria-pressed=false] .ge-short-label { display:none }
 }
 @container graph-space (min-width:451px) and (max-width:549.99px) {
   .ge-toolbar {gap:6px;padding-inline:9px}
@@ -279,7 +279,7 @@
 @container graph-space (max-width:335px) {
   .ge-heading { flex-wrap:wrap }
   .ge-toolbar { gap:2px;padding-inline:4px }
-  .ge-toolbar .ge-button { padding-inline:3px;min-width:27px }
+  .ge-toolbar .ge-button { padding-inline:4px;min-width:32px }
   .ge-tabs .ge-button { padding-inline:5px }
   .ge-heading .ge-divider,.ge-toolbar .ge-divider { display:none }
   .ge-bottom { padding-inline:6px;gap:10px }
