@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import { expressionFormatter, numbering } from './annotationRules.js';
 import { buildGraphFigures } from './caseGraph.js';
 import { finalParticipants } from './caseReference.js';
+import {caseResult,purposeNames,outcomeNames,resultLabel} from './casePurpose.js';
 import { deriveArgumentRoles, roleEvidence } from './argumentRoles.js';
 import { downloadBlob, jsonBlob } from './downloadJSON.js';
 
@@ -26,7 +27,7 @@ export function finalRecord(snapshot) {
     ...(snapshot.memberHistory?{memberHistory:snapshot.memberHistory}:{}),
     ...(snapshot.sourceVersion?{sourceVersion:snapshot.sourceVersion}:{}),
     ...(snapshot.sourceOrigin?{sourceOrigin:snapshot.sourceOrigin}:{}),
-    caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,
+    caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,...caseResult(snapshot),
     argumentRoles:deriveArgumentRoles(snapshot.final,snapshot.guide),
     guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,
     ...(snapshot.elementDecision ? {elementDecision:snapshot.elementDecision} : {}),final:snapshot.final};
@@ -55,6 +56,7 @@ export function makeWorkbook(record) {
   // A sparse incidence matrix also represents relations whose endpoints are relations.
   const sheets={
     '案件与裁定':[['字段','内容'],['案件',record.title],['案件编号',record.caseId],['指南',record.guide.version],
+      ['任务用途',purposeNames[record.purpose]],['成果类型',outcomeNames[record.outcome]],['独立提交人数',record.submissionCount],
       ['裁定人',record.final.reviewerName],['裁定时间',record.final.at],['裁定理由',record.final.reason],
       ...(record.elementDecision?[['要素复核人',record.elementDecision.reviewerName],['要素复核时间',record.elementDecision.at],
         ['要素复核轮次',record.elementDecision.round],['要素复核意见',record.elementDecision.reason]]:[]),
@@ -117,7 +119,7 @@ export function downloadCaseFile(snapshot,name,format) {
   switch (format) {
     case 'JSON': file=jsonBlob(record);break;
     case 'XLSX': file=new Blob([makeWorkbook(record)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});break;
-    case 'TXT': file=new Blob([guideText(record.guide)],{type:'text/plain;charset=utf-8'});break;
+    case 'TXT': file=new Blob([resultLabel(record)+'\n',guideText(record.guide)],{type:'text/plain;charset=utf-8'});break;
     default: throw Error('不支持该文件格式。');
   }
   downloadBlob(file,filename);
@@ -131,7 +133,7 @@ export async function downloadCaseBundle(snapshot,name,onProgress=()=>{}) {
   progress(0,'生成案件表格和 JSON');
   const files={'result.json':toJson(record),'案件标注.xlsx':makeWorkbook(record),'指南/规则快照.json':toJson(record.guide)};
   progress(1,'写入标注指南');
-  files['指南/本案标注指南.txt']=strToU8(guideText(record.guide));
+  files['指南/本案标注指南.txt']=strToU8(resultLabel(record)+'\n'+guideText(record.guide));
   if (record.guide.version==='v1.2') {
     const response=await fetch('/guides/法律论证结构标注与图示指南-v1.2.docx');
     if (!response.ok) throw Error('无法读取随包指南，请检查本地服务后重试。');

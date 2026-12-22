@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
 import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
 import { validCaseNodeId, validCaseMetadata, validateCaseReference } from '../src/caseReference.js';
+import {canUnify,caseResult,purposeError} from '../src/casePurpose.js';
 
 export const AGREEMENT_METHOD = '所有标注者两两比较，取完全相同区间的 Dice 系数最小值';
 export const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
@@ -92,6 +93,9 @@ function participants(input,known) {
 export function newCase(input, actor, known, guide=DEFAULT_GUIDE, prefix='') {
   if (!actor.canCreate) fail(403,'需要创建权限');
   const team=participants(input,known);
+  const {purpose=team.annotatorIds.length===1?'solo-pilot':'formal'}=input;
+  const problem=purposeError(purpose,team.annotatorIds.length);
+  if(problem)fail(400,prefix+problem);
   const title=string(input.title,'文书名称',500);
   // Keep raw offsets in the submitted document. Trimming here would shift every anchor.
   string(input.text,'裁判理由',1_000_000);
@@ -106,7 +110,7 @@ export function newCase(input, actor, known, guide=DEFAULT_GUIDE, prefix='') {
   }
   return {
     id:randomUUID(), title, text:input.text, type, metadata:input.metadata||{}, createdAt:now(),
-    creatorId:actor.id, ...team, reviewerId:team.reviewerIds[0]??null,
+    creatorId:actor.id, purpose, ...team, reviewerId:team.reviewerIds[0]??null,
     ...(reference!=null?{reference}:{}),
     formerMemberIds:[],memberHistory:[],memberArchives:[],
     guide:structuredClone(guide), stage:'cut', revision:1, round:1,
@@ -118,12 +122,13 @@ export function newCase(input, actor, known, guide=DEFAULT_GUIDE, prefix='') {
 export const member=(c,id)=>id===c.creatorId || reviewers(c).includes(id) || c.annotatorIds.includes(id);
 export function summary(c) {
   const {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,createdAt}=c;
-  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt,
+  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt,...caseResult(c),
     ...(c.supersededBy?{supersededBy:c.supersededBy}:{}),...(c.sourceVersion?{sourceVersion:c.sourceVersion}:{})};
 }
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
   const {reference,memberArchives=[],sourceReports=[],...visible}=c;
+  Object.assign(visible,caseResult(c));
   visible.sourceReports=user.canCreate && c.creatorId===user.id
     ? sourceReports : sourceReports.filter(r=>r.reporterId===user.id);
   visible.reviewerIds=reviewers(c);
@@ -180,6 +185,11 @@ function updateMembers(c,input,user,known) {
     reviewerIds:input.reviewerIds===undefined && input.reviewerId===undefined ? before.reviewerIds : input.reviewerIds,
     reviewerId:input.reviewerId
   },eligible);
+  if(input.purpose!==undefined && input.purpose!==caseResult(c).purpose)fail(400,'进行中的案件不能变更用途');
+  if(c.purpose && c.purpose!=='formal'){
+    const problem=purposeError(c.purpose,after.annotatorIds.length);
+    if(problem)fail(400,problem);
+  }
   const historical=[...(c.memberHistory||[]).map(h=>h.before),before];
   if(historical.some(h=>h.annotatorIds.some(id=>after.reviewerIds.includes(id)) ||
     h.reviewerIds.some(id=>after.annotatorIds.includes(id)))) fail(400,'本案标注者和裁定者不能互换角色');
@@ -264,9 +274,9 @@ export function apply(c,action,input,user,known) {
     }
     case 'unify': {
       isReviewer(c,user); atStage(c,'unify');
-      if (c.agreement!==null && c.agreement<=0.8) fail(409,'一致性须严格超过 80%，请反馈后重新切割');
+      if (!canUnify(c)) fail(409,'一致性须严格超过 80%，请反馈后重新切割');
       c.unified=ranges(input.spans,c.text,true);
-      c.boundaryDecision={reviewerId:user.id,reviewerName:user.displayName,at:now(),agreement:c.agreement,annotatorIds:[...c.annotatorIds],
+      c.boundaryDecision={purpose:caseResult(c).purpose,reviewerId:user.id,reviewerName:user.displayName,at:now(),agreement:c.agreement,annotatorIds:[...c.annotatorIds],
         method:c.agreement===null?'单版本人工审查':AGREEMENT_METHOD,round:c.round,reason:optionalString(input.reason,'边界裁定理由')};
       c.elements={};c.elementHistory=[];c.elementRound=1;
       c.stage='elements'; break;

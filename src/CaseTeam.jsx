@@ -1,17 +1,20 @@
 import React,{useState} from 'react';
+import {purposeError} from './casePurpose';
 
-export const emptyTeam=()=>({annotatorIds:['',''],reviewerIds:['']});
+export const emptyTeam=()=>({purpose:'formal',annotatorIds:['',''],reviewerIds:['']});
 
 export function authorName(index) {
   if (index<0)return '原标注员';
   return '标注员 '+(index<26?String.fromCharCode(65+index):index+1);
 }
 
-export function assignment({annotatorIds,reviewerIds},prefix='') {
+export function assignment({annotatorIds,reviewerIds,purpose},prefix='') {
+  const problem=purposeError(purpose,annotatorIds.length);
+  if(problem)throw Error(prefix+problem);
   const selected=[...annotatorIds,...reviewerIds];
   if (selected.some(id=>!id)) throw Error(prefix+'请补全参与者，或选择暂不指定裁定者。');
   if (new Set(selected).size!==selected.length) throw Error(prefix+'每个角色须选择不同的参与者。');
-  return reviewerIds.length===1 ? {annotatorIds,reviewerId:reviewerIds[0]} : {annotatorIds,reviewerIds};
+  return {purpose,annotatorIds,...(reviewerIds.length===1?{reviewerId:reviewerIds[0]}:{reviewerIds})};
 }
 
 export default function CaseTeam({users,team,onChange,prefix=''}) {
@@ -23,9 +26,8 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
   const count=annotatorIds.length;
   const later=!reviewerIds.length;
   const update=patch=>onChange({...team,...patch});
-  const changeCount=value=>{
-    const n=value==='two'?2:value==='one'?1:Number(value);
-    update({annotatorIds:Array.from({length:n},(_,i)=>annotatorIds[i]||'')});
+  const changeCount=(n,purpose=team.purpose)=>{
+    update({purpose,annotatorIds:Array.from({length:n},(_,i)=>annotatorIds[i]||'')});
   };
   function person(key,i,label) {
     const ids=team[key];
@@ -46,10 +48,22 @@ export default function CaseTeam({users,team,onChange,prefix=''}) {
     </label>;
   }
   return <>
-    <label>标注模式<select aria-label={prefix+'标注模式'} value={count===2?'two':count===1?'one':String(count)} onChange={e=>changeCount(e.target.value)}>
-      <option value="two">双人独立标注</option><option value="one">单人试标</option>
-      {users.slice(2).map((u,i)=><option key={u.id} value={i+3}>{i+3} 人独立标注</option>)}
-    </select></label>
+    <div className="case-columns">
+      <label>标注模式<select aria-label={prefix+'标注模式'} value={team.purpose==='solo-pilot'?'one':team.purpose} onChange={e=>{
+        const value=e.target.value;
+        changeCount(value==='one'?1:Math.max(2,count),value==='one'?'solo-pilot':value);
+      }}>
+        <option value="formal">正式标注</option><option value="team-pilot">团队试标</option><option value="one">单人试标</option>
+      </select></label>
+      {count>1 && <label>独立标注人数<select aria-label={prefix+'独立标注人数'} value={count} onChange={e=>changeCount(Number(e.target.value))}>
+        <option value={2}>2 人</option>
+        {users.slice(2).map((u,i)=><option key={u.id} value={i+3}>{i+3} 人</option>)}
+      </select></label>}
+    </div>
+    <p className="case-hint">{team.purpose==='team-pilot'
+      ?'至少两人独立标注同一文书。交齐后比对分歧，记录校准意见，用于修订指南。试标单独统计。'
+      :team.purpose==='formal'?'至少两人独立标注。切割一致性须超过 80%，定稿时须有两份以上独立提交才能计入正式成果。'
+      :'单人提交后由裁定者人工审查。无同伴比较样本，试标单独统计。'}</p>
     <label>筛选可选账号（{matches.length} 人）
       <input type="search" aria-label={prefix+'筛选可选账号'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或用户名，保留已选人员"/>
     </label>

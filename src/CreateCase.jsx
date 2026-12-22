@@ -2,6 +2,7 @@ import {useUnsavedChanges} from './SharedUI';
 import {makeId} from './makeId.js';
 import React,{useState} from 'react';
 import CaseTeam,{assignment,emptyTeam} from './CaseTeam';
+import {purposeNames} from './casePurpose';
 import {GuideSelector} from './GuideLibrary';
 import {COURSE_CASE} from './courseCase';
 import {metadataFields,readCaseDocument,readDocumentBatch,reviewedBatch} from './caseDocument';
@@ -19,6 +20,7 @@ function Confirmation({docs,users,groups,guideVersion}){
     {groups.map(([key,team])=><div key={key} className="case-subpanel">
       <h3>{key||'全部文书'}</h3>
       <dl className="case-meta">
+        <dt>任务用途</dt><dd>{purposeNames[team.purpose]}</dd>
         <dt>标注员</dt><dd>{team.annotatorIds.map(id=>names.get(id)).join('、')}</dd>
         <dt>裁定者</dt><dd>{team.reviewerIds.map(id=>names.get(id)).join('、')||'暂不指定，稍后分配'}</dd>
       </dl>

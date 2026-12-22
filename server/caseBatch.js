@@ -10,10 +10,10 @@ export const caseBatchSchema = `
 `;
 
 function teamsByType(input,types) {
-  const {assignments,annotatorIds,reviewerId,reviewerIds}=input;
+  const {assignments,annotatorIds,reviewerId,reviewerIds,purpose}=input;
   if (assignments===undefined) return new Map([...types].map(type=>[type,input]));
   if (!Array.isArray(assignments) || assignments.length!==types.size) fail(400,'每种案例类型必须且只能分派一次');
-  if ([annotatorIds,reviewerId,reviewerIds].some(v=>v!==undefined)) fail(400,'按类型分派时请勿同时指定整批人员');
+  if ([annotatorIds,reviewerId,reviewerIds,purpose].some(v=>v!==undefined)) fail(400,'按类型分派时请勿同时指定整批人员或用途');
   const groups=new Map();
   for (const group of assignments) {
     const type=string(group?.type,'分派的案例类型',80);
@@ -31,8 +31,8 @@ export function createCaseBatch(db,actor,input,guide) {
   if (!Array.isArray(documents) || documents.length===0) fail(400,'请选择至少一份文书');
   // Retain the previous digest for clients retrying a legacy one-reviewer batch.
   const payload=[documents,annotatorIds,reviewerId];
-  const {assignments,reviewerIds,guideVersion}=input;
-  if ([assignments,reviewerIds,guideVersion].some(v=>v!==undefined)) payload.push({assignments,reviewerIds,guideVersion});
+  const {assignments,reviewerIds,guideVersion,purpose}=input;
+  if ([assignments,reviewerIds,guideVersion,purpose].some(v=>v!==undefined)) payload.push({assignments,reviewerIds,guideVersion,purpose});
   const digest=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
   const old=db.prepare('SELECT digest,case_ids FROM case_batches WHERE creator=? AND request_id=?').get(actor.id,requestId);
   if (old) {
@@ -45,8 +45,8 @@ export function createCaseBatch(db,actor,input,guide) {
   const insert=db.prepare('INSERT INTO cases(id,data) VALUES(?,?)');
   const ids=[];
   for (const [i,document] of documents.entries()) {
-    const {annotatorIds,reviewerId,reviewerIds}=groups.get(types[i]);
-    const c=newCase({...document,annotatorIds,reviewerId,reviewerIds},actor,people,guide,'第 '+(i+1)+' 份文书：');
+    const {annotatorIds,reviewerId,reviewerIds,purpose}=groups.get(types[i]);
+    const c=newCase({...document,annotatorIds,reviewerId,reviewerIds,purpose},actor,people,guide,'第 '+(i+1)+' 份文书：');
     insert.run(c.id,JSON.stringify(c));ids.push(c.id);
   }
   db.prepare('INSERT INTO case_batches VALUES(?,?,?,?)').run(actor.id,requestId,digest,JSON.stringify(ids));

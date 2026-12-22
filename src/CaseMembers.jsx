@@ -3,6 +3,7 @@ import {caseRequest,STAGES} from './CaseApi';
 import {VersionView} from './CaseAnnotation';
 import {MarkedText} from './MarkedText';
 import {authorName} from './CaseTeam';
+import {purposeError} from './casePurpose';
 
 function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
   const [users,setUsers]=useState(null),[error,setError]=useState('');
@@ -42,6 +43,7 @@ function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
   const names=new Map(roster.map(u=>[u.id,(u.username?(u.displayName||u.username)+'（'+u.username+'）':slots.get(u.id))+(u.disabled?' · 已停用':'')]));
   const selections=roster.filter(u=>names.get(u.id).toLowerCase().includes(search.trim().toLowerCase()));
   const reopen=!!(item.boundaryDecision && added.length);
+  const problem=item.purpose!=='formal' && purposeError(item.purpose,authors.length);
   function options(title,ids,setIds,others,pastOthers) {
     return <fieldset className="teaching-picks">
       <legend>{title}（{ids.length}）</legend>
@@ -55,7 +57,9 @@ function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
     </fieldset>;
   }
   return <fieldset className="teaching-editor" disabled={busy}>
-    <p>每案至少保留一名标注员。曾承担另一角色的账号不能换组。可暂缓分配裁定者，补派后即可继续审查。</p>
+    <p>曾承担另一角色的账号不能换组。可暂缓分配裁定者，补派后即可继续审查。</p>
+    {problem && <p className="case-warning">{problem}</p>}
+    {item.purpose==='formal' && authors.length===1 && <p className="case-warning">仅剩一人时仍可人工审查，定稿归入单稿审查，不计入正式成果。</p>}
     {inactive.length>0 && <p className="case-warning">已停用的成员无法继续作业。可取消勾选并安排替补，或保留原分派等待账号恢复。</p>}
     <label>筛选参与人<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="姓名或用户名"/></label>
     <div className="case-columns">
@@ -71,7 +75,7 @@ function TeamEditor({item,token,act,busy,draftRef,onDirty,onExpired}) {
     </>}
     <label>人员变更原因<textarea aria-label="人员变更原因" rows={2} value={reason} maxLength={5000} onChange={e=>setReason(e.target.value)}/></label>
     <div className="case-actions">
-      <button className="button primary" type="button" disabled={!changed||!authors.length||!reason.trim()||(reopen&&!confirm)}
+      <button className="button primary" type="button" disabled={!changed||!!problem||!authors.length||!reason.trim()||(reopen&&!confirm)}
         onClick={()=>act('members',{annotatorIds:authors,reviewerIds:reviewers,reason:reason.trim(),confirmReopen:confirm})}>保存人员变更</button>
     </div>
   </fieldset>;

@@ -1,5 +1,6 @@
 import {guideSnapshot} from './guideSchema.js';
 import {validateRelations} from './annotationRules.js';
+import {caseResult,purposeError} from './casePurpose.js';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value,max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
@@ -63,6 +64,15 @@ function checkMembers(record,authors) {
   const cuts=boundary.annotatorIds??[...authors];
   if (!idList(cuts) || cuts.some(id=>!historicAuthors.has(id)) || [...authors].some(id=>!cuts.includes(id)) ||
       (cuts.length===1)!==(boundary.agreement===null)) return '历史提交人数与边界裁定记录不一致。';
+  const {purpose,outcome,submissionCount}=caseResult({purpose:record.purpose,boundaryDecision:boundary,memberHistory,final:record.final});
+  if(purposeError(purpose,team.annotatorIds.length) ||
+      (boundary.purpose!==undefined && boundary.purpose!==purpose) ||
+      (record.purpose!==undefined && record.purpose!==purpose) ||
+      (record.outcome!==undefined && record.outcome!==outcome) ||
+      (record.submissionCount!==undefined && record.submissionCount!==submissionCount) ||
+      (purpose==='team-pilot' && (submissionCount<2 || cuts.length<2)))return '历史标注用途、成果类型与提交凭据不一致。';
+  if(boundary.agreement!==null && boundary.agreement<=0.8 && boundary.purpose!=='team-pilot')
+    return '正式标注的历史切割一致性须严格超过 80%。';
   return null;
 }
 
@@ -71,7 +81,7 @@ function reviewHistory(record) {
   if (!object(boundary) || !positive(boundary.round) || !text(boundary.method,500) ||
       !timestamp(boundary.at) || !text(boundary.reviewerId,100) || !text(boundary.reviewerName,100) ||
       typeof boundary.reason !== 'string' || boundary.reason.length > 5000 ||
-      !(boundary.agreement === null || (Number.isFinite(boundary.agreement) && boundary.agreement > 0.8 && boundary.agreement <= 1))) {
+      !(boundary.agreement === null || (Number.isFinite(boundary.agreement) && boundary.agreement >= 0 && boundary.agreement <= 1))) {
     return '历史边界裁定记录缺失或无效。';
   }
   if (!object(final) || !text(final.reason,5000) || !timestamp(final.at) || !positive(final.version) ||
@@ -80,7 +90,7 @@ function reviewHistory(record) {
   }
   const versions = final.submittedVersions;
   if (!Array.isArray(versions) || versions.length === 0 ||
-      versions.some(v => !object(v) || !text(v.userId,100) || v.userId === final.reviewerId ||
+      versions.some(v => !object(v) || !validId(v.userId) || v.userId === final.reviewerId ||
         !positive(v.version) || v.version >= final.version || !timestamp(v.at))) return '历史定稿的提交版本引用无效。';
   const authors = new Set(versions.map(v => v.userId));
   if (authors.size !== versions.length) return '历史提交标注者重复。';
