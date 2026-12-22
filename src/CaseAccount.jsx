@@ -8,6 +8,8 @@ import './splitLogin.css';
 
 const SESSION = 'case-account-session';
 const DEMO = {username:'admin',password:'123456'};
+const SLIDE_IN_MS=720;
+const SLIDE_OUT_MS=500;
 
 export function accountIdentity(user){
   return user.demo?'演示账号':identitiesFor(user).map(id=>identityNames[id]).join(' · ');
@@ -35,6 +37,8 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   const username=useRef(null);
   const password=useRef(null);
   const submitButton=useRef(null);
+  const panel=useRef(null);
+  const slide=useRef(null);
   const surface=useRef(null);
   const pane=useRef(null);
   const [reveal,setReveal]=useState(false);
@@ -49,30 +53,43 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     focus.current.focus({preventScroll:true});
   },[registered,prefill]);
   useLayoutEffect(()=>{
+    if(fromHero || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    // Move the form and its background together. Keep the modal itself fixed
+    // in split view so focusing a field cannot move the left-hand canvas.
+    const target=split?panel.current:pane.current.closest('dialog');
+    const from=split?'100%':innerWidth-target.getBoundingClientRect().left+'px';
+    const motion=target.animate([{transform:`translateX(${from})`},{transform:'translateX(0)'}],{
+      duration:SLIDE_IN_MS,easing:'cubic-bezier(.35,0,.25,1)',fill:'both'
+    });
+    slide.current=motion;
+    return ()=>{motion.cancel();slide.current=null;};
+  },[fromHero,split]);
+  useLayoutEffect(()=>{
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){
       if(closing)onClose(registering.current);
       return;
     }
-    const origin=fromHero && trigger.current?.getBoundingClientRect();
+    if(!fromHero){
+      if(!closing)return;
+      const motion=slide.current;
+      if(!motion?.currentTime){onClose(registering.current);return;}
+      // Reverse at the current position, including an Esc during entry.
+      motion.onfinish=()=>onClose(registering.current);
+      motion.playbackRate=-SLIDE_IN_MS/SLIDE_OUT_MS;
+      motion.play();
+      return;
+    }
+    const origin=trigger.current.getBoundingClientRect();
     const easing='cubic-bezier(.22,1,.32,1)';
     if(!split){
       if(closing){onClose(registering.current);return;}
       const dialog=pane.current.closest('dialog');
       const box=dialog.getBoundingClientRect();
-      const dx=origin?origin.x+origin.width/2-box.x-box.width/2:innerWidth-box.left;
-      const dy=origin?origin.y+origin.height/2-box.y-box.height/2:0;
-      const scale=origin?`scale(${origin.width/box.width},${origin.height/box.height})`:'';
+      const dx=origin.x+origin.width/2-box.x-box.width/2;
+      const dy=origin.y+origin.height/2-box.y-box.height/2;
+      const scale=`scale(${origin.width/box.width},${origin.height/box.height})`;
       const animation=dialog.animate([{transform:`translate(${dx}px,${dy}px) ${scale}`,opacity:0},{}],{duration:380,easing});
       return ()=>animation.cancel();
-    }
-    if(!origin){
-      const start={transform:'translateX(calc(100% + var(--login-gap)))'};
-      const motions=[surface.current,pane.current].map(el=>el.animate(closing?[{},start]:[start,{}],{
-        duration:closing?320:460,fill:closing?'both':'backwards',
-        easing:closing?'cubic-bezier(.52,0,.22,1)':easing
-      }));
-      if(closing)motions[0].onfinish=()=>onClose(registering.current);
-      return ()=>motions.forEach(motion=>motion.cancel());
     }
     // Keep the fields stationary and clip the bars to the moving panel.
     const fill=surface.current;
@@ -134,6 +151,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   function dismiss(){
     if(closing || departing)return;
     authRequest.current?.abort();
+    if(!fromHero){onClosing();return;}
     if(!split){onClose(registering.current);return;}
     // Esc may interrupt the opening transition. Collapse from the visible shape.
     for(const el of [surface.current,pane.current]){
@@ -144,39 +162,41 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   const demo=status?.demo && !registered;
   return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} data-origin={fromHero?'hero':'right'} title={title} showHeading={!split} tools={<ThemeToggle/>}
     onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
-    {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
-    <div className="login-pane" ref={pane} inert={departing}>
-      {split && <LoginLines ceiling/>}
-      <section className="case-auth" aria-busy={busy}>
-        {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
-        {split && <div className="login-heading">
-          <h2>{registered || teaching?title:'欢迎回来'}</h2>
-          {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
-            <Icon name="projector" size={16}/>登录演示账号
-          </button>}
-        </div>}
-        {status?.initialized===false && <p>还没有账号，请先注册。</p>}
-        <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
-          <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
-          <div className="login-password">
-            <label>密码<input ref={password} type={split && reveal?'text':'password'} name="password" aria-label="密码" maxLength={256} placeholder="请输入密码" autoComplete="current-password" required /></label>
-            {split && <button className="password-eye" type="button" aria-label={reveal?'隐藏密码':'显示密码'} onClick={()=>setReveal(!reveal)}>
-              <Icon name={reveal?'eyeOff':'eye'} size={19}/>
+    <div className="login-panel" ref={panel}>
+      {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
+      <div className="login-pane" ref={pane} inert={departing}>
+        {split && <LoginLines ceiling/>}
+        <section className="case-auth" aria-busy={busy}>
+          {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
+          {split && <div className="login-heading">
+            <h2>{registered || teaching?title:'欢迎回来'}</h2>
+            {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
+              <Icon name="projector" size={16}/>登录演示账号
             </button>}
-          </div>
-          {error && <p className="case-error" role="alert">{error}</p>}
-          <div className="case-actions">
-            <button ref={submitButton} className="button primary" disabled={busy}>登录</button>
-            <button className="button" type="button" disabled={busy} onClick={()=>{registering.current=true;dismiss();}}>注册新账号</button>
-            {split && <button type="button" className="button" onClick={dismiss}>取消登录</button>}
-          </div>
-        </form>
-        {demo && !split && <aside className="account-demo" aria-label="课堂演示">
-          <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
-          <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
-        </aside>}
-      </section>
-      {split && <LoginLines/>}
+          </div>}
+          {status?.initialized===false && <p>还没有账号，请先注册。</p>}
+          <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
+            <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
+            <div className="login-password">
+              <label>密码<input ref={password} type={split && reveal?'text':'password'} name="password" aria-label="密码" maxLength={256} placeholder="请输入密码" autoComplete="current-password" required /></label>
+              {split && <button className="password-eye" type="button" aria-label={reveal?'隐藏密码':'显示密码'} onClick={()=>setReveal(!reveal)}>
+                <Icon name={reveal?'eyeOff':'eye'} size={19}/>
+              </button>}
+            </div>
+            {error && <p className="case-error" role="alert">{error}</p>}
+            <div className="case-actions">
+              <button ref={submitButton} className="button primary" disabled={busy}>登录</button>
+              <button className="button" type="button" disabled={busy} onClick={()=>{registering.current=true;dismiss();}}>注册新账号</button>
+              {split && <button type="button" className="button" onClick={dismiss}>取消登录</button>}
+            </div>
+          </form>
+          {demo && !split && <aside className="account-demo" aria-label="课堂演示">
+            <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
+            <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
+          </aside>}
+        </section>
+        {split && <LoginLines/>}
+      </div>
     </div>
   </Dialog>;
 }

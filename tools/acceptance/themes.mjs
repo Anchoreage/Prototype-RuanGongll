@@ -306,9 +306,9 @@ async function checkSplitLogin(pageFor){
   const main=p.locator('.studio-body>main'),stage=p.locator('.lt-stage-panel');
   const actions=p.locator('.lt-hero-actions');
   const open=async origin=>{
-    // Capture the actual starting rectangle before the first animated frame.
+    // Focus scrolling can displace the dialog after an otherwise correct first frame.
     const start=await p.evaluateHandle(()=>{
-      const sample={};
+      const sample={frames:[]};
       const observer=new MutationObserver(()=>{
         const surface=document.querySelector('dialog[open] .login-surface');
         if(!surface)return;
@@ -317,22 +317,41 @@ async function checkSplitLogin(pageFor){
         const trigger=document.querySelector('.entry-login').getBoundingClientRect();
         Object.assign(sample,{x:rect.left,width:rect.width,buttonX:trigger.left,buttonWidth:trigger.width,
           viewport:innerWidth,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+        const dialog=surface.closest('dialog');
+        if(dialog.dataset.origin!=='right' || sample.reduced)return;
+        const pane=dialog.querySelector('.login-pane');
+        const began=performance.now();
+        const record=()=>{
+          if(!surface.isConnected)return;
+          sample.frames.push({elapsed:performance.now()-began,x:surface.getBoundingClientRect().left,
+            form:pane.getBoundingClientRect().left,scroll:dialog.scrollLeft});
+          requestAnimationFrame(record);
+        };
+        record();
       });
       observer.observe(document.body,{childList:true,subtree:true});
       return sample;
     });
     const d=await openLogin(p,origin);
+    if(origin==='right')await p.keyboard.press('Tab');
+    await d.evaluate(async el=>{
+      await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished));
+    });
     const initial=await start.jsonValue();
     await start.dispose();
     if(!initial.reduced){
       if(origin==='hero')assert.ok(Math.abs(initial.x-initial.buttonX)<1 && Math.abs(initial.width-initial.buttonWidth)<1,
         '首屏登录应从登录按钮展开');
-      else assert.ok(initial.x>=initial.viewport-1,'其他登录入口应从视口右侧展开');
+      else{
+        const {frames,viewport}=initial;
+        const edge=viewport>800?viewport*.55:0;
+        assert.ok(initial.x>=viewport-1,'其他登录入口应从视口右侧展开');
+        assert.ok(frames.every(f=>f.scroll===0 && f.x>=edge-1 && f.form>=edge-1),
+          '聚焦及切换输入框时，底板和表单全程不得越过目标左边界');
+        const halfway=frames.find(f=>f.x<=(edge+viewport)/2);
+        assert.ok(halfway?.elapsed>=220,'滑入前半段应平缓加速');
+      }
     }
-    await d.locator('.login-surface').waitFor();
-    await d.evaluate(async el=>{
-      await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished));
-    });
     assert.ok(await d.evaluate(el=>{
       const surface=el.querySelector('.login-surface');
       const r=surface.getBoundingClientRect();

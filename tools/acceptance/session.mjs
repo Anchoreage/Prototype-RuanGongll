@@ -98,7 +98,7 @@ export async function login(p,username,password){
 async function waitForLoginMotion(dialog){
   // Modern login animates the pane, other themes move the entire dialog.
   await dialog.evaluate(async el=>{
-    const motions=[...el.getAnimations(),...el.querySelector('.login-pane').getAnimations()];
+    const motions=[...el.getAnimations(),...el.querySelector('.login-panel').getAnimations(),...el.querySelector('.login-pane').getAnimations()];
     await Promise.all(motions.map(motion=>motion.finished));
   });
 }
