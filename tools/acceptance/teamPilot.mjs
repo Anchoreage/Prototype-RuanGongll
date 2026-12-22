@@ -84,6 +84,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(next.reference,undefined);
   await p.waitForURL('**/#cases/'+next.id);
   assert.equal((await read(owner)).guide.version,item.guide.version);
+  await button(p,'返回案件列表').click();
   await button(p,'研究成果').click();
   await button(p,'正式成果 · 0').waitFor();
   await button(p,'团队试标 · 1').click();
