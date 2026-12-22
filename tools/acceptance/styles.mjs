@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,closeLogin,field,openLogin,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,closeLogin,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 
@@ -27,7 +27,8 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await guest.close();
 
   const owner=await account('李思远'),teacher=await account('陈老师'),student=await account('林若文');
-  await api('/users/'+teacher.id,owner,{canCreate:true},'PATCH');
+  await promoteLead(api,owner);
+  await promoteTeacher(api,owner,teacher);
 
   // Seed the same kinds of queues as the overview, with a real saved graph,
   // pending reviews, and assignments visible to two different students.
@@ -82,8 +83,11 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await dashboard.waitFor();
   await rendered(p);
   const cards=p.locator('.overview-numbers strong');
+  assert.deepEqual(await cards.allTextContents(),['2','1','0','2']);
+  await field(p,'切换身份').selectOption('lead');
+  await button(p,'创建案件').waitFor();
   const amounts=await cards.allTextContents();
-  assert.deepEqual(amounts,['7','2','1','0']);
+  assert.deepEqual(amounts,['5','2','6','0']);
   assert.equal(await p.locator('.dashboard .button.primary').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(36, 84, 71)');
   await p.evaluate(()=>localStorage.setItem('argument-appearance-v1','future'));
   await p.reload();
@@ -142,13 +146,14 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   const understood=p.getByRole('checkbox',{name:/我已阅读并理解当前指南/});
   await understood.check();
   assert.ok(await understood.isChecked());
-  assert.equal(await button(p,'人员与权限').count(),0);
+  assert.equal(await button(p,'用户与身份管理').count(),0);
 
   // Verify review and teaching state in separate sessions.
   const t=await classicPage(teacher,'teaching/manage');
   await button(t,'任务分派与进度').waitFor();
   await rendered(t);
-  await button(t,'裁定中心').click();
+  await field(t,'切换身份').selectOption('researcher');
+  await button(t,'我的案件').click();
   await t.locator('[data-open-case="'+review.id+'"]').click();
   await button(t,'采用版本 A').click();
   await field(t,'裁定理由').fill('核对原文和论证图。');
@@ -160,7 +165,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   const original=field(s,'裁判理由原文');
   await original.waitFor();
   await rendered(s);
-  assert.equal(await button(s,'人员与权限').count(),0);
+  assert.equal(await button(s,'用户与身份管理').count(),0);
   await original.evaluate((el,end)=>{el.focus();el.setSelectionRange(0,end);},spans[0].end);
   await button(s,'加入所选片段').click();
   assert.equal(await s.locator('.marked-mirror mark').textContent(),example.text.slice(0,spans[0].end));

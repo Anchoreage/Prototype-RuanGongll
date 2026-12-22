@@ -1,3 +1,4 @@
+import {promoteLead} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
@@ -7,6 +8,7 @@ import {captureEvidence,runBrowserCheck,button,checkRelationDraft} from './sessi
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const reviewer=await account('图核验裁定者'), a=await account('图核验甲'), b=await account('图核验乙');
+  await promoteLead(api,reviewer);
   let c=(await api('/cases',reviewer,{title:example.title,text:example.text,metadata:example.metadata,
     type:'普通裁判文书',annotatorIds:[a.id,b.id],reviewerId:reviewer.id})).case;
   const path='/cases/'+c.id,spans=example.props.map(({start,end})=>({start,end}));

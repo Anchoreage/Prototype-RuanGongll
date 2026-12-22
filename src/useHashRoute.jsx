@@ -7,7 +7,7 @@ const routeFromLocation=titles=>{
   if(!Object.hasOwn(titles,page) || extra!==undefined)return 'overview';
   if(!id)return page;
   if(page==='overview' && (id==='lecture'||id==='course'))return hash;
-  if((page==='cases'||page==='teaching') && /^[\w-]+$/.test(id))return hash;
+  if((page==='cases'||page==='teaching'||page==='publications') && /^[\w-]+$/.test(id))return hash;
   return page;
 };
 
@@ -17,7 +17,8 @@ export function useHashRoute(titles,guard,closeDialog){
   const [entry,setEntry]=useState(()=>({
     route:routeFromLocation(titles),
     position:history.state?.position ?? 0,
-    from:history.state?.from
+    from:history.state?.from,
+    scope:history.state?.scope
   }));
   const current=useRef(entry);
   function apply(next){
@@ -40,7 +41,7 @@ export function useHashRoute(titles,guard,closeDialog){
         return;
       }
       if(reverting)return;
-      if(route!==prev.route && !canLeave(guard)){
+      if((route!==prev.route || next.scope!==prev.scope) && !canLeave(guard)){
         reverting=true;
         history.go(prev.position-next.position);
         return;
@@ -54,14 +55,14 @@ export function useHashRoute(titles,guard,closeDialog){
       window.removeEventListener('hashchange',sync);
     };
   },[titles,guard,closeDialog]);
-  function go(route,{replace=false,confirmed=false,from}={}){
+  function go(route,{replace=false,confirmed=false,from,scope}={}){
     const prev=current.current;
-    if(route===prev.route){
+    if(route===prev.route && scope===prev.scope){
       if(replace && location.hash!=='#'+route)history.replaceState(prev,'','#'+route);
       closeDialog(null);return;
     }
     if(!confirmed && !canLeave(guard))return;
-    const next={route,position:prev.position+(replace?0:1),from};
+    const next={route,position:prev.position+(replace?0:1),from,scope};
     if(replace)history.replaceState(next,'','#'+route);
     else history.pushState(next,'','#'+route);
     apply(next);

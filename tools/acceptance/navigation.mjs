@@ -1,28 +1,32 @@
+import {promoteLead} from './session.mjs';
 import assert from 'node:assert/strict';
 import {button,field,runBrowserCheck} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor,base})=>{
   const owner=await account('路由测试员'),reviewer=await account('路由复核员');
+  await promoteLead(api,owner);
   const {case:item}=await api('/cases',owner,{
     title:'路由恢复示例',text:'双方已签字。',type:'普通裁判文书',
     annotatorIds:[owner.id],reviewerId:reviewer.id
   });
   const p=await pageFor(owner,'overview');
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
+  await field(p,'切换身份').selectOption('lead');
+  await button(p,'创建案件').waitFor();
   const requests=[];
   p.on('request',r=>{
     const path=new URL(r.url()).pathname;
     if(['/api/cases','/api/users','/api/standards'].includes(path))requests.push(path);
   });
   const search=field(p,'搜索案件名称');
-  await button(p,'案件管理').click();
+  await button(p,'我的案件').click();
   await search.fill('路由');
   await p.getByRole('columnheader',{name:/创建日期/}).getByRole('button').click();
   await button(p,'我的待办').click();
   await p.getByRole('heading',{name:'我的待办'}).waitFor();
   assert.equal(await search.inputValue(),'');
-  await button(p,'裁定中心').click();
-  await p.getByRole('heading',{name:'裁定中心'}).waitFor();
+  await button(p,'案件管理').click();
+  await p.getByRole('heading',{name:'案件管理'}).waitFor();
   await button(p,'工作概览').click();
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await p.evaluate(()=>{location.hash='cases';});
@@ -67,23 +71,18 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   assert.equal(new URL(p.url()).hash,'#cases');
   await button(p,'工作概览').click();
   await p.locator('.overview-numbers').getByText('已定稿').click();
-  const stage=field(p,'按阶段筛选');
-  assert.equal(await stage.inputValue(),'final');
-  await stage.selectOption('');
-  assert.equal(new URL(p.url()).hash,'#cases');
+  await p.getByRole('heading',{name:'研究成果'}).waitFor();
+  assert.equal(new URL(p.url()).hash,'#cases/final');
+  assert.equal(await field(p,'按阶段筛选').count(),0);
   await button(p,'工作概览').click();
-  await p.locator('.overview-numbers').getByText('已定稿').click();
-  assert.equal(await stage.inputValue(),'final');
   await button(p,'创建案件').click();
   await button(p,'使用课程真实案例').click();
   p.once('dialog',d=>d.accept());
   await button(p,'案件管理').click();
   await search.waitFor();
   assert.equal(await button(p,'使用课程真实案例').count(),0);
-  await button(p,'工作概览').click();
-  await p.locator('.overview-numbers').getByText('已定稿').click();
-  assert.equal(await stage.inputValue(),'final');
-  assert.equal(new URL(p.url()).hash,'#cases/final');
+  const stage=field(p,'按阶段筛选');
+  await stage.selectOption('final');
   await search.fill('仅筛选历史定稿');
   await button(p,'批量导入与分派').click();
   const titles=['新增甲案','新增乙案'];
@@ -97,7 +96,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   await button(p,'下一步，核对分派').click();
   await button(p,'分派全部 2 份文书').click();
   await p.getByText('已分派 2 份文书。').waitFor();
-  assert.equal(new URL(p.url()).hash,'#cases');
+  assert.equal(new URL(p.url()).hash,'#manage');
   assert.equal(await stage.inputValue(),'');
   assert.equal(await search.inputValue(),'');
   for(const title of titles)await p.getByRole('row').filter({hasText:title}).locator('[data-open-case]').waitFor();
@@ -108,13 +107,15 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   assert.equal(new URL(shared.url()).hash,'#cases');
   const assigned=await pageFor(reviewer,'overview');
   const nav=assigned.getByRole('navigation',{name:'主导航'});
-  await button(nav,'案件管理').waitFor();
-  await button(nav,'裁定中心').waitFor();
+  await field(assigned,'切换身份').selectOption('researcher');
+  await button(nav,'我的案件').click();
+  await button(assigned,'我裁定的').click();
+  assert.equal(await button(nav,'案件管理').count(),0);
   assert.equal(await button(nav,'人员与权限').count(),0);
   await assigned.close();
   await account('新注册同学');
   await p.clock.setFixedTime(new Date(Date.now()+31_000));
-  await button(p,'人员与权限').click();
+  await field(p,'切换身份').selectOption('admin');
   await p.getByRole('row').filter({hasText:'新注册同学'}).waitFor();
-  console.log('PASS  跨页缓存、筛选排序隔离、详情直达与未保存保护，从已定稿批量建案后返回全部案件并显示新案');
+  console.log('PASS  跨页缓存、筛选排序隔离、详情直达与未保存保护，从管理页筛选定稿批量建案后返回全部案件并显示新案');
 });

@@ -1,3 +1,4 @@
+import {promoteLead} from './session.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
@@ -115,6 +116,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await p.close();
 
   const reviewer=await account('演示裁定者'),writer=await account('演示标注员');
+  await promoteLead(api,reviewer);
   let item=(await api('/cases',reviewer,{title:example.title,type:'普通裁判文书',text:example.text,
     annotatorIds:[writer.id],reviewerId:reviewer.id})).case;
   const path='/cases/'+item.id;

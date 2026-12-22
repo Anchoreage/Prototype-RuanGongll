@@ -1,9 +1,11 @@
+import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {button,field,runBrowserCheck,captureEvidence} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('复核教师'),a=await account('练习甲'),b=await account('练习乙');
+  await promoteLead(api,t);await promoteTeacher(api,t);
   const text='双方已签字。合同有效。';
   const spans=[{start:0,end:6},{start:6,end:text.length}];
   const base={title:'并发保存复验',text,type:'普通裁判文书'};
@@ -148,7 +150,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   for (const p of [x,y]){
     if(p===y)p.once('dialog',d=>d.accept());
     await button(p,'返回案件列表').click();
-    await button(p,'教学任务').click();
+    await field(p,'切换身份').selectOption('student');
+    await button(p,'我的作业').click();
     await button(p,'继续作业').click();
     await field(p,'裁判理由原文').waitFor();
   }

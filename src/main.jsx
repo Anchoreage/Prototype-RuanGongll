@@ -10,7 +10,9 @@ import CaseWorkspace from './CaseWorkspace';
 import {AccountEditor,accountIdentity,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
-import {useHashRoute} from './useHashRoute';
+import useIdentityRoute from './useIdentityRoute';
+import {activePage,homeFor,titleFor} from './identities';
+import Navigation,{IdentitySwitch} from './WorkspaceNavigation';
 import './styles.css';
 import './caseFocus.css';
 import './theme.css';
@@ -32,46 +34,8 @@ const Guide=React.lazy(()=>import('./Guide'));
 const Review=React.lazy(()=>import('./Review'));
 const Feedback=React.lazy(()=>import('./Feedback'));
 
-const groups=[
-  ['工作空间',[['overview','home','工作概览'],['todo','todo','我的待办'],['cases','folder','案件管理']]],
-  ['教学与学习',[['teaching','teach','教学任务'],['work','pen','独立练习'],['review','scale','裁定练习'],['feedback','chart','学习反馈']]],
-  ['研究与质控',[['adjudication','judge','裁定中心'],['quality','analysis','一致性分析']]],
-  ['资源与管理',[['guide','book','标注指南'],['users','users','人员与权限']]]
-];
-const titles=Object.fromEntries(groups.flatMap(([,items])=>items.map(([page,,name])=>[page,name])));
-Object.assign(titles,{guides:'案件指南'});
+const CasePublications=React.lazy(()=>import('./CasePublications'));
 const localPages=['work','guide','review','feedback'];
-
-function Navigation({active,go,user,onLogin}) {
-  const manager=user?.canCreate||user?.isAdmin;
-  function canShow(key){
-    if(key==='users')return user?.isAdmin;
-    if(key==='adjudication')return manager||user?.canReview;
-    if(['cases','quality'].includes(key))return manager||user?.hasCases;
-    return true;
-  }
-  const sections=user?groups:[
-    ['本地沙盒练习',groups.flatMap(([,items])=>items).filter(([key])=>localPages.includes(key))]
-  ];
-  return <div className="rail-inner">
-    <div className="rail-brand"><Icon name="scale" size={36}/><strong>论证研习</strong></div>
-    <nav aria-label="主导航">
-      {sections.map(([group,items])=>{
-        const visible=items.filter(([key])=>canShow(key));
-        if(!visible.length)return null;
-        return <section key={group}><h2>{group}</h2>
-          {visible.map(([key,icon,name])=><button key={key} type="button" title={name} aria-label={name}
-            aria-current={active===key?'page':undefined} onClick={()=>go(key)}>
-            <Icon name={icon} size={22}/><span>{name}</span>
-          </button>)}
-        </section>;
-      })}
-    </nav>
-    {!user && <button type="button" className="rail-login" title="登录协作工作台" aria-label="登录协作工作台" onClick={onLogin}>
-      <Icon name="user" size={19}/><span>登录协作工作台</span>
-    </button>}
-  </div>;
-}
 
 function App(){
   const workspace=useWorkspace();
@@ -90,12 +54,12 @@ function App(){
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
   const guard=useRef(null);
-  const {route,go,from}=useHashRoute(titles,guard,setDialog);
+  const {route,go,from,allowed,identity,switchTo}=useIdentityRoute(user,guard,setDialog);
   const [page,subpage]=route.split('/');
-  const openId=page==='cases' && subpage!=='final'?subpage:undefined;
-  const listRoute=openId ? from||'cases' : route;
+  const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
+  const listRoute=openId ? from||'cases' : page==='lecture'?'overview':route;
   const backToList=()=>from?history.back():go('cases',{replace:true});
-  const local=localPages.includes(page);
+  const local=localPages.includes(page) && (!token || Boolean(user && allowed));
   // The lecture overlays the overview. Keep the caller's place underneath it.
   const scrollPage=page==='overview'?page:route;
   useLayoutEffect(()=>{
@@ -110,10 +74,7 @@ function App(){
     screen.addEventListener('change',resize);
     return ()=>screen.removeEventListener('change',resize);
   },[]);
-  useEffect(()=>{
-    setRole(user?.canCreate||user?.isAdmin||user?.canReview?'teacher':'student');
-  },[user?.id,user?.canCreate,user?.isAdmin,user?.canReview]);
-  const active=({guides:'guide'})[page]||page;
+  const active=activePage(route,from);
   function notify(msg){
     setToast({message:msg,hash:location.hash});clearTimeout(timer.current);
     timer.current=setTimeout(()=>setToast(null),3800);
@@ -132,8 +93,19 @@ function App(){
     });
     return ()=>ctrl.abort();
   },[token,retry]);
+  // A grant can change in another tab. Revalidate without replacing an editor
+  // or its drafts while the user still has the same identity.
+  useEffect(()=>{
+    if(!token||!user||user.mustChangePassword)return;
+    const ctrl=new AbortController();
+    const refresh=()=>caseRequest('/me',token,'GET',undefined,ctrl.signal).then(result=>{
+      if(!ctrl.signal.aborted && isCurrentSession())setUser(result.user);
+    }).catch(e=>{if(!ctrl.signal.aborted && isCurrentSession() && e.status===401)exit();});
+    window.addEventListener('focus',refresh);
+    return ()=>{ctrl.abort();window.removeEventListener('focus',refresh);};
+  },[token,user?.id,user?.mustChangePassword]);
   function exit(){
-    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);
+    session('');setUser(null);setRole('student');setDialog(null);setAccountError('');setArrival(null);
   }
   async function logout(){
     if(!canLeave(guard))return;
@@ -216,10 +188,10 @@ function App(){
   const split=entry && theme==='legaltech' && loginOpen;
   const closing=dialog==='closingLogin';
   const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(arriving?' login-arriving':'');
-  const lectureRoute=page==='overview' && (subpage==='lecture'||subpage==='course');
-  const lecture=<LectureLaunch key={lectureRoute?route:page} startOpen={lectureRoute} showTrigger={!entry} course={subpage==='course'} token={user?token:null}
-    onOpen={page==='overview'?()=>go('overview/lecture'):undefined}
-    onLeave={lectureRoute?()=>go('overview',{replace:true}):undefined}/>;
+  const lectureRoute=page==='lecture'||(page==='overview' && (subpage==='lecture'||subpage==='course'));
+  const lecture=lectureRoute && (user?allowed && identity==='teacher':!token && page==='overview') &&
+    <LectureLaunch key={route} startOpen showTrigger={false} course={subpage==='course'} token={user?token:null}
+      onLeave={()=>go('overview',{replace:true})}/>;
   function switchAccount(){
     exit();
     go('overview',{replace:true,confirmed:true});
@@ -239,7 +211,7 @@ function App(){
     if(local || page==='overview')go('overview',{replace:!local,confirmed:true});
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
-  const navigation=<Navigation active={active} go={go} user={user||arrival?.user} onLogin={openLogin}/>;
+  const navigation=(!token||user) && <Navigation active={active} go={go} identity={identity} onLogin={openLogin}/>;
   const mode=['draft','submitted','manage','progress'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
@@ -248,7 +220,7 @@ function App(){
       {editor}
     </section>
   </main>;
-  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user && !entry?' has-case':'')}>
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user && allowed && !entry?' has-case':'')}>
     {showRail && <aside className="studio-rail">{navigation}</aside>}
     <div className="studio-body">
       {welcoming && <div className="login-welcome" role="status">
@@ -259,8 +231,8 @@ function App(){
           <button className="plain-action" aria-label="切换导航" title="切换导航"
             aria-expanded={mobile?dialog==='menu':!collapsed}
             onClick={()=>mobile?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
-          <div className="studio-crumb"><span>研习空间 / </span>{titles[page]}{page==='teaching'&&subpage==='manage'&&<span> / 教学管理</span>}</div>
-          {lecture}
+          {user && <IdentitySwitch identity={identity} user={user} onChange={switchTo}/>}
+          <div className="studio-crumb">{user?null:<span>研习空间 / </span>}{allowed?titleFor(identity,route):'访问受限'}</div>
         </>}
         <ThemeToggle/>
         {!entry && <button className="plain-action studio-person" aria-haspopup="dialog" aria-label={user?.displayName||user?.username||'登录工作台'} onClick={profile}>
@@ -269,36 +241,40 @@ function App(){
       </header>
       <main ref={mainRef} inert={welcoming}><NavigationGuard value={guard}>
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
-        <ErrorBoundary resetKey={route} onBack={openId?backToList:undefined}>
+        <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
         {!local && (entry ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
-          : page==='teaching' ? <TeachingWorkspace user={user} key={route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go('teaching/'+section)}/>
-          : <CaseWorkspace key={token} token={token} user={user} onUser={setUser} onExit={exit}
+          : !allowed ? <section className="panel case-box"><h1>当前账号没有此入口</h1>
+            <p>请核对账号身份，或联系管理员调整授权。</p>
+            <button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></section>
+          : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
+          : page==='teaching' ? <TeachingWorkspace user={user} identity={identity} key={identity+route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go('teaching/'+section)}/>
+          : <CaseWorkspace key={token+identity} identity={identity} token={token} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
-        {(page==='guide'||page==='review') && <div className="practice-bar">
+        {local && (page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>
-          <select aria-label="演示角色" value={role} onChange={e=>{if(canLeave(guard))setRole(e.target.value);}}>
+          {!user && <select aria-label="演示角色" value={role} onChange={e=>{if(canLeave(guard))setRole(e.target.value);}}>
             <option value="student">学生</option><option value="teacher">教师 / 裁定者</option>
-          </select>
-          {page==='guide' && user?.canCreate && role==='teacher' && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
+          </select>}
+          {page==='guide' && identity==='lead' && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
         </div>}
         {local && storageError && <p className="error" role="alert">{storageError}</p>}
-        {page==='work' && <Workbench actorId={user?.id||'guest'} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
+        {local && page==='work' && <Workbench actorId={user?.id||'guest'} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
           onSubmit={()=>reviewComplete(state)?setDialog('submit'):notify('请完成复核修订中的三项检查。')}
           onRestart={restart} onRecords={records} notify={notify}/>}
-        {page==='guide' && <Guide guide={state.guide} teacher={role==='teacher'} notify={notify} onActivate={activateGuide}/>}
-        {page==='review' && <Review onSwitchRole={()=>setRole('teacher')} teacher={role==='teacher'} guide={state.guide} notify={notify}/>}
-        {page==='feedback' && <Feedback onTeaching={user?()=>go('teaching/submitted'):undefined} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
+        {local && page==='guide' && <Guide guide={state.guide} visitor={!user} teacher={user?identity==='student':role==='teacher'} notify={notify} onActivate={activateGuide}/>}
+        {local && page==='review' && <Review onSwitchRole={()=>setRole('teacher')} teacher={Boolean(user)||role==='teacher'} guide={state.guide} notify={notify}/>}
+        {local && page==='feedback' && <Feedback onTeaching={user?()=>go('teaching/submitted'):undefined} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
         </React.Suspense>
         </ErrorBoundary>
       </NavigationGuard></main>
     </div>
     {notice && !pageNotice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
-    {entry && lectureRoute && lecture}
+    {lecture}
     {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin}
       split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}

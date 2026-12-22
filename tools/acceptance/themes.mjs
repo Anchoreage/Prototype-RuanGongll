@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 const desktop={width:1440,height:900};
 const phone={width:390,height:844};
@@ -374,7 +374,7 @@ async function checkLoginArrival(pageFor,actor){
   await p.keyboard.press('Escape');
   const welcome=p.locator('.login-welcome');
   await welcome.waitFor();
-  assert.equal(await welcome.textContent(),'欢迎，管理员 '+actor.username);
+  assert.equal(await welcome.textContent(),'欢迎，学生 · 研究员 · 管理员 '+actor.username);
   await p.locator('.studio-rail').waitFor();
   await welcome.waitFor({state:'detached'});
   await button(p,actor.username).waitFor();
@@ -489,6 +489,8 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   const teacher=await account('陈老师'),writer=await account('课堂标注示例用户');
   await checkSplitLogin(pageFor);
   await checkLoginArrival(pageFor,teacher);
+  await promoteLead(api,teacher);
+  await promoteTeacher(api,teacher);
   let {case:item}=await api('/cases',teacher,{
     title:example.title+'（关系标注中）',type:'普通裁判文书',text:example.text,
     reviewerId:teacher.id,annotatorIds:[writer.id]
@@ -605,10 +607,14 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   }
   await visitor.close();
 
+  const instructor=await pageFor(teacher,'overview');
+  await instructor.emulateMedia({reducedMotion:'reduce'});
+  await instructor.setViewportSize(desktop);
   for(const [key,name] of themes){
     const p=await pageFor(writer,'overview');
     await p.emulateMedia({reducedMotion:'reduce'});
     await p.setViewportSize(desktop);
+    await field(p,'切换身份').selectOption('researcher');
     await button(p,'继续标注').waitFor();
     await selectTheme(p,key,name);
     await p.reload();
@@ -620,8 +626,8 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     assert.ok(await p.locator('.studio-bar').evaluate(el=>el.clientHeight<65));
     assert.ok(await p.locator('.title-suffix').evaluate(el=>el.getClientRects().length===1));
     await p.setViewportSize(desktop);
-    await button(p,'案件管理').click();
-    await p.getByRole('heading',{name:'案件管理',exact:true}).waitFor();
+    await button(p,'我的案件').click();
+    await p.getByRole('heading',{name:'我的案件',exact:true}).waitFor();
     await p.setViewportSize({width:375,height:812});
     const filters=await p.locator('.case-queue select').evaluateAll(items=>items.map(el=>{
       const r=el.getBoundingClientRect();
@@ -630,8 +636,10 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     assert.equal(filters.length,3);
     assert.ok(filters.every(([y,h])=>y===filters[0][0] && h===filters[0][1] && h>=36));
     await p.setViewportSize(desktop);
-    await button(p,'课堂讲解').click();
-    const lesson=p.getByRole('dialog',{name:'课堂讲解',exact:true});
+    assert.equal(await button(p,'课堂讲解').count(),0);
+    await selectTheme(instructor,key,name);
+    await button(instructor,'课堂讲解').click();
+    const lesson=instructor.getByRole('dialog',{name:'课堂讲解',exact:true});
     const project=button(lesson,'放映'),exit=button(lesson,'退出讲解');
     await exit.hover();
     const box=btn=>btn.evaluate(el=>el.getBoundingClientRect().height);
@@ -643,7 +651,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     if(key==='avantgarde')assert.ok(await project.evaluate(el=>getComputedStyle(el).borderTopWidth==='2px'));
     await button(lesson,'完整论证图').click();
     await button(lesson,'图节点 p10').waitFor();
-    if(key==='legaltech')await shot(p,'现代法科讲解全图');
+    if(key==='legaltech')await shot(instructor,'现代法科讲解全图');
     await button(lesson,'退出讲解').click();
     await lesson.waitFor({state:'hidden'});
     await p.locator('.studio-table').waitFor();
@@ -749,11 +757,11 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     await shot(p,name+'手机论证图');
     await p.setViewportSize(desktop);
     await button(p,'返回案件列表').click();
-    await button(p,'裁定练习').click();
-    await button(p,'切换为教师 / 裁定者').click();
+    await button(p,'裁定练习（本机示例）').click();
     await p.getByRole('heading',{name:'复核清单'}).waitFor();
-    assert.equal(await button(p,'裁定练习').getAttribute('aria-current'),'page');
-    assert.equal(await field(p,'演示角色').inputValue(),'teacher');
+    assert.equal(await button(p,'我的案件').getAttribute('aria-current'),'page');
+    assert.equal(await field(p,'切换身份').inputValue(),'researcher');
+    assert.equal(await field(p,'演示角色').count(),0);
     assert.equal(await p.locator('.review-premises li').count(),6);
     await button(p,'采用版本 B').click();
     await field(p,'裁定理由').fill('检查切换案例的未保存保护');
@@ -768,7 +776,8 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.ok(await disabled.isDisabled());
       assert.ok(await disabled.evaluate(el=>getComputedStyle(el).boxShadow==='none' && getComputedStyle(el).opacity==='1'));
       await captureEvidence(p.locator('body'),'先锋法理裁定练习');
-      await button(p,'独立练习').click();
+      await field(p,'切换身份').selectOption('student');
+      await button(p,'自主练习').click();
       await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
       await button(p,'开始试标').click();
       const notice=p.locator('.version-summary .practice-notice');
@@ -784,29 +793,33 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     }
     await p.close();
   }
-  const teacherPage=await pageFor(teacher,'overview');
-  await button(teacherPage,'标注指南').click();
-  await teacherPage.locator('.guide-grid:not(.guide-grid-aux)').waitFor();
-  assert.equal(await field(teacherPage,'演示角色').inputValue(),'teacher');
-  const upload=teacherPage.locator('.import-area input');
+  await button(instructor,'标注指南').click();
+  await instructor.locator('.guide-grid:not(.guide-grid-aux)').waitFor();
+  assert.equal(await instructor.locator('.import-area input').count(),0);
+  await instructor.close();
+  const studentPage=await pageFor(writer,'overview');
+  await button(studentPage,'标注指南').click();
+  await studentPage.locator('.guide-grid:not(.guide-grid-aux)').waitFor();
+  assert.equal(await field(studentPage,'切换身份').inputValue(),'student');
+  const upload=studentPage.locator('.import-area input');
   await upload.setInputFiles({name:'导入预览.txt',mimeType:'text/plain',buffer:Buffer.from('待核对指南')});
-  const activate=button(teacherPage,'确认规则并新建练习');
+  const activate=button(studentPage,'确认规则并新建练习');
   await activate.click();
-  await teacherPage.getByRole('alert').waitFor();
-  await field(teacherPage,'指南版本').fill('v1.2');
-  assert.equal(await teacherPage.getByRole('alert').count(),0);
-  await field(teacherPage,'指南名称').clear();
+  await studentPage.getByRole('alert').waitFor();
+  await field(studentPage,'指南版本').fill('v1.2');
+  assert.equal(await studentPage.getByRole('alert').count(),0);
+  await field(studentPage,'指南名称').clear();
   await activate.click();
-  await teacherPage.getByRole('alert').waitFor();
-  await button(teacherPage,'取消导入').click();
-  assert.equal(await teacherPage.getByRole('alert').count(),0);
-  const main=teacherPage.locator('.studio-body>main');
+  await studentPage.getByRole('alert').waitFor();
+  await button(studentPage,'取消导入').click();
+  assert.equal(await studentPage.getByRole('alert').count(),0);
+  const main=studentPage.locator('.studio-body>main');
   await main.evaluate(node=>node.scrollTop=node.scrollHeight);
   assert.ok(await main.evaluate(node=>node.scrollTop>0));
-  await selectTheme(teacherPage,'avantgarde','先锋法理');
-  await button(teacherPage,'教学任务').click();
-  await teacherPage.getByRole('heading',{name:'教学任务',exact:true}).waitFor();
+  await selectTheme(studentPage,'avantgarde','先锋法理');
+  await button(studentPage,'我的作业').click();
+  await studentPage.getByRole('heading',{name:'我的作业',exact:true}).waitFor();
   assert.equal(await main.evaluate(node=>node.scrollTop),0);
-  await teacherPage.close();
+  await studentPage.close();
   console.log('PASS  主题回退、四主题主屏与登录弹窗、法理蓝图制图视觉、下滑试标与草稿保留、整窗轮播与固定右栏、四色键帽、离线字体、三栏标签、手机首屏、裁定练习与禁用态');
 });

@@ -55,10 +55,10 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
 }
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('学习练习验收'),'cases');
-  await p.getByRole('heading',{name:'案件管理'}).waitFor();
+  const p=await pageFor(await account('学习练习验收'),'overview');
+  await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await p.setViewportSize({width:1280,height:720});
-  await button(p,'独立练习').click();
+  await button(p,'自主练习').click();
   await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
   await p.setViewportSize({width:375,height:812});
   const main=p.locator('.studio-body>main');
@@ -272,7 +272,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(records,'查看反馈').click();
   await summary.waitFor();
   assert.equal(await p.locator('.relation-feedback .result-ok').count(),1);
-  await button(p,'练习记录').click();
+  await button(p,'本机练习记录').click();
   await button(records,'草稿').click();
   assert.equal(await records.getByRole('listitem').count(),2);
   console.log('PASS  多草稿独立恢复、切换后撤销隔离、手机打开已提交反馈');
@@ -284,7 +284,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('画布稳定性验收'),'overview');
   await p.setViewportSize({width:1366,height:768});
-  await button(p,'独立练习').click();
+  await button(p,'自主练习').click();
   await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
   await button(p,'开始试标').click();
   await markFact(p,{start:41,end:43});

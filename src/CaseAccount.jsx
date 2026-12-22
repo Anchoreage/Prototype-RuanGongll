@@ -1,4 +1,5 @@
 import React, {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {identitiesFor,identityNames} from './identities';
 import {caseRequest} from './CaseApi';
 import Icon from './Icon';
 import Dialog from './Dialog';
@@ -10,7 +11,7 @@ const SESSION = 'case-account-session';
 const DEMO = {username:'admin',password:'123456'};
 
 export function accountIdentity(user){
-  return user.isAdmin?'管理员':user.canCreate?'案件创建者':'普通账号';
+  return user.demo?'演示账号':identitiesFor(user).map(id=>identityNames[id]).join(' · ');
 }
 
 // Use the same perspective for the width and spacing of each bar.
@@ -130,7 +131,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
             <Icon name="projector" size={16}/>登录演示账号
           </button>}
         </div>}
-        {status?.initialized===false && <p>首次注册的账号可以创建案件和分配任务。</p>}
+        {status?.initialized===false && <p>首次注册的账号可以管理身份，并可为自己开通研究负责人权限。</p>}
         <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
           <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
           {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} placeholder="选填，用于界面展示" autoComplete="name" /></label>}
