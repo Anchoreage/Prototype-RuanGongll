@@ -145,6 +145,28 @@ test('核对后原子另建，旧案迟交、停用成员、并发反馈及重�
   assert.equal(await pending(owner),0);
 });
 
+test('修正版换人后，前后版本的入口分别按目标案当前成员资格显示',async t=>{
+  const {create,act,read,owner,a,b,visitor}=await workspace(t);
+  const report=await act(await create(),a,'source-report',head);
+  const first=await act(report,owner,'resolve-source',revision(report,'补录。'+original));
+  const second=await read(first.supersededBy,a);
+  assert.equal(first.sourceAccess.next,true);
+  assert.equal(second.sourceAccess.previous,true);
+  await act(second,owner,'members',{annotatorIds:[b.id,visitor.id],reason:'修正版换人'});
+  assert.deepEqual((await read(first.id,a)).sourceAccess,{previous:false,next:false});
+  assert.deepEqual((await read(second.id,visitor)).sourceAccess,{previous:false,next:false});
+  await read(second.id,a,404);
+  await read(first.id,visitor,404);
+  for(const user of [b,owner]){
+    assert.equal((await read(first.id,user)).sourceAccess.next,true);
+    assert.equal((await read(second.id,user)).sourceAccess.previous,true);
+  }
+  const again=await act(await read(second.id,visitor),visitor,'source-report',head);
+  const middle=await act(again,owner,'resolve-source',revision(again,'再次补录。'+original));
+  assert.deepEqual((await read(middle.id,visitor)).sourceAccess,{previous:false,next:true});
+  assert.deepEqual((await read(middle.id,b)).sourceAccess,{previous:true,next:true});
+});
+
 test('修订链保留旧定稿、教学答卷和回导前历史成员，未定稿的旧版也纳入作业避嫌',async t=>{
   const {create,act,read,pending,owner,a,b,visitor,request,finalize,update}=await workspace(t);
   await update(owner,{isTeacher:true});

@@ -101,5 +101,16 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.deepEqual(child.sourceOrigin,{caseId:c.id,version:1});
   assert.deepEqual(child.cuts,{});
   assert.equal((await api('/cases',owner)).cases.length,2);
-  console.log('PASS  原文错段与漏段反馈、保留个人稿、驳回、核对源文件、并发确认、只读归档和关联重标');
+  await author.getByRole('link',{name:'查看上一版 v1'}).click();
+  await author.getByRole('link',{name:'打开修正版 v2'}).waitFor();
+  const replacement=await account('原文替补');
+  await api('/cases/'+child.id+'/members',owner,{revision:child.revision,annotatorIds:[b.id,replacement.id],reason:'修正版换人'});
+  await button(author,'刷新案件').click();
+  await author.getByText('原案只读 · 修正版 v2',{exact:true}).waitFor();
+  assert.equal(await author.getByRole('link',{name:'打开修正版 v2'}).count(),0);
+  const added=await pageFor(replacement,'cases');
+  await added.locator('[data-open-case="'+child.id+'"]').click();
+  await added.getByText('原文 v2 · 上一版 v1',{exact:true}).waitFor();
+  assert.equal(await added.getByRole('link',{name:'查看上一版 v1'}).count(),0);
+  console.log('PASS  原文反馈、核对源文件、并发确认、只读归档、关联重标及换人后的版本入口');
 });

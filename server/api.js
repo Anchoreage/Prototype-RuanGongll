@@ -143,7 +143,19 @@ function handle(db,method,p,input,header,address) {
     if (!row) fail(404,'案件不存在');
     return JSON.parse(row.data);
   };
+  // Assignments can diverge after a revision. Check each neighbour's
+  // current team without fetching its original text or private drafts.
+  const canOpen=id=>{
+    if(!id)return false;
+    const row=db.prepare(`SELECT json_extract(data,'$.creatorId','$.annotatorIds','$.reviewerIds','$.reviewerId')
+      AS team FROM cases WHERE id=?`).get(id);
+    if(!row)return false;
+    const [creatorId,annotatorIds,reviewerIds,reviewerId]=JSON.parse(row.team);
+    return member({creatorId,annotatorIds:annotatorIds||[],reviewerIds,reviewerId},user.id);
+  };
   const detail=c=>({case:{...view(c,user),teachingStandard:casePublication(db,c,user),
+    ...(c.sourceOrigin||c.supersededBy ?
+      {sourceAccess:{previous:canOpen(c.sourceOrigin?.caseId),next:canOpen(c.supersededBy)}} : {}),
     ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c)} : {})}});
   if (method==='GET' && p.length===2) return detail(get());
   if (method==='POST' && p.length===3) {

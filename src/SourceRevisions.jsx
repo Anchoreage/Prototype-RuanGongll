@@ -194,9 +194,12 @@ export default function SourceRevisions({item,user,busy,...context}){
   const canReport=!item.supersededBy && item.annotatorIds.includes(user.id);
   function open(next){setMode(next);setMessage('');}
   if(!canReport && !reports.length && !origin && !item.supersededBy)return null;
+  const previous='上一版 v'+origin?.version,next='修正版 v'+((item.sourceVersion??1)+1);
   return <div className="case-actions source-actions">
-    {origin && <span>原文 v{item.sourceVersion} · <a href={'#cases/'+origin.caseId}>查看上一版 v{origin.version}</a></span>}
-    {item.supersededBy && <span>原案只读 · <a href={'#cases/'+item.supersededBy}>打开修正版 v{(item.sourceVersion??1)+1}</a></span>}
+    {origin && <span>原文 v{item.sourceVersion} · {item.sourceAccess?.previous
+      ? <a href={'#cases/'+origin.caseId}>查看{previous}</a> : previous}</span>}
+    {item.supersededBy && <span>原案只读 · {item.sourceAccess?.next
+      ? <a href={'#cases/'+item.supersededBy}>打开{next}</a> : next}</span>}
     {canReport && <button type="button" className="case-link" disabled={busy} onClick={()=>open('report')}>反馈原文范围</button>}
     {!!reports.length && <button type="button" className="case-link" disabled={busy} onClick={()=>open('records')}>
       {pending?'核对原文（'+pending+'）':'原文反馈记录（'+reports.length+'）'}
