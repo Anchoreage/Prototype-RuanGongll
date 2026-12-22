@@ -2,7 +2,8 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {GuideLibrary} from './GuideLibrary';
 import {caseQueue,compareCases,STAGES} from './caseQueue';
 import {caseRequest} from './CaseApi';
-import {ResearchOverview,StudentOverview,TeacherOverview,CaseRows} from './CaseTables';
+import {ResearchOverview,StudentOverview,TeacherOverview,CaseRows,OutcomeTabs} from './CaseTables';
+import {outcomeNames} from './casePurpose';
 import {baseView,initialFilters,matchingCases,scopeCases,studentTasks} from './workspaceLists';
 import People from './People';
 import {Pages} from './SharedUI';
@@ -20,9 +21,9 @@ const names={cases:'我的案件',manage:'案件管理',todo:'我的待办'};
 const cacheLifetimeMs=30_000;
 const duties=[['','全部'],['annotate','我标注的'],['review','我裁定的']];
 
-function emptyCases(route,{search,stage,type,duty,onlyTodo},total){
+function emptyCases(route,{search,stage,type,duty,onlyTodo,outcome},total){
   if(search||stage||type)return '当前筛选范围没有匹配的案件。';
-  if(route==='cases/final')return '尚无已定稿案件。定稿后可以在这里查看、对照和导出成果。';
+  if(route==='cases/final')return '暂无'+outcomeNames[outcome]+'。定稿后可以在这里查看、对照和导出。';
   if(route==='manage'&&!total)return '尚未创建案件。请创建案件或批量导入并分派文书。';
   if(duty==='review'&&onlyTodo)return '暂无待你裁定的案件。';
   if(route==='todo'||onlyTodo)return '暂无待办案件。';
@@ -216,6 +217,10 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
         <button className="link-action" onClick={()=>go('teaching')}>查看全部作业<Icon name="arrow"/></button>
       </div>) :
       <section className="panel case-box directory">
+        {final && <div className="case-bar">
+          <OutcomeTabs items={scope} value={filters.outcome} onChange={outcome=>filter({outcome})}/>
+          <small className="case-hint">正式成果须有至少两人独立提交。试标与单稿单独统计。</small>
+        </div>}
         {personal && <div className="case-bar">
           <div className="teach-switch" role="group" aria-label="按案件职责筛选">
             {duties.map(([key,label])=><button key={key} aria-pressed={duty===key} onClick={()=>filter({duty:key})}>{label}</button>)}

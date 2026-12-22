@@ -1,6 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import {STAGES,caseRole,caseDuty} from './caseQueue';
+import {resultLabel,outcomeNames} from './casePurpose';
 import {progressNames,taskStatus} from './teachingProgress';
 import './overview.css';
 
@@ -16,6 +17,16 @@ function Stage({item}) {
   return <><span className={'stage-tag '+tone}>{item.supersededBy?'已修订':STAGES[item.stage]}</span>
     {item.sourceVersion>1 && <small> 原文 v{item.sourceVersion}</small>}
     {item.pendingSourceReports>0 && <small> {item.pendingSourceReports} 条原文反馈</small>}</>;
+}
+
+export function OutcomeTabs({items,value,onChange}){
+  return <div className="teach-switch" role="group" aria-label="按成果类型筛选">
+    {Object.entries(outcomeNames).map(([key,label])=>{
+      const count=items.filter(c=>c.outcome===key).length;
+      return key==='unverified' && !count?null:<button type="button" key={key} aria-pressed={value===key}
+        onClick={()=>onChange(key)}>{label} · {count}</button>;
+    })}
+  </div>;
 }
 
 function OpenTitle({title,onOpen,disabled}) {
@@ -38,7 +49,7 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
       <th scope="col">我的职责</th>{!compact && heading('createdAt','创建日期')}<th scope="col">操作</th>
     </tr></thead>
     <tbody>{items.map(c=><tr key={c.id}>
-      <td><OpenTitle title={c.title} disabled={busy} onOpen={()=>onOpen(c.id)}/></td>
+      <td><OpenTitle title={c.title} disabled={busy} onOpen={()=>onOpen(c.id)}/><small className="case-hint">{resultLabel(c)}</small></td>
       {!compact && <td>{c.type}</td>}
       <td><Stage item={c}/></td>
       <td>{caseRole(c,user.id)}</td>
@@ -137,7 +148,7 @@ export function ResearchOverview({cases,lead,user,go,createButtons,onOpen,busy,q
     ['todo','我的待办',queue.length,()=>go('todo')],
     ['judge','其中待裁定',queue.filter(reviewTodo).length,()=>go('cases/review')],
     ['folder','我的案件',personal.length,()=>go('cases')],
-    ['final','已定稿',cases.filter(c=>c.stage==='final').length,()=>go('cases/final')]
+    ['final','正式已定稿',cases.filter(c=>c.outcome==='formal').length,()=>go('cases/final')]
   ];
   return <Overview metrics={metrics} actions={createButtons}>
     <section className="panel overview-block">

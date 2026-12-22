@@ -5,7 +5,8 @@ export const initialFilters={type:'',stage:'',search:'',onlyTodo:false,duty:''};
 // The reviewer shortcut is a preset on the personal case list. The results
 // library is a different collection, where every item must remain final.
 export function baseView(route){
-  const filters=route==='cases/review'?{...initialFilters,duty:'review',onlyTodo:true}:initialFilters;
+  const filters=route==='cases/review'?{...initialFilters,duty:'review',onlyTodo:true}:
+    route==='cases/final'?{...initialFilters,outcome:'formal'}:initialFilters;
   return {filters,sort:{},current:1};
 }
 
@@ -22,10 +23,10 @@ export function scopeCases(cases,route,id,lead){
 
 // Run the same filters on the displayed list and when rotating to the next
 // case after submission. The server has already computed each person's todo.
-export function matchingCases(items,id,{duty,stage,type,search}){
+export function matchingCases(items,id,{duty,stage,type,search,outcome}){
   const query=search.trim().toLowerCase();
   return items.filter(c=>(!duty||caseDuty(c,id)===duty) &&
-    (!stage||stage===c.stage) && (!type||type===c.type) &&
+    (!stage||stage===c.stage) && (!type||type===c.type) && (!outcome||outcome===c.outcome) &&
     String(c.title??'').toLowerCase().includes(query));
 }
 

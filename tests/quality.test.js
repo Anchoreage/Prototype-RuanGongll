@@ -46,17 +46,19 @@ test('同伴与定稿两种口径独立，只统计已定稿案件。按北京�
   const db=database(t,one,two,{...fixture('other'),stage:'review'});
   const report=qualityReport(db,owner);
   assert.deepEqual(report.cases.map(c=>c.id),['B','A']);
-  assert.equal(report.peer.single,1);
+  assert.equal(report.peer.single,0);
+  assert.equal(report.soloPilot.peer.single,1);
   assert.equal(report.peer.pairs,1);
   assert.equal(report.peer.metrics.cuts.score,10/11);
   assert.equal(report.peer.metrics.labels.score,5/6);
   assert.equal(report.peer.metrics.relations.score,0);
-  assert.equal(report.final.pairs,3);
-  assert.equal(report.final.metrics.cuts.score,34/35);
-  assert.equal(report.final.metrics.labels.score,17/18);
-  assert.equal(report.final.metrics.relations.score,2/3);
-  assert.deepEqual(report.final.trend.map(item=>[item.month,item.pairs]),[['2026-11',2],['2026-12',1]]);
-  assert.equal(report.peer.trend[1].metrics.cuts.score,null);
+  assert.equal(report.final.pairs,2);
+  assert.equal(report.final.metrics.cuts.score,22/23);
+  assert.equal(report.final.metrics.labels.score,11/12);
+  assert.equal(report.final.metrics.relations.score,1/2);
+  assert.deepEqual(report.final.trend.map(item=>[item.month,item.pairs]),[['2026-11',2]]);
+  assert.deepEqual(report.soloPilot.final.trend.map(item=>[item.month,item.pairs]),[['2026-12',1]]);
+  assert.equal(report.soloPilot.peer.trend[0].metrics.cuts.score,null);
   const single=qualitySummary(report.cases.filter(c=>c.single),'final');
   assert.equal(single.pairs,1);
   assert.equal(single.metrics.labels.score,1);
@@ -99,13 +101,30 @@ test('两份空关系不虚增一致率，草稿和非定稿引用的版本不�
   const db=database(t,c);
   const report=qualityReport(db,owner);
   assert.equal(report.peer.pairs,0);
-  assert.equal(report.final.pairs,1);
-  for (const m of Object.values(report.final.metrics)) {
+  assert.equal(report.final.pairs,0);
+  assert.equal(report.single.final.pairs,1);
+  for (const m of Object.values(report.single.final.metrics)) {
     assert.equal(m.score,null);
     assert.equal(m.samples,0);
   }
   assert.deepEqual(qualityReport(db,{id:'author-2'}).cases,[]);
   assert.deepEqual(qualityReport(db,{id:'author-3'}).cases,[]);
+});
+
+test('团队试标保留独立分歧，正式统计不含试标。标注员本人视角仍按整案凭据分类',t=>{
+  const pilot={...fixture('trial'),purpose:'team-pilot'};
+  pilot.cuts['author-2'].spans=[{start:0,end:6}];
+  const db=database(t,fixture(),pilot);
+  const report=qualityReport(db,owner);
+  assert.equal(report.teamPilot.peer.pairs,1);
+  assert.equal(report.teamPilot.peer.metrics.cuts.score,0);
+  assert.equal(report.peer.pairs,1);
+  assert.equal(report.peer.metrics.cuts.score,10/11);
+  const mine=qualityReport(db,{id:'author-1'});
+  assert.equal(mine.teamPilot.final.pairs,1);
+  assert.equal(mine.teamPilot.peer.pairs,0);
+  assert.equal(mine.final.pairs,1);
+  assert.equal(mine.cases.find(c=>c.id==='trial').single,false);
 });
 
 test('三人两两比较，同一组不同写法和关系顺序按相同端点处理',t=>{

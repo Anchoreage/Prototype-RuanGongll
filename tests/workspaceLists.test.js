@@ -15,6 +15,14 @@ const cases=[
 ];
 const ids=items=>items.map(c=>c.id);
 
+test('研究成果默认只列正式多人定稿，试标和减员单稿可分别筛选',()=>{
+  const items=['formal','team-pilot','solo-pilot','single'].map(outcome=>({...cases[2],stage:'final',id:outcome,outcome}));
+  const scope=scopeCases(items,'cases/final','me',true);
+  const {filters}=baseView('cases/final');
+  assert.deepEqual(ids(matchingCases(scope,'me',filters)),['formal']);
+  for(const {outcome} of items)assert.deepEqual(ids(matchingCases(scope,'me',{...filters,outcome})),[outcome]);
+});
+
 test('负责人继承研究员的个人案件，管理范围只含自己创建的案件，定稿集合去重且不含进行中案件',()=>{
   const scope=(route,lead=true)=>scopeCases(cases,route,'me',lead);
   assert.deepEqual(ids(scope('cases')),[5,4,2,1]);

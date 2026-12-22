@@ -122,13 +122,13 @@ export function newCase(input, actor, known, guide=DEFAULT_GUIDE, prefix='') {
 export const member=(c,id)=>id===c.creatorId || reviewers(c).includes(id) || c.annotatorIds.includes(id);
 export function summary(c) {
   const {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,createdAt}=c;
-  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt,...caseResult(c),
+  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt,...caseResult(c,{stored:true}),
     ...(c.supersededBy?{supersededBy:c.supersededBy}:{}),...(c.sourceVersion?{sourceVersion:c.sourceVersion}:{})};
 }
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
   const {reference,memberArchives=[],sourceReports=[],...visible}=c;
-  Object.assign(visible,caseResult(c));
+  Object.assign(visible,caseResult(c,{stored:true}));
   visible.sourceReports=user.canCreate && c.creatorId===user.id
     ? sourceReports : sourceReports.filter(r=>r.reporterId===user.id);
   visible.reviewerIds=reviewers(c);

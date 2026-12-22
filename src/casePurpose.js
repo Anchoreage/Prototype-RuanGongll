@@ -21,11 +21,14 @@ export function purposeError(purpose,count){
 // The actual reviewers and earlier contributors must never inflate the
 // count. A private view may omit other authors' drafts, so count the frozen
 // submission receipts and not the draft map on the client.
-export function caseResult(item){
+export function caseResult(item,{stored=false}={}){
   const versions=item.final?.submittedVersions||[];
   const excluded=new Set([item.final?.reviewerId,item.reviewerId,...(item.reviewerIds||[])]);
-  const ids=new Set(versions.filter(v=>v.userId && !excluded.has(v.userId) &&
-    (!item.annotatorIds || item.annotatorIds.includes(v.userId))).map(v=>v.userId));
+  const ids=new Set(versions.filter(v=>{
+    if(!v.userId || excluded.has(v.userId) || (item.annotatorIds && !item.annotatorIds.includes(v.userId)))return false;
+    const saved=item.annotations?.[v.userId];
+    return !stored || !item.annotations || (saved?.submitted && saved.version===v.version);
+  }).map(v=>v.userId));
   const count=ids.size;
   const initial=item.memberHistory?.[0]?.before.annotatorIds.length??item.annotatorIds?.length??count;
   const purpose=item.purpose??item.boundaryDecision?.purpose??(initial===1?'solo-pilot':'formal');
@@ -47,7 +50,7 @@ export function canUnify(item){
 }
 
 export function inspectsPilot(item,user){
-  return item.purpose==='team-pilot' && (item.reviewerIds.includes(user.id) ||
+  return item.purpose==='team-pilot' && (item.reviewerIds?.includes(user.id) ||
     (user.canCreate && item.creatorId===user.id && (item.stage==='final'||!item.annotatorIds.includes(user.id))));
 }
 

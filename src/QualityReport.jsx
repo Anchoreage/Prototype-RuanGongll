@@ -1,6 +1,8 @@
 import React,{useEffect,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {dimensions,qualitySummary} from './qualityMetrics';
+import {resultLabel,outcomeNames} from './casePurpose';
+import {OutcomeTabs} from './CaseTables';
 import {downloadJSON} from './downloadJSON.js';
 import {Pages} from './SharedUI';
 import {pageOf} from './teachingProgress';
@@ -93,7 +95,7 @@ function CaseRow({item,mode}) {
   return <details className="quality-case">
     <summary>
       <span className="quality-case-name"><b>{item.title}</b>
-        <small>{item.date} · {item.guideVersion} · {item.single?'单人试标':item.scope==='team'?'团队':'本人'}</small>
+        <small>{item.date} · {item.guideVersion} · {resultLabel(item)} · {item.scope==='team'?'团队':'本人'}</small>
       </span>
       <span className={differences.length?'quality-different':''}>{differences.length?differences.join('、')+'有分歧':pairs.length?'未发现分歧':'无同伴样本'}</span>
     </summary>
@@ -108,6 +110,7 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
   const [data,setData]=useState(null),[refresh,setRefresh]=useState(0),[page,setPage]=useState(1);
   const [error,setError]=useState(''),[busy,setBusy]=useState(true);
   const [selection,setSelection]=useState(''),[filters,setFilters]=useState(blank);
+  const [outcome,setOutcome]=useState('formal');
   useEffect(()=>{
     const ctrl=new AbortController();
     setError('');setBusy(true);
@@ -117,9 +120,10 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
       .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
     return ()=>ctrl.abort();
   },[token,refresh,lead]);
-  const cases=data?.cases || [];
+  const all=data?.cases || [];
+  const cases=all.filter(c=>c.outcome===outcome);
   const team=cases.some(c=>c.scope==='team');
-  const mode=team?(selection || (data.peer.pairs?'peer':'final')):'final';
+  const mode=team?(selection || (cases.some(c=>c.peer.length)?'peer':'final')):'final';
   const filtered=cases.filter(c=>matches(c,mode,filters));
   const info=pageOf(filtered,page);
   const summary=qualitySummary(filtered,mode);
@@ -127,8 +131,8 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
   const options=key=>[...new Set(cases.map(c=>c[key]))].sort().map(v=><option key={v}>{v}</option>);
   function download() {
     const records=filtered.map(({peer,final,...item})=>({...item,comparisons:mode==='peer'?peer:final}));
-    downloadJSON({generatedAt:data.generatedAt,mode:modes[mode],filters,methods:data.methods,summary,cases:records},
-      '一致性与分歧-'+modes[mode]+'-'+data.generatedAt.slice(0,10)+'.json');
+    downloadJSON({generatedAt:data.generatedAt,outcome,mode:modes[mode],filters,methods:data.methods,summary,cases:records},
+      '一致性与分歧-'+outcomeNames[outcome]+'-'+modes[mode]+'-'+data.generatedAt.slice(0,10)+'.json');
   }
   return <div className="case-ui case-detail quality-report">
     <div className="page-heading">
@@ -143,10 +147,15 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
     </div>
     {error&&<p role="alert" className="case-error">{error}</p>}
     {busy&&<p role="status">正在核对已提交版本…</p>}
-    {!busy && !error && !cases.length && <section className="panel case-box"><h2>一致性与分歧</h2>
+    {!busy && !error && !all.length && <section className="panel case-box"><h2>一致性与分歧</h2>
       <p>{lead?'暂无可统计的已定稿案件。案件完成裁定后，可在这里查看对照结果。':'尚无可对照的个人标注。你参与标注的案件定稿后，可以在这里查看提交稿与定稿的差异。'}</p></section>}
-    {!!cases.length && <>
+    {!!all.length && <>
       <section className="panel case-box">
+        <div className="case-bar">
+          <OutcomeTabs items={all} value={outcome} onChange={value=>{
+            setOutcome(value);setPage(1);setSelection('');setFilters(blank);
+          }}/>
+        </div>
         <div className="case-bar"><h2>一致性与分歧</h2>
           <div className="quality-modes">{Object.keys(modes).filter(key=>team||key!=='peer').map(key=>
             <button key={key} aria-pressed={mode===key} onClick={()=>{setSelection(key);setPage(1);}}>{modes[key]}</button>)}
@@ -161,7 +170,7 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
           <label>分歧类型<select aria-label="分歧类型" value={filters.difference} onChange={set('difference')}><option value="">全部案件</option>
             {fields.map(k=><option key={k} value={k}>{dimensions[k]}有分歧</option>)}</select></label>
         </div>
-        <div className="case-bar"><p aria-live="polite">{summary.cases} 件已定稿 · 其中单人 {summary.single} 件 · {summary.pairs} 对比较</p>
+        <div className="case-bar"><p aria-live="polite">{outcomeNames[outcome]} {summary.cases} 件 · {summary.pairs} 对比较{summary.single?' · 单稿无同伴样本':''}</p>
           <button className="button" onClick={()=>{setFilters(blank);setPage(1);}}>清空筛选</button>
         </div>
         {!filtered.length && <p role="status">{filters.end && filters.start>filters.end?'定稿起日不能晚于止日。':'没有符合筛选条件的案件。'}</p>}
