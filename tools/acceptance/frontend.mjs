@@ -154,7 +154,7 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   await closeLogin(p,true);
   assert.equal(new URL(p.url()).hash,'#work','取消登录应保留深链接');
   await login(p,other.username,other.password);
-  await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
+  await p.getByRole('region',{name:'标注原文'}).waitFor();
   assert.equal(await currentIdentity(p),'student');
   assert.equal(new URL(p.url()).hash,'#work');
   await verify(p);

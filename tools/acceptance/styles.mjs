@@ -152,9 +152,10 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   assert.equal(await button(p,'用户与身份管理').count(),0);
   await login(p,student.username,student.password);
   await button(p,'自主练习').click();
-  const understood=p.getByRole('checkbox',{name:/我已阅读并理解当前指南/});
-  await understood.check();
-  assert.ok(await understood.isChecked());
+  await p.getByRole('region',{name:'标注原文'}).waitFor();
+  await button(p,'查看指南').click();
+  await p.getByRole('region',{name:'练习指引'}).waitFor();
+  await button(p,'继续练习').click();
   assert.equal(await button(p,'用户与身份管理').count(),0);
 
   // Verify review and teaching state in separate sessions.

@@ -871,18 +871,15 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       await captureEvidence(p.locator('body'),'先锋法理裁定练习');
       await selectIdentity(p,'student');
       await button(p,'自主练习').click();
-      await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
-      await button(p,'开始试标').click();
+      await button(p,'保存标注草稿').click();
       const notice=p.locator('.version-summary .practice-notice');
       await notice.waitFor();
-      assert.match(await notice.innerText(),/试标结果单独保存/);
+      assert.match(await notice.innerText(),/草稿已保存/);
       assert.equal(await p.locator('.toast').count(),0,'练习页的提示不应盖住底栏');
       await button(p,'开始新的独立练习').click();
       await button(p,'确认开始').click();
-      assert.ok(await p.locator('.toast').evaluate(el=>{
-        const style=getComputedStyle(el);
-        return style.borderRadius==='0px' && style.borderTopWidth==='2px';
-      }),'先锋法理提示条应使用直角黑框');
+      await notice.filter({hasText:'新练习已开始'}).waitFor();
+      assert.equal(await p.locator('.toast').count(),0,'新建后继续使用底栏提示');
     }
     await p.close();
   }

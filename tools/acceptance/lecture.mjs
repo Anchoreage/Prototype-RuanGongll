@@ -136,7 +136,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(p,'切换导航').click();
   await button(p.getByRole('dialog'),'自主练习').click();
   await p.waitForURL('**/#work');
-  await p.getByRole('heading',{name:'先认识命题，再理解关系'}).waitFor();
+  await p.getByRole('region',{name:'标注原文'}).waitFor();
   await p.close();
 
   const reviewer={...user,token},writer=await account('演示标注员');
