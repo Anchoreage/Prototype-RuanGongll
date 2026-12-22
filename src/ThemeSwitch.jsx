@@ -1,4 +1,5 @@
-import React,{createContext,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import React,{createContext,useContext,useEffect,useLayoutEffect,useMemo,useState} from 'react';
+import useChoiceMenu from './useChoiceMenu';
 
 const STORAGE_KEY='argument-showcase-theme-v1';
 const THEMES=[
@@ -51,48 +52,8 @@ export function ThemeProvider({children}){
 
 export function ThemeToggle(){
   const {theme,setTheme}=useTheme();
-  const [open,setOpen]=useState(false);
-  const wrap=useRef(null);
-  const trigger=useRef(null);
-  const menu=useRef(null);
   const current=THEMES.find(t=>t.key===theme) || THEMES[0];
-
-  useEffect(()=>{
-    if(!open)return;
-    const activeItem=menu.current?.querySelector('[aria-checked=true]') || menu.current?.querySelector('[role=menuitemradio]');
-    activeItem?.focus({preventScroll:true});
-    // A button press can blur the previous item before click without focusing a new one.
-    function closeIfOutside(e){
-      if(wrap.current && !wrap.current.contains(e.target))setOpen(false);
-    }
-    document.addEventListener('pointerdown',closeIfOutside);
-    document.addEventListener('focusin',closeIfOutside);
-    return ()=>{
-      document.removeEventListener('pointerdown',closeIfOutside);
-      document.removeEventListener('focusin',closeIfOutside);
-    };
-  },[open]);
-
-  function onKeyDown(e){
-    if(!open)return;
-    if(e.key==='Escape'){
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      trigger.current?.focus({preventScroll:true});
-      return;
-    }
-    if(e.key==='ArrowDown' || e.key==='ArrowUp' || e.key==='Home' || e.key==='End'){
-      const items=Array.from(menu.current?.querySelectorAll('[role=menuitemradio]') || []);
-      if(!items.length)return;
-      e.preventDefault();
-      e.stopPropagation();
-      const idx=items.indexOf(document.activeElement);
-      const next=e.key==='Home'?0:e.key==='End'?items.length-1:
-        (idx+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
-      items[next].focus();
-    }
-  }
+  const {open,wrap,trigger,menu,onKeyDown,toggle,close}=useChoiceMenu();
 
   return <div className="theme-picker" ref={wrap} onKeyDown={onKeyDown}>
     <button
@@ -103,7 +64,7 @@ export function ThemeToggle(){
       aria-expanded={open}
       aria-label={'切换展示主题，当前为'+current.name}
       title={'展示主题 · '+current.name}
-      onClick={()=>setOpen(v=>!v)}>
+      onClick={toggle}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
         <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.4A2.2 2.2 0 0 1 16 14h2c2 0 3-1.5 3-3.5C21 6.3 16.7 3 12 3Z"/>
         <circle cx="7" cy="12" r=".8"/><circle cx="10" cy="8" r=".8"/><circle cx="15" cy="8" r=".8"/>
@@ -117,7 +78,7 @@ export function ThemeToggle(){
         role="menuitemradio"
         aria-checked={theme===item.key}
         className={'theme-menu-item'+(theme===item.key?' active':'')}
-        onClick={()=>{setTheme(item.key);setOpen(false);trigger.current?.focus({preventScroll:true});}}>
+        onClick={()=>{setTheme(item.key);close();}}>
         <span className={'theme-swatch swatch-'+item.key} aria-hidden="true"/>
         <div>
           <strong>{item.name}</strong>
