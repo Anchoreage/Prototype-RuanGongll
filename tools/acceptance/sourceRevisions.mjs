@@ -60,7 +60,8 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(await field(review,'修正后原文').inputValue(),text);
   await field(review,'修正后原文').fill(revised);
   await field(review,'核对依据与结论').fill('核对文书第 2 页后补齐文首。');
-  const confirm=field(review,'已核对来源和修订影响，确认另建案件重新标注');
+  const consent='已核对来源和修订影响，确认另建案件重新标注';
+  const confirm=field(review,consent);
   const revise=button(review,'创建修正版');
   assert.ok(await revise.isDisabled());
   await confirm.check();
@@ -68,12 +69,14 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   // correction, show the latest assignment and require a new confirmation.
   await api(path+'/cuts',b,{revision:c.revision,spans:[{start:6,end:text.length}]});
   await revise.click();
-  const reload=button(review,'保留输入并刷新核对信息');
-  await reload.click();
-  await reload.waitFor({state:'hidden'});
+  await button(review,'保留输入并刷新核对信息').click();
+  // The error disappears as soon as refresh starts. Wait for its response
+  // to clear the old consent before checking the box a second time.
+  await review.getByRole('checkbox',{name:consent,checked:false,disabled:false}).waitFor();
   assert.equal(await field(review,'修正后原文').inputValue(),revised);
   assert.ok(await revise.isDisabled());
   await confirm.check();
+  assert.ok(await revise.isEnabled());
   await captureEvidence(review,'原文修订-影响确认');
   await revise.click();
   await lead.getByRole('link',{name:'打开修正版 v2'}).waitFor();
