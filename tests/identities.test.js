@@ -11,6 +11,9 @@ test('身份相互独立，负责人合并个人研究，演示账号可单独�
   assert.deepEqual(identitiesFor(lead),['student','lead']);
   assert.deepEqual(identitiesFor({...normal,isAdmin:true}),['student','researcher','admin']);
   assert.deepEqual(identitiesFor(demo),['student','teacher','researcher','lead','admin']);
+  const limitedDemo={demo:true,isTeacher:false,canCreate:false,isAdmin:false};
+  assert.deepEqual(identitiesFor(limitedDemo),['student','researcher']);
+  assert.equal(resolveSpace(limitedDemo,'teaching/manage','teacher').allowed,false);
   for(const user of [normal,teacher,lead,demo]){
     for(const id of identitiesFor(user)){
       for(const [, ...items] of menu[id])for(const [route,,label] of items){

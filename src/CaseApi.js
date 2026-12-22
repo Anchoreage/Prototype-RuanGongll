@@ -25,6 +25,11 @@ export async function caseRequest(path, token, method='GET', data, signal) {
     throw error;
   }
   if (!value || typeof value !== 'object') throw new Error('案件服务未返回有效数据。请从项目的本地服务地址打开工作台。');
+  // A running Node service can serve a new dist/ while still using the old
+  // account API. Check the read before mounting a workspace, never a saved edit.
+  if(path==='/me' && method==='GET' && typeof value.user?.isTeacher!=='boolean'){
+    throw new Error('页面与案件服务版本不一致，无法读取教学身份。请重启案件服务后重试。');
+  }
   return value;
 }
 

@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {caseRequest} from '../src/CaseApi.js';
 
+test('旧服务缺少教学身份时提示重启，区分教师、学生和旧版演示账号',async t=>{
+  const user={demo:true,canCreate:true,isAdmin:true};
+  t.mock.method(globalThis,'fetch',async()=>Response.json({user}));
+  await assert.rejects(caseRequest('/me'),/版本不一致.*重启案件服务/);
+  for(const isTeacher of [true,false]){
+    user.isTeacher=isTeacher;
+    assert.deepEqual(await caseRequest('/me'),{user});
+  }
+});
+
 test('断网和响应中断使用中文提示，保留原始错误供诊断', async t => {
   const offline=new TypeError('Failed to fetch');
   const fetch=t.mock.method(globalThis,'fetch',async()=>{ throw offline; });

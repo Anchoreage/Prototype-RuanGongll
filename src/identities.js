@@ -5,8 +5,11 @@ export const researchIdentity=id=>id==='researcher'||id==='lead';
 
 export function identitiesFor(user){
   if(!user)return [];
-  if(user.demo)return Object.keys(identityNames);
-  const result=[user.isTeacher?'teacher':'student',user.canCreate?'lead':'researcher'];
+  const result=[];
+  if(!user.isTeacher || user.demo)result.push('student');
+  if(user.isTeacher)result.push('teacher');
+  if(!user.canCreate || user.demo)result.push('researcher');
+  if(user.canCreate)result.push('lead');
   if(user.isAdmin)result.push('admin');
   return result;
 }
