@@ -6,6 +6,7 @@ import Icon from './Icon';
 import {useUnsavedChanges} from './SharedUI';
 import {CaseControls} from './CaseControls';
 import CaseMembers from './CaseMembers';
+import SourceRevisions,{SourceArchive} from './SourceRevisions';
 import {authorName} from './CaseTeam';
 import {caseRole} from './caseQueue';
 import {GuideRules} from './GuideLibrary';
@@ -63,7 +64,7 @@ const draftFor=(item,userId,stage)=>stage==='cut' ? item.cuts[userId] :
 
 const draftStages=['cut','elements','annotate'];
 function sameDraftBase(item,latest,userId) {
-  if (!draftStages.includes(item.stage) || item.stage!==latest.stage ||
+  if (latest.supersededBy || !draftStages.includes(item.stage) || item.stage!==latest.stage ||
       !item.annotatorIds.includes(userId) || !latest.annotatorIds.includes(userId))return false;
   const own=draftFor(item,userId,item.stage), remote=draftFor(latest,userId,item.stage);
   return !own?.submitted && !remote?.submitted && own?.version===remote?.version &&
@@ -201,7 +202,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
         <h1 title={item.title}>{item.title}</h1>
         <strong>{STAGES[item.stage]}</strong>
         <button className="plain-action focus-info" aria-label="案件信息" aria-expanded={info} title="指南、参与人及历次审查记录"
-          onClick={()=>setInfo(!info)}>{!item.reviewerIds.length && item.creatorId===user.id && user.canCreate?'补派裁定者':'案件信息'}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
+          onClick={()=>setInfo(!info)}>{!item.supersededBy && !item.reviewerIds.length && item.creatorId===user.id && user.canCreate?'补派裁定者':'案件信息'}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
       </>}
       <div className="focus-commands">
         <div className="case-actions focus-controls">
@@ -243,12 +244,18 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
           {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView guide={item.guide} version={v} text={item.text}/></div>)}</details>)}
         {item.elementDecision && <ElementHistory item={item} user={user}/>}
       </section>}
+      <SourceRevisions item={item} user={user} token={token} busy={busy||!!conflict} dirty={dirty} onExpired={onExpired}
+        onChange={next=>{
+          if(next.supersededBy){setEditing(false);setMemberDirty(false);}
+          setItem(next);
+        }}/>
       <CaseControls value={{target,markDirty,setReadingSources:theme==='classic'?setReadingSources:null}}>
       <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}
         onChangeCapture={e=>{
           if(item.stage!=='final' && !e.target.dataset.cleanControl && !e.target.closest('.version-editor'))markDirty();
         }}>
-      {['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round+'-'+(item.cuts[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
+      {item.supersededBy && item.stage!=='final' ? <SourceArchive item={item} user={user}/>
+       : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round+'-'+(item.cuts[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={[item.stage,item.round,item.elementRound,item.annotationRound,item.annotations[user.id]?.version||0].join('-')} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
