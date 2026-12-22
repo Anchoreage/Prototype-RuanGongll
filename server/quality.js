@@ -2,7 +2,7 @@ import {compareRelations} from '../src/relationComparison.js';
 import {dice,qualitySummary} from '../src/qualityMetrics.js';
 
 const methods=[
-  '仅统计已定稿案件。创建者和裁定者可以查看该案全部有效提交，标注员只看本人提交与定稿的对照。',
+  '仅统计已定稿案件。研究负责人可以查看本人所建案件的团队对照，其他案件仅统计本人提交与定稿的差异。',
   '标注员之间按案两两比较，每对计一次。单人案件无同伴样本。与定稿对照时，每份提交各计一次。',
   '一致率为 Dice 系数，即 2 × 匹配数 ÷ 双方条目数之和。汇总时先合计条目数。双方均为空或缺少提交凭据时不计入有效样本。',
   '切割比较末轮提交的 UTF-16 半开区间，与定稿对照时使用统一边界。此处的汇总值不用于裁定，统一切割仍要求案内两两最低一致率超过 80%。',
@@ -47,8 +47,8 @@ function submitted(versions,id,decision) {
   return version;
 }
 
-function caseReport(c,id) {
-  const team=c.creatorId===id || (c.reviewerIds ?? [c.reviewerId]).includes(id);
+function caseReport(c,{id,canCreate}) {
+  const team=canCreate && c.creatorId===id;
   if (!team && !c.annotatorIds.includes(id)) return null;
   const entries=[];
   for (const [i,author] of c.annotatorIds.entries()) {
@@ -88,7 +88,7 @@ export function qualityReport(db,user) {
   for (const row of rows) {
     const c=JSON.parse(row.data);
     if (!c.final) continue;
-    const result=caseReport(c,user.id);
+    const result=caseReport(c,user);
     if (result) cases.push(result);
   }
   return {generatedAt:new Date().toISOString(),methods,cases,

@@ -15,7 +15,7 @@ export function getGuide(db,version=DEFAULT_GUIDE.version){
 }
 
 export function guidesRequest(db,method,user,input){
-  if(!user.canCreate)fail(403,'指南管理需要创建权限');
+  if(!user.canCreate && !(method==='GET' && user.isTeacher))fail(403,'指南管理需要研究负责人身份');
   if(method==='GET')return {guides:[DEFAULT_GUIDE,...db.prepare('SELECT data FROM guides ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data))]};
   if(method!=='POST')fail(405,'不支持的指南操作');
   const guide=guideSnapshot(input);

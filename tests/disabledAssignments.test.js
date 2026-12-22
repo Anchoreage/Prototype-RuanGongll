@@ -14,7 +14,7 @@ function setup(t) {
   t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0,
-      can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0);
+      can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0,teacher INTEGER DEFAULT 0,demo INTEGER DEFAULT 0);
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
     ${teachingSchema}
     ${caseBatchSchema}`);

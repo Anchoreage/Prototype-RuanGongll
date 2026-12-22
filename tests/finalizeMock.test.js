@@ -12,9 +12,9 @@ async function reviewFixture(t) {
   const dataDir=mkdtempSync(join(tmpdir(),'course-finalize-'));
   const api=createCaseApi({dataDir});
   t.after(()=>{api.close();rmSync(dataDir,{recursive:true,force:true});});
-  async function http(route,actor,input,status=200) {
+  async function http(route,actor,input,status=200,method=input?'POST':'GET') {
     const req=Readable.from(input?[Buffer.from(JSON.stringify(input))]:[]);
-    Object.assign(req,{method:input?'POST':'GET',url:'/api'+route,headers:{
+    Object.assign(req,{method,url:'/api'+route,headers:{
       'content-type':'application/json',authorization:actor?'Bearer '+actor.token:''}});
     const res={writeHead:t.mock.fn(),end:t.mock.fn()};
     await api(req,res);
@@ -28,6 +28,7 @@ async function reviewFixture(t) {
   }
   const register=username=>http('/register',null,{username,password:'mock-only-123'});
   const r=await register('测试裁定员'),a=await register('测试标注员');
+  await http('/users/'+r.user.id,r,{canCreate:true},200,'PATCH');
   let c=(await http('/cases',r,{title:'测试案件',text:'甲乙',type:'普通',annotatorIds:[a.user.id],reviewerId:r.user.id})).case;
   const route='/cases/'+c.id;
   const props=['SF','SM'].map((label,i)=>({id:'p'+i,label,start:i,end:i+1}));

@@ -92,7 +92,7 @@ export function populate(api) {
     username:'demo-'+key+'-'+suffix,displayName:title(name),password:randomBytes(24).toString('base64url')
   });
   const a=register('a','标注员甲'),b=register('b','标注员乙'),teacher=register('teacher','授课教师');
-  api('users/'+idOf(teacher),admin,{canCreate:true},'PATCH');
+  api('users/'+idOf(teacher),admin,{isTeacher:true},'PATCH');
   prepareCases(api,admin,a,b,teacher);
   prepareLessons(api,admin,a,b,teacher);
   for (const actor of [admin,a,b,teacher]) api('logout',actor,{});

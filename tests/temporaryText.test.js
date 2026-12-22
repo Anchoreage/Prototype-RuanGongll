@@ -87,7 +87,8 @@ test('本人可重开编辑草稿，拒绝不实编辑和过期写入，教师�
   t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
-    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0,can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0);
+    CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0,can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0,
+      teacher INTEGER DEFAULT 0,demo INTEGER DEFAULT 0);
     ${teachingSchema}`);
   initializeClassroom(db);
   for (const id of ['teacher','student','other']) db.prepare('INSERT INTO users(id,username,display) VALUES (?,?,?)').run(id,id,id);

@@ -19,20 +19,23 @@ function latestForCase(db,c) {
   const row = db.prepare('SELECT data FROM teaching_standards WHERE case_id=? AND final_version=?').get(c.id,c.final.version);
   return row ? JSON.parse(row.data) : null;
 }
-function publication(s) {
+function publication(s,user) {
   const {id,title,version,publishedAt,teacherName} = s;
-  return {id,title,version,publishedAt,teacherName};
+  return {id,title,version,publishedAt,teacherName,managedByMe:Boolean(user.isTeacher && s.teacherId===user.id)};
 }
-export function casePublication(db,c) {
+export function casePublication(db,c,user) {
   if (c.stage !== 'final') return null;
   const s = latestForCase(db,c);
-  return s && publication(s);
+  return s && publication(s,user);
 }
+// New assignments exclude teachers. A pre-upgrade assignment or draft can
+// still be finished by its owner after migration from the old combined grant.
+const isStudent=user=>!user.isTeacher || Boolean(user.demo);
+const canStudy=(user,assigned,attempt)=>isStudent(user) || assigned || Boolean(attempt);
 function summary(s,user,attempt,assigned=false) {
   const known = s.sourceMembers.includes(user.id) || s.teacherId === user.id;
-  return {...publication(s),type:s.type,instructions:s.instructions,guideVersion:s.guide.version,
-    managedByMe:user.canCreate && s.teacherId===user.id,
-    canClaim:!known && !attempt,claimRestriction:known?'已参与原案或发布标准，不能作为独立学生领取。':null,
+  return {...publication(s,user),type:s.type,instructions:s.instructions,guideVersion:s.guide.version,
+    canClaim:!known && !attempt && canStudy(user,assigned,attempt),claimRestriction:known?'已参与原案或发布标准，不能作为独立学生领取。':null,
     assigned,attemptStatus:attempt?.status || null};
 }
 function detail(s,user,attempt,assigned) {
@@ -41,7 +44,7 @@ function detail(s,user,attempt,assigned) {
 }
 export function publishStandard(db,c,user,input) {
   if (!member(c,user.id)) fail(404,'案件不存在');
-  if (!user.canCreate) fail(403,'发布教学标准需要创建权限');
+  if (!user.isTeacher) fail(403,'发布教学标准需要教师身份');
   if (user.id!==c.creatorId && !reviewers(c).includes(user.id)) fail(403,'仅案件创建者或裁定者可发布教学标准');
   if (c.stage !== 'final') fail(409,'案件已定稿后才可发布教学标准');
   if (input.confirmed !== true) fail(400,'请明确确认此定稿可作为教学标准');
@@ -74,7 +77,9 @@ export function teachingRequest(db,method,path,input,user) {
     const rows=db.prepare(`SELECT s.data AS standard, a.data AS attempt, x.user_id AS recipient FROM teaching_standards s
       LEFT JOIN teaching_attempts a ON a.standard_id=s.id AND a.user_id=?
       LEFT JOIN teaching_assignments x ON x.standard_id=s.id AND x.user_id=?
-      WHERE s.case_id IS NOT NULL OR x.user_id IS NOT NULL OR json_extract(s.data,'$.teacherId')=? ORDER BY s.rowid`).all(user.id,user.id,user.id);
+      WHERE (? AND s.case_id IS NOT NULL) OR x.user_id IS NOT NULL OR a.user_id IS NOT NULL
+        OR json_extract(s.data,'$.teacherId')=? ORDER BY s.rowid`)
+      .all(user.id,user.id,Number(isStudent(user)),user.isTeacher?user.id:null);
     const standards=rows.map(r=>summary(JSON.parse(r.standard),user,r.attempt && JSON.parse(r.attempt),Boolean(r.recipient)));
     if(standards.some(s=>s.managedByMe)){
       // Match the progress page: only direct assignments by this teacher count.
@@ -91,8 +96,10 @@ export function teachingRequest(db,method,path,input,user) {
   if (path.length!==2 && path.length!==3) fail(404,'教学接口不存在');
   const s=standardById(db,path[1]);
   const assigned=Boolean(db.prepare('SELECT 1 FROM teaching_assignments WHERE standard_id=? AND user_id=?').get(s.id,user.id));
-  if (s.access==='assigned' && !assigned && s.teacherId!==user.id) fail(404,'教学标准不存在');
   let attempt=ownAttempt(db,s.id,user);
+  const owned=user.isTeacher && s.teacherId===user.id;
+  if (s.access==='assigned' && !assigned && !attempt && !owned) fail(404,'教学标准不存在');
+  if (!owned && !canStudy(user,assigned,attempt)) fail(403,'仅学生可以领取新的教学作业');
   if (path.length===2 && method==='GET') return detail(s,user,attempt,assigned);
   if (method!=='POST' || path.length!==3) fail(404,'教学接口不存在');
   if (s.sourceMembers.includes(user.id) || user.id===s.teacherId) fail(403,'已参与原案或发布标准，不能作为独立学生作答。');

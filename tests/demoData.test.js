@@ -43,6 +43,7 @@ test('空库单次载入可展示各阶段待办、分歧、成果、反馈和�
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
   } finally {db.close();}
   const admin=await request('login',null,credentials);
+  assert.deepEqual(admin.user.pending,{student:1,research:3});
   const {cases}=await request('cases',admin);
   assert.deepEqual(cases.map(c=>c.todo),['独立切割','关系标注','标注裁定','']);
   assert.ok(cases.every(c=>c.title.startsWith('演示 · ')));
@@ -53,6 +54,7 @@ test('空库单次载入可展示各阶段待办、分歧、成果、反馈和�
   assert.deepEqual(reviewed.annotatorIds.map(id=>reviewed.annotations[id].rels.length),[3,1]);
   assert.equal(validateCaseReference(finalRecord(await detail('final'))),null);
   const {peer}=await request('quality',admin);
+  assert.deepEqual((await request('quality/self',admin)).cases,[]);
   assert.equal(peer.metrics.cuts.score,.96);
   assert.equal(peer.metrics.relations.score,18/19);
   const {standards}=await request('standards',admin);

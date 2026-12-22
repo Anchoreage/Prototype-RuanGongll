@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
-import {accountStatus,authenticate,changePassword,initializeAccounts,listUsers,manageUser,
+import {accountStatus,authenticate,changePassword,initializeAccounts,listUsers,manageUser,pendingAssignments,
   provisionDemo,signIn,signOut,updateProfile} from './accounts.js';
 import {activeUserIds} from './userDirectory.js';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
-import { apply, fail, member, newCase, reviewers, summary, view } from './cases.js';
+import { apply, fail, member, newCase, summary, view } from './cases.js';
 import { teachingSchema, teachingRequest, publishStandard, casePublication } from './teaching.js';
 import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
@@ -76,21 +76,23 @@ async function body(req) {
   if (!value || typeof value!=='object' || Array.isArray(value)) fail(400,'需要 JSON 对象');
   return value;
 }
-// Navigation hints only. Reuse the current team rules without loading case text
-// and annotations into JS, or attaching this scan to every authenticated request.
+// Project the team and current user's submission flags only. Keep case text
+// and other drafts out of JS while using the same queue rules as GET /cases.
 function sessionInfo(db,result) {
   const {user}=result;
-  let hasCases=false,canReview=false;
-  const teams=db.prepare(`SELECT json_extract(data,'$.creatorId','$.annotatorIds','$.reviewerIds','$.reviewerId') AS team
-    FROM cases WHERE json_valid(data)`);
-  for (const row of teams.iterate()) {
-    const [creatorId,annotators,reviewerIds,reviewerId]=JSON.parse(row.team);
-    const team={creatorId,annotatorIds:Array.isArray(annotators)?annotators:[],
-      reviewerIds:Array.isArray(reviewerIds)?reviewerIds:undefined,reviewerId};
-    if (member(team,user.id)) hasCases=true;
-    if (reviewers(team).includes(user.id)) {canReview=true;break;}
+  if (user.mustChangePassword) return result;
+  const pending={student:pendingAssignments(db,user.id),research:0};
+  const teams=db.prepare(`SELECT json_extract(data,'$.creatorId','$.annotatorIds','$.reviewerIds','$.reviewerId',
+    '$.stage',?,?,?) AS team FROM cases WHERE json_valid(data) AND json_extract(data,'$.stage')!='final'`);
+  const flags=['cuts','elements','annotations'].map(key=>'$.'+key+'."'+user.id+'".submitted');
+  const mine=submitted=>({[user.id]:{submitted}});
+  for (const row of teams.iterate(...flags)) {
+    const [creatorId,annotatorIds,reviewerIds,reviewerId,stage,cut,labels,graph]=JSON.parse(row.team);
+    const team={creatorId,annotatorIds:annotatorIds||[],reviewerIds,reviewerId,stage,
+      cuts:mine(cut),elements:mine(labels),annotations:mine(graph)};
+    if (caseTodo(team,user)) pending.research++;
   }
-  return {...result,user:{...user,hasCases,canReview}};
+  return {...result,user:{...user,pending}};
 }
 function handle(db,method,p,input,header,address) {
   const route=p.join('/');
@@ -106,11 +108,12 @@ function handle(db,method,p,input,header,address) {
   if (p[0]==='users' && p.length===2 && method==='PATCH') return manageUser(db,user,p[1],input,false);
   if (p[0]==='users' && p.length===3 && p[2]==='reset-password' && method==='POST') return manageUser(db,user,p[1],input,true);
   if (method==='GET' && route==='quality') return qualityReport(db,user);
+  if (method==='GET' && route==='quality/self') return qualityReport(db,{...user,canCreate:false});
   if (route==='guides') return guidesRequest(db,method,user,input);
-  if (method==='POST' && (route==='cases' || route==='case-batches') && !user.canCreate) fail(403,'需要创建权限');
+  if (method==='POST' && (route==='cases' || route==='case-batches') && !user.canCreate) fail(403,'仅研究负责人可创建案件');
   if (route==='case-batches' && method==='POST') return createCaseBatch(db,user,input,getGuide(db,input.guideVersion));
   if (p[0]==='teaching') {
-    if (!user.canCreate) fail(403,'教师管理需要创建权限');
+    if (!user.isTeacher) fail(403,'教学管理需要教师身份');
     return classroomRequest(db,method,p.slice(1),input,user);
   }
   if (p[0]==='standards') return teachingRequest(db,method,p,input,user);
@@ -130,7 +133,7 @@ function handle(db,method,p,input,header,address) {
     if (!row) fail(404,'案件不存在');
     return JSON.parse(row.data);
   };
-  const detail=c=>({case:{...view(c,user),teachingStandard:casePublication(db,c),
+  const detail=c=>({case:{...view(c,user),teachingStandard:casePublication(db,c,user),
     ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c)} : {})}});
   if (method==='GET' && p.length===2) return detail(get());
   if (method==='POST' && p.length===3) {

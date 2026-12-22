@@ -16,11 +16,14 @@ export function initializeAccounts(db) {
   const columns=new Set(db.prepare('PRAGMA table_info(users)').all().map(c=>c.name));
   const additions={
     organization:"TEXT NOT NULL DEFAULT ''",bio:"TEXT NOT NULL DEFAULT ''",
-    disabled:'INTEGER NOT NULL DEFAULT 0',reset_until:'INTEGER',demo:'INTEGER NOT NULL DEFAULT 0'
+    disabled:'INTEGER NOT NULL DEFAULT 0',reset_until:'INTEGER',demo:'INTEGER NOT NULL DEFAULT 0',
+    teacher:'INTEGER NOT NULL DEFAULT 0'
   };
   for (const [name,definition] of Object.entries(additions)) {
     if (!columns.has(name)) db.exec('ALTER TABLE users ADD COLUMN '+name+' '+definition);
   }
+  // Old can_create bundled both grants. Copy it once, never on subsequent opens.
+  if (!columns.has('teacher')) db.exec('UPDATE users SET teacher=can_create');
 }
 
 function directoryEntry(row) {
@@ -28,10 +31,10 @@ function directoryEntry(row) {
     canCreate:Boolean(row.can_create),isAdmin:Boolean(row.admin),disabled:Boolean(row.disabled)};
 }
 function adminEntry(row) {
-  return {...directoryEntry(row),mustChangePassword:row.reset_until!=null};
+  return {...directoryEntry(row),isTeacher:Boolean(row.teacher),demo:Boolean(row.demo),mustChangePassword:row.reset_until!=null};
 }
 function ownProfile(row) {
-  return {...adminEntry(row),organization:row.organization,bio:row.bio,demo:Boolean(row.demo)};
+  return {...adminEntry(row),organization:row.organization,bio:row.bio};
 }
 export function accountStatus(db) {
   const initialized=Boolean(db.prepare('SELECT 1 FROM users LIMIT 1').get());
@@ -54,8 +57,10 @@ function matches(row,password) {
 function insertUser(db,username,display,password,admin,demo=false) {
   const {salt,pwd}=encodePassword(password);
   const id=randomUUID();
-  db.prepare('INSERT INTO users(id,username,display,salt,pwd,can_create,admin,demo) VALUES(?,?,?,?,?,?,?,?)')
-    .run(id,username,display,salt,pwd,Number(admin),Number(admin),Number(demo));
+  // The first real account administers the directory but starts as a student
+  // and researcher like later registrations. Only the demo starts in all roles.
+  db.prepare('INSERT INTO users(id,username,display,salt,pwd,can_create,teacher,admin,demo) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id,username,display,salt,pwd,Number(demo),Number(demo),Number(admin),Number(demo));
   return findUser(db,id);
 }
 
@@ -170,31 +175,57 @@ export function changePassword(db,user,input) {
   return issueSession(db,replacePassword(db,user.id,newPassword));
 }
 export function listUsers(db,user) {
-  if (!user.canCreate) fail(403,'需要创建权限');
+  if (!user.isAdmin && !user.canCreate) fail(403,'仅管理员或研究负责人可查看人员目录');
   const where=user.isAdmin?'':'WHERE disabled=0';
-  const rows=db.prepare(`SELECT id,username,display,can_create,admin,disabled,reset_until
+  const rows=db.prepare(`SELECT id,username,display,can_create,teacher,admin,demo,disabled,reset_until
     FROM users ${where} ORDER BY display,username`).all();
   return {users:rows.map(user.isAdmin?adminEntry:directoryEntry)};
 }
+
+// Used by the workspace switcher and rechecked inside the grant transaction.
+// Count outstanding assignments and public drafts once, excluding locked work.
+export function pendingAssignments(db,id,asTeacher=false) {
+  return db.prepare(`WITH pending(standard_id,user_id) AS (
+      SELECT standard_id,user_id FROM teaching_assignments
+      UNION SELECT standard_id,user_id FROM teaching_attempts
+    )
+    SELECT COUNT(*) AS total FROM pending p JOIN teaching_standards s ON s.id=p.standard_id
+    LEFT JOIN teaching_attempts a ON a.standard_id=p.standard_id AND a.user_id=p.user_id
+    WHERE ${asTeacher?"json_extract(s.data,'$.teacherId')":'p.user_id'}=?
+      AND (a.data IS NULL OR json_extract(a.data,'$.status')!='submitted')
+      AND NOT EXISTS (SELECT 1 FROM json_each(s.data,'$.sourceMembers') WHERE value=p.user_id)`).get(id).total;
+}
+
 export function manageUser(db,user,id,input,reset) {
   if (!user.isAdmin) fail(403,'需要管理员权限');
   const row=findUser(db,id);
   if (!row) fail(404,'用户不存在');
-  if (row.admin) fail(409,'管理员账号受保护，请由本人修改密码');
+  if (row.demo) fail(409,'演示账号的身份和状态不可更改');
+  if (row.admin && (reset || Object.hasOwn(input,'disabled'))) fail(409,'不能停用管理员或重置其密码');
   if (reset) {
     if (row.disabled) fail(409,'请先恢复账号');
     const temporaryPassword=randomBytes(12).toString('base64url');
     const updated=replacePassword(db,id,temporaryPassword,Date.now()+day);
     return {user:adminEntry(updated),temporaryPassword};
   }
-  checkFields(input,['disabled','canCreate']);
+  checkFields(input,['disabled','canCreate','isTeacher','isAdmin']);
   if (Object.keys(input).length!==1) fail(400,'请每次只修改一项权限或状态');
+  if (row.disabled && !Object.hasOwn(input,'disabled')) fail(409,'请先恢复账号');
   if (typeof input.disabled==='boolean') {
     db.prepare('UPDATE users SET disabled=? WHERE id=?').run(Number(input.disabled),id);
     if (input.disabled) revokeSessions(db,id);
   } else if (typeof input.canCreate==='boolean') {
-    if (row.disabled) fail(409,'请先恢复账号');
+    if (row.can_create && !input.canCreate && db.prepare(`SELECT 1 FROM cases WHERE
+        json_extract(data,'$.creatorId')=? AND json_extract(data,'$.stage')!='final' LIMIT 1`).get(id))
+      fail(409,'该负责人仍有未定稿案件，请完成案件后再撤销负责人身份。');
     db.prepare('UPDATE users SET can_create=? WHERE id=?').run(Number(input.canCreate),id);
+  } else if (typeof input.isTeacher==='boolean') {
+    if (Boolean(row.teacher)!==input.isTeacher && pendingAssignments(db,id,Boolean(row.teacher)))
+      fail(409,input.isTeacher?'该学生有待领取或未提交的作业，请完成后再改为教师。':'该教师发布的作业尚有学生未完成，暂不能改为学生。');
+    db.prepare('UPDATE users SET teacher=? WHERE id=?').run(Number(input.isTeacher),id);
+  } else if (typeof input.isAdmin==='boolean') {
+    if (id===user.id && !input.isAdmin) fail(409,'不能撤销自己的管理员身份');
+    db.prepare('UPDATE users SET admin=? WHERE id=?').run(Number(input.isAdmin),id);
   } else fail(400,'请指定有效的权限或状态');
   return {user:adminEntry(findUser(db,id))};
 }

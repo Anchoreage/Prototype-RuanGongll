@@ -40,8 +40,7 @@ test('注册校验用户名和可选显示名，短时失败保护按工作区�
   }
   const account=await request('POST','/register',null,{username:'Sample',password:original,displayName:'  \t '});
   assert.equal(account.user.displayName,'sample');
-  assert.equal(account.user.hasCases,false);
-  assert.equal(account.user.canReview,false);
+  assert.deepEqual(account.user.pending,{student:0,research:0});
   await register('peer');
   // Malformed passwords exercise the same counter without running a password search.
   for (let i=0;i<8;i++) await login(i%2?'Sample':'sample',null,401);
@@ -66,20 +65,27 @@ test('旧库保留账号、会话及案件，展示管理员仅显式创建，�
   const legacy={token:'existing-session'};
   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(createHash('sha256').update(legacy.token).digest('hex'),'1',Date.now()+60000);
   db.prepare('INSERT INTO cases VALUES(?,?)').run('c','{"id":"c","title":"旧案"}');
-  db.prepare('INSERT INTO cases VALUES(?,?)').run('r','{"id":"r","reviewerId":"2","annotatorIds":[]}');
+  db.prepare('INSERT INTO cases VALUES(?,?)').run('r','{"id":"r","reviewerId":"2","annotatorIds":[],"stage":"review"}');
   db.close();
   assert.deepEqual(await request('GET','/status'),{initialized:true});
-  assert.equal((await me(legacy)).user.displayName,'原管理员');
+  const migrated=(await me(legacy)).user;
+  assert.equal(migrated.displayName,'原管理员');
+  assert.ok(migrated.canCreate && migrated.isTeacher);
+  await request('PATCH','/users/1',legacy,{isTeacher:false});
+  close();
+  assert.equal((await me(legacy)).user.isTeacher,false);
+  assert.equal((await me(legacy)).user.canCreate,true);
   const reviewer=await login('Old Reviewer');
   assert.equal(reviewer.user.canCreate,false);
-  assert.equal(reviewer.user.hasCases,true);
-  assert.equal(reviewer.user.canReview,true);
+  assert.equal(reviewer.user.isTeacher,false);
+  assert.equal(reviewer.user.pending.research,1);
   await register('other','123456',400);
   assert.ok(installDemoAccount(dataDir));
   assert.equal(installDemoAccount(dataDir),false);
   assert.deepEqual(await request('GET','/status'),{initialized:true,demo:true});
   const demo=await login('admin','123456');
-  assert.ok(demo.user.demo && demo.user.isAdmin && demo.user.canCreate);
+  assert.ok(demo.user.demo && demo.user.isAdmin && demo.user.canCreate && demo.user.isTeacher);
+  await request('PATCH','/users/'+demo.user.id,legacy,{isTeacher:false},409);
   assert.ok((await me(legacy)).user.isAdmin);
   const changed=await change(demo,'123456',replacement);
   assert.equal(changed.user.demo,false);
@@ -166,6 +172,7 @@ test('停用收回旧会话和分派资格，恢复后可重新登录并查看�
   const action=(actor,target,data,status)=>request('PATCH','/users/'+target.user.id,actor,data,status);
   await action(student,other,{disabled:true},403);
   await action(owner,owner,{disabled:true},409);
+  await action(owner,owner,{canCreate:true});
   await action(owner,other,{canCreate:true});
   const input={title:'停用与恢复',type:'普通裁判文书',text:'甲方已付款。',annotatorIds:[student.user.id],reviewerId:owner.user.id};
   const item=(await request('POST','/cases',owner,input)).case;
@@ -182,4 +189,117 @@ test('停用收回旧会话和分派资格，恢复后可重新登录并查看�
   await me(student,401);
   const after=await login('student');
   assert.deepEqual((await request('GET',path,after)).case.cuts[student.user.id].spans,spans);
+});
+
+test('新用户默认学生与研究员，管理员、教师和负责人独立授权，同一会话立即生效',async t=>{
+  const {register,request,me}=workspace(t);
+  const admin=await register('first');
+  const student=await request('POST','/register',null,{username:'second',password:original,
+    isAdmin:true,canCreate:true,isTeacher:true,demo:true});
+  const patch=(by,target,input,status)=>request('PATCH','/users/'+target.user.id,by,input,status);
+  for (const {user} of [admin,student]) {
+    assert.equal(user.isAdmin,user===admin.user);
+    assert.equal(user.isTeacher,false);
+    assert.equal(user.canCreate,false);
+    assert.equal(user.demo,false);
+  }
+  await request('GET','/users',admin);
+  await request('GET','/teaching/catalog',admin,null,403);
+  await request('POST','/cases',admin,{},403);
+  await request('POST','/guides',admin,{},403);
+  await patch(student,student,{isTeacher:true},403);
+  await patch(student,student,{isAdmin:true},403);
+  await patch(admin,admin,{isAdmin:false},409);
+  await patch(admin,student,{isTeacher:'student'},400);
+  await patch(admin,student,{demo:true},400);
+  await patch(admin,student,{canCreate:true,isTeacher:true},400);
+  await patch(admin,student,{isAdmin:true});
+  await request('GET','/users',student);
+  await patch(admin,student,{isAdmin:false});
+  await request('GET','/users',student,null,403);
+
+  await patch(admin,student,{isTeacher:true});
+  await request('GET','/teaching/catalog',student);
+  await request('GET','/guides',student);
+  await request('POST','/guides',student,{},403);
+  await request('POST','/cases',student,{},403);
+  await request('GET','/users',student,null,403);
+  await patch(admin,student,{isTeacher:false});
+  await patch(admin,student,{canCreate:true});
+  await request('GET','/guides',student);
+  await request('GET','/teaching/catalog',student,null,403);
+  const lead=(await me(student)).user;
+  assert.ok(lead.canCreate && !lead.isTeacher && !lead.isAdmin);
+  await request('POST','/cases',student,{title:'兼任',type:'普通',text:'甲乙',
+    annotatorIds:[lead.id],reviewerIds:[admin.user.id]});
+  await patch(admin,student,{canCreate:false},409);
+  assert.equal((await me(student)).user.canCreate,true);
+});
+
+test('未完成作业阻止双方切换教学身份，已提交后保留本人反馈和教师进度',async t=>{
+  const {register,request,me}=workspace(t);
+  const teacher=await register('teacher'),student=await register('student');
+  const role=(target,isTeacher,status)=>request('PATCH','/users/'+target.user.id,teacher,{isTeacher},status);
+  await role(teacher,true);
+  const props=[{id:'p1',start:0,end:2,label:'SF'}];
+  const {candidates:[{id,revision}]}=await request('POST','/teaching/import',teacher,
+    {records:[{title:'课堂练习',source:'示例',type:'普通',text:'甲。',props,rels:[]}]});
+  const {standard}=await request('POST','/teaching/candidates/'+id+'/publish',teacher,{revision,confirmed:true});
+  const path='/standards/'+standard.id;
+  const assign={standardIds:[standard.id],userIds:[student.user.id]};
+  await request('POST','/teaching/assign',teacher,assign);
+  assert.equal((await me(student)).user.pending.student,1);
+  await role(student,true,409);
+  await role(teacher,false,409);
+  const {attempt}=await request('POST',path+'/claim',student,{});
+  assert.equal((await me(student)).user.pending.student,1);
+  await role(student,true,409);
+  await role(teacher,false,409);
+  const result=await request('POST',path+'/attempt',student,{revision:attempt.revision,submit:true,props,rels:[]});
+  assert.equal((await me(student)).user.pending.student,0);
+  await role(student,true);
+  assert.deepEqual((await request('GET',path,student)).attempt,result.attempt);
+  assert.equal((await request('GET','/standards',student)).standards[0].attemptStatus,'submitted');
+  const history=await request('GET','/teaching/progress',teacher);
+  assert.deepEqual(history.students,[]);
+  assert.equal(history.inactiveStudents[0].id,student.user.id);
+  assert.equal(history.inactiveStudents[0].isTeacher,true);
+  assert.equal(history.inactiveStudents[0].disabled,false);
+  await request('POST','/teaching/assign',teacher,assign,400);
+  await role(teacher,false);
+  await request('GET','/teaching/progress',teacher,null,403);
+  await request('GET',path,teacher,null,404);
+  await role(teacher,true);
+  assert.equal((await request('GET','/teaching/progress',teacher)).assignments[0].status,'submitted');
+});
+
+test('旧创建者迁移后可继续已分派或已领取的作业，不可再以学生身份领取新题',async t=>{
+  const {dataDir,register,request,close,me}=workspace(t);
+  const teacher=await register('owner'),student=await register('legacy');
+  for (const change of [{isTeacher:true},{canCreate:true}])
+    await request('PATCH','/users/'+teacher.user.id,teacher,change);
+  await request('PATCH','/users/'+student.user.id,teacher,{canCreate:true});
+  const props=[{id:'p1',start:0,end:2,label:'SF'}];
+  const records=['待领取','已领取','新题'].map(title=>({title,source:'示例',type:'普通',text:'甲。',props,rels:[]}));
+  const {candidates}=await request('POST','/teaching/import',teacher,{records});
+  const ids=[];
+  for (const {id,revision} of candidates) {
+    const {standard}=await request('POST','/teaching/candidates/'+id+'/publish',teacher,{revision,confirmed:true});
+    ids.push(standard.id);
+  }
+  const assign=(standardIds,status)=>request('POST','/teaching/assign',teacher,{standardIds,userIds:[student.user.id]},status);
+  const claim=id=>request('POST','/standards/'+id+'/claim',student,{});
+  await assign(ids.slice(0,2));
+  const draft=(await claim(ids[1])).attempt;
+  close();
+  const db=new DatabaseSync(join(dataDir,'workspace.sqlite'));
+  try {db.exec('ALTER TABLE users DROP COLUMN teacher');} finally {db.close();}
+  const {user}=await me(student);
+  assert.ok(user.isTeacher && user.canCreate);
+  assert.equal(user.pending.student,2);
+  await assign([ids[2]],400);
+  assert.equal((await request('GET','/standards',student)).standards.length,2);
+  await claim(ids[0]);
+  await request('POST','/standards/'+ids[1]+'/attempt',student,{revision:draft.revision,props,rels:[],submit:true});
+  assert.equal((await me(student)).user.pending.student,1);
 });

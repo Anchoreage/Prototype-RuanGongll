@@ -111,7 +111,9 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.deepEqual((await read(reviewer)).cuts,{});
   assert.deepEqual((await read(peer)).cuts,{});
   await change(a,'cuts',{spans,submit:true});
+  assert.equal((await request('/me',{token:a.token})).user.pending.research,0);
   await change(b,'cuts',{spans:revised,submit:true});
+  assert.equal((await request('/me',{token:reviewer.token})).user.pending.research,1);
   assert.equal(c.stage,'unify');
   assert.equal(c.agreement,0.8);
   await change(a,'unify',{spans},403);
@@ -240,6 +242,8 @@ test('教师冻结真实定稿，两个独立学生各自领取、保存、提�
   }
   const teacher=await account('teacher'), author=await account('original-annotator');
   const one=await account('student-one'), two=await account('student-two'), visitor=await account('another-creator');
+  await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
+  await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
   await request('/users/'+visitor.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
   let c=(await post('/cases',teacher,{title:'测试标准来源',text,type:'普通裁判文书',metadata:{},annotatorIds:[author.id],reviewerId:teacher.id})).case;
   const base='/cases/'+c.id;
@@ -255,15 +259,22 @@ test('教师冻结真实定稿，两个独立学生各自领取、保存、提�
   await publish(teacher,{confirmed:false},400);
   await publish(teacher,{confirmed:true,revision:c.revision-1},409);
   await publish(author,{confirmed:true},403);
-  await request('/users/'+author.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
+  await request('/users/'+author.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
   await publish(author,{confirmed:true},403);
   await publish(visitor,{confirmed:true},404);
   const {standard}=await publish(teacher,{confirmed:true,title:'独立作业',instructions:'请自行框选裁判理由'});
+  assert.equal(standard.managedByMe,true);
   const again=await publish(teacher,{confirmed:true});
   assert.equal(again.standard.id,standard.id);
-  assert.equal((await get(base,teacher)).case.teachingStandard.id,standard.id);
+  const published=(await get(base,teacher)).case.teachingStandard;
+  assert.equal(published.id,standard.id);
+  assert.equal(published.managedByMe,true);
+  assert.equal((await get(base,author)).case.teachingStandard.managedByMe,false);
   const task='/standards/'+standard.id;
   assert.equal((await get('/standards',one)).standards.length,1);
+  await request('/users/'+visitor.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
+  assert.deepEqual((await get('/standards',visitor)).standards,[]);
+  await post(task+'/claim',visitor,{},403);
   assert.equal((await get(task,teacher)).standard.canClaim,false);
   await post(task+'/claim',author,{},403);
   await post(task+'/claim',teacher,{},403);
@@ -275,6 +286,8 @@ test('教师冻结真实定稿，两个独立学生各自领取、保存、提�
   }
   await post(task+'/attempt',one,{props,rels,submit:true,revision:1},409);
   let a=(await post(task+'/claim',one)).attempt;
+  await request('/users/'+one.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true},status:409});
+  await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{isTeacher:false},status:409});
   assert.deepEqual((await post(task+'/claim',one)).attempt,a);
   const draft={props:[{...props[0],label:''}],rels:[],phase:'annotate',revision:a.revision,submit:false};
   a=(await post(task+'/attempt',one,draft)).attempt;
@@ -314,6 +327,7 @@ test('批量案件导入原子分派，重试使用同一回执，追加案件�
     people.push({...user,token});
   }
   const [teacher,a,b]=people;
+  await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
   const doc=title=>({title,type:'普通裁判文书',text:'本案存在给付义务。',metadata:{source:'测试文书'}});
   const input={documents:[doc('首件'),doc('次件')],annotatorIds:[a.id,b.id],reviewerId:teacher.id,requestId:'batch-a'};
   const send=(actor,data,status=200)=>request('/case-batches',{method:'POST',token:actor.token,data,status});
@@ -329,9 +343,8 @@ test('批量案件导入原子分派，重试使用同一回执，追加案件�
   const first=await send(teacher,input);
   assert.equal(first.ids.length,2);
   const roles=async actor=>(await request('/me',{token:actor.token})).user;
-  assert.equal((await roles(teacher)).canReview,true);
-  assert.equal((await roles(a)).hasCases,true);
-  assert.equal((await roles(a)).canReview,false);
+  assert.equal((await roles(teacher)).pending.research,0);
+  assert.equal((await roles(a)).pending.research,2);
   assert.deepEqual((await send(teacher,input)).ids,first.ids);
   await send(teacher,{...input,documents:[doc('变更')]},409);
   const path='/cases/'+first.ids[0];
@@ -354,7 +367,10 @@ test('候选导入逐案核校，按版本分派，学生只能看到自己被�
     return {...r.user,token:r.token};
   }
   const teacher=await register('owner'), a=await register('first'), b=await register('second'), other=await register('other');
-  await request('/users/'+other.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
+  const lead=await register('lead');
+  await request('/users/'+teacher.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
+  await request('/users/'+other.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
+  await request('/users/'+lead.id,{method:'PATCH',token:teacher.token,data:{canCreate:true}});
   await get('/teaching/catalog',a,403);
   const {items}=await get('/teaching/catalog',teacher);
   assert.equal(items.length,10);
@@ -385,6 +401,7 @@ test('候选导入逐案核校，按版本分派，学生只能看到自己被�
   await post('/standards/'+v1+'/claim',b,{},404);
   const dispatch=(ids,users,status=200)=>post('/teaching/assign',teacher,{standardIds:ids,userIds:users},status);
   await dispatch([v1],[a.id,teacher.id],400);
+  await dispatch([v1],[a.id,other.id],400);
   assert.equal((await get('/teaching/progress',teacher)).assignments.length,0);
   assert.deepEqual(await dispatch([v1],[a.id,b.id]),{created:2,existing:0});
   assert.deepEqual(await dispatch([v1],[a.id,b.id]),{created:0,existing:2});
@@ -412,7 +429,8 @@ test('候选导入逐案核校，按版本分派，学生只能看到自己被�
   assert.deepEqual((await get(path,a)).attempt,first);
   assert.equal((await get('/standards/'+v2,a)).attempt,null);
   const matrix=await get('/teaching/progress',teacher);
-  assert.equal(matrix.students.find(person=>person.id===other.id).canCreate,true);
+  assert.equal(matrix.students.some(person=>person.id===other.id),false);
+  assert.equal(matrix.students.find(person=>person.id===lead.id).canCreate,true);
   assert.equal(matrix.students.find(person=>person.id===a.id).canCreate,false);
   assert.deepEqual(matrix.assignments.map(x=>x.status),['submitted','assigned','assigned']);
   const nextCandidatePath='/teaching/candidates/'+all.candidates[0].id;

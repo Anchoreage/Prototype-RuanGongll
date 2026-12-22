@@ -4,7 +4,6 @@ import {annotation,fail,optionalString as optional,ranges,string} from './cases.
 import {getGuide} from './guides.js';
 import {SAMPLE_CANDIDATES} from './sampleCatalog.js';
 import {caseParticipants} from './caseParticipants.js';
-import {activeUserIds} from './userDirectory.js';
 
 export function initializeClassroom(db) {
   // Early public-only databases required a case FK even for a teacher-authored sample.
@@ -29,6 +28,7 @@ export function initializeClassroom(db) {
       standard_id TEXT NOT NULL REFERENCES teaching_standards(id), user_id TEXT NOT NULL REFERENCES users(id),
       assigned_by TEXT NOT NULL REFERENCES users(id), assigned_at TEXT NOT NULL, PRIMARY KEY(standard_id,user_id));
     CREATE INDEX IF NOT EXISTS assignments_by_recipient ON teaching_assignments(user_id,standard_id);
+    CREATE INDEX IF NOT EXISTS attempts_by_recipient ON teaching_attempts(user_id,standard_id);
     CREATE TABLE IF NOT EXISTS classroom_migrations (name TEXT PRIMARY KEY);`);
   // The caller wraps initialization in a transaction, including this marker.
   if (db.prepare('INSERT OR IGNORE INTO classroom_migrations VALUES(?)').run('source-participants-v1').changes) {
@@ -221,10 +221,14 @@ function uniqueIds(ids) {
   if (!Array.isArray(ids) || !ids.length || ids.some(v=>typeof v!=='string' || !v)) fail(400,'请选择标准版本与学生');
   return [...new Set(ids)];
 }
+// A lead or administrator may still be a student. Only the teaching role
+// determines assignment eligibility, with a single demo account in both views.
+const eligibleStudent='disabled=0 AND (teacher=0 OR demo=1)';
 function assign(db,user,input) {
   const versions=uniqueIds(input.standardIds).map(id=>versionById(db,id,user));
-  const ids=uniqueIds(input.userIds), people=activeUserIds(db);
-  if (ids.some(id=>id===user.id || !people.has(id))) fail(400,'所选学生不存在、已停用或为发布人本人，请刷新分派与进度');
+  const ids=uniqueIds(input.userIds);
+  const eligible=db.prepare(`SELECT 1 FROM users WHERE id=? AND ${eligibleStudent}`);
+  if (ids.some(id=>id===user.id || !eligible.get(id))) fail(400,'所选账号不存在、已停用、不是学生或为发布人本人，请刷新分派与进度');
   const at=now(), insert=db.prepare('INSERT OR IGNORE INTO teaching_assignments VALUES(?,?,?,?)');
   let created=0;
   for (const s of versions) for (const id of ids) {
@@ -246,11 +250,12 @@ function progress(db,user) {
     WHERE x.assigned_by=? ORDER BY x.rowid`).all(user.id);
   // Keep promoted students in historical progress even when hidden from the picker.
   const students=db.prepare(`SELECT id,username,display AS displayName,can_create,admin
-    FROM users WHERE id<>? AND disabled=0 ORDER BY display,username`).all(user.id)
+    FROM users WHERE id<>? AND ${eligibleStudent} ORDER BY display,username`).all(user.id)
     .map(({can_create,admin,...person})=>({...person,canCreate:Boolean(can_create),isAdmin:Boolean(admin)}));
   // Preserve attribution for prior assignments without exposing other disabled accounts.
-  const inactiveStudents=db.prepare(`SELECT id,username,display AS displayName FROM users WHERE disabled=1
-    AND id IN (SELECT user_id FROM teaching_assignments WHERE assigned_by=?)`).all(user.id);
+  const inactiveStudents=db.prepare(`SELECT id,username,display AS displayName,disabled,teacher FROM users
+    WHERE NOT (${eligibleStudent}) AND id IN (SELECT user_id FROM teaching_assignments WHERE assigned_by=?)`).all(user.id)
+    .map(({teacher,disabled,...person})=>({...person,disabled:Boolean(disabled),isTeacher:Boolean(teacher)}));
   return {standards,students,inactiveStudents,assignments};
 }
 export function classroomRequest(db,method,path,input,user) {

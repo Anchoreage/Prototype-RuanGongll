@@ -13,6 +13,7 @@ function database(t,...cases) {
   return db;
 }
 const relation=(id,type,sources,target=null)=>({id,type,sources,target});
+const owner={id:'owner',canCreate:true};
 function fixture(id='A',authors=['author-1','author-2'],at='2026-11-29T16:01:00Z') {
   const unified=Array.from({length:6},(_,start)=>({start,end:start+1}));
   const props=unified.map((span,i)=>({...span,id:'p'+(i+1),label:'SF'}));
@@ -43,7 +44,7 @@ test('同伴与定稿两种口径独立，只统计已定稿案件。按北京�
   delete two.elementDecision;
   delete two.elements;
   const db=database(t,one,two,{...fixture('other'),stage:'review'});
-  const report=qualityReport(db,{id:'owner'});
+  const report=qualityReport(db,owner);
   assert.deepEqual(report.cases.map(c=>c.id),['B','A']);
   assert.equal(report.peer.single,1);
   assert.equal(report.peer.pairs,1);
@@ -68,11 +69,13 @@ test('同伴与定稿两种口径独立，只统计已定稿案件。按北京�
   assert.doesNotMatch(JSON.stringify(report),/private-|author-1|author-2/);
 });
 
-test('权限逐案筛选，新增裁定者可见团队汇总，标注员只能比本人，不返回他人退回记录',t=>{
+test('仅有负责人身份的创建者可看所建案件的团队汇总，裁定职责不授予跨稿统计，标注者仅可比本人',t=>{
   const c=fixture();
   c.reviewerIds=['review','other-reviewer'];
   const db=database(t,c);
-  for(const id of ['review','other-reviewer','owner']) assert.equal(qualityReport(db,{id}).peer.pairs,1);
+  assert.equal(qualityReport(db,owner).peer.pairs,1);
+  for(const id of ['review','other-reviewer','owner']) assert.deepEqual(qualityReport(db,{id}).cases,[]);
+  assert.deepEqual(qualityReport(db,{id:'review',canCreate:true}).cases,[]);
   assert.deepEqual(qualityReport(db,{id:'unrelated',canCreate:true,isAdmin:true}).cases,[]);
   const mine=qualityReport(db,{id:'author-1'});
   assert.equal(mine.peer.cases,0);
@@ -94,7 +97,7 @@ test('两份空关系不虚增一致率，草稿和非定稿引用的版本不�
   c.final.rels=[];
   c.annotations['author-1'].rels=[];
   const db=database(t,c);
-  const report=qualityReport(db,{id:'review'});
+  const report=qualityReport(db,owner);
   assert.equal(report.peer.pairs,0);
   assert.equal(report.final.pairs,1);
   for (const m of Object.values(report.final.metrics)) {
@@ -110,7 +113,7 @@ test('三人两两比较，同一组不同写法和关系顺序按相同端点�
   c.annotations['author-1'].rels=[relation('s','S',['p1'],'p3'),relation('i','I',['p1','p4','p5'])];
   c.annotations['author-2'].rels=[relation('a','I',['p4','p1']),relation('b','I',['p4','p5']),relation('c','S',['p5'],'p3')];
   c.annotations['author-3'].rels=[];
-  const report=qualityReport(database(t,c),{id:'owner'});
+  const report=qualityReport(database(t,c),owner);
   assert.equal(report.peer.pairs,3);
   assert.equal(report.cases[0].peer[0].relations.score,1);
   assert.equal(report.peer.metrics.relations.score,0.5);
@@ -123,7 +126,7 @@ test('跨案质控使用案件自身的指南，动态同一组合并计分且�
   c.final.rels=[relation('a','ALIAS',['p1','p4','p5']),relation('b','PROOF',['p5'],'p3')];
   c.annotations['author-1'].rels=[relation('s','PROOF',['p1'],'p3'),relation('i','ALIAS',['p1','p4']),relation('j','ALIAS',['p4','p5'])];
   c.annotations['author-2'].rels=[relation('c','S',['p5'],'p3'),relation('d','ALIAS',['p1','p4','p5'])];
-  const report=qualityReport(database(t,c),{id:'owner'});
+  const report=qualityReport(database(t,c),owner);
   assert.equal(report.peer.metrics.relations.score,0.5);
   assert.equal(report.final.metrics.relations.score,0.75);
   assert.deepEqual(report.cases[0].peer[0].relations.leftOnly,['r1 PROOF(p1, p3)']);

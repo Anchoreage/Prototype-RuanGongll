@@ -11,7 +11,7 @@ import {validateCaseReference} from '../src/caseReference.js';
 
 const actors=['creator','author','teacher','next','editor','former','student'];
 const user=id=>({id,displayName:id,canCreate:true});
-const teacher=user('teacher');
+const teacher={...user('teacher'),isTeacher:true};
 const props=[{id:'p1',start:0,end:2,label:'SF'},{id:'p2',start:2,end:4,label:'SM'}];
 const rels=[{id:'r1',type:'S',sources:['p1'],target:'p2'}];
 
@@ -38,7 +38,7 @@ function setup(t) {
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE cases(id TEXT PRIMARY KEY,data TEXT);
     CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT,display TEXT,disabled INTEGER NOT NULL DEFAULT 0,
-      can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0);
+      can_create INTEGER DEFAULT 0,admin INTEGER DEFAULT 0,teacher INTEGER DEFAULT 0,demo INTEGER DEFAULT 0);
     ${teachingSchema}`);
   initializeClassroom(db);
   for (const id of actors) db.prepare('INSERT INTO users(id,username,display) VALUES (?,?,?)').run(id,id,id);
