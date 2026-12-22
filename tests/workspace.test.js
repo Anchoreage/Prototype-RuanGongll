@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {freshAttempt,emptyReviewChecks} from '../src/data.js';
 import {restoreAttempt} from '../src/useWorkspace.js';
-import {listPractices,loadPractice,readPractice,savePractice,selectPractice} from '../src/practiceStore.js';
+import {copyPractice,listPractices,loadPractice,readPractice,savePractice,selectPractice} from '../src/practiceStore.js';
 
 function practiceStorage(){
   const data=new Map();
@@ -27,7 +27,7 @@ test('旧进度导入一次，独立编号跨阶段保存，切换不会改写�
   assert.equal(storage.getItem('argument-learning-v1'),JSON.stringify(old));
   storage.setItem('argument-learning-v2:attempt:bad','{');
   assert.equal(listPractices(storage).length,2);
-  assert.equal(readPractice(storage,trial.id).attempt.stage,'trial');
+  assert.equal(readPractice(storage,trial.id).attempt.stage,'annotation');
 });
 
 test('过期草稿和已提交记录不能被覆盖，写入失败保留原进度',()=>{
@@ -45,7 +45,7 @@ test('重复初始化草稿不会改写原数据，旧稿缺少阶段与复核�
   const saved=freshAttempt(true,undefined,'legacy');
   delete saved.stage;
   delete saved.reviewChecks;
-  const expected={...saved,stage:'training',reviewChecks:emptyReviewChecks()};
+  const expected={...saved,stage:'annotation',reviewChecks:emptyReviewChecks()};
   assert.deepEqual(restoreAttempt(saved),expected);
   assert.deepEqual(restoreAttempt(saved),expected);
   assert.ok(!('stage' in saved) && !('reviewChecks' in saved));
@@ -54,7 +54,7 @@ test('重复初始化草稿不会改写原数据，旧稿缺少阶段与复核�
 });
 
 test('恢复练习拒绝无效要素、悬空关系与不完整的指南',()=>{
-  const saved=freshAttempt();
+  const saved=freshAttempt(true);
   assert.deepEqual(restoreAttempt(saved),saved);
   for(const invalid of [
     null,
@@ -63,4 +63,23 @@ test('恢复练习拒绝无效要素、悬空关系与不完整的指南',()=>{
     {...saved,rels:[{id:'missing',type:'S',sources:['removed'],target:'P1'}]},
     {...saved,guide:{...saved.guide,relations:[]}}
   ])assert.equal(restoreAttempt(invalid),null);
+});
+
+test('旧试标可以接续，另存完整副本不解除原提交的只读状态',()=>{
+  const storage=practiceStorage();
+  const draft={...freshAttempt(true),stage:'trial',mode:'trial'};
+  const old=savePractice(storage,draft);
+  const restored=loadPractice(storage).attempt;
+  assert.equal(restored.stage,'annotation');
+  assert.deepEqual(restored.props,draft.props);
+  assert.deepEqual(restored.rels,draft.rels);
+  const locked=savePractice(storage,{...restored,stage:'revision',submitted:true},old);
+  const copy=copyPractice(storage,old.id);
+  assert.notEqual(copy.id,old.id);
+  assert.equal(copy.attempt.submitted,false);
+  assert.equal(copy.attempt.stage,'annotation');
+  assert.deepEqual(copy.attempt.source,{id:old.id,revision:locked.revision});
+  assert.deepEqual(copy.attempt.rels,draft.rels);
+  assert.deepEqual(loadPractice(storage),copy);
+  assert.deepEqual(readPractice(storage,old.id),locked);
 });

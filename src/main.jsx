@@ -139,8 +139,8 @@ function App(){
   }
   function restart(){setDialog('restart');}
   function records(){setDialog('records');}
-  function openPractice(id){
-    const next=id===workspace.recordId?state:workspace.switchPractice({id});
+  function openPractice(id,copy=false){
+    const next=!copy && id===workspace.recordId?state:workspace.switchPractice({id,copy});
     if(next)go(next.submitted?'feedback':'work');
   }
   function doRestart(event){

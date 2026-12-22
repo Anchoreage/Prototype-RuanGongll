@@ -36,7 +36,10 @@ export default function PracticeRecords({currentId,onClose,onOpen,onNew,error}){
           <p>{props.length} 个要素 · {rels.length} 条关系</p>
           <time dateTime={new Date(updatedAt).toISOString()}>{new Date(updatedAt).toLocaleString('zh-CN',{hour12:false})}</time>
         </div>
-        <button className="button" onClick={()=>onOpen(id)}>{submitted?'查看反馈':'继续练习'}</button>
+        <div className="record-options">
+          <button className="button" onClick={()=>onOpen(id)}>{submitted?'查看反馈':'继续练习'}</button>
+          {!!props.length&&<button className="plain-action" onClick={()=>onOpen(id,true)}>另存副本</button>}
+        </div>
       </li>;
     })}</ul>
     <Pages name="练习记录" info={info} onPage={setPage}/>

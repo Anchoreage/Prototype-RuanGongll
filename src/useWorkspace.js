@@ -1,16 +1,16 @@
 import {useState,useEffect,useRef} from 'react';
 import {freshAttempt,emptyReviewChecks} from './data.js';
 import {canonicalizeRelations} from './annotationRules.js';
-import {loadPractice,savePractice,selectPractice} from './practiceStore.js';
+import {loadPractice,savePractice,selectPractice,copyPractice} from './practiceStore.js';
+import {openSession,revise} from './editSession.js';
 export {restoreAttempt} from './practiceStore.js';
 
-const HISTORY_LIMIT=30;
 const unavailable='本机存储不可用或空间不足，请先导出标注备份。';
 
 function initialHistory() {
   let record;
   try{record=loadPractice(localStorage);}catch{/* Work in memory if storage is blocked. */}
-  return {record,past:[],present:record?.attempt||freshAttempt(),future:[]};
+  return {record,...openSession(record?.attempt||freshAttempt())};
 }
 
 function invalidateReview(previous,next) {
@@ -42,18 +42,17 @@ export function useWorkspace() {
     }
   }
   useEffect(()=>{
-    if(history.present.stage!=='training' || saved.current)persist();
+    if(saved.current || history.present.props.length)persist();
   },[history.present]);
 
-  // A phase change clears undo history inside the same attempt. Opening
-  // another attempt changes identity and clears both undo and redo stacks.
-  function switchPractice({id,guide,name}){
-    if((saved.current || history.present.stage!=='training') && !persist())return null;
+  function switchPractice({id,guide,name,copy}){
+    if((saved.current || history.present.props.length) && !persist())return null;
     try{
-      const record=id?selectPractice(localStorage,id):savePractice(localStorage,freshAttempt(false,guide),null,name);
+      const record=id?(copy?copyPractice:selectPractice)(localStorage,id)
+        :savePractice(localStorage,freshAttempt(false,guide),null,name);
       saved.current=record;
       setRecordId(record.id);
-      setHistory({record,past:[],present:record.attempt,future:[]});
+      setHistory(openSession(record.attempt));
       setStorageError('');
       return record.attempt;
     }catch(error){
@@ -62,36 +61,12 @@ export function useWorkspace() {
     }
   }
 
-  function change(fn) {
-    setHistory(h=>({
-      ...h,
-      past:[...h.past,h.present].slice(-HISTORY_LIMIT),
-      present:invalidateReview(h.present,fn(h.present)),
-      future:[]
-    }));
-  }
-  function undo() {
-    setHistory(h=>h.past.length ? {
-      ...h,
-      past:h.past.slice(0,-1),
-      present:invalidateReview(h.present,h.past.at(-1)),
-      future:[h.present,...h.future]
-    } : h);
-  }
-  function redo() {
-    setHistory(h=>h.future.length ? {
-      ...h,
-      past:[...h.past,h.present],
-      present:invalidateReview(h.present,h.future[0]),
-      future:h.future.slice(1)
-    } : h);
-  }
-  function replace(present) {
-    setHistory(h=>({...h,past:[],present,future:[]}));
-  }
+  const change=action=>setHistory(h=>revise(h,action,invalidateReview));
+  const undo=()=>change('undo');
+  const redo=()=>change('redo');
 
   return {
     state:history.present,recordId,storageError,save:persist,switchPractice,
-    change,undo,redo,replace,canUndo:history.past.length>0,canRedo:history.future.length>0
+    change,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
   };
 }

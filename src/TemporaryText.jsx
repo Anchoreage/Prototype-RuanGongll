@@ -1,5 +1,6 @@
 import React,{useMemo,useState} from 'react';
-import {editsForCopy,editTextDraft,initialRuns,inverseRuns,transferVersion} from './textEdits';
+import {editTextDraft,initialRuns,inverseRuns} from './textEdits';
+import {previewEdit} from './editSession';
 
 export function TextEditor({standard,attempt,version,restore,cancel,save}) {
   const before=attempt.text ?? standard.text;
@@ -17,10 +18,10 @@ export function TextEditor({standard,attempt,version,restore,cancel,save}) {
     if (draft.text===standard.text && attempt.textRuns) return inverseRuns(attempt.textRuns);
     return draft.runs;
   },[draft,before,attempt,standard]);
-  const next=useMemo(()=>transferVersion(version,runs),[version,runs]);
-  const removed=version.props.length-next.props.length;
+  const {after:next,removed,removedRelations}=useMemo(()=>previewEdit({...version,text:before},
+    {kind:'text',text:draft.text,runs}),[version,before,draft.text,runs]);
   function apply() {
-    save({...next,phase:'cut',submit:false,text:draft.text,textEdits:editsForCopy(before,draft.text,runs)});
+    save({...next,phase:'cut',submit:false});
   }
   return <div className="case-subpanel">
     <h3>{restore?'恢复题面原文':'编辑临时文本'}</h3>
@@ -29,7 +30,7 @@ export function TextEditor({standard,attempt,version,restore,cancel,save}) {
       maxLength={1000000} value={draft.text} onChange={change}/></label>
     {!draft.text.trim() && <p role="alert" className="case-error">请保留至少一个非空白字符。</p>}
     {removed>0 && <>
-      <p className="case-warning" role="alert">修改涉及 {removed} 个已切割片段和 {version.rels.length-next.rels.length} 条关联关系。保存后将移除这些标注，保留其余 {next.props.length} 个片段。</p>
+      <p className="case-warning" role="alert">修改涉及 {removed} 个已切割片段和 {removedRelations} 条关联关系。保存后将移除这些标注，保留其余 {next.props.length} 个片段。</p>
       <label className="teaching-confirm"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>确认移除受影响的标注</label>
     </>}
     <div className="case-actions">

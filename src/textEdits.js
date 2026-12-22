@@ -153,13 +153,18 @@ export function transferSpans(props,runs) {
 
 export function transferVersion(version,runs) {
   const mapped=transferSpans(version.props,inverseRuns(runs));
-  const removed=new Set(version.props.filter((_,i)=>!mapped[i]).map(p=>p.id));
+  const rels=withoutDependents(version.rels,version.props.filter((_,i)=>!mapped[i]).map(p=>p.id));
+  return {props:mapped.filter(Boolean),rels};
+}
+
+export function withoutDependents(rels,ids) {
+  const removed=new Set(ids);
   const dependents=new Map();
-  for (const r of version.rels) for (const id of [...r.sources,r.target]) {
+  for (const r of rels) for (const id of [...r.sources,r.target]) {
     if (!dependents.has(id)) dependents.set(id,[]);
     dependents.get(id).push(r.id);
   }
   // Set iteration visits newly appended items, including nested relations.
   for (const id of removed) for (const parent of dependents.get(id) || []) removed.add(parent);
-  return {props:mapped.filter(Boolean),rels:version.rels.filter(r=>!removed.has(r.id))};
+  return rels.filter(r=>!removed.has(r.id));
 }

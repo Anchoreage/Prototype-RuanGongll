@@ -1,4 +1,4 @@
-import {validateGuide,caseForAttempt,validateRelations,FLOW_STAGES,emptyReviewChecks} from './data.js';
+import {freshAttempt,validateGuide,caseForAttempt,validateRelations,emptyReviewChecks} from './data.js';
 import {makeId} from './makeId.js';
 
 const LEGACY='argument-learning-v1';
@@ -17,11 +17,11 @@ export function restoreAttempt(saved) {
   if(!props.every(validSpan))return null;
   if(validateRelations(props,rels,{legacy,stored:!saved.identityPolicy,guide}))return null;
 
-  let stage=saved.stage;
-  if(!FLOW_STAGES.some(s=>s.code===stage)){
-    stage=saved.submitted?'revision':saved.mode==='guided'?'training':'annotation';
-  }
-  return {...saved,stage,reviewChecks:saved.reviewChecks||emptyReviewChecks()};
+  // Training had no editable page. Trial drafts, including their original
+  // IDs and dependencies, now continue directly in the single editor.
+  const stage=saved.submitted||saved.stage==='revision'?'revision':'annotation';
+  const migrated=saved.stage==='trial'?{mode:'independent'}:{};
+  return {...saved,...migrated,stage,reviewChecks:saved.reviewChecks||emptyReviewChecks()};
 }
 
 function parse(value){
@@ -63,6 +63,14 @@ export function selectPractice(storage,id){
   if(!record)throw new Error('该记录已不存在或无法读取。');
   storage.setItem(CURRENT,id);
   return record;
+}
+
+export function copyPractice(storage,id){
+  const source=readPractice(storage,id);
+  if(!source)throw new Error('此记录已不存在或无法读取。');
+  const {guide,caseKey,props,rels}=source.attempt;
+  const copy={...freshAttempt(false,guide,caseKey),props,rels,source:{id,revision:source.revision}};
+  return savePractice(storage,copy,null,(source.name||caseForAttempt(copy).title)+' · 副本');
 }
 
 export function savePractice(storage,attempt,previous,name=previous?.name||''){

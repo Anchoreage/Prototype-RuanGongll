@@ -10,3 +10,5 @@
 .practice-records li p,.practice-records time { margin:3px 0 0;color:var(--muted);font-size:14px }
 .practice-records b { color:var(--accent) }
 .practice-records button { flex:none }
+.practice-records .record-options { display:grid;flex-shrink:0;justify-items:center;gap:8px }
+.practice-records .record-options .plain-action { color:var(--accent);font-size:14px;min-height:30px }
