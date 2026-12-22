@@ -14,8 +14,7 @@ function authorName(item,id) {
 }
 
 function Comparison({item,versions,history=false}) {
-  const authors=useMemo(()=>history?Object.keys(versions):item.annotatorIds.filter(id=>versions[id]),
-    [history,item.annotatorIds,versions]);
+  const authors=useMemo(()=>item.annotatorIds.filter(id=>versions[id]),[item.annotatorIds,versions]);
   // The same span may have a different node ID in each submitted version.
   // Compare by original offsets, preserving the displayed p-number even when filtered.
   const rows=useMemo(()=>{
@@ -57,8 +56,8 @@ export function ElementHistory({item,user}) {
     <summary>要素退回记录（{entries.length}）</summary>
     {entries.map(h=><details className="case-subpanel" key={h.round}>
       <summary>第 {h.round} 轮 · {h.reviewerName} · {new Date(h.at).toLocaleString('zh-CN')}</summary>
-      <p>{reviewer ? '退回给'+h.targets.map(id=>authorName(item,id)).join('、') : '退回意见'}　{h.reason}</p>
-      {reviewer ? <Comparison item={item} versions={h.elements} history/> :
+      <p>{reviewer ? '退回给'+h.targets.map(id=>authorAt((h.annotatorIds??Object.keys(h.elements)).indexOf(id))).join('、') : '退回意见'}　{h.reason}</p>
+      {reviewer ? <Comparison item={{...item,annotatorIds:h.annotatorIds??Object.keys(h.elements)}} versions={h.elements} history/> :
         <VersionView version={h.elements[user.id]} text={item.text} guide={item.guide}/>}
     </details>)}
   </details>;

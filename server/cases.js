@@ -125,6 +125,34 @@ export function summary(c) {
   return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt,...caseResult(c,{stored:true}),
     ...(c.supersededBy?{supersededBy:c.supersededBy}:{}),...(c.sourceVersion?{sourceVersion:c.sourceVersion}:{})};
 }
+
+// A removal after unification archives only the departing author's work.
+// Join it back by the membership change's round, never by author alone:
+// the same account can submit different cuts after a later reopening.
+function pilotCutRounds(c){
+  const changes=new Map(c.memberHistory.map(h=>[h.revision,h]));
+  const archived=new Map(),rounds=[];
+  function capture({round,agreement,annotatorIds},current){
+    const cuts={};
+    for(const id of annotatorIds){
+      const cut=current[id]??archived.get(round)?.[id];
+      if(cut?.submitted)cuts[id]=cut;
+    }
+    rounds.push({round,agreement,annotatorIds,cuts});
+  }
+  for(const archive of c.memberArchives){
+    const change=changes.get(archive.revision);
+    if(!change)continue;
+    const {round}=change;
+    if(!archived.has(round))archived.set(round,{});
+    Object.assign(archived.get(round),archive.cuts);
+    if(archive.boundaryDecision)capture(archive.boundaryDecision,archive.cuts);
+  }
+  if(c.boundaryDecision)capture(c.boundaryDecision,c.cuts);
+  else if(c.stage==='unify')capture(c,c.cuts);
+  return rounds;
+}
+
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
   const {reference,memberArchives=[],sourceReports=[],...visible}=c;
@@ -134,6 +162,7 @@ export function view(c,user) {
   visible.reviewerIds=reviewers(c);
   const reviewer=reviewers(c).includes(user.id);
   const inspect=inspectsPilot(c,user);
+  if(inspect)visible.pilotCutRounds=pilotCutRounds(c);
   if(!inspect && c.stage!=='final')delete visible.calibrations;
   const submitted=versions=>Object.fromEntries(Object.entries(versions).filter(([,v])=>v.submitted));
   if (reviewer) {
@@ -171,7 +200,7 @@ function returnForCorrection(c,input,user,kind) {
   const reason=string(input.reason,'退回意见');
   const phase=labels?'element':'annotation';
   const round=c[phase+'Round']||1;
-  (c[phase+'History']??=[]).push({round,reviewerId:user.id,reviewerName:user.displayName,at:now(),
+  (c[phase+'History']??=[]).push({round,annotatorIds:[...c.annotatorIds],reviewerId:user.id,reviewerName:user.displayName,at:now(),
     reason,targets:targets.slice(),[kind]:structuredClone(c[kind])});
   for(const id of targets)c[kind][id]={...c[kind][id],submitted:false,feedback:reason,version:c.revision+1};
   c[phase+'Round']=round+1;
@@ -286,7 +315,7 @@ export function apply(c,action,input,user,known) {
     }
     case 'return-cuts': {
       isReviewer(c,user); atStage(c,'unify');
-      c.feedback=string(input.reason,'反馈理由'); c.history.push({round:c.round,cuts:structuredClone(c.cuts),
+      c.feedback=string(input.reason,'反馈理由'); c.history.push({round:c.round,annotatorIds:[...c.annotatorIds],cuts:structuredClone(c.cuts),
         agreement:c.agreement,reason:c.feedback,reviewerId:user.id,reviewerName:user.displayName,at:now()});
       c.round++;
       for (const cut of Object.values(c.cuts)) cut.submitted=false;

@@ -6,15 +6,18 @@ import {Drawer,useCanLeave,useUnsavedChanges} from './SharedUI';
 import {GuideLibrary,GuideSelector} from './GuideLibrary';
 import CaseComparison from './CaseComparison';
 import {spanKey} from './reviewComparison';
+import {SpanList} from './CaseCut';
 
-function CutDifferences({cuts,item,round,agreement}){
-  const authors=Object.keys(cuts);
+function CutDifferences({cuts,item,round,agreement,annotatorIds}){
+  const authors=annotatorIds??Object.keys(cuts);
   if(authors.length<2)return null;
+  if(authors.some(id=>!cuts[id]?.submitted))return <p className="case-warning">
+    第 {round} 轮切割缺少原始提交，无法完整对照。</p>;
   const ranges=new Map();
-  for(const id of authors)for(const span of cuts[id].spans){
+  for(const [index,id] of authors.entries())for(const span of cuts[id].spans){
     const key=spanKey(span);
     if(!ranges.has(key))ranges.set(key,{...span,authors:[]});
-    ranges.get(key).authors.push(authorName(item.annotatorIds.indexOf(id)));
+    ranges.get(key).authors.push(authorName(index));
   }
   const differences=[...ranges.values()].filter(span=>span.authors.length!==authors.length)
     .sort((a,b)=>a.start-b.start||a.end-b.end);
@@ -24,13 +27,16 @@ function CutDifferences({cuts,item,round,agreement}){
       <span>{item.text.slice(span.start,span.end)}</span>
       <small>[{span.start}, {span.end}) · {span.authors.join('、')}</small>
     </li>)}</ul>:<p>各稿的切割区间完全一致。</p>}
+    {authors.map((id,index)=><details key={id}>
+      <summary>当轮{authorName(index)} · v{cuts[id].version} · {cuts[id].spans.length} 个片段</summary>
+      <SpanList text={item.text} spans={cuts[id].spans}/>
+    </details>)}
   </details>;
 }
 
-function CompareDrafts({item,versions,title}){
-  const authors=Object.keys(versions);
+function CompareDrafts({item,versions,title,authors=item.annotatorIds}){
   const [left,setLeft]=useState(authors[0]),[right,setRight]=useState(authors[1]);
-  const name=id=>authorName(item.annotatorIds.indexOf(id))+' · v'+versions[id].version;
+  const name=id=>authorName(authors.indexOf(id))+' · v'+versions[id].version;
   if(authors.length<2)return null;
   return <details className="case-subpanel">
     <summary>{title}</summary>
@@ -109,10 +115,11 @@ export default function PilotCalibration({item,user,token,busy,dirty,onChange,on
     {message && <p role="status" className="case-success">{message}</p>}
     {inspect && <>
       <p className="case-hint">{dirty?'请先保存当前修改。':''}各阶段交齐后可核对原始分歧。校准意见随本案留存，定稿后可另建任务再试。</p>
-      {item.history.map(h=><CutDifferences key={h.round} item={item} {...h}/>)}
-      <CutDifferences item={item} cuts={item.cuts} agreement={item.agreement} round={item.round}/>
-      {item.elementHistory.map(h=><CompareDrafts key={'e'+h.round} item={item} versions={h.elements} title={'第 '+h.round+' 轮要素退回前对照'}/>)}
-      {item.annotationHistory.map(h=><CompareDrafts key={'a'+h.round} item={item} versions={h.annotations} title={'第 '+h.round+' 轮关系退回前对照'}/>)}
+      {[...item.history,...item.pilotCutRounds].sort((a,b)=>a.round-b.round).map(h=><CutDifferences key={h.round} item={item} {...h}/>)}
+      {item.elementHistory.map(h=><CompareDrafts key={'e'+h.round} item={item} authors={h.annotatorIds??Object.keys(h.elements)}
+        versions={h.elements} title={'第 '+h.round+' 轮要素退回前对照'}/>)}
+      {item.annotationHistory.map(h=><CompareDrafts key={'a'+h.round} item={item} authors={h.annotatorIds??Object.keys(h.annotations)}
+        versions={h.annotations} title={'第 '+h.round+' 轮关系退回前对照'}/>)}
       {!item.reviewerIds.includes(user.id) && item.stage==='elementReview' &&
         <CompareDrafts key={item.revision} item={item} versions={item.elements} title="独立要素对照"/>}
       {(final || (!item.reviewerIds.includes(user.id) && item.stage==='review')) &&

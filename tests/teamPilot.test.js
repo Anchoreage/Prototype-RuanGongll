@@ -136,3 +136,45 @@ test('负责人亲自参与时在定稿前也只能看到本人提交',()=>{
   assert.deepEqual(Object.keys(read('owner').cuts),['owner']);
   assert.throws(()=>act('owner','calibrate',{reason:'提前查看'}),/团队试标/);
 });
+
+test('减员和补员后按原轮次、原分派顺序恢复切割对照，不能从归档带出草稿',()=>{
+  const roster=['a','b','extra'];
+  const {act,c,read}=setup('team-pilot',roster);
+  const original=[{start:0,end:4}];
+  const submit=()=>{
+    for(const id of ['extra','b','a'])act(id,'cuts',{spans:id==='a'?original:spans,submit:true});
+  };
+  submit();
+  act('r','return-cuts',{reason:'对照独立判断'});
+  submit();
+  const second=structuredClone(c.cuts);
+  act('r','unify',{spans});
+  for(const id of ['extra','b','a'])act(id,'elements',{props,submit:true});
+  act('r','return-elements',{targets:['a'],reason:'重新核对'});
+  act('a','elements',{props:divergent,submit:false});
+  act('owner','members',{annotatorIds:['b','extra'],reason:'减员'});
+  for(const id of ['owner','r']){
+    const result=read(id);
+    assert.deepEqual(result.history[0].annotatorIds,roster);
+    assert.deepEqual(result.elementHistory[0].annotatorIds,roster);
+    assert.deepEqual(Object.keys(result.cuts).sort(),['b','extra']);
+    assert.deepEqual(result.pilotCutRounds,[{round:2,agreement:0,annotatorIds:roster,cuts:second}]);
+    assert.equal(result.memberArchives?.[0].elements.a,undefined);
+  }
+  assert.equal(read('b').pilotCutRounds,undefined);
+  assert.equal(read('b').history[0].cuts.a,undefined);
+  assert.throws(()=>read('a'),/案件不存在/);
+  act('owner','members',{annotatorIds:['b','extra','a'],reason:'补员再试',confirmReopen:true});
+  assert.deepEqual(read('owner').pilotCutRounds[0].cuts,second);
+  act('a','cuts',{spans,submit:false});
+  assert.deepEqual(read('owner').cuts,{});
+  assert.equal(read('owner').pilotCutRounds.length,1);
+  assert.equal(read('a').pilotCutRounds,undefined);
+  act('a','cuts',{spans,submit:true});
+  const [previous,current]=read('owner').pilotCutRounds;
+  assert.equal(previous.agreement,0);
+  assert.deepEqual(previous.cuts.a.spans,original);
+  assert.deepEqual(current.annotatorIds,['b','extra','a']);
+  assert.equal(current.agreement,1);
+  assert.deepEqual(current.cuts.a.spans,spans);
+});
