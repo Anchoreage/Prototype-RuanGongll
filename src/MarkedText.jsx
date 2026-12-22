@@ -1,3 +1,4 @@
+import {sourceRange} from './sourceRanges';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {labelBase} from './annotationRules.js';
 import {useReadingSource} from './CaseControls';
@@ -51,7 +52,7 @@ export default MarkedText;
 // A read-only textarea supplies the browser's native selection semantics. A
 // non-interactive backdrop uses its client box (excluding the scrollbar), not
 // its outer width, so resizing cannot shift a highlighted boundary.
-export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current,gap}) {
+export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,current,gap}) {
   useReadingSource(inputRef);
   useLayoutEffect(()=>{
     const field=inputRef.current, mirror=mirrorRef.current;
@@ -71,7 +72,8 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current,g
   function pick(e) {
     const {selectionStart,selectionEnd}=e.currentTarget;
     if(selectionStart!==selectionEnd || e.shiftKey)return;
-    const index=spans.findIndex(s=>s.start<=selectionStart && selectionStart<s.end);
+    const {start}=sourceRange(text,selectionStart,selectionEnd);
+    const index=spans.findIndex(s=>s.start<=start && start<s.end);
     if(index!==-1)onLocate(index);
   }
   return <label>裁判理由原文
@@ -80,7 +82,7 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,current,g
         <Runs text={text} spans={spans} current={current} gap={gap}/>{text.endsWith('\n')?'\u200b':null}
       </span>
       <textarea aria-label="裁判理由原文" className="case-source" rows={10} ref={inputRef}
-        readOnly value={text} onClick={pick} onScroll={e=>{
+        readOnly value={text} onClick={pick} onSelect={onSelect} onScroll={e=>{
           mirrorRef.current.scrollTop=e.currentTarget.scrollTop;
           mirrorRef.current.scrollLeft=e.currentTarget.scrollLeft;
         }}/>

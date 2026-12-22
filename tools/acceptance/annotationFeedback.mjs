@@ -103,6 +103,11 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     await field(a,'裁判理由原文').evaluate((el,[start,end])=>{el.focus();el.setSelectionRange(start,end);},range);
     await button(a,'加入所选片段').click();
   }
+  assert.equal(await a.locator('.cut-gap').count(),0);
+  assert.equal(await a.locator('.case-spans li>span').first().innerText(),'甲已付款。');
+  await button(a,'调整片段 1 的边界').click();
+  await button(a,'终点左移一字').click();
+  await button(a,'确认调整').click();
   assert.match(await a.locator('.cut-gap').innerText(),/第 1、2 段之间「。」/);
   a.once('dialog',dialog=>dialog.accept());
   await button(a,'提交独立切割').click();

@@ -47,6 +47,27 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.getByText('表单建关系',{exact:true}).click();
   await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({label:'p4 · SM'});
   await click('加入关系');await click('返回修改切割');
+  const second=p.locator('.case-spans li').nth(1);
+  await second.waitFor();
+  const prior=await current();
+  await p.setViewportSize({width:390,height:844});
+  await second.getByRole('button',{name:'保存并查看 r1'}).click();
+  await p.locator('.version-relations [aria-current] code').waitFor();
+  await click('返回修改切割');
+  await p.locator('.case-spans li[aria-current]').waitFor();
+  assert.equal(await second.getAttribute('aria-current'),'true');
+  for(const direction of ['左','右']){
+    await click('调整片段 2 的边界');
+    await click('终点'+direction+'移一字');
+    if(direction==='左')await captureEvidence(p.locator('dialog.cut-boundary'),'作业改界保留引用');
+    await click('确认调整');
+    const saving=p.waitForResponse(res=>res.url().endsWith(task+'/attempt') && res.ok());
+    await click('保存作业草稿');await saving;
+    const after=await current();
+    assert.deepEqual(after.props[1],{...prior.props[1],end:direction==='左'?3:4});
+    assert.deepEqual(after.rels,prior.rels);
+  }
+  await p.setViewportSize({width:1280,height:800});
   await click('恢复题面原文');
   assert.ok(await button(p,'确认恢复并保存').isDisabled());
   await p.getByRole('checkbox',{name:'确认移除受影响的标注'}).check();

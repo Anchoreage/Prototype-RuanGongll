@@ -30,7 +30,7 @@ export default function BoundaryControls({session,target,range,onRange,onApply,o
     <div className="boundary-actions">
       <button type="button" className="button" onClick={onCancel}>取消调整</button>
       <button type="button" className="button primary" disabled={!changed || !!preview.error}
-        onClick={()=>onApply(preview.after)}>确认调整</button>
+        onClick={()=>onApply(preview.after,range.start)}>确认调整</button>
     </div>
   </section>;
 }

@@ -1,6 +1,5 @@
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {GuideRules} from './GuideLibrary';
-import {makeId} from './makeId.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {useCanLeave,useUnsavedChanges} from './SharedUI';
 import {TaskList,Status} from './TeachingUI';
@@ -9,7 +8,7 @@ import {identitiesFor} from './identities';
 import Icon from './Icon';
 import {caseRequest} from './CaseApi';
 import {SpanEditor} from './CaseCut';
-import {VersionEditor,versionFromSpans} from './VersionEditor';
+import {VersionEditor} from './VersionEditor';
 import {validateRelations} from './data';
 import TeachingFeedback from './TeachingFeedback';
 import TeacherWorkspace from './TeacherWorkspace';
@@ -26,37 +25,24 @@ function AttemptEditor({record,busy,save,actorId}) {
   const [error,setError]=useState('');
   const dirty=version.props!==attempt.props || version.rels!==attempt.rels || !!editing;
   useUnsavedChanges(dirty,'作业还有未保存的修改，确认放弃并离开吗？');
-  function changeSpans(spans) {
-    const next=versionFromSpans(spans,version);
-    // After inserting text, the original occupant of this range may have
-    // moved but still owns its stable ID and all relation references.
-    const ids=new Set(version.props.map(p=>p.id));
-    for (const prop of next.props) if (ids.has(prop.id) && !version.props.includes(prop)) {
-      prop.id='unit-'+makeId();
-    }
-    const problem=validateRelations(next.props,next.rels,{guide:standard.guide});
-    if(problem){
-      setError('该片段仍被引用。请先在标注步骤移除依赖它的关系。');
-      return;
-    }
-    setVersion(next);setError('');
-  }
-  async function saveDraft(data) {
+  const [inspect,setInspect]=useState(null);
+  async function saveDraft(data,selection) {
     const saved=await save(data);
     if(!saved || data.submit)return;
     // Adopt normalized server data without recreating the tabs, forms or canvas.
     const {props,rels,phase}=saved.attempt;
     setVersion(current=>current===version ? {props,rels} : current);
     setPhase(phase);
+    setInspect(selection);
     setEditing('');
   }
-  async function persist(nextPhase,submit=false) {
+  async function persist(nextPhase,submit=false,selection=nextPhase==='cut'||nextPhase===phase?inspect:null) {
     setError('');
     if(nextPhase==='annotate' && !version.props.length){setError('请先框选至少一个片段。');return;}
     if(submit && version.props.some(p=>!p.label)){setError('请先为每个片段选择标签。');return;}
     const problem=validateRelations(version.props,version.rels,{guide:standard.guide});
     if(problem){setError(problem);return;}
-    await saveDraft({...version,...(attempt.text ? {text} : {}),phase:nextPhase,submit});
+    await saveDraft({...version,...(attempt.text ? {text} : {}),phase:nextPhase,submit},selection);
   }
   useAnnotationKeys({onSave:editing?null:()=>{if(!busy)persist(phase);}});
   return <section className="panel case-box">
@@ -76,10 +62,11 @@ function AttemptEditor({record,busy,save,actorId}) {
             {attempt.text && <button className="case-link" onClick={()=>{setError('');setEditing('restore');}}>恢复题面原文</button>}
           </div>
         </div>
-        <SpanEditor text={text} spans={version.props} rels={version.rels} onChange={changeSpans}/>
+        <SpanEditor text={text} guide={standard.guide} version={version} onChange={next=>{setVersion(next);setError('');}}
+          onInspect={(relationId,spanId)=>persist('annotate',false,{relationId,spanId})} returnTo={inspect?.spanId} saveOnInspect/>
       </> : <>
         <p>为自己切分的片段逐一选择标签，并建立论证关系。提交后可查看与教师标准的逐项对照。</p>
-        <VersionEditor actorId={actorId} item={{...standard,text}} version={version} setVersion={setVersion} busy={busy}/>
+        <VersionEditor initialRelationId={inspect?.relationId} actorId={actorId} item={{...standard,text}} version={version} setVersion={setVersion} busy={busy}/>
       </>}
       {error && <p className="case-error" role="alert">{error}</p>}
       {!editing && <div className="case-actions teach-sticky-actions"><button className="button" onClick={()=>persist(phase)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存作业草稿</button>
@@ -150,7 +137,7 @@ function Assignment({id,token,onExit,onBack,user,identity,onAssign}) {
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : !standard.managedByMe && <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
-      {attempt?.status==='submitted' ? <TeachingFeedback feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/> :
+      {attempt?.status==='submitted' ? <TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/> :
        attempt && <AttemptEditor key={reload} actorId={user.id} record={record} busy={busy||!!conflict} save={data=>update('attempt',{...data,revision:attempt.revision},data.submit?'作业已提交并锁定。':'作业草稿已保存。')}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;

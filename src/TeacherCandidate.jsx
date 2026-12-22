@@ -3,8 +3,7 @@ import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {SpanEditor} from './CaseCut';
-import {Figures,VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
-import {validateRelations} from './data';
+import {Figures,VersionEditor,VersionView} from './VersionEditor';
 
 function SourceNotes({c}) {
   const proof=c.provenance || {};
@@ -82,9 +81,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   function editVersion(next) {
     changed();setCutHistory([]);setVersion(next);
   }
-  function editSpans(spans){
-    const next=versionFromSpans(spans,version);
-    if(validateRelations(next.props,next.rels,{guide:candidate.guide})){setError('该片段已被关系引用，请先在标签与关系中移除其依赖。');return;}
+  function editSpans(next){
     changed();setCutHistory(previous=>[...previous.slice(-29),version]);setVersion(next);
   }
   function undoCut(){
@@ -115,7 +112,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
           <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
           <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>{setInspect('');setPhase('cut');}}>校正切割</button>
             <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} spans={version.props} rels={version.rels} onChange={editSpans}
+          {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={editSpans}
             onUndo={cutHistory.length?undoCut:null} onInspect={id=>{setInspect(id);setPhase('annotate');}}/>
             : <VersionEditor actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={editVersion} busy={busy}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>

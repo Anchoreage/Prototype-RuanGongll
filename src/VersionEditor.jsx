@@ -3,7 +3,8 @@ import {labelBase} from './annotationRules.js';
 import {useRelationDraft} from './useRelationDraft';
 import {makeId} from './makeId.js';
 import React, {useMemo, useState} from 'react';
-import {expression, numbering, validateRelations} from './data';
+import {expression, numbering} from './data';
+import {previewEdit} from './editSession';
 import {editGraphRelation,removeGraphRelation} from './graphEditing';
 import {AdjustableWorkspace,MarkedText,orderedSpans} from './MarkedText';
 import ArgumentRoles from './ArgumentRoles.jsx';
@@ -102,11 +103,11 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(id)setTab(rels.some(r=>r.id===id)?'rels':'props');
   }
   function label(id,value) {
-    const next=props.map(p=>p.id===id?{...p,label:value}:p);
-    const problem=validateRelations(next,rels,{guide});
-    if(problem){setLabelError(problem+' 请先移除依赖此标签的关系。');return;}
+    const target=props.find(p=>p.id===id);
+    const {after,error}=previewEdit({props,rels,guide},{kind:'label',target,label:value});
+    if(error){setLabelError(error);return;}
     setLabelError('');focus(id);markDirty();
-    setVersion({...version,props:next});
+    setVersion({...version,...after});
   }
   const canLabel=!busy && !labelsLocked && tab==='props';
   function quickLabel(value){
