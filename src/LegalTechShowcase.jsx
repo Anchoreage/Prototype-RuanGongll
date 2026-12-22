@@ -409,7 +409,7 @@ function ShowcaseDeck({stage,paused}){
   </div>;
 }
 
-export default function LegalTechShowcase({registerRequested,onSession,onLogin,loginButton,paused,gathering,departing}){
+export default function LegalTechShowcase({registerRequested,onRegistered,onLogin,loginButton,paused,gathering,departing}){
   const root=useRef(null);
   const stage=useRef(null);
   const form=useRef(null);
@@ -431,7 +431,7 @@ export default function LegalTechShowcase({registerRequested,onSession,onLogin,l
       <div className="lt-registration-panel" onFocus={()=>setEditing(true)} onBlur={e=>{
         if(!e.currentTarget.contains(e.relatedTarget))setEditing(false);
       }}>
-        <EntryRegistration formRef={form} {...{onSession,onLogin,busy,setBusy}}/>
+        <EntryRegistration formRef={form} {...{onRegistered,onLogin,busy,setBusy}}/>
       </div>
     </section>
   </div>;

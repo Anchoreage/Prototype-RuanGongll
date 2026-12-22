@@ -24,7 +24,9 @@ function LoginLines({ceiling=false}){
   </div>;
 }
 
-export function LoginDialog({onSession,onClose,teaching=false,split,closing,departing,trigger,onClosing}) {
+export function LoginDialog({onSession,onClose,teaching=false,split,closing,departing,trigger,source,prefill,onClosing}) {
+  const fromHero=source==='hero';
+  const registered=source==='registered';
   const registering=useRef(false);
   const [status,setStatus] = useState(null);
   const [busy,setBusy] = useState(false);
@@ -36,17 +38,47 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   const surface=useRef(null);
   const pane=useRef(null);
   const [reveal,setReveal]=useState(false);
-  useLayoutEffect(()=>{username.current.focus({preventScroll:true});},[]);
   useLayoutEffect(()=>{
-    if(!split || !trigger.current || matchMedia('(prefers-reduced-motion: reduce)').matches){
+    // Consume the handoff once. Only the editable fields retain the values.
+    if(registered && prefill.current){
+      username.current.value=prefill.current.username;
+      password.current.value=prefill.current.password;
+      prefill.current=null;
+    }
+    const focus=registered?submitButton:username;
+    focus.current.focus({preventScroll:true});
+  },[registered,prefill]);
+  useLayoutEffect(()=>{
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){
       if(closing)onClose(registering.current);
       return;
+    }
+    const origin=fromHero && trigger.current?.getBoundingClientRect();
+    const easing='cubic-bezier(.22,1,.32,1)';
+    if(!split){
+      if(closing){onClose(registering.current);return;}
+      const dialog=pane.current.closest('dialog');
+      const box=dialog.getBoundingClientRect();
+      const dx=origin?origin.x+origin.width/2-box.x-box.width/2:innerWidth-box.left;
+      const dy=origin?origin.y+origin.height/2-box.y-box.height/2:0;
+      const scale=origin?`scale(${origin.width/box.width},${origin.height/box.height})`:'';
+      const animation=dialog.animate([{transform:`translate(${dx}px,${dy}px) ${scale}`,opacity:0},{}],{duration:380,easing});
+      return ()=>animation.cancel();
+    }
+    if(!origin){
+      const start={transform:'translateX(calc(100% + var(--login-gap)))'};
+      const motions=[surface.current,pane.current].map(el=>el.animate(closing?[{},start]:[start,{}],{
+        duration:closing?320:460,fill:closing?'both':'backwards',
+        easing:closing?'cubic-bezier(.52,0,.22,1)':easing
+      }));
+      if(closing)motions[0].onfinish=()=>onClose(registering.current);
+      return ()=>motions.forEach(motion=>motion.cancel());
     }
     // Keep the fields stationary and clip the bars to the moving panel.
     const fill=surface.current;
     const {clientWidth,clientHeight}=fill.parentElement;
     const bounds=pane.current.getBoundingClientRect();
-    const {top,right,bottom,left}=trigger.current.getBoundingClientRect();
+    const {top,right,bottom,left}=origin;
     const {borderRadius}=getComputedStyle(trigger.current);
     const button={
       top:top+'px',right:clientWidth-right+'px',bottom:clientHeight-bottom+'px',left:left+'px',
@@ -56,13 +88,13 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     const crop={clipPath:`inset(${edges.join('px ')}px round ${borderRadius})`};
     const morph=(element,start)=>element.animate(closing?[{},start]:[start,{}],{
       duration:closing?465:700,delay:closing?85:65,fill:closing?'both':'backwards',
-      easing:closing?'cubic-bezier(.52,0,.22,1)':'cubic-bezier(.22,1,.32,1)'
+      easing:closing?'cubic-bezier(.52,0,.22,1)':easing
     });
     const animation=morph(fill,button);
     const reveal=morph(pane.current,crop);
     if(closing)animation.onfinish=()=>onClose(registering.current);
     return ()=>{animation.cancel();reveal.cancel();};
-  },[split,closing,trigger,onClose]);
+  },[split,closing,trigger,fromHero,onClose]);
   useEffect(() => {
     const ctrl = new AbortController();
     caseRequest('/status',null,'GET',undefined,ctrl.signal).then(value => {
@@ -98,7 +130,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       setError(e.message);
     } finally {setBusy(false);}
   }
-  const title=teaching?'登录教学任务':'登录案件工作台';
+  const title=registered?'注册成功，请登录':teaching?'登录教学任务':'登录案件工作台';
   function dismiss(){
     if(closing || departing)return;
     authRequest.current?.abort();
@@ -109,8 +141,8 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     }
     onClosing();
   }
-  const demo=status?.demo;
-  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} showHeading={!split} tools={<ThemeToggle/>}
+  const demo=status?.demo && !registered;
+  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} data-origin={fromHero?'hero':'right'} title={title} showHeading={!split} tools={<ThemeToggle/>}
     onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
     <div className="login-pane" ref={pane} inert={departing}>
@@ -118,7 +150,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       <section className="case-auth" aria-busy={busy}>
         {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
         {split && <div className="login-heading">
-          <h2>{teaching?'登录教学任务':'欢迎回来'}</h2>
+          <h2>{registered || teaching?title:'欢迎回来'}</h2>
           {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
             <Icon name="projector" size={16}/>登录演示账号
           </button>}
@@ -136,7 +168,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
           <div className="case-actions">
             <button ref={submitButton} className="button primary" disabled={busy}>登录</button>
             <button className="button" type="button" disabled={busy} onClick={()=>{registering.current=true;dismiss();}}>注册新账号</button>
-            {split && <button type="button" className="button" onClick={dismiss}>退出登录</button>}
+            {split && <button type="button" className="button" onClick={dismiss}>取消登录</button>}
           </div>
         </form>
         {demo && !split && <aside className="account-demo" aria-label="课堂演示">

@@ -39,9 +39,7 @@ export default function useEntryScroll(root,paused){
       const active=document.activeElement;
       if(!main.contains(active) || active===main)return;
       const y=main.scrollTop,second=hero.offsetHeight;
-      // The modern theme pins the hero actions to the toolbar on page two.
-      if(hero.contains(active) ? y>=second-1 && active.getBoundingClientRect().bottom<=0
-        : y+main.clientHeight<=second+1)active.blur();
+      if(hero.contains(active) ? y>=second-1 : y+main.clientHeight<=second+1)active.blur();
     }
     function go(index,onSettled,target){
       cancel();

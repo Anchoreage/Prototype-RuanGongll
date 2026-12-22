@@ -24,10 +24,6 @@
 .login-dialog .case-auth .primary { flex:1 }
 .login-dialog .case-auth p:not(.case-error) { color:var(--muted) }
 .login-dialog::backdrop { backdrop-filter:blur(4px) }
-@media(prefers-reduced-motion:no-preference) {
-  .login-dialog[open] { animation:login-open .18s ease-out }
-  @keyframes login-open { from { opacity:0;transform:translateY(6px) } }
-}
 .account-editor,.account-editor form,.account-editor fieldset {
   display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;
 }

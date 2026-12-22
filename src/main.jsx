@@ -185,6 +185,9 @@ function App(){
     return ()=>{clearTimeout(id);motion.removeEventListener('change',finish);};
   },[arrival,departing]);
   const loginButton=useRef(null);
+  const loginPrefill=useRef(null);
+  const newAccountId=useRef(null);
+  const [loginSource,setLoginSource]=useState('right');
   const dismissLogin=useCallback(register=>setDialog(register?'register':null),[]);
   const loginOpen=departing || (!token && (dialog==='login' || dialog==='closingLogin'));
   const split=entry && theme==='legaltech' && loginOpen;
@@ -197,18 +200,26 @@ function App(){
   function switchAccount(){
     exit();
     go('overview',{replace:true,confirmed:true});
+    openLogin();
+  }
+  function openLogin(source='right',credentials=null){
+    if(!canLeave(guard))return;
+    loginPrefill.current=credentials;
+    setLoginSource(source);
     setDialog('login');
   }
-  function openLogin(){
-    if(canLeave(guard))setDialog('login');
+  function registered(account,password){
+    newAccountId.current=account.id;
+    openLogin('registered',{username:account.username,password});
   }
-  function loggedIn({token:value,user:account},source='login'){
+  function loggedIn({token:value,user:account}){
     if(!account.mustChangePassword){
       const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
       const phase=reduced?'notice':split?'departing':'welcome';
-      const greeting=source==='register'?'你好，':'欢迎回来，';
+      const greeting=newAccountId.current===account.id?'你好，':'欢迎回来，';
       setArrival({phase,greeting,username:account.username});
     }
+    newAccountId.current=null;
     session(value);
     setDialog(null);
     // Keep deep links until the authenticated identity can resolve them.
@@ -248,7 +259,7 @@ function App(){
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onSession={result=>loggedIn(result,'register')} onLogin={openLogin}
+        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onRegistered={registered} onLogin={openLogin}
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
@@ -277,7 +288,7 @@ function App(){
     {notice && !pageNotice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
     {lecture}
-    {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin}
+    {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin} source={loginSource} prefill={loginPrefill}
       split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}

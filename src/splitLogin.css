@@ -112,7 +112,7 @@ html[data-theme=legaltech] .studio .login-split.dialog {
 .login-split .login-pane button:focus-visible { outline-color:white }
 .studio .login-split .case-error { background:#ffdada19;color:#ffe2de;font-size:14px;border-left:2px solid #ffb3a7 }
 
-/* Preserve the dock's measured position while hiding the theme menu and divider. */
+/* Hide the theme control without moving the brand during the transition. */
 html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-color:transparent;box-shadow:none }
 .studio.login-active .studio-bar .theme-picker { opacity:0 }
 .login-active .lt-hero-copy :is(.lt-eyebrow,h1,.lt-hero-sub,.lt-hero-actions),
