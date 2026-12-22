@@ -220,7 +220,8 @@ export function manageUser(db,user,id,input,reset) {
     if (input.disabled) revokeSessions(db,id);
   } else if (typeof input.canCreate==='boolean') {
     if (row.can_create && !input.canCreate && db.prepare(`SELECT 1 FROM cases WHERE
-        json_extract(data,'$.creatorId')=? AND json_extract(data,'$.stage')!='final' LIMIT 1`).get(id))
+        json_extract(data,'$.creatorId')=? AND json_extract(data,'$.stage')!='final'
+        AND json_extract(data,'$.supersededBy') IS NULL LIMIT 1`).get(id))
       fail(409,'该负责人仍有未定稿案件，请完成案件后再撤销负责人身份。');
     db.prepare('UPDATE users SET can_create=? WHERE id=?').run(Number(input.canCreate),id);
   } else if (typeof input.isTeacher==='boolean') {

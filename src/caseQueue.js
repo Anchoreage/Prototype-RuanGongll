@@ -22,6 +22,8 @@ export const caseRole=(c,id)=>roleNames[caseDuty(c,id)];
 
 // Compute on the server. The list needs no draft contents or peer status.
 export function caseTodo(c,user) {
+  if (c.supersededBy) return '';
+  if (c.pendingSourceReports && user.canCreate && user.id===c.creatorId) return '核对原文';
   if (c.stage==='final') return '';
   const key=drafts[c.stage];
   if (key && c.annotatorIds.includes(user.id) && !c[key]?.[user.id]?.submitted) return STAGES[c.stage];

@@ -11,6 +11,7 @@ import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
 import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
 import { caseParticipants } from './caseParticipants.js';
+import { applySourceRevision } from './sourceRevisions.js';
 import {caseTodo} from '../src/caseQueue.js';
 import {getGuide,guideSchema,guidesRequest} from './guides.js';
 import { qualityReport } from './quality.js';
@@ -83,12 +84,15 @@ function sessionInfo(db,result) {
   if (user.mustChangePassword) return result;
   const pending={student:pendingAssignments(db,user.id),research:0};
   const teams=db.prepare(`SELECT json_extract(data,'$.creatorId','$.annotatorIds','$.reviewerIds','$.reviewerId',
-    '$.stage',?,?,?) AS team FROM cases WHERE json_valid(data) AND json_extract(data,'$.stage')!='final'`);
+    '$.stage',?,?,?) AS team, EXISTS(SELECT 1 FROM json_each(data,'$.sourceReports')
+      WHERE json_type(value,'$.resolution') IS NULL) AS pendingSourceReports
+    FROM cases WHERE json_valid(data) AND json_extract(data,'$.supersededBy') IS NULL
+      AND (json_extract(data,'$.stage')!='final' OR json_type(data,'$.sourceReports')='array')`);
   const flags=['cuts','elements','annotations'].map(key=>'$.'+key+'."'+user.id+'".submitted');
   const mine=submitted=>({[user.id]:{submitted}});
   for (const row of teams.iterate(...flags)) {
     const [creatorId,annotatorIds,reviewerIds,reviewerId,stage,cut,labels,graph]=JSON.parse(row.team);
-    const team={creatorId,annotatorIds:annotatorIds||[],reviewerIds,reviewerId,stage,
+    const team={creatorId,annotatorIds:annotatorIds||[],reviewerIds,reviewerId,stage,pendingSourceReports:row.pendingSourceReports,
       cuts:mine(cut),elements:mine(labels),annotations:mine(graph)};
     if (caseTodo(team,user)) pending.research++;
   }
@@ -121,7 +125,12 @@ function handle(db,method,p,input,header,address) {
   if (p[0]!=='cases') fail(404,'接口不存在');
   if (p.length===1 && method==='GET') {
     return {cases:db.prepare('SELECT data FROM cases ORDER BY rowid DESC').all()
-      .map(r=>JSON.parse(r.data)).filter(c=>member(c,user.id)).map(c=>({...summary(c),todo:caseTodo(c,user),guideVersion:c.guide.version}))};
+      .map(r=>JSON.parse(r.data)).filter(c=>member(c,user.id)).map(c=>{
+        const pendingSourceReports=user.canCreate && user.id===c.creatorId ?
+          c.sourceReports?.filter(r=>!r.resolution).length : 0;
+        return {...summary(c),...(pendingSourceReports?{pendingSourceReports}:{}),
+          todo:caseTodo({...c,pendingSourceReports},user),guideVersion:c.guide.version};
+      })};
   }
   if (p.length===1 && method==='POST') {
     const ids=activeUserIds(db);
@@ -140,8 +149,8 @@ function handle(db,method,p,input,header,address) {
   if (method==='POST' && p.length===3) {
     const c=get();
     if (p[2]==='publish-standard') return publishStandard(db,c,user,input);
-    const known=p[2]==='members' ? activeUserIds(db) : undefined;
-    apply(c,p[2],input,user,known);
+    if(p[2]==='source-report'||p[2]==='resolve-source')applySourceRevision(db,c,p[2],input,user);
+    else apply(c,p[2],input,user,p[2]==='members' ? activeUserIds(db) : undefined);
     db.prepare('UPDATE cases SET data=? WHERE id=?').run(JSON.stringify(c),c.id);
     return detail(c);
   }

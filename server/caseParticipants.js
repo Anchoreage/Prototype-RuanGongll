@@ -6,10 +6,25 @@ export function caseParticipants(db,c) {
   const members=new Set(), seen=new Set();
   let current=c;
   while (current) {
-    if (current.final) {
-      for (const id of finalParticipants(current)) members.add(id);
+    if (current.final || current.supersededBy) {
+      if (current.final) for (const id of finalParticipants(current)) members.add(id);
+      if (current.creatorId) members.add(current.creatorId);
+      for (const id of current.formerMemberIds || []) members.add(id);
       for (const id of current.annotatorIds || []) members.add(id);
-      for (const id of current.reviewerIds || []) members.add(id);
+      for (const id of current.reviewerIds ?? (current.reviewerId ? [current.reviewerId] : [])) members.add(id);
+    }
+    // Only a server-created two-way link can cross a text change. A
+    // corrected case never inherits the old answer as a reference.
+    const origin=current.sourceOrigin;
+    if (origin) {
+      if (seen.has(origin.caseId)) break;
+      seen.add(origin.caseId);
+      const row=db.prepare('SELECT data FROM cases WHERE id=?').get(origin.caseId);
+      if (!row) break;
+      const previous=JSON.parse(row.data);
+      if (previous.supersededBy!==current.id || (previous.sourceVersion??1)!==origin.version) break;
+      current=previous;
+      continue;
     }
     const ref=current.reference;
     if (!ref || seen.has(ref.caseId)) break;
