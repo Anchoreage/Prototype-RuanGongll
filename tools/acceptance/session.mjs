@@ -64,33 +64,43 @@ export async function selectTheme(p,key,name,scope=p){
   }else await button(scope,'切换展示主题，当前为'+name).waitFor();
   assert.equal(await p.locator('html.theme-wiping').count(),0);
 }
-const loginTrigger=p=>button(p.locator('.lt-hero'),'登录');
+const loginTrigger=(p,origin='hero')=>origin==='right'
+  ? button(p.getByRole('form',{name:'注册账号',exact:true}),'立即登录')
+  : button(p.locator('.lt-hero'),'登录');
 const loginDialog=p=>p.locator('dialog.login-dialog[open]');
-export async function openLogin(p){
-  await loginTrigger(p).click();
+export async function openLogin(p,origin='hero'){
+  await loginTrigger(p,origin).click();
   const dialog=loginDialog(p);
   await field(dialog,'用户名').waitFor();
+  assert.equal(await dialog.getAttribute('data-origin'),origin,'登录面板应使用对应入口的过渡方式');
   return dialog;
 }
 export async function closeLogin(p,escape=false){
   const dialog=loginDialog(p);
+  const origin=await dialog.getAttribute('data-origin');
   if(escape)await p.keyboard.press('Escape');
   else {
     const split=await dialog.locator('.login-surface').count();
-    await button(dialog,split?'退出登录':'关闭').click();
+    await button(dialog,split?'取消登录':'关闭').click();
   }
   await dialog.waitFor({state:'hidden'});
-  assert.ok(await loginTrigger(p).evaluate(el=>document.activeElement===el),'关闭登录应恢复主屏登录按钮焦点');
+  assert.ok(await loginTrigger(p,origin).evaluate(el=>document.activeElement===el),'关闭登录应将焦点还给打开它的按钮');
 }
 export async function login(p,username,password){
   // A retry after a rejected password reuses the open dialog.
   const dialog=loginDialog(p);
   if(!await dialog.isVisible())await openLogin(p);
-  // The modern panel clips the button while it opens, even when its box is stable.
-  await p.waitForFunction(()=>!document.querySelector('dialog.login-dialog[open] .login-pane')?.getAnimations().length);
+  await waitForLoginMotion(dialog);
   await field(dialog,'用户名').fill(username);
   await field(dialog,'密码').fill(password);
   await button(dialog,'登录').click();
+}
+async function waitForLoginMotion(dialog){
+  // Modern login animates the pane, other themes move the entire dialog.
+  await dialog.evaluate(async el=>{
+    const motions=[...el.getAnimations(),...el.querySelector('.login-pane').getAnimations()];
+    await Promise.all(motions.map(motion=>motion.finished));
+  });
 }
 export async function explore(p){
   const active=p.locator('.lt-stage-panel .lt-slide:not([inert])');
@@ -111,7 +121,10 @@ export async function checkEntry(p,mode='login'){
   const hero=p.locator('.lt-hero');
   assert.equal(await hero.locator('h1').textContent(),'法律论证标注系统');
   assert.equal(await hero.locator('form').count(),0,'首屏不重复展示注册表单');
-  assert.equal(await p.getByRole('form',{name:'注册账号'}).count(),1);
+  const registration=p.getByRole('form',{name:'注册账号',exact:true});
+  assert.equal(await registration.count(),1);
+  assert.equal(await button(registration,'注册账号').count(),1);
+  assert.equal(await loginTrigger(p,'right').count(),1);
   const bar=p.locator('.studio-bar');
   assert.equal(await bar.locator('.lt-brand').textContent(),'法律论证标注系统');
   assert.equal(await bar.locator('.lt-brand svg').count(),1);
@@ -147,10 +160,9 @@ export async function checkEntry(p,mode='login'){
   assert.equal(await field(card,'密码').inputValue(),'','重开登录不应保留密码');
   assert.equal(await field(card,'显示名称').count(),0);
   // Measure before interacting. Playwright would otherwise scroll the field into view.
+  await waitForLoginMotion(dialog);
   const view=await dialog.evaluate(async el=>{
     await document.fonts.ready;
-    // The expanding panel clips pointer targets until it reaches the form.
-    await Promise.all(el.querySelector('.login-pane').getAnimations().map(animation=>animation.finished));
     const clipped=[...el.querySelectorAll('input, button')].filter(control=>{
       const r=control.getBoundingClientRect();
       return !r.width || !r.height || r.left<0 || r.top<0 || r.right>innerWidth+1 || r.bottom>innerHeight+1 ||
@@ -165,11 +177,11 @@ export async function checkEntry(p,mode='login'){
     assert.equal(await button(dialog,'关闭').count(),0,label+' 登录卡片不显示关闭叉号');
     assert.equal(await primary.locator('svg').count(),0,label+' 提交按钮仅显示文字');
     const switcher=button(card,'注册新账号');
-    assert.ok(await switcher.or(button(card,'退出登录')).evaluateAll(items=>{
+    assert.ok(await switcher.or(button(card,'取消登录')).evaluateAll(items=>{
       if(items.length!==2)return false;
       const [left,right]=items.map(item=>item.getBoundingClientRect());
       return right.left>=left.right && Math.abs(right.top+right.height/2-left.top-left.height/2)<1;
-    }),label+' 退出登录应在注册或切换按钮同一行的右侧');
+    }),label+' 取消登录应在注册或切换按钮同一行的右侧');
   }
 }
 export async function captureEvidence(locator,name) {

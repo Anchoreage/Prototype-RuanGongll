@@ -12,6 +12,21 @@ async function waitForSecondScreen(p){
     const grid=document.querySelector('.lt-trial-grid').getBoundingClientRect();
     return bar.top===0 && bar.bottom>0 && Math.abs(grid.top-bar.bottom)<=1;
   });
+  assert.ok(await p.locator('.lt-hero-actions').evaluate(el=>el.getBoundingClientRect().bottom<=0),
+    '主屏注册和登录按钮应随页面滚出视口');
+  assert.equal(await p.locator('.studio-bar').getByRole('button').count(),1,'第二屏顶栏只保留主题入口');
+}
+
+async function reachLoginLink(p){
+  // On narrow screens the form is below the preview. Record the position only
+  // after bringing its login link into view, before opening the dialog.
+  const link=button(registration(p),'立即登录');
+  await link.scrollIntoViewIfNeeded();
+  return link.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    if(!el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)))throw Error('第二屏“立即登录”被遮挡');
+    return el.closest('main').scrollTop;
+  });
 }
 
 async function checkThemeMenu(p){
@@ -61,21 +76,20 @@ async function scrollToSandbox(p){
   await p.keyboard.press('2');
   const draft=await panel.locator('pre').innerText();
   assert.equal(JSON.parse(draft).props[1].label,'SM');
-  if(await p.locator('html[data-theme=legaltech]').count()){
-    const dialog=await openLogin(p);
-    await dialog.locator('.login-surface').waitFor();
-    await closeLogin(p,true);
-    assert.equal(await panel.locator('pre').innerText(),draft,'从顶栏进入登录再退出不得丢失试标草稿');
-    assert.equal(await main.evaluate(el=>el.scrollTop),top);
-  }
+  const loginTop=await reachLoginLink(p);
+  const dialog=await openLogin(p,'right');
+  const modern=await p.locator('html').getAttribute('data-theme')==='legaltech';
+  assert.equal(await dialog.locator('.login-surface').isVisible(),modern,'仅现代法科使用分屏登录');
+  assert.equal(await dialog.locator('.theme-picker').isVisible(),!modern,'其他主题保留对话框内的主题选择器');
+  await closeLogin(p,true);
+  assert.equal(await panel.locator('pre').innerText(),draft,'从注册表单进入登录再退出不得丢失试标草稿');
+  assert.equal(await main.evaluate(el=>el.scrollTop),loginTop,'取消登录应恢复注册表单位置');
   await main.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
-  await p.locator('.lt-hero-actions:not([data-dock])').waitFor();
-  // A locator click can scroll the previously focused toolbar button into
-  // view. Use the visible center so the test itself never moves the page.
+  // Click the visible center without letting the test scroll the page.
   const center=await p.locator('.lt-hero .entry-login').boundingBox();
   assert.ok(center.y>area.y && center.y+center.height<area.y+area.height);
   await p.mouse.click(center.x+center.width/2,center.y+center.height/2);
-  await field(p.locator('dialog.login-dialog'),'用户名').waitFor();
+  await field(p.locator('dialog.login-dialog[data-origin="hero"]'),'用户名').waitFor();
   await closeLogin(p,true);
   assert.equal(await main.evaluate(el=>el.scrollTop),0,'取消登录应留在主屏');
   await explore(p);
@@ -291,8 +305,30 @@ async function checkSplitLogin(pageFor){
   await p.emulateMedia({reducedMotion:'no-preference'});
   const main=p.locator('.studio-body>main'),stage=p.locator('.lt-stage-panel');
   const actions=p.locator('.lt-hero-actions');
-  const open=async()=>{
-    const d=await openLogin(p);
+  const open=async origin=>{
+    // Capture the actual starting rectangle before the first animated frame.
+    const start=await p.evaluateHandle(()=>{
+      const sample={};
+      const observer=new MutationObserver(()=>{
+        const surface=document.querySelector('dialog[open] .login-surface');
+        if(!surface)return;
+        observer.disconnect();
+        const rect=surface.getBoundingClientRect();
+        const trigger=document.querySelector('.entry-login').getBoundingClientRect();
+        Object.assign(sample,{x:rect.left,width:rect.width,buttonX:trigger.left,buttonWidth:trigger.width,
+          viewport:innerWidth,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+      });
+      observer.observe(document.body,{childList:true,subtree:true});
+      return sample;
+    });
+    const d=await openLogin(p,origin);
+    const initial=await start.jsonValue();
+    await start.dispose();
+    if(!initial.reduced){
+      if(origin==='hero')assert.ok(Math.abs(initial.x-initial.buttonX)<1 && Math.abs(initial.width-initial.buttonWidth)<1,
+        '首屏登录应从登录按钮展开');
+      else assert.ok(initial.x>=initial.viewport-1,'其他登录入口应从视口右侧展开');
+    }
     await d.locator('.login-surface').waitFor();
     await d.evaluate(async el=>{
       await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished));
@@ -352,34 +388,28 @@ async function checkSplitLogin(pageFor){
   await p.setViewportSize(desktop);
   await openLogin(p);
   await closeLogin(p,true); // Esc also works during the opening animation.
+  await open('hero');
+  await closeLogin(p);
   const home=await actions.boundingBox();
-  await main.evaluate((el,y)=>el.scrollTop=y,home.y-85);
-  const midway=await (await p.waitForFunction(()=>{
-    const box=document.querySelector('[data-dock=moving]')?.getBoundingClientRect();
-    return box && {x:box.x,width:box.width};
-  })).jsonValue();
-  assert.ok(midway.x>home.x && midway.width<home.width,'按钮应随滚动向右收拢');
+  const midway=await main.evaluate(async(el,y)=>{
+    el.scrollTo({top:y,behavior:'instant'});
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    const box=el.querySelector('.lt-hero-actions').getBoundingClientRect();
+    return {x:box.x,y:box.y,width:box.width,scroll:el.scrollTop};
+  },home.y-85);
+  assert.ok(midway.scroll>0 && Math.abs(midway.y+midway.scroll-home.y)<=1 &&
+    midway.x===home.x && midway.width===home.width,'下滑时主屏按钮应随内容等距上移且宽度不变');
   await p.waitForFunction(()=>document.querySelector('.studio-body>main').scrollTop===0);
   await p.mouse.move(20,home.y);
   await p.mouse.wheel(0,96);
   await waitForSecondScreen(p);
   for(const [width,height] of [entrySizes[0],entrySizes[3],entrySizes[4]]){
     await p.setViewportSize({width,height});
-    await main.evaluate(el=>el.scrollTo({top:el.clientHeight,behavior:'instant'}));
+    await main.evaluate(el=>el.scrollTo({top:el.querySelector('.lt-hero').offsetHeight,behavior:'instant'}));
     await waitForSecondScreen(p);
-    await p.locator('[data-dock=pinned]').waitFor();
-    // A resize while already pinned keeps the same state. Measure after the
-    // ResizeObserver has positioned the controls for the new viewport.
-    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-    const pinned=await actions.boundingBox();
-    const theme=await p.locator('.studio-bar .theme-toggle').boundingBox();
-    const brand=await p.locator('.studio-bar .lt-brand').boundingBox();
-    assert.ok(pinned.x>=brand.x+brand.width && pinned.x+pinned.width<theme.x &&
-      Math.abs(pinned.y+pinned.height/2-theme.y-theme.height/2)<1,
-    '顶栏入口不可遮住名称或主题菜单 '+JSON.stringify({width,brand,pinned,theme}));
-    const top=await main.evaluate(el=>el.scrollTop);
+    const top=await reachLoginLink(p);
     const before=await stage.locator('.lt-caption').innerText();
-    const d=await open();
+    const d=await open('right');
     assert.equal(await stage.getAttribute('data-playing'),'false','登录时轮播必须暂停');
     await field(d,'密码').fill('test-login');
     await button(d,'显示密码').click();
@@ -397,11 +427,12 @@ async function checkSplitLogin(pageFor){
     const box=input?.getBoundingClientRect();
     return box && input===document.activeElement && input.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
   });
+  await main.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
   await button(actions,'注册').click();
   await ready();
   await field(form,'用户名').fill('注册草稿');
-  await button(form,'立即登录').click();
-  const d=p.locator('dialog.login-dialog[open]');
+  await reachLoginLink(p);
+  const d=await openLogin(p,'right');
   assert.equal(await field(d,'用户名').inputValue(),'','登录和注册不共用输入');
   await field(d,'密码').fill('login-only');
   await button(d,'注册新账号').click();
@@ -645,8 +676,6 @@ await runBrowserCheck(async({api,pageFor,account})=>{
           return rect.top>=0 && rect.bottom<=innerHeight;
         }),'投影画面可同时看到命题和关系');
         await checkPreviewScroll(visitor);
-        // The dock follows scrollTop on the next frame.
-        await visitor.locator('.lt-hero-actions:not([data-dock])').waitFor();
       }
     }
   }

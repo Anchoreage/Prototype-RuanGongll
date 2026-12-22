@@ -65,11 +65,12 @@ await runBrowserCheck(async({account,pageFor})=>{
   await name.fill('新成员');
   await field(form,'显示名称').fill('同学甲');
   await pass.fill('short');
-  await button(form,'注册并登录').click();
+  await button(form,'注册账号').click();
   await form.getByText(/至少需要 8 个字符/).waitFor();
   await button(form,'立即登录').click();
   const login=p.locator('dialog.login-dialog');
   await login.waitFor();
+  assert.equal(await login.getAttribute('data-origin'),'right');
   assert.equal(await field(login,'密码').inputValue(),'','注册密码不能带入登录');
   await button(login,'注册新账号').click();
   await login.waitFor({state:'hidden'});
@@ -77,15 +78,32 @@ await runBrowserCheck(async({account,pageFor})=>{
   assert.equal(await name.inputValue(),'新成员');
   assert.equal(await field(form,'显示名称').inputValue(),'同学甲');
   await name.fill(person.username);
-  await pass.fill(randomBytes(14).toString('hex'));
-  await button(form,'注册并登录').click();
+  const password=randomBytes(14).toString('hex');
+  await pass.fill(password);
+  await button(form,'注册账号').click();
   await form.getByText(/用户名已被使用/).waitFor();
   await name.fill('新成员');
-  await button(form,'注册并登录').click();
+  let signIns=0;
+  p.on('request',r=>{if(r.url().endsWith('/api/login'))signIns++;});
+  const [created]=await Promise.all([
+    p.waitForResponse(r=>r.url().endsWith('/api/register') && r.request().method()==='POST'),
+    button(form,'注册账号').click()
+  ]);
+  assert.equal('token' in await created.json(),false,'注册响应不能建立会话');
+  await login.getByRole('heading',{name:'注册成功，请登录'}).waitFor();
+  assert.equal(await login.getAttribute('data-origin'),'right');
+  assert.equal(await field(login,'用户名').inputValue(),'新成员');
+  assert.ok(await field(login,'密码').inputValue()===password);
+  assert.equal(await field(login,'密码').getAttribute('type'),'password');
+  assert.equal(await p.locator('.entry-registration input[name=password]').inputValue(),'');
+  assert.equal(await p.locator('.login-arriving,.studio-rail').count(),0);
+  assert.equal(signIns,0,'用户确认前不能发送登录请求');
+  await button(login,'登录').click();
   const welcome=p.locator('.login-welcome');
   await welcome.waitFor();
+  assert.equal(signIns,1);
   assert.equal(await welcome.textContent(),'你好，新成员','注册问候使用登录用户名');
-  assert.equal(await p.locator('dialog.login-dialog').count(),0,'注册成功不能再次打开登录框');
+  assert.equal(await login.count(),0,'登录成功后应关闭登录框');
   await welcome.waitFor({state:'detached'});
   await button(p,'同学甲').waitFor();
   assert.equal(await currentIdentity(p),'student');
@@ -111,5 +129,18 @@ await runBrowserCheck(async({account,pageFor})=>{
     return rect.top>=document.querySelector('.studio-bar').getBoundingClientRect().bottom &&
       rect.bottom<=innerHeight && rect.left>=0 && rect.right<=innerWidth;
   })),'手机点击注册直接看见完整表单');
-  console.log('PASS  双屏上下缓动与停靠、手机直达注册、登录返回、重名重试与新账号身份');
+  const mobileForm=phone.getByRole('form',{name:'注册账号'});
+  await field(mobileForm,'用户名').fill('phoneUser');
+  await field(mobileForm,'密码').fill(randomBytes(14).toString('hex'));
+  await button(mobileForm,'注册账号').click();
+  const mobileLogin=phone.locator('dialog.login-dialog');
+  await mobileLogin.waitFor();
+  assert.equal(await field(mobileLogin,'用户名').inputValue(),'phoneuser');
+  await button(mobileLogin,'取消登录').click();
+  await mobileLogin.waitFor({state:'hidden'});
+  assert.equal(await field(mobileForm,'密码').inputValue(),'');
+  await button(mobileForm,'立即登录').click();
+  assert.equal(await field(mobileLogin,'密码').inputValue(),'','关闭登录框即丢弃自动填充内容');
+  assert.equal(await field(mobileLogin,'用户名').inputValue(),'');
+  console.log('PASS  双屏停靠、手动确认登录、注册后单次预填、取消清空与新账号问候');
 });

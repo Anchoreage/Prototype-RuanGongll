@@ -28,7 +28,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
     return box && document.activeElement===field && field.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
   });
   await field(registration,'显示名称').fill('首位用户');
-  await button(registration,'注册并登录').waitFor();
+  await button(registration,'注册账号').waitFor();
   await captureEvidence(registration,'手机首次注册');
   await guest.close();
 

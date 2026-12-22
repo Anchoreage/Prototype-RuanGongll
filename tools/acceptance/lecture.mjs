@@ -119,10 +119,18 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await field(registration,'密码').fill(randomBytes(18).toString('hex'));
   const [created]=await Promise.all([
     p.waitForResponse(r=>r.url().endsWith('/api/register') && r.request().method()==='POST'),
-    button(registration,'注册并登录').click()
+    button(registration,'注册账号').click()
   ]);
-  const {user,token}=await created.json();
+  const {user}=await created.json();
   assert.equal(user.isAdmin,true,'通过第二屏注册的首位用户应取得管理员身份');
+  const confirmation=p.locator('dialog.login-dialog');
+  await confirmation.waitFor();
+  assert.equal(await field(confirmation,'用户名').inputValue(),'演示裁定者');
+  const [signedIn]=await Promise.all([
+    p.waitForResponse(r=>r.url().endsWith('/api/login') && r.request().method()==='POST'),
+    button(confirmation,'登录').click()
+  ]);
+  const {token}=await signedIn.json();
   await p.getByRole('heading',{name:'工作概览',exact:true}).waitFor();
   assert.equal(await currentIdentity(p),'student');
   await button(p,'切换导航').click();
