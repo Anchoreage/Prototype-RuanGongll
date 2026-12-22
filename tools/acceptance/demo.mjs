@@ -1,6 +1,34 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {button,captureEvidence,checkEntry,closeLogin,entrySizes,field,root,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,entrySizes,field,root,runBrowserCheck,selectTheme,themes,selectIdentity,currentIdentity,identityMenu} from './session.mjs';
+
+async function checkIdentityMenu(page){
+  const toggle=button(page,'切换身份'),menu=identityMenu(page);
+  await toggle.click();
+  await menu.waitFor();
+  assert.equal(await menu.getByRole('menuitemradio').count(),5);
+  assert.equal(await menu.getByRole('menuitemradio',{checked:true}).textContent(),'教师');
+  for(const [width,height] of [[1280,720],[390,844],[320,220]]){
+    await page.setViewportSize({width,height});
+    const layout=await toggle.evaluate(el=>{
+      const [icon,label,arrow]=[...el.children].map(child=>child.getBoundingClientRect());
+      const rect=el.parentElement.querySelector('[role=menu]').getBoundingClientRect();
+      return {
+        separated:icon.right<=label.left && label.right<=arrow.left,
+        inside:rect.left>=0 && rect.right<=innerWidth && rect.top>=el.getBoundingClientRect().bottom && rect.bottom<=innerHeight
+      };
+    });
+    assert.deepEqual(layout,{separated:true,inside:true},'身份按钮和菜单 '+width+'×'+height);
+  }
+  await page.keyboard.press('End');
+  const last=menu.getByRole('menuitemradio',{name:'管理员'});
+  assert.ok(await last.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  }),'短窗口可滚动到最后一个身份');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1280,height:720});
+}
 
 await runBrowserCheck(async({data,pageFor})=>{
   execFileSync(process.execPath,['tools/demo-data.mjs'],{cwd:root,env:{...process.env,CASE_DATA_DIR:data}});
@@ -38,18 +66,27 @@ await runBrowserCheck(async({data,pageFor})=>{
   await metrics.waitFor();
   page.off('request',trackLogin);
   assert.deepEqual(requests,['POST'],'点击登录才应提交一次登录请求');
-  const picker=field(page,'切换身份');
-  assert.equal(await picker.inputValue(),'student');
+  assert.equal(await currentIdentity(page),'student');
   assert.deepEqual(await metrics.locator('strong').allTextContents(),['1','1','1','2']);
   assert.equal(await page.locator('[data-open-case]').count(),0);
-  await picker.selectOption('researcher');
+  await selectIdentity(page,'researcher');
   await button(page,'我的案件').waitFor();
   await page.locator('[data-open-case]').first().waitFor();
   assert.deepEqual(await metrics.locator('strong').allTextContents(),['3','1','4','1']);
   assert.equal(await page.locator('[data-open-case]').count(),3);
   await captureEvidence(page.locator('body'),'课程演示工作概览');
 
-  await picker.selectOption('teacher');
+  await selectIdentity(page,'teacher');
+  await metrics.getByText('待核校').waitFor();
+  await checkIdentityMenu(page);
+  await button(page,'教学案例').click();
+  const heading=page.getByRole('heading',{name:'教学案例',exact:true});
+  await heading.waitFor();
+  await page.reload();
+  await heading.waitFor();
+  assert.equal(await currentIdentity(page),'teacher');
+  await button(page,'工作概览').click();
+  await metrics.getByText('待核校').waitFor();
   await button(page,'课堂讲解').click();
   const choice=page.getByRole('combobox',{name:'讲解案例'});
   const final=choice.locator('optgroup[label="我的定稿"] option');
@@ -63,7 +100,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await page.locator('.lesson-output').getByText(/11000元/).waitFor();
   await captureEvidence(page.locator('dialog.lesson'),'课程演示定稿推演');
   await button(page,'退出讲解').click();
-  await picker.selectOption('student');
+  await selectIdentity(page,'student');
   await button(page,'查看反馈').click();
   const feedback=page.locator('.teach-feedback');
   await feedback.getByRole('button',{name:/只看差异/}).click();
@@ -71,7 +108,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await feedback.getByRole('rowheader',{name:'漏标'}).waitFor();
   await captureEvidence(feedback,'课程演示作业反馈');
 
-  await picker.selectOption('lead');
+  await selectIdentity(page,'lead');
   await metrics.getByText('其中待裁定').click();
   await button(page,'裁定标注').click();
   const comparison=page.getByRole('table',{name:'独立提交对照'});

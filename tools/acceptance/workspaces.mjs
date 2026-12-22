@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,field,runBrowserCheck,selectIdentity,currentIdentity,identityOptions,identityMenu} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor,base})=>{
   const owner=await account('管理员林'),member=await account('研究员陈');
   const admin=await pageFor(owner,'users');
   const table=admin.getByRole('table',{name:'用户与身份管理'});
   const row=person=>table.getByRole('row').filter({hasText:person.username});
-  const picker=p=>field(p,'切换身份');
-  const ids=p=>picker(p).locator('option').evaluateAll(options=>options.map(o=>o.value));
   async function change(person,label,result){
     await button(row(person),'调整身份').click();
     const dialog=admin.getByRole('dialog',{name:'调整身份'});
@@ -17,14 +15,31 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
     await row(person).getByText(result,{exact:true}).waitFor();
   }
   await table.waitFor();
-  assert.deepEqual(await ids(admin),['student','researcher','admin']);
+  assert.deepEqual(await identityOptions(admin),['student','researcher','admin']);
   await change(owner,'改为研究负责人','研究负责人');
-  assert.deepEqual(await ids(admin),['student','lead','admin']);
+  assert.deepEqual(await identityOptions(admin),['student','lead','admin']);
   const p=await pageFor(member,'overview');
   await button(p,'我的作业').waitFor();
-  assert.deepEqual(await ids(p),['student','researcher']);
+  assert.deepEqual(await identityOptions(p),['student','researcher']);
+  const toggle=button(p,'切换身份'),menu=identityMenu(p);
+  const focused=()=>menu.locator('[role="menuitemradio"]:focus').getAttribute('data-identity');
+  await toggle.press('Enter');
+  assert.equal(await focused(),'student');
+  await p.keyboard.press('ArrowDown');
+  assert.equal(await focused(),'researcher');
+  assert.equal(await currentIdentity(p),'student','仅移动焦点不应切换身份');
+  await p.keyboard.press('ArrowUp');
+  assert.equal(await focused(),'student');
+  await p.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  assert.ok(await toggle.evaluate(el=>document.activeElement===el),'关闭菜单后应将焦点还给切换身份按钮');
+  await toggle.click();
+  await menu.waitFor();
+  await p.locator('.studio-rail .rail-brand').click();
+  await menu.waitFor({state:'hidden'});
+  assert.equal(await currentIdentity(p),'student','点击菜单外部应保留当前身份');
   const nav=p.getByRole('navigation',{name:'主导航'});
-  await picker(p).selectOption('researcher');
+  await selectIdentity(p,'researcher');
   await button(nav,'我的案件').waitFor();
   assert.equal(await button(nav,'我的作业').count(),0);
   await p.goBack();
@@ -32,7 +47,14 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   await p.goForward();
   await button(nav,'我的案件').waitFor();
   await p.reload();
-  assert.equal(await picker(p).inputValue(),'researcher');
+  assert.equal(await currentIdentity(p),'researcher');
+  await p.route('**/api/me',r=>r.fulfill({json:{user:{demo:true,canCreate:true,isAdmin:true}}}),{times:1});
+  await p.reload();
+  await p.getByText(/页面与案件服务版本不一致/).waitFor();
+  assert.equal(await toggle.count(),0,'旧版服务缺少教学授权，不应显示无法使用的身份');
+  await button(p,'重试').click();
+  await button(nav,'我的案件').waitFor();
+  assert.equal(await currentIdentity(p),'researcher');
   await p.goto(base+'/#adjudication');
   await button(p,'我裁定的').waitFor();
   assert.equal(await button(p,'我裁定的').getAttribute('aria-pressed'),'true');
@@ -45,8 +67,8 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   await button(p,'返回工作空间').click();
   await change(member,'改为教师','教师');
   await p.reload();
-  assert.deepEqual(await ids(p),['teacher','researcher']);
-  await picker(p).selectOption('teacher');
+  assert.deepEqual(await identityOptions(p),['teacher','researcher']);
+  await selectIdentity(p,'teacher');
   await button(nav,'教学案例').waitFor();
   assert.equal(await button(nav,'自主练习').count(),0);
   await button(nav,'教学案例').click();
@@ -69,7 +91,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   await dialog.waitFor({state:'hidden'});
   assert.equal((await api('/me',member)).user.isAdmin,false);
   await admin.setViewportSize({width:1365,height:850});
-  await picker(admin).selectOption('lead');
+  await selectIdentity(admin,'lead');
   await button(admin,'案件管理').click();
   await button(admin,'创建案件').click();
   await button(admin,'使用课程真实案例').click();
@@ -78,5 +100,5 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   for(const fieldName of ['标注员 B','裁定者']){
     assert.ok(await field(admin,fieldName).locator('option[value="'+member.id+'"]').evaluate(option=>option.disabled));
   }
-  console.log('PASS  身份授予、继承、同地址前进后退、刷新、撤权、旧裁定链接、手机授权和逐案职责排重');
+  console.log('PASS  身份授予与继承、菜单键盘与外部关闭、同地址前进后退、刷新、撤权、旧裁定链接、手机授权和逐案职责排重');
 });

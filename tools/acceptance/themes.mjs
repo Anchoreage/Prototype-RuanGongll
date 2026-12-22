@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntry,closeLogin,dialogThemes,entrySizes,explore,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectTheme,themes,selectIdentity,currentIdentity} from './session.mjs';
 
 const desktop={width:1440,height:900};
 const phone={width:390,height:844};
@@ -614,7 +614,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     const p=await pageFor(writer,'overview');
     await p.emulateMedia({reducedMotion:'reduce'});
     await p.setViewportSize(desktop);
-    await field(p,'切换身份').selectOption('researcher');
+    await selectIdentity(p,'researcher');
     await button(p,'继续标注').waitFor();
     await selectTheme(p,key,name);
     await p.reload();
@@ -760,7 +760,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     await button(p,'裁定练习（本机示例）').click();
     await p.getByRole('heading',{name:'复核清单'}).waitFor();
     assert.equal(await button(p,'我的案件').getAttribute('aria-current'),'page');
-    assert.equal(await field(p,'切换身份').inputValue(),'researcher');
+    assert.equal(await currentIdentity(p),'researcher');
     assert.equal(await field(p,'演示角色').count(),0);
     assert.equal(await p.locator('.review-premises li').count(),6);
     await button(p,'采用版本 B').click();
@@ -776,7 +776,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.ok(await disabled.isDisabled());
       assert.ok(await disabled.evaluate(el=>getComputedStyle(el).boxShadow==='none' && getComputedStyle(el).opacity==='1'));
       await captureEvidence(p.locator('body'),'先锋法理裁定练习');
-      await field(p,'切换身份').selectOption('student');
+      await selectIdentity(p,'student');
       await button(p,'自主练习').click();
       await p.getByRole('checkbox',{name:/我已阅读并理解当前指南/}).check();
       await button(p,'开始试标').click();
@@ -800,7 +800,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
   const studentPage=await pageFor(writer,'overview');
   await button(studentPage,'标注指南').click();
   await studentPage.locator('.guide-grid:not(.guide-grid-aux)').waitFor();
-  assert.equal(await field(studentPage,'切换身份').inputValue(),'student');
+  assert.equal(await currentIdentity(studentPage),'student');
   const upload=studentPage.locator('.import-area input');
   await upload.setInputFiles({name:'导入预览.txt',mimeType:'text/plain',buffer:Buffer.from('待核对指南')});
   const activate=button(studentPage,'确认规则并新建练习');

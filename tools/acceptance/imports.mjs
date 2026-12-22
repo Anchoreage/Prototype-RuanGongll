@@ -2,7 +2,7 @@ import {DEFAULT_GUIDE} from '../../src/data.js';
 import {zipSync,strToU8} from 'fflate';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {button,field,runBrowserCheck,promoteLead,promoteTeacher} from './session.mjs';
+import {button,field,runBrowserCheck,promoteLead,promoteTeacher,selectIdentity} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('文书教师');
@@ -52,7 +52,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(p,'恢复初始范围').click();
   assert.equal(await field(p,'裁判理由').inputValue(),expected);
   p.once('dialog',d=>d.accept());
-  await field(p,'切换身份').selectOption('teacher');
+  await selectIdentity(p,'teacher');
   await button(p,'教学案例').click();
   await field(p,'批量选择文书或定稿文件').setInputFiles(file);
   await field(p,'导入文书的指南').selectOption('v2.0');

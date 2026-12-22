@@ -1,6 +1,6 @@
 import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
-import {button,field,login,runBrowserCheck} from './session.mjs';
+import {button,field,login,runBrowserCheck,selectIdentity} from './session.mjs';
 
 await runBrowserCheck(async({base,account,api,pageFor})=>{
   const owner=await account('容错测试员'),reviewer=await account('容错复核员');
@@ -47,11 +47,11 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await q.goto(base+'/#overview');
   await login(q,owner.username,owner.password);
   await q.getByRole('heading',{name:'工作概览'}).waitFor();
-  await field(q,'切换身份').selectOption('teacher');
+  await selectIdentity(q,'teacher');
   await button(q,'课堂讲解').click();
   await button(q,'返回原页面').click();
   await q.getByRole('heading',{name:'工作概览'}).waitFor();
-  await field(q,'切换身份').selectOption('lead');
+  await selectIdentity(q,'lead');
   await button(q,'工作概览').click();
   await q.locator('[data-open-case="'+item.id+'"]').first().click();
   await q.getByRole('alert').filter({hasText:'页面暂时无法显示'}).waitFor();

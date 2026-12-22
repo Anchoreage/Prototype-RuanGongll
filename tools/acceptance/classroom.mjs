@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {captureEvidence,runBrowserCheck,button,field,promoteLead,promoteTeacher} from './session.mjs';
+import {captureEvidence,runBrowserCheck,button,field,promoteLead,promoteTeacher,selectIdentity} from './session.mjs';
 
 // These confirmations live only in the isolated acceptance database.
 await runBrowserCheck(async ({account,pageFor,api})=>{
@@ -67,7 +67,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
 
   await promoteLead(api,teacher);
   await t.reload();
-  await field(t,'切换身份').selectOption('lead');
+  await selectIdentity(t,'lead');
   await button(t,'案件管理').click();
   await button(t,'批量导入与分派').click();
   await field(t,'选择多份文书').setInputFiles(['甲案','乙案'].map(name=>({name:name+'.txt',mimeType:'text/plain',buffer:Buffer.from(name+'\n本院认为，双方已经达成合意。')})));

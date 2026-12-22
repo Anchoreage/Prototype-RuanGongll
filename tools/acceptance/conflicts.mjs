@@ -1,7 +1,7 @@
 import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {button,field,runBrowserCheck,captureEvidence} from './session.mjs';
+import {button,field,runBrowserCheck,captureEvidence,selectIdentity} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('复核教师'),a=await account('练习甲'),b=await account('练习乙');
@@ -150,7 +150,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   for (const p of [x,y]){
     if(p===y)p.once('dialog',d=>d.accept());
     await button(p,'返回案件列表').click();
-    await field(p,'切换身份').selectOption('student');
+    await selectIdentity(p,'student');
     await button(p,'我的作业').click();
     await button(p,'继续作业').click();
     await field(p,'裁判理由原文').waitFor();

@@ -1,6 +1,6 @@
 import {promoteLead} from './session.mjs';
 import assert from 'node:assert/strict';
-import {button,field,runBrowserCheck} from './session.mjs';
+import {button,field,runBrowserCheck,selectIdentity} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor,base})=>{
   const owner=await account('路由测试员'),reviewer=await account('路由复核员');
@@ -11,7 +11,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   });
   const p=await pageFor(owner,'overview');
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
-  await field(p,'切换身份').selectOption('lead');
+  await selectIdentity(p,'lead');
   await button(p,'创建案件').waitFor();
   const requests=[];
   p.on('request',r=>{
@@ -107,7 +107,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   assert.equal(new URL(shared.url()).hash,'#cases');
   const assigned=await pageFor(reviewer,'overview');
   const nav=assigned.getByRole('navigation',{name:'主导航'});
-  await field(assigned,'切换身份').selectOption('researcher');
+  await selectIdentity(assigned,'researcher');
   await button(nav,'我的案件').click();
   await button(assigned,'我裁定的').click();
   assert.equal(await button(nav,'案件管理').count(),0);
@@ -115,7 +115,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   await assigned.close();
   await account('新注册同学');
   await p.clock.setFixedTime(new Date(Date.now()+31_000));
-  await field(p,'切换身份').selectOption('admin');
+  await selectIdentity(p,'admin');
   await p.getByRole('row').filter({hasText:'新注册同学'}).waitFor();
   console.log('PASS  跨页缓存、筛选排序隔离、详情直达与未保存保护，从管理页筛选定稿批量建案后返回全部案件并显示新案');
 });

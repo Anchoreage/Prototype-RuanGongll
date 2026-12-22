@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
-import {promoteTeacher,promoteLead,button,captureEvidence,checkEntry,closeLogin,field,login,runBrowserCheck} from './session.mjs';
+import {promoteTeacher,promoteLead,button,captureEvidence,checkEntry,closeLogin,field,login,runBrowserCheck,selectIdentity,currentIdentity} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 async function verify(p) {
@@ -49,8 +49,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await verify(p);
   const cards=p.locator('.overview-numbers');
   assert.deepEqual(await cards.locator('strong').allTextContents(),['2','1','0','2']);
-  const picker=field(p,'切换身份');
-  await picker.selectOption('lead');
+  await selectIdentity(p,'lead');
   await button(p,'创建案件').waitFor();
   assert.deepEqual(await cards.locator('strong').allTextContents(),['5','2','5','0']);
   assert.equal(await p.getByRole('table',{name:'待办案件'}).locator('[data-open-case]').count(),5);
@@ -117,7 +116,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   p.once('dialog',d=>d.accept());
   await button(p,'返回案件列表').click();
   await button(p,'工作概览').click();
-  await picker.selectOption('student');
+  await selectIdentity(p,'student');
   await cards.getByText('作答中').click();
   await button(p,'继续作业').waitFor();
   await button(p,'工作概览').click();
@@ -126,10 +125,11 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await field(p,'裁判理由原文').evaluate(el=>{el.focus();el.setSelectionRange(0,6);});
   await button(p,'加入所选片段').click();
   p.once('dialog',d=>d.dismiss());
-  await picker.selectOption('admin');
+  await selectIdentity(p,'admin');
+  assert.equal(await currentIdentity(p),'student','取消离开作业应保留原身份');
   await button(p,'保存作业草稿').click();
   await p.getByText('作业草稿已保存。',{exact:true}).waitFor();
-  await picker.selectOption('admin');
+  await selectIdentity(p,'admin');
   await field(p,'搜索人员').fill('王明');
   await button(p,'调整身份').click();
   await button(p,'改为研究负责人').click();

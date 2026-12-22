@@ -11,6 +11,24 @@ import {randomBytes} from 'node:crypto';
 export const root=process.env.QA_APP_ROOT || fileURLToPath(new URL('../../',import.meta.url));
 export const button=(p,name)=>p.getByRole('button',{name,exact:true});
 export const field=(p,name)=>p.getByLabel(name,{exact:true});
+export const currentIdentity=p=>button(p,'切换身份').getAttribute('data-identity');
+export const identityMenu=p=>p.getByRole('menu',{name:'选择身份',exact:true});
+export async function selectIdentity(p,id){
+  const menu=identityMenu(p);
+  await button(p,'切换身份').click();
+  await menu.locator('[role="menuitemradio"][data-identity="'+id+'"]').click();
+  await menu.waitFor({state:'hidden'});
+}
+export async function identityOptions(p){
+  const menu=identityMenu(p);
+  await button(p,'切换身份').click();
+  const checked=menu.getByRole('menuitemradio',{checked:true});
+  assert.equal(await checked.getAttribute('data-identity'),await currentIdentity(p));
+  const ids=await menu.getByRole('menuitemradio').evaluateAll(options=>options.map(o=>o.dataset.identity));
+  await p.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  return ids;
+}
 export async function checkRelationDraft(p) {
   const form=field(p,'关系类型'),graph=field(p,'图上关系类型');
   const members=p.locator('.annotation-pane input[type=checkbox]');

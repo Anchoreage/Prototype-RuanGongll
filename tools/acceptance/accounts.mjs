@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
-import {button,field,login,openLogin,root,runBrowserCheck} from './session.mjs';
+import {button,field,login,openLogin,root,runBrowserCheck,selectIdentity,identityOptions} from './session.mjs';
 
 const secret=()=>randomBytes(16).toString('base64url');
 async function check(page,name) {
@@ -34,7 +34,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   await check(admin,'演示账号登录');
   await button(admin,'登录演示账号').click();
   await button(adminLogin,'登录').click();
-  await field(admin,'切换身份').selectOption('admin');
+  await selectIdentity(admin,'admin');
   await admin.getByText('受保护',{exact:true}).waitFor();
   for(const [index,theme] of ['经典原版','现代法科','法理蓝图','先锋法理'].entries()){
     const person=await account('learner'+index);
@@ -128,8 +128,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
       await p.reload();
       await openLogin(p);
       await button(p,'登录演示账号').click();
-      await field(p,'切换身份').waitFor();
-      assert.equal(await field(p,'切换身份').locator('option').count(),5);
+      assert.deepEqual(await identityOptions(p),['student','teacher','researcher','lead','admin']);
       assert.equal(new URL(p.url()).hash,'#overview');
     }
     await admin.setViewportSize({width:1365,height:920});

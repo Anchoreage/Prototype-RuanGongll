@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,closeLogin,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,closeLogin,field,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectIdentity} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 
@@ -84,7 +84,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await rendered(p);
   const cards=p.locator('.overview-numbers strong');
   assert.deepEqual(await cards.allTextContents(),['2','1','0','2']);
-  await field(p,'切换身份').selectOption('lead');
+  await selectIdentity(p,'lead');
   await button(p,'创建案件').waitFor();
   const amounts=await cards.allTextContents();
   assert.deepEqual(amounts,['5','2','6','0']);
@@ -152,7 +152,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   const t=await classicPage(teacher,'teaching/manage');
   await button(t,'任务分派与进度').waitFor();
   await rendered(t);
-  await field(t,'切换身份').selectOption('researcher');
+  await selectIdentity(t,'researcher');
   await button(t,'我的案件').click();
   await t.locator('[data-open-case="'+review.id+'"]').click();
   await button(t,'采用版本 A').click();
