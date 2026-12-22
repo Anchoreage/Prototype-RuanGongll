@@ -184,6 +184,16 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await formula.waitFor();
   assert.equal(await p.getByRole('tab',{name:'论证图'}).getAttribute('aria-selected'),'true');
   await captureEvidence(p.locator('body'),'手机论证图撤销重做');
+  await p.setViewportSize({width:320,height:640});
+  const chart=p.locator('.graph-editor-scroll');
+  await chart.waitFor();
+  await button(p,'图上操作说明').click();
+  await button(p.getByRole('region',{name:'图上操作说明'}),'导航').click();
+  assert.ok(await chart.evaluate(el=>el.clientHeight>=140),'窄屏已有关联时打开说明也应保留可用画布');
+  assert.ok(await p.locator('.ge-edit').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+  assert.ok(await p.locator('.practice-relations').evaluate(el=>el.clientHeight>=32));
+  await captureEvidence(p.locator('.practice-graph'),'窄屏保留帮助与画布');
+  await button(p,'关闭操作说明').click();
   await p.setViewportSize({width:1280,height:720});
   assert.ok(await submit.isDisabled());
   assert.equal(await p.locator('.review-checks input:checked').count(),0);
