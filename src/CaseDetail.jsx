@@ -91,6 +91,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
   const working=useRef(false);
   const [editing,setEditing]=useState(false);
   const [target,setTarget]=useState(null);
+  const [readingSources,setReadingSources]=useState([]);
   const [info,setInfo]=useState(false);
   const [editorKey,setEditorKey]=useState(0);
   const markDirty=()=>{setEditing(true);setMessage('');};
@@ -219,7 +220,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
       <li key={key} aria-label={label} className={i<position?'complete':''} aria-current={key===item.stage?'step':undefined}>
         <b>{i<position?<Icon name="check"/>:i+1}</b><span>{label}</span>
       </li>)}</ol>}
-    {item && theme==='classic' && <ClassicDossier item={item} user={user}/>}
+    {item && theme==='classic' && <ClassicDossier item={item} user={user} sources={readingSources}/>}
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
     {item ? <>
@@ -243,7 +244,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
           {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView guide={item.guide} version={v} text={item.text}/></div>)}</details>)}
         {item.elementDecision && <ElementHistory item={item} user={user}/>}
       </section>}
-      <CaseControls value={{target,markDirty}}>
+      <CaseControls value={{target,markDirty,setReadingSources:theme==='classic'?setReadingSources:null}}>
       <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}
         onChangeCapture={e=>{
           if(item.stage!=='final' && !e.target.dataset.cleanControl && !e.target.closest('.version-editor'))markDirty();

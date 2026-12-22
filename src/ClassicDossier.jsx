@@ -1,6 +1,5 @@
-import React from 'react';
+import React,{useLayoutEffect,useMemo,useState} from 'react';
 
-const PAGE_CHARS=520;
 const evidencePattern=/(?:证据|证物)\s*(?:编号\s*[：:]?\s*([0-9A-Za-z一二三四五六七八九十百千零〇]+)|([0-9A-Za-z一二三四五六七八九十百千零〇]+)\s*号)/g;
 const citationPattern=/《[^》]{2,40}》\s*第[0-9一二三四五六七八九十百千零〇两]+条(?:之[0-9一二三四五六七八九十]+)?(?:第[0-9一二三四五六七八九十百千零〇两]+款)?/g;
 
@@ -51,11 +50,48 @@ function annotationSource(item,user){
   return {version:null,status:'待生成批注'};
 }
 
-export default function ClassicDossier({item,user}){
+function ReadingProgress({sources,text}){
+  const [percent,setPercent]=useState(null);
+  const length=useMemo(()=>Array.from(text).length,[text]);
+  useLayoutEffect(()=>{
+    // Boundary review can show multiple originals. Follow the last one used.
+    let active;
+    function measure(){
+      if(!active?.clientHeight)active=sources.find(p=>p.clientHeight);
+      if(!active)return setPercent(null);
+      const max=active.scrollHeight-active.clientHeight;
+      const top=Math.max(0,active.scrollTop);
+      setPercent(max<=0 || max-top<1?100:Math.floor(top/max*100));
+    }
+    function follow(event){
+      active=event.currentTarget;
+      measure();
+    }
+    const observer=new ResizeObserver(measure);
+    for(const pane of sources){
+      pane.addEventListener('scroll',follow);
+      pane.addEventListener('focusin',follow);
+      observer.observe(pane);
+    }
+    measure();
+    return ()=>{
+      observer.disconnect();
+      for(const pane of sources){
+        pane.removeEventListener('scroll',follow);
+        pane.removeEventListener('focusin',follow);
+      }
+    };
+  },[sources,text]);
+  return <div className="classic-dossier-spine">
+    {percent===null ? <><span>原文长度</span><strong className="dossier-length">{length}</strong><small>字</small></>
+      : <><span>阅读进度</span><strong>{percent}%</strong><small>{length} 字</small></>}
+  </div>;
+}
+
+export default function ClassicDossier({item,user,sources}){
   if(!item)return null;
   const metadata=item.metadata||{};
   const text=item.text||'';
-  const pageCount=Math.max(1,Math.ceil(text.length/PAGE_CHARS));
   const evidence=evidenceLabels(text);
   const clauses=clauseLabels(metadata,text);
   const annotation=annotationSource(item,user);
@@ -78,11 +114,7 @@ export default function ClassicDossier({item,user}){
   const revision='r'+(item.revision||1);
   const revisionHint=['第 '+(item.round||1)+' 轮切割','要素 '+(item.elementRound||1),'关系 '+(item.annotationRound||1)].join(' · ');
   return <section className="classic-dossier" aria-label="经典原版卷宗索引" data-note-count={notes.length}>
-    <div className="classic-dossier-spine">
-      <span>阅读页</span>
-      <strong>01</strong>
-      <small>/ {String(pageCount).padStart(2,'0')}</small>
-    </div>
+    <ReadingProgress sources={sources} text={text}/>
     <dl className="classic-dossier-facts">
       <div data-record="source">
         <dt>来源</dt>

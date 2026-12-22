@@ -652,7 +652,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       assert.deepEqual(await dossier.locator('.classic-dossier-facts>div').evaluateAll(items=>
         items.map(item=>item.dataset.record)),['source','case-number','evidence','clause','revision'],
       '经典原版应显示完整的卷宗索引');
-      assert.match(await dossier.locator('.classic-dossier-spine').innerText(),/阅读页\s*01/);
+      assert.match(await dossier.locator('.classic-dossier-spine').innerText(),/阅读进度\s*\d+%/);
       assert.match(await dossier.locator('[data-record=source]').innerText(),/案件创建记录/);
       assert.match(await dossier.locator('[data-record=case-number]').innerText(),/内部记录 #/);
       assert.match(await dossier.locator('[data-record=evidence]').innerText(),/未编证据号/);
@@ -691,6 +691,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     const tab=name=>p.getByRole('tab',{name,exact:true});
     await tab('论证图').waitFor();
     assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
+    if(key==='classic')await dossier.getByText('原文长度').waitFor();
     await checkWidth(p,name+'手机标注');
     assert.ok(await button(p,'下一条').evaluate(el=>el.innerText.includes('下一条')),name+' 手机保留下一条文字');
     assert.ok(await p.locator('.workflow-steps li[aria-current]').evaluate(el=>
@@ -699,6 +700,11 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       el.getBoundingClientRect().bottom+scrollY<=innerHeight),name+' 手机首屏应完整显示命题角色');
     await tab('原文').click();
     await p.locator('.marked-original').waitFor();
+    if(key==='classic'){
+      await dossier.getByText('阅读进度').waitFor();
+      await p.getByRole('region',{name:'编号原文'}).evaluate(el=>el.scrollTop=el.scrollHeight);
+      await dossier.getByText('100%',{exact:true}).waitFor();
+    }
     await tab('原文').press('ArrowRight');
     await p.locator('.case-unit').first().waitFor();
     await tab('论证图').click();

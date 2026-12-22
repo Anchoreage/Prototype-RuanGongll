@@ -3,6 +3,7 @@ import {buildGraphFigures} from './caseGraph';
 import {relationBase} from './annotationRules';
 import {spanKey} from './reviewComparison';
 import {useTheme} from './ThemeSwitch';
+import {useReadingSource} from './CaseControls';
 
 // Move only the evidence pane. Scrolling the entire page would hide the
 // difference navigator on a long document.
@@ -20,6 +21,7 @@ function alignLines(box,element) {
 
 export function ReviewOriginal({text,spans,ranges}) {
   const box=useRef(null);
+  useReadingSource(box);
   const active=new Set(ranges);
   const ordered=useMemo(()=>[...spans].sort((a,b)=>a.start-b.start||a.end-b.end),[spans]);
   const content=[];
