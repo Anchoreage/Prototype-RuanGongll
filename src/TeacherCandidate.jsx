@@ -2,6 +2,7 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
+import {resultLabel} from './casePurpose';
 import {SpanEditor} from './CaseCut';
 import {Figures,VersionEditor,VersionView} from './VersionEditor';
 
@@ -12,6 +13,7 @@ function SourceNotes({c}) {
   const reasons=[...Object.entries(c.elementReasons || {}),...Object.entries(c.relationReasons || {})];
   return <>
     <div><h3>原文来源</h3><p>{c.source}</p>
+      {c.sourceResult && <p>来源定稿 · {resultLabel(c.sourceResult)}</p>}
       {proof.kind && <p>{proof.kind} · {proof.locator}</p>}
       {linksToSource && <a href={url} target="_blank" rel="noreferrer">打开来源文献</a>}
       {c.approach && <p>{c.approach}</p>}</div>
@@ -35,6 +37,7 @@ function History({path,versions,token,report}) {
     <button className="button" disabled={busy} onClick={()=>show(v.id)}>查看版本 {v.version}</button></li>)}</ul>
     {historical && <div className="case-subpanel"><div className="case-bar"><h3>版本 {historical.version} 快照</h3><button className="case-link" onClick={()=>setHistorical(null)}>收起快照</button></div>
       <p>{historical.title} · 指南 {historical.guide.version}</p>
+      {historical.sourceResult && <p>来源定稿 · {resultLabel(historical.sourceResult)}</p>}
       {historical.instructions && <p>{historical.instructions}</p>}
       <VersionView version={historical} text={historical.text}/><Figures guide={historical.guide} props={historical.props} rels={historical.rels}/>
     </div>}

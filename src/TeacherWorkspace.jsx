@@ -1,6 +1,7 @@
 import {useCanLeave} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
+import {resultLabel} from './casePurpose';
 import {readDocumentBatch,reviewedBatch} from './caseDocument';
 import {GuideSelector} from './GuideLibrary';
 import {DocumentPreviewList} from './DocumentReview';
@@ -83,7 +84,8 @@ function Candidates({actorId,token,onExit,onAssign}) {
       </div>}
       {!!candidates.length && !info.total && <p className="teach-empty">没有匹配的教学候选。</p>}
       <ul className="case-list teach-candidates">{info.items.map(c=><li key={c.id}>
-        <div className="teach-title"><Icon name="file" size={17}/><div><strong>{c.title}</strong><small>{c.type} · {c.source}</small></div></div>
+        <div className="teach-title"><Icon name="file" size={17}/><div><strong>{c.title}</strong><small>{c.type} · {c.source}</small>
+          {c.sourceResult && <small>{resultLabel(c.sourceResult)}</small>}</div></div>
         <span className={'teach-status '+(c.status==='published'?'submitted':'assigned')}>{c.status==='published'?'已发布':'待核校'}{c.latestVersion?' · 版本 '+c.latestVersion:''}</span>
         <button className="teach-link" disabled={busy} onClick={()=>setId(c.id)}>核校候选<Icon name="arrow" size={16}/></button></li>)}</ul>
       <Pages name="教学候选" info={info} onPage={setPage}/>

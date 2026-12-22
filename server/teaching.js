@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {annotation, fail, member, optionalString, reviewers} from './cases.js';
 import {compareWorkingCopy,workingCopy} from './temporaryFeedback.js';
 import {caseParticipants} from './caseParticipants.js';
+import {caseResult} from '../src/casePurpose.js';
 
 export const teachingSchema = `
   CREATE TABLE IF NOT EXISTS teaching_standards (
@@ -21,7 +22,9 @@ function latestForCase(db,c) {
 }
 function publication(s,user) {
   const {id,title,version,publishedAt,teacherName} = s;
-  return {id,title,version,publishedAt,teacherName,managedByMe:Boolean(user.isTeacher && s.teacherId===user.id)};
+  const managedByMe=Boolean(user.isTeacher && s.teacherId===user.id);
+  const sourceResult=s.sourceResult || (s.sourceCaseId && s.final?.submittedVersions && caseResult(s));
+  return {id,title,version,publishedAt,teacherName,managedByMe,...(managedByMe && sourceResult?{sourceResult}:{})};
 }
 export function casePublication(db,c,user) {
   if (c.stage !== 'final') return null;
@@ -56,6 +59,7 @@ export function publishStandard(db,c,user,input) {
   const s = {id:randomUUID(),version:1,title,type:c.type,instructions,text:c.text,guide:c.guide,
     teacherId:user.id,teacherName:user.displayName,publishedAt:now(),confirmed:true,
     sourceCaseId:c.id,sourceFinalVersion:c.final.version,sourceMembers:caseParticipants(db,c),
+    sourceResult:caseResult(c,{stored:true}),
     // Store a complete frozen copy, including the reviewing decision and its source revisions.
     final:c.final,boundaryDecision:c.boundaryDecision};
   db.prepare('INSERT INTO teaching_standards(id,case_id,final_version,data) VALUES(?,?,?,?)')

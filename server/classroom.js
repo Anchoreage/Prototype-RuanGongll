@@ -4,6 +4,7 @@ import {annotation,fail,optionalString as optional,ranges,string} from './cases.
 import {getGuide} from './guides.js';
 import {SAMPLE_CANDIDATES} from './sampleCatalog.js';
 import {caseParticipants} from './caseParticipants.js';
+import {caseResult} from '../src/casePurpose.js';
 
 export function initializeClassroom(db) {
   // Early public-only databases required a case FK even for a teacher-authored sample.
@@ -48,7 +49,7 @@ const digest=value=>createHash('sha256').update(JSON.stringify(sorted(value))).d
 function candidateSummary(c) {
   const {id,title,type,source,revision,status}=c;
   const current=c.versions.at(-1);
-  return {id,title,type,source,revision,status,latestVersion:current?.version??0,latestStandardId:current?.id??null};
+  return {id,title,type,source,sourceResult:c.sourceResult,revision,status,latestVersion:current?.version??0,latestStandardId:current?.id??null};
 }
 function candidateDetail(c) {
   const {sourceMembers,...visible}=c;
@@ -145,6 +146,9 @@ function draftInput(db,input,catalog,batchGuideVersion) {
   const hash=digest(value);
   if (reference) {
     value.sourceMembers=caseParticipants(db,{reference});
+    // Preserve the material digest when an older export is imported again.
+    const {purpose,final,boundaryDecision,memberHistory}=reference;
+    value.sourceResult=caseResult({purpose,final,boundaryDecision,memberHistory});
     if (!input.schema) key='edited:'+key+':'+hash;
   }
   return {value,hash,key:catalog?'catalog:'+record.id : key || 'file:'+hash};
@@ -165,6 +169,12 @@ function importMany(db,input,user) {
     if (row) {
       if (row.digest!==hash) fail(409,'同一来源版本包含不同内容');
       c=JSON.parse(row.data);
+      if(value.sourceResult && !c.sourceResult){
+        c.sourceResult=value.sourceResult;
+        saveCandidate(db,c);
+      }else if(value.sourceResult && digest(c.sourceResult)!==digest(value.sourceResult)){
+        fail(409,'同一来源版本的任务用途或提交人数不一致。');
+      }
       includeParticipants(db,c,value.sourceMembers);
       existing++;
     } else {
@@ -178,7 +188,7 @@ function importMany(db,input,user) {
 }
 function frozenView(s) {
   const {id,title,type,version,publishedAt,teacherName,text,guide,instructions,metadata,source,sourceUrl,provenance,approach}=s;
-  return {id,title,type,version,publishedAt,teacherName,text,guide,instructions,metadata,source,sourceUrl,provenance,approach,props:s.final.props,rels:s.final.rels};
+  return {id,title,type,version,publishedAt,teacherName,text,guide,instructions,metadata,source,sourceResult:s.sourceResult,sourceUrl,provenance,approach,props:s.final.props,rels:s.final.rels};
 }
 function versionById(db,id,user) {
   const row=db.prepare('SELECT data FROM teaching_standards WHERE id=?').get(id);
@@ -208,7 +218,7 @@ function candidateAction(db,c,action,input,user) {
   const version=c.versions.length+1, id=randomUUID(), publishedAt=now();
   const {title,type,text,guide,instructions,metadata,source,sourceUrl,provenance,approach}=c;
   const s={id,version,title,type,text,guide,instructions,metadata,source,sourceUrl,provenance,approach,final,
-    sourceMembers:c.sourceMembers,teacherId:user.id,teacherName:user.displayName,confirmed:true,publishedAt,
+    sourceMembers:c.sourceMembers,sourceResult:c.sourceResult,teacherId:user.id,teacherName:user.displayName,confirmed:true,publishedAt,
     access:'assigned',candidateId:c.id,candidateRevision:c.revision};
   db.prepare('INSERT INTO teaching_standards(id,case_id,final_version,data) VALUES(?,NULL,?,?)').run(id,version,JSON.stringify(s));
   const entry={id,title,version,publishedAt,teacherName:user.displayName};

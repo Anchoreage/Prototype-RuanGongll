@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {VersionView} from './CaseAnnotation';
 import TeachingPublication,{canPublishCase} from './TeachingPublication';
+import {resultLabel} from './casePurpose';
 
 export default function CasePublications({id,user,token,onExit,go}){
   const [result,setResult]=useState(null);
@@ -22,7 +23,7 @@ export default function CasePublications({id,user,token,onExit,go}){
     {error?<p className="case-error" role="alert">{error}</p>:!result?<p role="status">正在读取定稿…</p>:
       id ? canPublishCase(item,user)?<div className="case-detail">
         <section className="panel case-box">
-          <h2>{item.title}</h2><p>{item.type} · 指南 {item.guide.version}</p>
+          <h2>{item.title}</h2><p>{item.type} · 指南 {item.guide.version} · {resultLabel(item)}</p>
           <VersionView guide={item.guide} version={item.final} text={item.text}/>
         </section>
         <TeachingPublication item={item} user={user} token={token} onExpired={onExit}/>
@@ -30,7 +31,7 @@ export default function CasePublications({id,user,token,onExit,go}){
       <section className="panel case-box">
         <p>这里列出你创建或负责裁定的已定稿案件。发布后，未参与原案的学生可以领取作业。</p>
         {cases.length?cases.map(row=><div className="case-bar" key={row.id}>
-          <strong>{row.title}</strong>
+          <div><strong>{row.title}</strong><p className="case-hint">{resultLabel(row)}</p></div>
           <button type="button" className="button" onClick={()=>go('publications/'+row.id)}>核对定稿</button>
         </div>):<p className="table-empty">暂无可发布的定稿。也可以返回教学案例导入文书或定稿包。</p>}
       </section>}

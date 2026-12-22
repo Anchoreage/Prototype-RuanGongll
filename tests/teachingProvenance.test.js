@@ -177,3 +177,37 @@ test('旧库启动补齐公开、定向标准来源，保留已交答卷和反�
   for (const standardId of [id,publicId]) assert.throws(()=>claim(standardId,'creator'),/已参与原案/);
   assert.deepEqual(teachingRequest(db,'GET',path,{},user('student')).attempt,attempt);
 });
+
+test('试标定稿可直接发布或回导核校，教师可辨来源，学生不读取来源人数和校准记录',t=>{
+  const {db,store,get,load,publish,assign,claim}=setup(t);
+  const pilot=newCase({title:'校准',type:'参考案例',text:'甲。乙。',purpose:'team-pilot',
+    annotatorIds:['author','editor'],reviewerId:teacher.id},user('creator'),new Set(actors));
+  const act=(id,action,input)=>apply(pilot,action,{revision:pilot.revision,submit:true,...input},user(id));
+  act('author','cuts',{spans:props});
+  act('editor','cuts',{spans:[{start:0,end:4}]});
+  act('creator','calibrate',{reason:'标点处理'});
+  act('teacher','unify',{spans:props});
+  for(const id of pilot.annotatorIds)act(id,'elements',{props});
+  act('teacher','approve-elements');
+  for(const id of pilot.annotatorIds)act(id,'annotations',{props,rels});
+  act('teacher','finalize',{sourceUserId:'author',reason:'人工复核'});
+  store(pilot);
+  const direct=publishStandard(db,pilot,teacher,{confirmed:true,revision:pilot.revision}).standard;
+  assert.equal(direct.sourceResult.outcome,'team-pilot');
+  const candidate=load(finalRecord(pilot));
+  assert.deepEqual(candidate.sourceResult,direct.sourceResult);
+  const id=publish(candidate);
+  assert.deepEqual(get('candidates/'+candidate.id+'/versions/'+id).version.sourceResult,direct.sourceResult);
+  assert.throws(()=>assign(id,'editor'),/原案参与人/);
+  assign(id,'student');
+  for(const privateId of [direct.id,id]){
+    const item=claim(privateId,'student').standard;
+    assert.equal(item.sourceResult,undefined);
+    assert.equal(item.calibrations,undefined);
+    assert.equal(item.final,undefined);
+  }
+  const old=legacy(finalize());
+  for(const key of ['outcome','submissionCount','purpose'])delete old[key];
+  delete old.boundaryDecision.purpose;
+  assert.equal(load(old).sourceResult.outcome,'solo-pilot');
+});
