@@ -26,14 +26,15 @@ function GuidePreview({props,rels,guide}) {
   </>;
 }
 
-export default function GraphEditor({title,layoutKey,props,rels,text='',guide,onChange,readOnly=false,focusId,onFocusNode,onOpenForm}) {
+export default function GraphEditor({title,layoutKey,props,rels,text='',guide,onChange,readOnly=false,focusId,onFocusNode,onOpenForm,createType,onTypeChange}) {
   const root=useRef(null),canvas=useRef(null);
   const {full,button}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false);
   const [moving,setMoving]=useState(false),[snap,setSnap]=useState(true);
   const [localFocus,setLocalFocus]=useState(null);
   const [mode,setMode]=useState('create'),[editingId,setEditingId]=useState(null);
-  const [type,setType]=useState('S'),[sources,setSources]=useState([]),[target,setTarget]=useState(null),[part,setPart]=useState('source');
+  const [editType,setEditType]=useState(null),[sources,setSources]=useState([]),[target,setTarget]=useState(null),[part,setPart]=useState('source');
+  const type=mode==='edit'?editType:createType;
   const [error,setError]=useState(''),[message,setMessage]=useState('');
   const nodes=useMemo(()=>graphEditorNodes(props,rels,guide),[props,rels,guide]);
   const byId=useMemo(()=>new Map(nodes.map(n=>[n.id,n])),[nodes]);
@@ -49,6 +50,11 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
     setError('');setMessage('');setMoving(false);setHelp(false);
   }
   useEffect(()=>{
+    if(mode==='create'){
+      setSources([]);setTarget(null);setPart('source');clearFeedback();
+    }
+  },[createType]);
+  useEffect(()=>{
     if([editingId,target,...sources].some(id=>id && !byId.has(id)))reset();
   },[editingId,target,sources,byId]);
   useEffect(()=>{
@@ -59,11 +65,12 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
   function edit(id){
     const r=byId.get(id);
     if(r?.kind!=='relation'){setError('请选择图中的关系节点 r。');return;}
-    setMode('edit');setEditingId(r.id);setType(r.type);setSources([...r.sources]);setTarget(r.target);setPart('target');setError('');setMessage('');
+    setMode('edit');setEditingId(r.id);setEditType(r.type);setSources([...r.sources]);setTarget(r.target);setPart('target');setError('');setMessage('');
   }
   function changeType(next){
+    if(mode!=='edit'){onTypeChange(next);return;}
     if(grouped(relationBase(next,guide))!==multi){setSources([]);setTarget(null);setPart('source');}
-    setType(next);setError('');setMessage('');
+    setEditType(next);clearFeedback();
   }
   function commit(nextSources=sources,nextTarget=target){
     if(readOnly || mode==='pick' || moving)return;
@@ -160,7 +167,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,on
           mode==='pick'?<span>请选择需要修改的关系节点 r。</span>:!drawing?<>{!error && !message && !rels.length &&
             <span>{nodes.length<2?'标注至少两个命题后可建立关系':multi?'选择至少两个成员后建立关系':'从起点拖到终点建立关系'}</span>}
             {message && <span className="graph-editor-message" role="status">{message}</span>}
-            {onOpenForm && !full && !error && nodes.length>1 && <button type="button" className="ge-button ge-form" onClick={()=>{clearFeedback();onOpenForm(type);}}>用表单建立</button>}
+            {onOpenForm && !full && !error && nodes.length>1 && <button type="button" className="ge-button ge-form" onClick={()=>{clearFeedback();onOpenForm();}}>用表单建立</button>}
           </>:<>
             {mode==='edit' && <strong>{names([editingId])}</strong>}
             {multi ? <span className="ge-members">已选成员　{names(sources)}</span> : <>

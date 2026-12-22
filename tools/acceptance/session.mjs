@@ -11,6 +11,24 @@ import {randomBytes} from 'node:crypto';
 export const root=process.env.QA_APP_ROOT || fileURLToPath(new URL('../../',import.meta.url));
 export const button=(p,name)=>p.getByRole('button',{name,exact:true});
 export const field=(p,name)=>p.getByLabel(name,{exact:true});
+export async function checkRelationDraft(p) {
+  const form=field(p,'关系类型'),graph=field(p,'图上关系类型');
+  const members=p.locator('.annotation-pane input[type=checkbox]');
+  await button(p,'用表单建立').click();
+  await form.selectOption('J');
+  await members.nth(0).check();await members.nth(1).check();
+  const checked=()=>members.evaluateAll(items=>items.map(item=>item.checked));
+  const before=await checked();
+  assert.equal(await graph.inputValue(),'J');
+  await button(p,'用表单建立').click();
+  assert.equal(await form.inputValue(),'J');
+  assert.deepEqual(await checked(),before,'重新打开表单应保留已勾选成员');
+  await graph.selectOption('S');
+  assert.equal(await form.inputValue(),'S');
+  await graph.selectOption('J');
+  assert.deepEqual(await checked(),before,'切回原类型应恢复仍有效的选择');
+  await form.selectOption('S');
+}
 export const themes=[['classic','经典原版'],['legaltech','现代法科'],['blueprint','法理蓝图'],['avantgarde','先锋法理']];
 // Only the floating login panel hides the menu. Exercise that transition last.
 export const dialogThemes=[themes[3],themes[2],themes[0],themes[1]];

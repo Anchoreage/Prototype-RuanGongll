@@ -6,7 +6,8 @@ import {AdjustableWorkspace} from './MarkedText';
 import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
 import GraphEditor from './GraphEditor';
 import {editGraphRelation} from './graphEditing';
-import {canonicalizeRelations,expressionFormatter,labelBase,relationBase,relationOptions} from './annotationRules';
+import {canonicalizeRelations,expressionFormatter,labelBase} from './annotationRules';
+import {useRelationDraft} from './useRelationDraft';
 import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
@@ -43,32 +44,17 @@ function removeWithDependents(rels,id) {
   return rels.filter(r=>!removed.has(r.id));
 }
 
-function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave}) {
-  const {guide,submitted,rels}=state;
-  const relations=guide.relations;
-  const relation=relations.find(r=>r.code===draft.type)??relations[0];
+function RelationFields({state,nums,caseText,format,draft,onSave}) {
+  const {guide,submitted}=state;
+  const {relation,type,base,grouped,options,targets,sources,target,pickSource,pickTarget,selectType,ready}=draft;
   if(!relation)return <p className="error" role="alert">当前指南没有可用的关系类型，请检查标注指南。</p>;
-
-  const type=relation.code;
-  const base=relationBase(type,guide);
-  const grouped=base==='J'||base==='I';
-  const {sources:options,targets}=relationOptions(type,sorted,rels,guide,draft.sources[0]);
-  const available=new Set(options.map(p=>p.id));
-  const sources=draft.type===type?draft.sources.filter(x=>available.has(x)):[];
-  const target=draft.type===type && targets.some(n=>n.id===draft.target)?draft.target:'';
   const describe=p=>nums[p.id]+' · '+(p.type?format(p.id):caseText.slice(p.start,p.end));
-
-  function pickSource(id,checked) {
-    let next=id?[id]:[];
-    if(grouped)next=checked?[...sources,id]:sources.filter(x=>x!==id);
-    setDraft({type,sources:next,target:''});
-  }
 
   return <div className="practice-fields">
     <label className="practice-field">关系类型
       <select aria-label="关系类型" disabled={submitted} value={type}
-        onChange={e=>setDraft({type:e.target.value,sources:[],target:''})}>
-        {relations.map(r=><option key={r.code} value={r.code}>{r.name} · {r.code}</option>)}
+        onChange={e=>selectType(e.target.value)}>
+        {guide.relations.map(r=><option key={r.code} value={r.code}>{r.name} · {r.code}</option>)}
       </select>
     </label>
     <p>{relation.description}</p>
@@ -90,14 +76,14 @@ function RelationFields({state,sorted,nums,caseText,format,draft,setDraft,onSave
     </label>}
     {!grouped && <label className="practice-field">终点
       <select aria-label="终点" disabled={submitted} value={target}
-        onChange={e=>setDraft({type,sources,target:e.target.value})}>
+        onChange={e=>pickTarget(e.target.value)}>
         <option value="">请选择终点</option>
         {targets.map(p=>
           <option key={p.id} value={p.id}>{describe(p)}</option>)}
       </select>
     </label>}
     {base==='M' && (!options.length || !targets.length) && <p>匹配需要个别判断（SF、SM）和一般判断（GF、GM）。</p>}
-    <button className="button primary full" disabled={submitted || (grouped?sources.length<2:!sources.length||!target)}
+    <button className="button primary full" disabled={submitted || !ready}
       onClick={()=>onSave({id:makeId(),type,sources,target:grouped?null:target})}>
       <Icon name="plus"/>建立关系
     </button>
@@ -120,11 +106,11 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const [relationFocus,setRelationFocus]=useState(null);
   const [tab,setTab]=useState('proposition');
   const [error,setError]=useState('');
-  const [draft,setDraft]=useState({type:'S',sources:[],target:''});
   const content=useRef(null);
   const dragged=useRef(false);
   const nums=numbering(props,rels);
-  const sorted=[...props].sort((a,b)=>a.start-b.start);
+  const sorted=React.useMemo(()=>[...props].sort((a,b)=>a.start-b.start),[props]);
+  const draft=useRelationDraft(guide,sorted,rels);
   const format=expressionFormatter(props,rels,{stored:locked,guide});
   const structureError=locked?null:validateRelations(props,rels,{guide});
   const subtypes=guide.subtypes||SUBTYPES;
@@ -241,27 +227,24 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     setActive(item.id);
     notify(finalLabel+' 要素已保存。');
   }
-  function clearEndpoints() {
-    setDraft({type:draft.type,sources:[],target:''});
-    setError('');
-  }
   function deleteProp(p) {
     const nextRels=removeWithDependents(rels,p.id);
     const removed=rels.length-nextRels.length;
     change(s=>({...s,props:s.props.filter(x=>x.id!==p.id),rels:nextRels}));
     resetSelection();
-    clearEndpoints();
+    setError('');
     notify('命题已删除'+(removed?'，同时删除 '+removed+' 个依赖关系':'')+'。');
   }
   function updateRelations(next) {
     const edited=next.length>=rels.length&&next.find((r,i)=>rels[i]!==r);
     change(s=>({...s,rels:next}));
     focusNode(edited?.id??null);
-    clearEndpoints();
+    setError('');
   }
   function addRelation(candidate) {
     const result=editGraphRelation(props,rels,candidate,guide);
-    if(result.error){setError(result.error);return;}
+    if(result.error){draft.setError(result.error);return;}
+    draft.clear();
     updateRelations(result.rels);
     notify('关系已创建，论证图已更新。');
   }
@@ -361,16 +344,16 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
                       disabled={locked} onClick={()=>deleteProp(p)}><Icon name="trash" size={15}/></button>
                   </div>)}
                 </div>
-              </>:<RelationFields state={state} sorted={sorted} nums={nums} caseText={caseText} format={format}
-                draft={draft} setDraft={next=>{setDraft(next);setError('');}} onSave={addRelation}/>}
+              </>:<>
+                {draft.error && <p className="error" role="alert">{draft.error}</p>}
+                <RelationFields state={state} nums={nums} caseText={caseText} format={format} draft={draft} onSave={addRelation}/>
+              </>}
             </div>
           </>}
           graph={showAnnotations=><div className="practice-graph">
             <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':'+(stage==='trial'?'trial':'formal')} title={title} props={props} rels={rels} text={caseText} guide={guide}
-              onOpenForm={type=>{
-                if(draft.type!==type)setDraft({type,sources:[],target:''});
-                switchTab('relation');showAnnotations();
-              }}
+              createType={draft.type} onTypeChange={draft.selectType}
+              onOpenForm={()=>{switchTab('relation');showAnnotations();}}
               readOnly={locked} focusId={relationFocus||active} onFocusNode={focusNode} onChange={updateRelations}/>
             {!!rels.length&&<div className="practice-relations" ref={relations}>
               {rels.map(r=><div key={r.id} className="practice-item" aria-current={relationFocus===r.id||undefined}>

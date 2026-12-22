@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button,captureEvidence,field,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,field,runBrowserCheck,checkRelationDraft} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('核校教师'),student=await account('学生');
@@ -41,6 +41,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual(await labels('起点'),['p1 · SF','p2 · SM']);
   assert.deepEqual(await labels('终点'),['p3 · GM-L','p4 · GF']);
   await captureEvidence(t.locator('.annotation-pane'),'窄屏核校关系表单');
+  await t.setViewportSize({width:1440,height:900});
+  await checkRelationDraft(t);
   await t.getByRole('checkbox',{name:/已核校此案/}).check();
   await button(t,'发布当前标准版本').click();
   await button(t,'查看版本 1').waitFor();

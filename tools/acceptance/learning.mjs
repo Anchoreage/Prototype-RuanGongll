@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes,checkRelationDraft} from './session.mjs';
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
@@ -249,6 +249,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
     assert.equal(await p.locator('.graph-editor-error').count(),0);
     await button(p,'返回连线').click();
   }
+  await checkRelationDraft(p);
   await field(p,'图上关系类型').selectOption('M');
   await button(p,'用表单建立').click();
   await field(p,'起点').waitFor();

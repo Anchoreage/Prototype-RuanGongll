@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {buildGraphFigures} from '../../src/caseGraph.js';
-import {captureEvidence,runBrowserCheck,button} from './session.mjs';
+import {captureEvidence,runBrowserCheck,button,checkRelationDraft} from './session.mjs';
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const reviewer=await account('图核验裁定者'), a=await account('图核验甲'), b=await account('图核验乙');
@@ -19,6 +19,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await act(a,'annotations',{props:example.props,rels:[],submit:false});
   const p=await pageFor(a,'cases');
   await p.locator('[data-open-case]').click();
+  await checkRelationDraft(p);
   const editor=p.getByRole('region',{name:'图上编辑关系'});
   const node=name=>editor.getByRole('button',{name:'图节点 '+name,exact:true});
   async function drag(from,to){
