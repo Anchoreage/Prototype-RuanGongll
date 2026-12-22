@@ -61,6 +61,8 @@ await runBrowserCheck(async({data,pageFor})=>{
   await button(card,'登录演示账号').click();
   assert.deepEqual(requests,[],'再次填入演示账号也不能自动登录');
   await button(card,'登录').click();
+  await page.getByRole('status').filter({hasText:'欢迎回来，admin'}).waitFor();
+  assert.equal(await page.locator('.login-arriving').count(),0,'减少动态效果时仅显示静态问候');
 
   const metrics=page.locator('.overview-numbers');
   await metrics.waitFor();
@@ -135,5 +137,20 @@ await runBrowserCheck(async({data,pageFor})=>{
   await page.locator('.quality-case summary').click();
   assert.deepEqual(await page.locator('.quality-metric-score strong').allTextContents(),['96.0%','100.0%','94.7%']);
   await captureEvidence(page.locator('.quality-report'),'课程演示一致性分析');
+  // An administrator's remembered home resolves from #overview to #users.
+  await selectIdentity(page,'admin');
+  await page.waitForURL('**/#users');
+  await button(page,'演示管理员').click();
+  await button(page.getByRole('dialog'),'退出登录').click();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await button(page.locator('.lt-hero'),'登录').click();
+  await button(card,'登录演示账号').click();
+  await button(card,'登录').click();
+  await page.waitForURL('**/#users');
+  const welcome=page.locator('.login-welcome');
+  await welcome.waitFor();
+  assert.equal(await welcome.textContent(),'欢迎回来，admin','恢复管理员首页时仍应显示用户名');
+  await welcome.waitFor({state:'detached'});
+  assert.equal(await currentIdentity(page),'admin');
   console.log('PASS  课程演示登录、非空概览、作业反馈、裁定分歧、定稿导出入口与一致性分析');
 });

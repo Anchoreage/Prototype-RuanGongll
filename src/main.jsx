@@ -7,7 +7,7 @@ import Icon from './Icon';
 import Dialog from './Dialog';
 import {NavigationGuard,canLeave} from './SharedUI';
 import CaseWorkspace from './CaseWorkspace';
-import {AccountEditor,accountIdentity,LoginDialog,useCaseSession} from './CaseAccount';
+import {AccountEditor,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
 import useIdentityRoute from './useIdentityRoute';
@@ -166,10 +166,10 @@ function App(){
   const pageNotice=page==='feedback'||page==='review';
   const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
   const {theme}=useTheme();
-  // Start reading /me immediately, but keep the live graph until it has unwound.
-  const arriving=arrival?.route===route && theme==='legaltech';
-  const departing=arriving && !arrival.welcome;
-  const welcoming=arriving && arrival.welcome;
+  // Restoring an identity may redirect #overview to #users while /me loads.
+  // The greeting belongs to the sign-in, independent of the destination.
+  const departing=arrival?.phase==='departing';
+  const welcoming=arrival?.phase==='welcome';
   const local=Boolean(user && allowed && !departing && localPages.includes(page));
   const showRail=Boolean(token);
   const entry=!showRail || departing;
@@ -177,19 +177,19 @@ function App(){
     if(!arrival)return;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     const finish=()=>setArrival(null);
-    const next=departing?()=>setArrival({...arrival,welcome:true}):finish;
+    const next=departing?()=>setArrival({...arrival,phase:'welcome'}):finish;
     // On phones the full-screen card has no visible graph to dismiss.
     const delay=departing?(matchMedia('(max-width:800px)').matches?360:830):1230;
-    const id=setTimeout(next,arriving?delay:0);
+    const id=setTimeout(next,delay);
     motion.addEventListener('change',finish);
     return ()=>{clearTimeout(id);motion.removeEventListener('change',finish);};
-  },[arrival,arriving,departing]);
+  },[arrival,departing]);
   const loginButton=useRef(null);
   const dismissLogin=useCallback(register=>setDialog(register?'register':null),[]);
   const loginOpen=departing || (!token && (dialog==='login' || dialog==='closingLogin'));
   const split=entry && theme==='legaltech' && loginOpen;
   const closing=dialog==='closingLogin';
-  const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(arriving?' login-arriving':'');
+  const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(departing||welcoming?' login-arriving':'');
   const lectureRoute=page==='lecture'||(page==='overview' && (subpage==='lecture'||subpage==='course'));
   const lecture=lectureRoute && (user?allowed && identity==='teacher':!token && page==='overview') &&
     <LectureLaunch key={route} startOpen showTrigger={false} course={subpage==='course'} token={user?token:null}
@@ -202,9 +202,12 @@ function App(){
   function openLogin(){
     if(canLeave(guard))setDialog('login');
   }
-  function loggedIn({token:value,user:identity}){
-    if(split && !identity.mustChangePassword && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-      setArrival({user:identity,route:page==='overview'?'overview':route,welcome:false});
+  function loggedIn({token:value,user:account},source='login'){
+    if(!account.mustChangePassword){
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const phase=reduced?'notice':split?'departing':'welcome';
+      const greeting=source==='register'?'你好，':'欢迎回来，';
+      setArrival({phase,greeting,username:account.username});
     }
     session(value);
     setDialog(null);
@@ -222,10 +225,11 @@ function App(){
     </section>
   </main>;
   return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user && allowed && !entry?' has-case':'')}>
-    {showRail && <aside className="studio-rail">{navigation}</aside>}
+    {showRail && <aside className="studio-rail" inert={departing || welcoming}>{navigation}</aside>}
     <div className="studio-body">
+      {arrival?.phase==='notice' && <div className="toast login-notice" role="status">{arrival.greeting}{arrival.username}</div>}
       {welcoming && <div className="login-welcome" role="status">
-        <p>欢迎，{accountIdentity(arrival.user)} <strong>{arrival.user.username}</strong></p>
+        <p>{arrival.greeting}<strong>{arrival.username}</strong></p>
       </div>}
       <header className="studio-bar" inert={welcoming}>
         {entry ? <strong className="lt-brand"><Icon name="scale" size={24}/>法律论证标注系统</strong> : <>
@@ -244,7 +248,7 @@ function App(){
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onSession={loggedIn} onLogin={openLogin}
+        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onSession={result=>loggedIn(result,'register')} onLogin={openLogin}
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>

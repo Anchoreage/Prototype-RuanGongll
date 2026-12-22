@@ -425,7 +425,7 @@ async function checkLoginArrival(pageFor,actor){
   await p.keyboard.press('Escape');
   const welcome=p.locator('.login-welcome');
   await welcome.waitFor();
-  assert.equal(await welcome.textContent(),'欢迎，学生 · 研究员 · 管理员 '+actor.username);
+  assert.equal(await welcome.textContent(),'欢迎回来，'+actor.username);
   await p.locator('.studio-rail').waitFor();
   await welcome.waitFor({state:'detached'});
   await button(p,actor.username).waitFor();

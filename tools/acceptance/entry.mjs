@@ -8,9 +8,13 @@ await runBrowserCheck(async({account,pageFor})=>{
   const main=p.locator('.studio-body>main'),hero=p.locator('.lt-hero');
   const form=p.getByRole('form',{name:'注册账号'});
   const register=button(hero,'注册'),name=field(form,'用户名'),pass=field(form,'密码');
-  const waitForPage=page=>p.waitForFunction(n=>{
+  const waitForPage=page=>p.waitForFunction(async n=>{
     const main=document.querySelector('.studio-body>main');
-    return Math.abs(main.scrollTop-n*main.querySelector('.lt-hero').offsetHeight)<=1;
+    const top=main.scrollTop;
+    if(Math.abs(top-n*main.querySelector('.lt-hero').offsetHeight)>1)return false;
+    // Pixel rounding can reach the target just before the animation's final write.
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    return main.scrollTop===top;
   },page);
   const atForm=()=>p.waitForFunction(()=>document.activeElement===document.querySelector('.entry-registration input'));
   await register.waitFor();
@@ -78,6 +82,11 @@ await runBrowserCheck(async({account,pageFor})=>{
   await form.getByText(/用户名已被使用/).waitFor();
   await name.fill('新成员');
   await button(form,'注册并登录').click();
+  const welcome=p.locator('.login-welcome');
+  await welcome.waitFor();
+  assert.equal(await welcome.textContent(),'你好，新成员','注册问候使用登录用户名');
+  assert.equal(await p.locator('dialog.login-dialog').count(),0,'注册成功不能再次打开登录框');
+  await welcome.waitFor({state:'detached'});
   await button(p,'同学甲').waitFor();
   assert.equal(await currentIdentity(p),'student');
   assert.deepEqual(await identityOptions(p),['student','researcher']);

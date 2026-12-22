@@ -183,6 +183,7 @@ html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-colo
 }
 .login-welcome p { margin:0;font:500 clamp(20px,2vw,30px)/1.5 var(--ui-font);letter-spacing:.025em }
 .login-welcome strong { font-weight:650;color:var(--ink) }
+.login-notice { pointer-events:none;overflow-wrap:anywhere }
 @media(prefers-reduced-motion:no-preference) {
   html[data-theme=legaltech] .login-arriving .login-split.dialog {
     animation:login-slide-out .36s cubic-bezier(.53,0,.52,1) forwards;
