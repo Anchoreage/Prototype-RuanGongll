@@ -118,7 +118,7 @@ export default function ArgumentField({gathering,departing=false}){
         // Carry each symbol into the left pane. The graph picks up its
         // source nodes at their current animated coordinates.
         const span=width+(splitWidth-width)*amount;
-        drawSymbols(ctx,points,{width:span,height,time,mouseX,mouseY,influence,progress:amount,retreat,copyCenterY,clearX,clearY});
+        drawSymbols(ctx,points,{width:span,height,time,mouseX,mouseY,influence,progress:amount,retreat,graph:graphLayout,copyCenterY,clearX,clearY});
         if(!amount)return;
         // Keep the current step if Escape or a quick login interrupts gathering.
         if(open && !retreat)graphTime=motion?age:Infinity;

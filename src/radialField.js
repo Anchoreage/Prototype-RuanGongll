@@ -1,4 +1,4 @@
-import {GRAPH_HANDOFF} from './loginGraph.js';
+import {GRAPH_HANDOFF,graphClearance} from './loginGraph.js';
 
 // Interpolate in a small palette once, so the entire field can share a
 // continuous colour wave without constructing CSS colours in every frame.
@@ -53,7 +53,7 @@ function drawParticle(ctx,p,ux,uy,weight,size){
   ctx.stroke();
 }
 
-export function drawSymbols(ctx,points,{width,height,time,mouseX,mouseY,influence,progress,retreat=0,copyCenterY,clearX,clearY}){
+export function drawSymbols(ctx,points,{width,height,time,mouseX,mouseY,influence,progress,retreat=0,graph,copyCenterY,clearX,clearY}){
   if(retreat>=1)return;
   const follow=influence*.75;
   const cx=width*.5+(mouseX-width*.5)*follow+width*.125*Math.sin(time*.67)*(1-follow);
@@ -81,7 +81,8 @@ export function drawSymbols(ctx,points,{width,height,time,mouseX,mouseY,influenc
     p.px=x+ux*push;
     p.py=y+uy*push;
     const clear=clamp((((p.px-width*.5)/clearX)**4+((p.py-copyCenterY)/clearY)**4-.92)*.85);
-    const fade=clear+(1-clear)*progress;
+    const room=progress && graph?graphClearance(p.px,p.py,graph):1;
+    const fade=clear+(room-clear)*progress;
     const colour=.36+.51*Math.sin((dx*vx+dy*vy)*2.72/radius+time*1.25)
       +.18*Math.cos((dx*vy-dy*vx)*4/radius-time*.8);
     ctx.strokeStyle=colours[Math.round(clamp(colour)*255)];

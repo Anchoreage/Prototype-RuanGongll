@@ -70,17 +70,13 @@ function wire(ctx,from,to,light,progress){
   }
 }
 
-function clearBehind(ctx,x,y,width,height,opacity){
-  ctx.save();
-  ctx.globalAlpha=opacity;
-  ctx.translate(x,y);
-  ctx.scale(width,height);
-  const wash=ctx.createRadialGradient(0,0,.56,0,0,1);
-  wash.addColorStop(0,'#fff');
-  wash.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle=wash;
-  ctx.fillRect(-1,-1,2,2);
-  ctx.restore();
+// Fade only the particles behind the fork and stem. Painting translucent
+// white gradients over the canvas produces visible dither in WebKit.
+export function graphClearance(px,py,layout){
+  const x=(px-layout.x)/layout.scale,y=(py-layout.y)/layout.scale;
+  const fork=(x/210)**2+((y+100)/104)**2;
+  const stem=(x/112)**2+((y-45)/214)**2;
+  return clamp((Math.min(fork,stem)-.32)/.68);
 }
 
 export function drawLoginGraph(ctx,nodes,frame){
@@ -92,9 +88,6 @@ export function drawLoginGraph(ctx,nodes,frame){
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(scale,scale);
-  // Protect the upper fork and the stem without hiding the whole circle field.
-  clearBehind(ctx,0,-100,210,104,progress*(1-retreat));
-  clearBehind(ctx,0,45,112,214,progress*(1-retreat));
   const gatheredAt=.96;
   const gather=clamp((progress-GRAPH_HANDOFF)/(gatheredAt-GRAPH_HANDOFF));
   for(const node of nodes){

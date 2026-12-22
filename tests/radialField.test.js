@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {drawLoginGraph,loginGraphLayout,pickGraph} from '../src/loginGraph.js';
+import {drawLoginGraph,graphClearance,loginGraphLayout,pickGraph} from '../src/loginGraph.js';
 import {drawSymbols,scatterSymbols} from '../src/radialField.js';
 
 for(const [width,height] of [[1440,838],[390,785],[320,646]]){
@@ -68,7 +68,6 @@ function graphFrame(nodes,frame){
   const ctx={
     save(){},restore(){},translate:record,scale:record,fillRect(){},fill(){},stroke(){},
     beginPath(){},moveTo:record,lineTo:record,arc:record,roundRect:record,quadraticCurveTo:record,setLineDash(){},
-    createRadialGradient(){return {addColorStop(){}};},
     fillText(text,x){assert.equal(x,0);labels.push(text);}
   };
   drawLoginGraph(ctx,nodes,frame);
@@ -98,4 +97,13 @@ test('流程图由结论向前提逐层撤回，最后清空',()=>{
   assert.deepEqual(labels(.3),steps.slice(0,3));
   assert.deepEqual(labels(.7),steps.slice(0,2));
   assert.deepEqual(labels(1),[]);
+});
+
+test('登录图上下留白只衰减附近粒子，图外保留完整背景',()=>{
+  const graph=loginGraphLayout(750,790,60,2);
+  const alpha=(x,y)=>graphClearance(graph.x+x*graph.scale,graph.y+y*graph.scale,graph);
+  assert.equal(alpha(-91,-128),0);
+  assert.equal(alpha(0,128),0);
+  assert.ok(alpha(155,-100)>0 && alpha(155,-100)<1);
+  assert.equal(alpha(230,-100),1);
 });
