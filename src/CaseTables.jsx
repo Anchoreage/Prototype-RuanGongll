@@ -22,7 +22,7 @@ function OpenTitle({title,onOpen,disabled}) {
   </button>;
 }
 
-export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort,caption}) {
+export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
   function heading(key,title) {
     if(compact)return <th scope="col">{title}</th>;
     const active=sort.key===key;
@@ -30,7 +30,7 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort,capti
       <button onClick={()=>onSort({key,desc:active&&!sort.desc})}>{title}<span aria-hidden="true">{active?sort.desc?' ↓':' ↑':' ↕'}</span></button>
     </th>;
   }
-  return <div className="studio-table"><table aria-label={caption || (compact?'待办案件':'案件列表')}>
+  return <div className="studio-table"><table aria-label={compact?'待办案件':'案件列表'}>
     <thead><tr>{heading('title','案件名称')}{!compact && heading('type','案例类型')}{heading('stage','当前阶段')}
       <th scope="col">我的职责</th>{!compact && heading('createdAt','创建日期')}<th scope="col">操作</th>
     </tr></thead>
@@ -112,6 +112,21 @@ export function TeacherOverview({standards,candidates,go}) {
   </Overview>;
 }
 
+function ManagedProgress({cases,go}){
+  const counts=new Map();
+  for(const item of cases)counts.set(item.stage,(counts.get(item.stage)||0)+1);
+  return <section className="panel overview-block">
+    <div className="case-bar"><h2>我创建的案件 · {cases.length} 件</h2>
+      <button className="link-action" onClick={()=>go('manage')}>管理案件<Icon name="arrow"/></button>
+    </div>
+    {cases.length?<dl className="managed-progress" aria-label="所管案件阶段分布">
+      {Object.entries(STAGES).map(([key,label])=><div key={key} data-empty={!counts.has(key)}>
+        <dt>{label}</dt><dd>{counts.get(key)||0}</dd>
+      </div>)}
+    </dl>:<p className="table-empty">尚未创建案件。可导入一篇文书，也可批量导入并分派给研究员。</p>}
+  </section>;
+}
+
 export function ResearchOverview({cases,lead,user,go,createButtons,onOpen,busy,queue}) {
   const personal=cases.filter(c=>caseDuty(c,user.id));
   const managed=lead && cases.filter(c=>c.creatorId===user.id);
@@ -129,10 +144,6 @@ export function ResearchOverview({cases,lead,user,go,createButtons,onOpen,busy,q
           <button className="link-action" onClick={()=>go('guide')}>查看标注指南<Icon name="arrow"/></button>
         </div>}
     </section>
-    {lead && <section className="panel overview-block">
-      <div className="case-bar"><h2>我创建的案件</h2><button className="link-action" onClick={()=>go('manage')}>管理案件<Icon name="arrow"/></button></div>
-      {managed.length?<CaseRows items={managed.slice(0,5)} user={user} onOpen={onOpen} busy={busy} caption="我创建的案件" compact/>
-        :<p className="table-empty">尚未创建案件。可导入一篇文书，也可批量导入并分派给研究员。</p>}
-    </section>}
+    {lead && <ManagedProgress cases={managed} go={go}/>}
   </Overview>;
 }

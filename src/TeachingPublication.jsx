@@ -1,9 +1,14 @@
 import React, {useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {caseDuty} from './caseQueue';
+import {useUnsavedChanges} from './SharedUI';
+
+export function canPublishCase(item,user){
+  return user?.isTeacher && item.stage==='final' && (user.id===item.creatorId || caseDuty(item,user.id)==='review');
+}
 
 export default function TeachingPublication({item,token,onExpired,user}) {
-  if(!user?.isTeacher || item.stage!=='final' || (user.id!==item.creatorId && caseDuty(item,user.id)!=='review'))return null;
+  if(!canPublishCase(item,user))return null;
   return <PublishForm key={item.id} item={item} token={token} onExpired={onExpired}/>;
 }
 
@@ -15,6 +20,8 @@ function PublishForm({item,token,onExpired}) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const standard=published || item.teachingStandard;
+  useUnsavedChanges(!standard && (title!==item.title || instructions || confirmed),
+    '教学标准尚未发布，确认放弃本次编辑并离开吗？');
   async function publish(event) {
     event.preventDefault();
     if(!confirmed || busy)return;

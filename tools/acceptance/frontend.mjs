@@ -54,6 +54,8 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await button(p,'创建案件').waitFor();
   assert.deepEqual(await cards.locator('strong').allTextContents(),['5','2','5','0']);
   assert.equal(await p.getByRole('table',{name:'待办案件'}).locator('[data-open-case]').count(),5);
+  assert.equal(await p.locator('[data-open-case]').count(),5,'工作概览不重复列出所管案件');
+  assert.deepEqual(await field(p,'所管案件阶段分布').locator('dd').allTextContents(),['8','2','1','0','1','0','0']);
   await captureEvidence(p.locator('body'),'工作概览');
   await p.setViewportSize(mobile);await verify(p);
   await captureEvidence(p.locator('body'),'手机工作概览');

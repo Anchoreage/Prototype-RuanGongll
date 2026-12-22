@@ -74,7 +74,7 @@ function App(){
     screen.addEventListener('change',resize);
     return ()=>screen.removeEventListener('change',resize);
   },[]);
-  const active=activePage(route,from);
+  const active=identity==='guest'?page:activePage(route,from);
   function notify(msg){
     setToast({message:msg,hash:location.hash});clearTimeout(timer.current);
     timer.current=setTimeout(()=>setToast(null),3800);
@@ -93,6 +93,7 @@ function App(){
     });
     return ()=>ctrl.abort();
   },[token,retry]);
+  const lastSpace=useRef(null);
   // A grant can change in another tab. Revalidate without replacing an editor
   // or its drafts while the user still has the same identity.
   useEffect(()=>{
@@ -101,9 +102,11 @@ function App(){
     const refresh=()=>caseRequest('/me',token,'GET',undefined,ctrl.signal).then(result=>{
       if(!ctrl.signal.aborted && isCurrentSession())setUser(result.user);
     }).catch(e=>{if(!ctrl.signal.aborted && isCurrentSession() && e.status===401)exit();});
+    if(lastSpace.current?.userId===user.id && lastSpace.current.identity!==identity)refresh();
+    lastSpace.current={userId:user.id,identity};
     window.addEventListener('focus',refresh);
     return ()=>{ctrl.abort();window.removeEventListener('focus',refresh);};
-  },[token,user?.id,user?.mustChangePassword]);
+  },[token,user?.id,user?.mustChangePassword,identity]);
   function exit(){
     session('');setUser(null);setRole('student');setDialog(null);setAccountError('');setArrival(null);
   }

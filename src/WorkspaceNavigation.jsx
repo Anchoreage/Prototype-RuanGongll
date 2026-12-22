@@ -4,11 +4,17 @@ import {identitiesFor,identityNames,menu,researchIdentity} from './identities';
 import './workspaceNavigation.css';
 
 export function IdentitySwitch({user,identity,onChange}){
-  const pending=id=>id==='student'?user.pending?.student:researchIdentity(id)?user.pending?.research:0;
+  const pending=id=>{
+    if(id===identity)return 0;
+    if(id==='student')return user.pending?.student;
+    // In demo mode lead and researcher share personal case assignments.
+    if(researchIdentity(id) && !researchIdentity(identity) && (!user.demo || id==='researcher'))return user.pending?.research;
+    return 0;
+  };
   return <div className="space-picker">
     <Icon name="users" size={17}/>
     <select aria-label="切换身份" value={identity} onChange={e=>onChange(e.target.value)}>
-      {identitiesFor(user).map(id=><option value={id} key={id}>{identityNames[id]}{identity!==id && pending(id)?' · '+pending(id)+' 待办':''}</option>)}
+      {identitiesFor(user).map(id=><option value={id} key={id}>{identityNames[id]}{pending(id)?' · '+pending(id)+' 待办':''}</option>)}
     </select>
   </div>;
 }

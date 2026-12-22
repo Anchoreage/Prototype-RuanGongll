@@ -1,7 +1,7 @@
 .studio-bar .space-picker { position:relative;flex:none;display:flex;align-items:center;color:var(--brand) }
 .studio-bar .space-picker>svg { position:absolute;left:10px;pointer-events:none }
 .studio-bar .space-picker select {
-  min-width:0;width:auto;max-width:14em;min-height:34px;padding:6px 26px 6px 33px;
+  field-sizing:content;min-width:9.5em;width:auto;max-width:14em;min-height:34px;padding:6px 26px 6px 33px;
   font:600 14px/1.4 var(--ui-font);color:inherit;cursor:pointer;
   border:1px solid color-mix(in srgb,var(--brand) 24%,var(--border));border-radius:7px;
   background-color:var(--green-soft);
@@ -10,7 +10,7 @@ html[data-theme=blueprint] .studio-bar .space-picker { color:var(--ink) }
 html[data-theme=avantgarde] .studio-bar .space-picker select { border-radius:0;border:1.5px solid var(--ink) }
 .studio-bar .space-picker+.studio-crumb { min-width:0;overflow:hidden;text-overflow:ellipsis }
 @media(max-width:700px) {
-  .studio-bar .space-picker select { padding:6px 18px 6px 8px;font-size:13px;min-height:36px }
+  .studio-bar .space-picker select { padding:6px 18px 6px 8px;min-width:8.2em;font-size:13px;min-height:36px }
   .studio-bar .space-picker>svg { display:none }
 }
 @media(max-width:440px) {

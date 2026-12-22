@@ -1,11 +1,8 @@
 import React,{useEffect,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {VersionView} from './CaseAnnotation';
-import TeachingPublication from './TeachingPublication';
+import TeachingPublication,{canPublishCase} from './TeachingPublication';
 
-function eligible(item,user){
-  return item.stage==='final' && (item.creatorId===user.id || (item.reviewerIds||[item.reviewerId]).includes(user.id));
-}
 export default function CasePublications({id,user,token,onExit,go}){
   const [result,setResult]=useState(null);
   const [error,setError]=useState('');
@@ -17,13 +14,13 @@ export default function CasePublications({id,user,token,onExit,go}){
     return ()=>ctrl.abort();
   },[token,id]);
   const item=result?.case;
-  const cases=result?.cases?.filter(row=>eligible(row,user));
+  const cases=result?.cases?.filter(row=>canPublishCase(row,user));
   return <div className="case-ui teaching-space">
     <div className="page-heading"><h1>定稿转教学</h1>
       <button type="button" className="button" onClick={()=>go(id?'publications':'teaching/manage')}>{id?'返回可用定稿':'返回教学案例'}</button>
     </div>
     {error?<p className="case-error" role="alert">{error}</p>:!result?<p role="status">正在读取定稿…</p>:
-      id ? eligible(item,user)?<div className="case-detail">
+      id ? canPublishCase(item,user)?<div className="case-detail">
         <section className="panel case-box">
           <h2>{item.title}</h2><p>{item.type} · 指南 {item.guide.version}</p>
           <VersionView guide={item.guide} version={item.final} text={item.text}/>
