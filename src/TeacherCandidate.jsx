@@ -42,7 +42,7 @@ function History({path,versions,token,report}) {
   </section>;
 }
 
-export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
+export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssign}) {
   const path='/teaching/candidates/'+encodeURIComponent(id);
   const [candidate,setCandidate]=useState(null);
   const [version,setVersion]=useState({props:[],rels:[]});
@@ -58,6 +58,13 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
+  const published=candidate?.status==='published' && !dirty;
+  const publication=useRef(null);
+  useEffect(()=>{
+    if(!published || !message)return;
+    publication.current.focus({preventScroll:true});
+    publication.current.scrollIntoView({block:'center'});
+  },[published,message]);
   const pending=useRef(false);
   const allowBack=useUnsavedChanges(dirty,'教学候选还有未保存的修改，确认放弃并离开吗？');
   function report(e){if(e.status===401)onExit();else setError(e.message);}
@@ -97,7 +104,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
   useAnnotationKeys({onSave:candidate?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
   return <div className="case-detail">
     <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button>
-      <span className="teach-save-status" role="status">{message}</span>
+      {!published && <span className="teach-save-status" role="status">{message}</span>}
     </div>
     {error && <p role="alert" className="case-error">{error}</p>}
     {candidate ? <>
@@ -114,12 +121,18 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit}) {
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>
       </section>
-      <section className="panel case-box"><h2>逐案确认发布</h2>
+      {published ? <section className="panel case-box" ref={publication} tabIndex={-1} aria-label="发布结果">
+        <h2><span role="status">{message || '已发布标准版本 '+candidate.latestVersion+'。'}</span></h2>
+        <div className="case-actions">
+          <button className="button primary" onClick={()=>onAssign(candidate.latestStandardId)}>分派此版本</button>
+          <button className="button" onClick={onBack}>返回候选列表</button>
+        </div>
+      </section> : <section className="panel case-box"><h2>逐案确认发布</h2>
         <p>发布前核对原文来源、完整切割、所有标签和关系。分派任务时选择具体版本。</p>
-        <label className="teaching-confirm"><input type="checkbox" disabled={busy||dirty||candidate.status==='published'} checked={approved} onChange={e=>setApproved(e.target.checked)}/>我已核校此案并确认发布此版本。</label>
-        <div className="case-actions"><button className="button primary" disabled={busy||dirty||!approved||candidate.status==='published'} onClick={()=>update('publish')}>发布当前标准版本</button></div>
+        <label className="teaching-confirm"><input type="checkbox" disabled={busy||dirty} checked={approved} onChange={e=>setApproved(e.target.checked)}/>我已核校此案并确认发布此版本。</label>
+        <div className="case-actions"><button className="button primary" disabled={busy||dirty||!approved} onClick={()=>update('publish')}>发布当前标准版本</button></div>
         {dirty && <p className="case-hint">请先保存本次校正。</p>}
-      </section>
+      </section>}
       <History path={path} versions={candidate.versions} token={token} report={report}/>
     </> : !error && <p role="status">正在读取候选…</p>}
   </div>;

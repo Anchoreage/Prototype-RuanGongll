@@ -27,7 +27,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
     await t.getByRole('checkbox',{name:/已核校此案/}).check();
     await button(t,'发布当前标准版本').click();
     await button(t,'查看版本 1').waitFor();
-    await t.getByRole('button',{name:/返回候选/}).click();
+    await button(t.getByRole('region',{name:'发布结果'}),'返回候选列表').click();
   }
   assert.equal(await t.getByText(/新增 10 份候选/).count(),0);
   await button(t,'任务分派与进度').click();

@@ -111,10 +111,19 @@ function ProgressList({rows}) {
   </section>;
 }
 
-export default function TeacherAssignments({token,onExit}) {
-  const [data,setData]=useState(null),[standardIds,setStandardIds]=useState([]),[userIds,setUserIds]=useState([]);
+export default function TeacherAssignments({token,onExit,initialStandardId}) {
+  const [data,setData]=useState(null),[userIds,setUserIds]=useState([]);
+  const [standardIds,setStandardIds]=useState(()=>initialStandardId?[initialStandardId]:[]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
-  const [picking,setPicking]=useState(null);
+  const [picking,setPicking]=useState(initialStandardId?true:null);
+  const pickerTitle=useRef(null);
+  const ready=!!data;
+  useEffect(()=>{
+    if(initialStandardId && ready){
+      pickerTitle.current.focus({preventScroll:true});
+      pickerTitle.current.scrollIntoView({block:'start'});
+    }
+  },[initialStandardId,ready]);
   const lock=useRef(false);
   const path='/teaching/progress';
   function report(e){if(e.status===401)onExit();else setError(e.message);}
@@ -122,6 +131,8 @@ export default function TeacherAssignments({token,onExit}) {
     const next=await caseRequest(path,token,'GET',undefined,signal);
     if(signal?.aborted)return;
     const active=new Set(next.students.filter(isStudent).map(s=>s.id));
+    const available=new Set(next.standards.map(s=>s.id));
+    setStandardIds(previous=>previous.filter(id=>available.has(id)));
     setUserIds(previous=>previous.filter(id=>active.has(id)));
     setData(next);
   }
@@ -144,6 +155,7 @@ export default function TeacherAssignments({token,onExit}) {
     finally{lock.current=false;setBusy(false);}
   }
   const standards=new Map(data?.standards.map(s=>[s.id,s]));
+  const selectedVersion=standardIds.length===1 && standards.get(standardIds[0]);
   const excluded=ids=>new Set(ids.flatMap(id=>standards.get(id)?.excludedUserIds || []));
   const ineligible=excluded(standardIds);
   // Keep historical assignments visible even after a student becomes a teacher.
@@ -170,7 +182,8 @@ export default function TeacherAssignments({token,onExit}) {
       {data && <><ProgressSummary rows={rows}/>
         <p className="case-hint">统计本人发出的全部定向分派。一个作业版本分派给一名学生计一项，完成率为已提交项数除以分派总数。</p></>}
       {data && showPicker && <fieldset disabled={busy} className="teaching-editor">
-        <h3>批量分派</h3>
+        <h3 ref={pickerTitle} tabIndex={-1}>批量分派</h3>
+        {selectedVersion && <p className="case-hint">已选《{selectedVersion.title}》版本 {selectedVersion.version}</p>}
         {!data.standards.length && <p>请先在“候选与版本”中核校并发布作业。</p>}
         <div className="case-columns"><SelectMany title="标准版本" items={data.standards} selected={standardIds} setSelected={chooseVersions} label={s=>s.title+' · 版本 '+s.version}/>
           <SelectMany key={eligibleStudents.length} title="学生" items={eligibleStudents} selected={userIds} setSelected={setUserIds} label={u=>u.displayName+'（'+u.username+'）'}/></div>

@@ -10,7 +10,7 @@ import {Pages} from './TeachingUI';
 import {containsTerm,pageOf} from './teachingProgress';
 import Icon from './Icon';
 
-function Candidates({actorId,token,onExit}) {
+function Candidates({actorId,token,onExit,onAssign}) {
   const [catalog,setCatalog]=useState([]),[chosen,setChosen]=useState([]),[docs,setDocs]=useState([]);
   const [candidates,setCandidates]=useState([]),[id,setId]=useState(null);
   const [term,setTerm]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1);
@@ -49,7 +49,8 @@ function Candidates({actorId,token,onExit}) {
     }catch(e){report(e);}
     finally{lock.current=false;setBusy(false);}
   }
-  if(id)return <TeacherCandidate actorId={actorId} key={id} id={id} token={token} onExit={onExit} onBack={()=>{setId(null);setMessage('');setError('');load().catch(report);}}/>;
+  if(id)return <TeacherCandidate actorId={actorId} key={id} id={id} token={token} onExit={onExit} onAssign={onAssign}
+    onBack={()=>{setId(null);setMessage('');setError('');load().catch(report);}}/>;
   const showPicker=importing??!candidates.length;
   const info=pageOf(candidates.filter(c=>(!status || c.status===status) && containsTerm(term,c.title,c.type,c.source)),page);
   return <div className="case-detail">
@@ -91,14 +92,18 @@ function Candidates({actorId,token,onExit}) {
 }
 
 export default function TeacherWorkspace({actorId,token,onExit,onBack}) {
-  const [page,setPage]=useState('candidates');
+  const [page,setPage]=useState({name:'candidates'});
   const allowBack=useCanLeave();
+  function openAssignments(standardId){
+    if(allowBack())setPage({name:'assign',standardId});
+  }
   return <div className="case-detail"><div className="page-heading"><h1>教学管理</h1>
     <button className="button" onClick={()=>{if(allowBack())onBack();}}>返回教学任务</button></div>
     <div className="teach-tabs">
-      <button aria-pressed={page==='candidates'} onClick={()=>setPage('candidates')}>候选与版本</button>
-      <button aria-pressed={page==='assign'} onClick={()=>{if(allowBack())setPage('assign');}}>任务分派与进度</button>
+      <button aria-pressed={page.name==='candidates'} onClick={()=>setPage({name:'candidates'})}>候选与版本</button>
+      <button aria-pressed={page.name==='assign'} onClick={()=>openAssignments()}>任务分派与进度</button>
     </div>
-    {page==='candidates'?<Candidates actorId={actorId} token={token} onExit={onExit}/>:<TeacherAssignments token={token} onExit={onExit}/>}
+    {page.name==='candidates'?<Candidates actorId={actorId} token={token} onExit={onExit} onAssign={openAssignments}/>
+      :<TeacherAssignments token={token} onExit={onExit} initialStandardId={page.standardId}/>}
   </div>;
 }

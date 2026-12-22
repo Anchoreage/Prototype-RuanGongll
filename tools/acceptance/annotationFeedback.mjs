@@ -43,11 +43,27 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await captureEvidence(t.locator('.annotation-pane'),'窄屏核校关系表单');
   await t.setViewportSize({width:1440,height:900});
   await checkRelationDraft(t);
+  await t.setViewportSize({width:390,height:844});
   await t.getByRole('checkbox',{name:/已核校此案/}).check();
   await button(t,'发布当前标准版本').click();
   await button(t,'查看版本 1').waitFor();
+  const result=t.getByRole('region',{name:'发布结果'});
+  await t.locator('[aria-label="发布结果"]:focus').waitFor();
+  assert.ok(await result.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return r.top>=0 && r.bottom<=innerHeight && r.right<=innerWidth;
+  }),'发布后应直接看到版本号和后续操作');
+  await captureEvidence(result,'手机发布后分派入口');
+  await button(result,'分派此版本').click();
+  const version=t.getByRole('checkbox',{name:/核校测试.*版本 1/});
+  await version.waitFor();
+  assert.ok(await version.isChecked());
+  assert.equal(await t.getByRole('checkbox',{checked:true}).count(),1);
+  assert.ok(await button(t,'确认批量分派').isDisabled());
+  await t.getByRole('checkbox',{name:/学生（学生）/}).check();
+  await button(t,'确认批量分派').click();
+  await t.getByText(/新增 1 项分派/).waitFor();
   const {standards:[s]}=await api('/standards',teacher);
-  await api('/teaching/assign',teacher,{standardIds:[s.id],userIds:[student.id]});
 
   const p=await pageFor(student,'overview');
   const todo=button(p.getByRole('navigation',{name:'主导航'}),'我的待办');
