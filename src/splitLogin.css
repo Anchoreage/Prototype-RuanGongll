@@ -17,27 +17,6 @@ html[data-theme=legaltech] .studio .login-split.dialog {
   border-radius:var(--login-radius);
 }
 .login-surface { background:var(--entry-blue);pointer-events:none }
-.login-example {
-  position:absolute;left:0;bottom:8%;margin:0;width:var(--login-edge);padding:8px 16px;
-  color:#173867;text-align:center;font:16px/1.6 var(--ui-font);pointer-events:none;
-}
-.login-split figure.login-example {
-  border:0;overflow:visible;
-  background:radial-gradient(ellipse closest-side,#fff 45%,rgba(255,255,255,.87) 75%,transparent);
-}
-.login-example figcaption { font-size:14px;color:#405e87;text-wrap:balance }
-.login-example .sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap }
-.login-leaving .login-example,.login-arriving .login-example { display:none }
-@media (prefers-reduced-motion:no-preference) {
-  .login-example { animation:login-light .32s 1.05s backwards }
-}
-@media (max-height:580px) {
-  .login-example { bottom:2%;padding:0 12px }
-  .login-example figcaption { display:none }
-}
-@media (max-width:800px),(max-height:390px) {
-  .login-example { display:none }
-}
 .login-split .login-pane {
   --form-width:min(336px,100% - 2 * clamp(24px,4vw,72px));
   display:flex;flex-direction:column;align-items:center;

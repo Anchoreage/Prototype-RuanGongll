@@ -1,7 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import {useTheme} from './ThemeSwitch';
 import {drawSymbols,scatterSymbols} from './radialField';
-import {drawLoginGraph,pickGraph} from './loginGraph';
+import {drawLoginGraph,loginGraphLayout,pickGraph} from './loginGraph';
 
 // Random positions with a little separation. Only connect nearby neighbours,
 // and keep the same connections as the field drifts.
@@ -87,7 +87,7 @@ export default function ArgumentField({gathering,departing=false}){
     let width,height,copyCenterY,clearX,clearY,points=[],frame,last=0,time=0,visible=false;
     let fieldWidth=0,fieldHeight=0,ink,accent,paper;
     let nodes=[],open=false,splitWidth=0,changed=0,from=0,progress=0,lastInput=-Infinity;
-    let graphTime=0,departure=null;
+    let graphLayout,graphTime=0,departure=null,ratio;
     let mouseX=0,mouseY=0,targetX=0,targetY=0,influence=0,inside=false,movedAt=0;
     function draw(now){
       frame=null;
@@ -114,21 +114,18 @@ export default function ArgumentField({gathering,departing=false}){
       mouseY+=(targetY-mouseY)*ease;
       influence+=((inside?1:0)-influence)*(1-Math.exp(-elapsed/200));
       const amount=splitWidth?progress:0;
-      const mx=mouseX-width/2,my=mouseY-height/2;
       if(modern){
         // Carry each symbol into the left pane. The graph picks up its
         // source nodes at their current animated coordinates.
         const span=width+(splitWidth-width)*amount;
         drawSymbols(ctx,points,{width:span,height,time,mouseX,mouseY,influence,progress:amount,retreat,copyCenterY,clearX,clearY});
         if(!amount)return;
-        const scale=Math.min(1.36,Math.max(1,splitWidth/605),height/445);
-        const x=splitWidth/2+Math.sin(time*.45)*4+mx*influence*.015;
-        const y=height*.425+Math.cos(time*.6)*4+my*influence*.015;
         // Keep the current step if Escape or a quick login interrupts gathering.
         if(open && !retreat)graphTime=motion?age:Infinity;
-        drawLoginGraph(ctx,nodes,{x,y,scale,progress:amount,retreat,elapsed:graphTime});
+        drawLoginGraph(ctx,nodes,{...graphLayout,progress:amount,retreat,elapsed:graphTime});
         return;
       }
+      const mx=mouseX-width/2,my=mouseY-height/2;
       for(const p of points){
         const phase=p.phase+time*(.28+.22*p.depth);
         const shift=(.25+p.depth)*influence;
@@ -158,6 +155,7 @@ export default function ArgumentField({gathering,departing=false}){
       const style=getComputedStyle(el);
       paper=style.backgroundColor;ink=style.color;accent=style.getPropertyValue('--field-accent');
       splitWidth=width*parseFloat(style.getPropertyValue('--login-edge'))/100;
+      if(modern && splitWidth)graphLayout=loginGraphLayout(splitWidth,height,el.getBoundingClientRect().top,ratio);
       // Keep the field in place through small resizes, including mobile keyboards.
       if(Math.abs(width-fieldWidth)>fieldWidth*.3 || Math.abs(height-fieldHeight)>fieldHeight*.5){
         fieldWidth=width;fieldHeight=height;
@@ -185,11 +183,10 @@ export default function ArgumentField({gathering,departing=false}){
       refresh();
     };
     function resize(){
-      const w=el.clientWidth,h=el.clientHeight;
+      const w=el.clientWidth,h=el.clientHeight,dpr=Math.min(2,devicePixelRatio);
       if(!w || !h)return;
-      if(w!==width || h!==height){
-        width=w;height=h;
-        const ratio=Math.min(2,devicePixelRatio);
+      if(w!==width || h!==height || ratio!==dpr){
+        width=w;height=h;ratio=dpr;
         el.width=Math.round(width*ratio);el.height=Math.round(height*ratio);
         ctx.scale(ratio,ratio);ctx.textAlign='center';ctx.textBaseline='middle';
       }
