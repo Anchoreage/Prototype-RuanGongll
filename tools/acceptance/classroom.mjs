@@ -54,6 +54,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   await button(p,'领取作业').click();
   await p.getByRole('heading',{name:'独立切割'}).waitFor();
   await button(t,'刷新分派与进度').click();
+  await button(t,'分派明细').click();
   await field(t,'作业状态').selectOption('draft');
   await t.getByRole('row').filter({hasText:'学生乙'}).first().waitFor();
   assert.equal(await t.locator('.teaching-table tbody tr').count(),1);

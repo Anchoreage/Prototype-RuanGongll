@@ -28,6 +28,9 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const t=await pageFor(teacher,'teaching/manage');
   await button(t,'任务分派与进度').click();
   await t.getByText('1 / 12 项已提交').waitFor();
+  await t.getByRole('table',{name:'按作业汇总'}).waitFor();
+  assert.equal(await t.locator('.teach-progress tbody tr').count(),6);
+  await button(t,'分派明细').click();
   const actionCell=t.locator('.teach-progress tbody tr').first().locator('td').last();
   assert.ok(await actionCell.evaluate(cell=>{
     const style=getComputedStyle(cell);
@@ -57,6 +60,10 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await dialog.getByText('已提交 1 / 6 项').waitFor();
   await captureEvidence(dialog,'学生进度抽屉');
   await button(t,'关闭详情').click();
+  await t.reload();
+  await button(t,'任务分派与进度').click();
+  await t.getByRole('table',{name:'按学生汇总'}).waitFor();
+  assert.equal(await t.locator('.teach-progress tbody tr').count(),2,'记住视图但不保留上次的姓名筛选');
   const p=await pageFor(a,'teaching/'+ids[0]);
   await p.getByRole('heading',{name:'逐项反馈'}).waitFor();
   await p.getByRole('button',{name:/只看差异/}).click();

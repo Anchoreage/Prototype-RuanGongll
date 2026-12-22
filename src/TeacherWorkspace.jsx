@@ -104,6 +104,6 @@ export default function TeacherWorkspace({actorId,token,onExit,onBack}) {
       <button aria-pressed={page.name==='assign'} onClick={()=>openAssignments()}>任务分派与进度</button>
     </div>
     {page.name==='candidates'?<Candidates actorId={actorId} token={token} onExit={onExit} onAssign={openAssignments}/>
-      :<TeacherAssignments token={token} onExit={onExit} initialStandardId={page.standardId}/>}
+      :<TeacherAssignments actorId={actorId} token={token} onExit={onExit} initialStandardId={page.standardId}/>}
   </div>;
 }

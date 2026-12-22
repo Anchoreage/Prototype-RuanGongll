@@ -25,7 +25,7 @@ export function SelectMany({title,items,selected,setSelected,label}) {
 }
 
 const isStudent=user=>!user.canCreate && !user.isAdmin;
-const views={details:'分派明细',standardId:'按作业汇总',userId:'按学生汇总'};
+const views={standardId:'按作业汇总',userId:'按学生汇总',details:'分派明细'};
 const studentName=a=>(a.student?.displayName || a.student?.username || a.userId)+(a.student?.disabled?' · 已停用':'');
 const standardName=a=>(a.standard?.title || a.standardId)+' · 版本 '+(a.standard?.version || '—');
 const recorded=a=>new Date(a.latest).toLocaleString('zh-CN',{hour12:false});
@@ -62,8 +62,16 @@ function ProgressDrawer({group,field,onClose}) {
   </Drawer>;
 }
 
-function ProgressList({rows}) {
-  const [view,setView]=useState('details'),[page,setPage]=useState(1),[opened,setOpened]=useState(null);
+function ProgressList({rows,actorId}) {
+  const preference='teaching-progress-view:'+actorId;
+  const [view,setView]=useState(()=>{
+    try{
+      const saved=localStorage.getItem(preference);
+      if(Object.hasOwn(views,saved))return saved;
+    }catch{/* Preferences may be blocked. */}
+    return 'standardId';
+  });
+  const [page,setPage]=useState(1),[opened,setOpened]=useState(null);
   const [term,setTerm]=useState(''),[status,setStatus]=useState('');
   const detail=view==='details',byVersion=view==='standardId';
   const matched=rows.filter(a=>(!status || status===a.status) &&
@@ -73,11 +81,15 @@ function ProgressList({rows}) {
   const info=pageOf(detail?matched:progressGroups(rows,view).filter(group=>ids.has(group.id)),page);
   const drawer=opened && progressGroups(rows,opened.field).find(g=>g.id===opened.id);
   const change=(set,value)=>{set(value);setPage(1);};
+  function chooseView(key){
+    change(setView,key);
+    try{localStorage.setItem(preference,key);}catch{/* Keep the in-memory choice. */}
+  }
   return <section className="panel case-box teach-progress">
     <h2>学生作业进度</h2>
     <div className="teach-controls">
       <div className="teach-switch">{Object.entries(views).map(([key,name])=>
-        <button type="button" key={key} aria-pressed={view===key} onClick={()=>change(setView,key)}>{name}</button>)}</div>
+        <button type="button" key={key} aria-pressed={view===key} onClick={()=>chooseView(key)}>{name}</button>)}</div>
       <div className="case-actions">
         <input type="search" aria-label="筛选姓名或题目" placeholder="筛选姓名或题目" value={term} onChange={e=>change(setTerm,e.target.value)}/>
         <select aria-label="作业状态" value={status} onChange={e=>change(setStatus,e.target.value)}>
@@ -111,7 +123,7 @@ function ProgressList({rows}) {
   </section>;
 }
 
-export default function TeacherAssignments({token,onExit,initialStandardId}) {
+export default function TeacherAssignments({actorId,token,onExit,initialStandardId}) {
   const [data,setData]=useState(null),[userIds,setUserIds]=useState([]);
   const [standardIds,setStandardIds]=useState(()=>initialStandardId?[initialStandardId]:[]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -192,6 +204,6 @@ export default function TeacherAssignments({token,onExit,initialStandardId}) {
           <span className="case-hint">{standardIds.length} 个标准版本 × {userIds.length} 名学生</span></div>
       </fieldset>}
     </section>
-    {data && <ProgressList rows={rows}/>}
+    {data && <ProgressList key={actorId} actorId={actorId} rows={rows}/>}
   </div>;
 }
