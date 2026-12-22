@@ -73,13 +73,13 @@ function Definition({entry,group,guide,change,remove}){
 
 function blank(guide){return {...guideSnapshot(guide),basedOn:guide.version,version:'',notes:''};}
 
-export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpired}){
+export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpired,initialGuide=DEFAULT_GUIDE,onPublished}){
   const {guides,setGuides,error,setError}=useGuides(token,onExpired);
-  const [draft,setDraft]=useState(()=>blank(DEFAULT_GUIDE));
+  const [draft,setDraft]=useState(()=>blank(initialGuide));
   const [code,setCode]=useState(''),[name,setName]=useState(''),[parent,setParent]=useState('SF');
   const [relation,setRelation]=useState(false);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
-  const base=guides.find(g=>g.version===draft.basedOn)||DEFAULT_GUIDE;
+  const base=guides.find(g=>g.version===draft.basedOn)||initialGuide;
   const parents=[...draft.tags,...draft.subtypes.filter(t=>draft.tags.some(p=>p.code===t.parent))];
   const selectedParent=relation||parents.some(t=>t.code===parent)?parent:'SF';
   const alertRef=useRef(null);
@@ -119,6 +119,7 @@ export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpi
       const {guide}=await caseRequest('/guides',token,'POST',{...guideSnapshot(draft),basedOn:draft.basedOn});
       setGuides([guides[0],guide,...guides.slice(1)]);
       setDraft(blank(guide));setMessage('已发布 '+guide.version+'，可在创建案件或批量分派时选用。');
+      onPublished?.(guide);
     }catch(e){if(e.status===401)onExpired();else setError(e.message);}finally{setBusy(false);}
   }
   return <section className="panel case-box">

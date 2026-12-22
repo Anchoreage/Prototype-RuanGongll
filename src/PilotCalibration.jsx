@@ -1,0 +1,138 @@
+import React,{useState} from 'react';
+import {caseRequest,STAGES} from './CaseApi';
+import {calibrationStages,inspectsPilot} from './casePurpose';
+import {authorName} from './CaseTeam';
+import {Drawer,useCanLeave,useUnsavedChanges} from './SharedUI';
+import {GuideLibrary,GuideSelector} from './GuideLibrary';
+import CaseComparison from './CaseComparison';
+import {spanKey} from './reviewComparison';
+
+function CutDifferences({cuts,item,round,agreement}){
+  const authors=Object.keys(cuts);
+  if(authors.length<2)return null;
+  const ranges=new Map();
+  for(const id of authors)for(const span of cuts[id].spans){
+    const key=spanKey(span);
+    if(!ranges.has(key))ranges.set(key,{...span,authors:[]});
+    ranges.get(key).authors.push(authorName(item.annotatorIds.indexOf(id)));
+  }
+  const differences=[...ranges.values()].filter(span=>span.authors.length!==authors.length)
+    .sort((a,b)=>a.start-b.start||a.end-b.end);
+  return <details className="case-subpanel">
+    <summary>第 {round} 轮切割 · 最低一致率 {(agreement*100).toFixed(1)}% · {differences.length} 个区间不一致</summary>
+    {differences.length?<ul className="case-list">{differences.map(span=><li key={spanKey(span)}>
+      <span>{item.text.slice(span.start,span.end)}</span>
+      <small>[{span.start}, {span.end}) · {span.authors.join('、')}</small>
+    </li>)}</ul>:<p>各稿的切割区间完全一致。</p>}
+  </details>;
+}
+
+function CompareDrafts({item,versions,title}){
+  const authors=Object.keys(versions);
+  const [left,setLeft]=useState(authors[0]),[right,setRight]=useState(authors[1]);
+  const name=id=>authorName(item.annotatorIds.indexOf(id))+' · v'+versions[id].version;
+  if(authors.length<2)return null;
+  return <details className="case-subpanel">
+    <summary>{title}</summary>
+    {authors.length>2 && <div className="case-columns">
+      {[[left,setLeft,right],[right,setRight,left]].map(([id,setId,other],index)=>
+        <label key={index}>{index?'右侧稿件':'左侧稿件'}<select value={id} onChange={e=>setId(e.target.value)}>
+          {authors.map(a=><option key={a} value={a} disabled={a===other}>{name(a)}</option>)}
+        </select></label>)}
+    </div>}
+    <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide} title={title}
+      reference={versions[left]} submitted={versions[right]} referenceTitle={name(left)} submittedTitle={name(right)}/>
+  </details>;
+}
+
+function Notes({notes}){
+  return notes.map(note=><div key={note.revision}>
+    <small>{note.authorName} · {new Date(note.at).toLocaleString('zh-CN')} · 指南 {note.guideVersion} · {STAGES[note.stage]} · 第 {note.round} 轮</small>
+    <p>{note.reason}</p>
+  </div>);
+}
+
+function RecordNote({item,save,busy}){
+  const [reason,setReason]=useState('');
+  useUnsavedChanges(!!reason,'校准意见尚未保存，确认放弃吗？');
+  return <>
+    <p>{item.title} · {STAGES[item.stage]} · 指南 {item.guide.version}</p>
+    <label>校准意见<textarea aria-label="校准意见" rows={5} maxLength={5000} value={reason}
+      placeholder="记录分歧位置、处理依据和建议补充的指南示例" onChange={e=>setReason(e.target.value)}/></label>
+    <p className="case-hint">意见会记录本轮各稿版本，定稿后供成员查看。原始提交、人工裁定和已有指南均保持不变。</p>
+    <button type="button" className="button primary" disabled={busy||!reason.trim()} onClick={()=>save(reason)}>保存校准意见</button>
+  </>;
+}
+
+export default function PilotCalibration({item,user,token,busy,dirty,onChange,onOpen,onExpired}){
+  const [panel,setPanel]=useState(''),[message,setMessage]=useState(''),[error,setError]=useState('');
+  const [saving,setSaving]=useState(false),[version,setVersion]=useState(item.guide.version);
+  const allowLeave=useCanLeave();
+  const inspect=inspectsPilot(item,user),final=item.stage==='final';
+  const lead=user.canCreate && item.creatorId===user.id;
+  const notes=item.calibrations||[];
+  const canRecord=inspect && !item.supersededBy && calibrationStages[item.stage];
+  function open(mode){
+    setPanel(mode);setError('');setMessage('');
+  }
+  function close(){if(!saving && allowLeave())setPanel('');}
+  async function send(reason){
+    if(saving)return;
+    setSaving(true);setError('');
+    try{
+      if(panel==='note'){
+        const {case:updated}=await caseRequest('/cases/'+item.id+'/calibrate',token,'POST',{revision:item.revision,reason});
+        onChange(updated);setMessage('已保存校准意见。');setPanel('');
+      }else{
+        const {finalRecord}=await import('./caseExport');
+        const {text,type,metadata,purpose,annotatorIds,reviewerIds}=item;
+        const {case:next}=await caseRequest('/cases',token,'POST',{
+          title:item.title,text,type,metadata,purpose,annotatorIds,reviewerIds,guideVersion:version,reference:finalRecord(item)
+        });
+        onOpen(next.id);
+      }
+    }catch(e){if(e.status===401)onExpired();else setError(e.message);}
+    finally{setSaving(false);}
+  }
+  if(!inspect && !notes.length)return <p className="case-hint">团队试标 · 各人独立提交。定稿后可查看校准意见。</p>;
+  const titles={note:'记录校准意见',guide:'修订试标指南',retry:'再次试标'};
+  return <section className="panel case-box">
+    <div className="case-bar">
+      <h2>团队试标 · 分歧与校准</h2>
+      {!item.supersededBy && <div className="case-actions">
+        {Object.entries(titles).map(([key,title])=>{
+          if(key==='note'?!canRecord:!lead || (key==='retry'&&!final))return null;
+          return <button key={key} type="button" className="button" disabled={busy||dirty} onClick={()=>open(key)}>{title}</button>;
+        })}
+      </div>}
+    </div>
+    {message && <p role="status" className="case-success">{message}</p>}
+    {inspect && <>
+      <p className="case-hint">{dirty?'请先保存当前修改。':''}各阶段交齐后可核对原始分歧。校准意见随本案留存，定稿后可另建任务再试。</p>
+      {item.history.map(h=><CutDifferences key={h.round} item={item} {...h}/>)}
+      <CutDifferences item={item} cuts={item.cuts} agreement={item.agreement} round={item.round}/>
+      {item.elementHistory.map(h=><CompareDrafts key={'e'+h.round} item={item} versions={h.elements} title={'第 '+h.round+' 轮要素退回前对照'}/>)}
+      {item.annotationHistory.map(h=><CompareDrafts key={'a'+h.round} item={item} versions={h.annotations} title={'第 '+h.round+' 轮关系退回前对照'}/>)}
+      {!item.reviewerIds.includes(user.id) && item.stage==='elementReview' &&
+        <CompareDrafts key={item.revision} item={item} versions={item.elements} title="独立要素对照"/>}
+      {(final || (!item.reviewerIds.includes(user.id) && item.stage==='review')) &&
+        <CompareDrafts key={item.revision} item={item} versions={item.annotations} title="独立提交对照"/>}
+    </>}
+    {!!notes.length && <details><summary>校准意见（{notes.length}）</summary><Notes notes={notes}/></details>}
+    {panel && <Drawer title={titles[panel]} onClose={close}>
+      {panel==='note'?<RecordNote item={item} save={send} busy={saving}/>:panel==='guide'?<>
+        <Notes notes={notes}/>
+        <GuideLibrary token={token} initialGuide={item.guide} onExpired={onExpired} onBack={close} backLabel="返回试标"
+          onPublished={guide=>{
+            setVersion(guide.version);setMessage('已发布 '+guide.version+'。本次试标仍使用 '+item.guide.version+'。');setPanel('');
+          }}/>
+      </>:<>
+        <p>{item.title} · {item.annotatorIds.length} 名原标注员</p>
+        <p>另建团队试标，沿用本案原文、标注员和裁定者。从空白切割开始，原案和校准意见保留。</p>
+        <GuideSelector token={token} value={version} onChange={setVersion} onExpired={onExpired}/>
+        <button type="button" className="button primary" disabled={saving} onClick={()=>send()}>创建新一轮团队试标</button>
+      </>}
+      {error && <p className="case-error" role="alert">{error}</p>}
+    </Drawer>}
+  </section>;
+}

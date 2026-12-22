@@ -176,7 +176,8 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
     if(page==='guides')return lead?<GuideLibrary token={token} onExpired={onExit}
       backLabel={origin==='guide'?'返回标注指南':'返回案件列表'}
       onBack={()=>go(origin==='guide'?'guide':'manage')}/>:<p>研究负责人可管理案件指南。</p>;
-    if(openId&&research)return <CaseDetail key={openId} id={openId} token={token} user={lead?user:{...user,canCreate:false}} onBack={onBack} onExpired={onExit} onNext={final?undefined:()=>load('next')}/>;
+    if(openId&&research)return <CaseDetail key={openId} id={openId} token={token} user={lead?user:{...user,canCreate:false}} onBack={onBack}
+      onOpen={id=>open(id,true)} onExpired={onExit} onNext={final?undefined:()=>load('next')}/>;
     if(create&&lead&&(manage||overview))return <React.Suspense fallback={<p role="status">正在打开建案表单…</p>}>
       <CreateCase onExpired={onExit} batch={create==='batch'} users={users.filter(person=>!person.disabled)} token={token} onCancel={cancelCreate} onCreate={async data=>{
         const generation=latest.current;

@@ -7,6 +7,8 @@ import {useUnsavedChanges} from './SharedUI';
 import {CaseControls} from './CaseControls';
 import CaseMembers from './CaseMembers';
 import SourceRevisions,{SourceArchive} from './SourceRevisions';
+import PilotCalibration from './PilotCalibration';
+import {purposeNames,resultLabel} from './casePurpose';
 import {authorName} from './CaseTeam';
 import {caseRole} from './caseQueue';
 import {GuideRules} from './GuideLibrary';
@@ -31,6 +33,7 @@ function FinalCase({item, user, busy, onDownload}) {
   return <section className="panel case-box">
     <div className="case-bar"><h2>定稿与导出</h2>
       {!!result.rels.length && <LectureLaunch lesson={{stored:true,title:item.title,props:result.props,rels:result.rels,text:item.text,guide:item.guide}}/>}</div>
+    <p>{resultLabel(item)}{item.outcome!=='formal' && ' · 不计入正式研究统计'}</p>
     <dl className="case-meta"><dt>裁定者</dt><dd>{result.reviewerName}</dd><dt>裁定时间</dt><dd>{new Date(result.at).toLocaleString('zh-CN')}</dd>
       <dt>定稿方式</dt><dd>{choice}</dd><dt>裁定理由</dt><dd>{result.reason}</dd></dl>
     {result.expertOpinion && <p>专家复核意见　{result.expertOpinion}</p>}
@@ -52,7 +55,7 @@ function FinalCase({item, user, busy, onDownload}) {
       <li key={i}><span>{d.filename}</span><small>{d.displayName} · {new Date(d.at).toLocaleString('zh-CN')}</small></li>)}</ul></details>}
     {item.reviewerIds.includes(user.id) && item.reference && <details><summary>导入时的历史定稿</summary>
       {referenceError ? <p className="case-warning">历史快照无法展示。{referenceError}</p> : <>
-        <p>{item.reference.title} · {item.reference.guide?.version}</p><p>该快照供裁定后核对。</p>
+        <p>{item.reference.title} · {item.reference.guide?.version} · {resultLabel(item.reference)}</p><p>该快照供裁定后核对。</p>
         <VersionView guide={item.reference.guide} version={item.reference.final} text={item.reference.text}/>
       </>}
     </details>}
@@ -78,7 +81,7 @@ function serverDraft(item,stage,userId) {
   return item.final||item.annotationHistory?.at(-1);
 }
 
-export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
+export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired}) {
   const {theme}=useTheme();
   const [item,setItem]=useState(null);
   const [conflict,setConflict]=useState(null);
@@ -200,7 +203,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
       <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={onBack}><Icon name="back"/><span>返回</span></button>
       {item && <>
         <h1 title={item.title}>{item.title}</h1>
-        <strong>{STAGES[item.stage]}</strong>
+        <strong>{purposeNames[item.purpose]} · {STAGES[item.stage]}</strong>
         <button className="plain-action focus-info" aria-label="案件信息" aria-expanded={info} title="指南、参与人及历次审查记录"
           onClick={()=>setInfo(!info)}>{!item.supersededBy && !item.reviewerIds.length && item.creatorId===user.id && user.canCreate?'补派裁定者':'案件信息'}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
       </>}
@@ -228,14 +231,14 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
         onReload={conflict.latest?loadServerVersion:null}/>}
       {(info||memberDirty) && <section className="panel case-box case-information" hidden={!info}>
         <div className="case-bar"><h2>{item.title}</h2><button className="plain-action" onClick={()=>setInfo(false)}>收起信息<Icon name="close"/></button></div>
-        <p>{item.type} · {role} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
+        <p>{item.type} · {role} · {resultLabel(item)} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
         <GuideRules guide={item.guide}/>
         <CaseMembers key={item.revision} item={item} user={user} act={act} token={token} busy={busy||!!conflict}
           onExpired={onExpired} draftRef={memberRef} dirty={memberDirty} onDirty={setMemberDirty}/>
         {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
         {item.history?.map(h=><details key={h.round}><summary>第 {h.round} 轮切割退回记录</summary>
           <p>{h.reviewerName||h.reviewerId} · {new Date(h.at).toLocaleString('zh-CN')}　{h.reason}</p></details>)}
-        {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'单人试标':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
+        {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'无同伴样本':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
         {item.elementDecision && <details><summary>要素复核记录</summary>
           <p>第 {item.elementDecision.round} 轮 · {item.elementDecision.reviewerName} · {new Date(item.elementDecision.at).toLocaleString('zh-CN')}</p>
           <p>{item.elementDecision.reason||'已通过'}</p></details>}
@@ -249,6 +252,8 @@ export default function CaseDetail({id,token,user,onBack,onNext,onExpired}) {
           if(next.supersededBy){setEditing(false);setMemberDirty(false);}
           setItem(next);
         }}/>
+      {item.purpose==='team-pilot' && <PilotCalibration item={item} user={user} token={token} busy={busy||!!conflict}
+        dirty={dirty} onChange={setItem} onOpen={onOpen} onExpired={onExpired}/>}
       <CaseControls value={{target,markDirty,setReadingSources:theme==='classic'?setReadingSources:null}}>
       <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}
         onChangeCapture={e=>{
