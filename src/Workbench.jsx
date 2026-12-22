@@ -50,16 +50,16 @@ function RelationFields({state,nums,caseText,format,draft,onSave}) {
   if(!relation)return <p className="error" role="alert">当前指南没有可用的关系类型，请检查标注指南。</p>;
   const describe=p=>nums[p.id]+' · '+(p.type?format(p.id):caseText.slice(p.start,p.end));
 
-  return <div className="practice-fields">
+  return <div className={'practice-fields'+(grouped?' practice-group':'')}>
     <label className="practice-field">关系类型
       <select aria-label="关系类型" disabled={submitted} value={type}
         onChange={e=>selectType(e.target.value)}>
         {guide.relations.map(r=><option key={r.code} value={r.code}>{r.name} · {r.code}</option>)}
       </select>
     </label>
-    <p>{relation.description}</p>
+    {!grouped && <p>{relation.description}</p>}
     {grouped?<fieldset disabled={submitted}>
-      <legend>选择至少两个成员</legend>
+      <legend>选择至少两个成员 · 已选 {sources.length} / {options.length}</legend>
       <div className="practice-endpoints">
         {options.map(p=><label key={p.id}>
           <input type="checkbox" name="source" checked={sources.includes(p.id)}
@@ -89,6 +89,7 @@ function RelationFields({state,nums,caseText,format,draft,onSave}) {
     </button>
     <details className="practice-tip">
       <summary>结构提示</summary>
+      {grouped && <p>{relation.description}</p>}
       <p>多个前提缺一不可时，先建立组合 J，再将组合节点作为匹配或支持的起点。反对关系也可指向已有支持关系。</p>
     </details>
   </div>;

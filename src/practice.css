@@ -59,7 +59,7 @@
 .practice-selection,.practice-list-head { justify-content:space-between;font-size:13px;border-top:1px solid var(--border) }
 .practice-selection { padding:10px 13px;flex-wrap:wrap;color:var(--muted) }
 .practice-list-head { padding:6px 12px }
-.practice-assistant { display:flex;flex-direction:column;overflow:auto;min-height:0 }
+.practice-assistant { display:flex;flex-direction:column;flex:1;overflow:auto;min-height:0 }
 .practice-assistant>* { flex:none }
 .practice-assistant .practice-props:not(:empty) { flex:1;min-height:76px;overflow:auto }
 .practice-assistant .error { margin:8px 12px }
@@ -91,7 +91,10 @@
 .practice-fields fieldset { min-width:0;border:0;padding:0;margin:0 }
 .practice-fields .practice-tip { font-size:13px }
 .practice-fields summary { color:var(--accent);cursor:pointer }
-.practice-endpoints { max-height:8.5rem;overflow:auto;margin-top:6px }
+.practice-assistant .practice-group { display:flex;flex-direction:column;flex:1;min-height:0 }
+.practice-group>* { flex:none }
+.practice-group fieldset { display:flex;flex-direction:column;flex:1;min-height:5rem }
+.practice-endpoints { flex:1;overflow:auto;overscroll-behavior:contain;margin-top:6px }
 .practice-endpoints label { align-items:baseline;grid-template-columns:auto minmax(0,1fr);padding:5px 0;cursor:pointer }
 .practice-endpoints label input { width:16px;height:16px;margin:0 }
 .practice-item { padding:2px 8px;gap:2px }
@@ -158,7 +161,6 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
 @media (max-height:780px) {
   .practice-relations { max-height:81px }
   .practice-assistant .practice-props:not(:empty) { min-height:42px }
-  .practice-area .practice-endpoints { max-height:6rem }
 }
 @media (max-width:410px) {
   .practice-progress .workflow-steps li { gap:3px;font-size:12px }

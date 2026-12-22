@@ -255,5 +255,29 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await field(p,'起点').waitFor();
   assert.equal(await field(p,'终点').locator('option').count(),1);
   assert.ok(await button(p,'建立关系').isDisabled());
-  console.log('PASS  分数像素下画布与悬浮框稳定、切换工具清除旧错误、关系表单按类型筛选');
+  await button(p,'命题标注').click();
+  for(const span of example.props.slice(3,11))await markFact(p,span);
+  await button(p,'关系构建').click();
+  await field(p,'关系类型').selectOption('J');
+  const list=p.locator('.practice-endpoints');
+  const heights=[];
+  for(const [width,height] of [[1280,720],[1440,900],[390,844]]) {
+    await p.setViewportSize({width,height});
+    if(width===390)await p.getByRole('tab',{name:'要素'}).click();
+    await list.waitFor();
+    const visible=await list.evaluate(el=>{
+      el.scrollTop=0;
+      const bounds=el.getBoundingClientRect();
+      return [...el.children].filter(row=>row.getBoundingClientRect().bottom<=bounds.bottom+1).length;
+    });
+    assert.ok(visible>=3,width+' 应完整显示至少三个成员');
+    heights.push(await list.evaluate(el=>el.clientHeight));
+    const create=button(p,'建立关系'),pos=await create.boundingBox();
+    assert.ok(pos.y+pos.height<=height+1,'建立按钮应在首屏');
+    await list.locator('input').last().click();
+    assert.ok(Math.abs((await create.boundingBox()).y-pos.y)<1,'选择末项不应推移建立按钮');
+    await captureEvidence(p.locator('body'),'组合成员列表-'+width);
+  }
+  assert.ok(heights[1]>heights[0]+100,'成员列表应使用剩余高度');
+  console.log('PASS  分数像素下画布与悬浮框稳定、切换工具清除旧错误、关系表单筛选与组合成员列表自适应');
 },{deviceScaleFactor:1.25});
