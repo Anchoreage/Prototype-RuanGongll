@@ -121,10 +121,20 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const training=stage==='training';
   const list=useRef(null);
   const relations=useRef(null);
+  const editable=!training && !locked;
+  function restore(action,message) {
+    resetSelection();
+    draft.setError('');
+    action();
+    notify(message);
+  }
+  const onUndo=editable && canUndo?()=>restore(undo,'已撤销。'):null;
+  const onRedo=editable && canRedo?()=>restore(redo,'已重做。'):null;
 
   useAnnotationKeys({
-    onSave:!training&&!locked?onSave:null,
-    onLabel:!training&&!locked&&tab==='proposition'?quickLabel:null
+    onUndo,onRedo,
+    onSave:editable?onSave:null,
+    onLabel:editable&&tab==='proposition'?quickLabel:null
   });
   useEffect(()=>{
     const item=relationFocus?relations.current?.querySelector('[aria-current]'):list.current?.querySelector('[aria-current]');
@@ -267,6 +277,12 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   return <div className={'practice-shell'+(training?' training':'')}>
     <header className="practice-head">
       <h1 title={title}>{title}</h1>
+      {editable && <div className="practice-history" role="group" aria-label="练习编辑历史">
+        <button type="button" className="icon-button" aria-label="撤销" title="撤销 (Ctrl / ⌘ + Z)"
+          aria-keyshortcuts="Control+z Meta+z" disabled={!onUndo} onClick={onUndo}><Icon name="undo"/></button>
+        <button type="button" className="icon-button" aria-label="重做" title="重做 (Ctrl / ⌘ + Shift + Z 或 Ctrl + Y)"
+          aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y" disabled={!onRedo} onClick={onRedo}><Icon name="redo"/></button>
+      </div>}
       <div className="practice-actions">
         <button className="button" aria-label={training?'阅读标注指南':'查看指南'} aria-haspopup="dialog" onClick={()=>setGuideOpen(true)}>
           <Icon name="book"/>指南 {guide.version}
@@ -288,14 +304,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
       }}>
         <AdjustableWorkspace practice excerpt={!locked&&selection&&caseText.slice(selection.start,selection.end)}
           original={<section className="practice-original">
-            <header><h3>裁判理由原文</h3>
-              <button className="icon-button" aria-label="撤销" title="撤销" disabled={!canUndo||locked} onClick={undo}>
-                <Icon name="undo"/>
-              </button>
-              <button className="icon-button" aria-label="重做" title="重做" disabled={!canRedo||locked} onClick={redo}>
-                <Icon name="redo"/>
-              </button>
-            </header>
+            <header><h3>裁判理由原文</h3></header>
             <div ref={content} className="case-content" tabIndex={0} role="region" aria-label="标注原文"
               onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onTouchEnd={pickText} onKeyUp={pickText} onClick={clickText}>
               {renderCaseText(caseText,sorted,active,selection,nums,guide)}

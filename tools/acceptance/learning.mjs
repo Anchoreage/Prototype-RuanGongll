@@ -166,6 +166,25 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(assistant,'建立关系').click();
   const formula=p.locator('.practice-relations').getByText('S(p1, p2)',{exact:true});
   await formula.waitFor();
+  assert.ok(await field(assistant,'起点').evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{
+    key:'z',ctrlKey:true,bubbles:true,cancelable:true
+  }))),'表单控件应保留浏览器原生撤销');
+  const firstNode=button(p,'图节点 p1');
+  for(const [undo,redo] of [['Control+z','Control+y'],['Meta+z','Meta+Shift+z'],['Control+z','Control+Shift+z']]){
+    await firstNode.press(undo);
+    await formula.waitFor({state:'detached'});
+    await firstNode.press(redo);
+    await formula.waitFor();
+  }
+  await p.setViewportSize({width:390,height:844});
+  await p.getByRole('tab',{name:'论证图'}).click();
+  await button(p,'撤销').click();
+  await formula.waitFor({state:'detached'});
+  await button(p,'重做').click();
+  await formula.waitFor();
+  assert.equal(await p.getByRole('tab',{name:'论证图'}).getAttribute('aria-selected'),'true');
+  await captureEvidence(p.locator('body'),'手机论证图撤销重做');
+  await p.setViewportSize({width:1280,height:720});
   assert.ok(await submit.isDisabled());
   assert.equal(await p.locator('.review-checks input:checked').count(),0);
   await p.keyboard.press('Control+s');
@@ -204,6 +223,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.getByRole('heading',{name:'复核完成 · 已提交'}).waitFor();
   assert.ok(await button(p,'保存要素').isDisabled());
   assert.ok(await button(p,'删除关系 r1').isDisabled());
+  await button(p,'图节点 p1').press('Control+z');
+  assert.equal(await button(p,'撤销').count(),0);
+  assert.ok(await button(p,'删除关系 r1').isDisabled(),'撤销不能解锁已提交的练习');
   const pending=p.waitForEvent('download');
   await button(p,'导出标注').click();
   const download=await pending;

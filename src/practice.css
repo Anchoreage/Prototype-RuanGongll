@@ -12,7 +12,10 @@
   display:flex;align-items:center;gap:10px;
 }
 .practice-head { justify-content:space-between;gap:8px }
-.practice-head h1 { font-size:var(--editor-title);text-wrap:balance }
+.practice-head h1 { font-size:var(--editor-title);text-wrap:balance;flex:1;min-width:0;overflow-wrap:anywhere }
+.practice-history { display:flex;flex:none;gap:2px }
+.practice-history .icon-button { width:36px;height:36px;color:var(--accent) }
+.practice-history .icon-button:disabled { color:var(--muted);opacity:.5 }
 .practice-actions { flex:none }
 .practice-actions .button { min-height:36px;padding:7px 11px;gap:6px }
 .practice-progress {
@@ -144,7 +147,6 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
   .practice-area { min-height:355px }
   .practice-head { flex-wrap:wrap }
   .practice-head h1 { text-wrap:balance;line-height:1.4 }
-  .training .practice-head h1 { flex:1 }
   .practice-actions { flex:1 1 100%;gap:7px }
   .training .practice-actions { flex-basis:auto;flex-grow:0 }
   .practice-actions .button { font-size:13px;min-height:34px;padding:6px;gap:4px;flex:1 }
