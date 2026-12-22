@@ -24,6 +24,8 @@ export function finalRecord(snapshot) {
     ...(snapshot.reviewerIds?{reviewerIds:snapshot.reviewerIds}:{}),
     ...(snapshot.formerMemberIds?{formerMemberIds:snapshot.formerMemberIds}:{}),
     ...(snapshot.memberHistory?{memberHistory:snapshot.memberHistory}:{}),
+    ...(snapshot.sourceVersion?{sourceVersion:snapshot.sourceVersion}:{}),
+    ...(snapshot.sourceOrigin?{sourceOrigin:snapshot.sourceOrigin}:{}),
     caseId:snapshot.id,title:snapshot.title,text:snapshot.text,type:snapshot.type,metadata:snapshot.metadata,
     argumentRoles:deriveArgumentRoles(snapshot.final,snapshot.guide),
     guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,

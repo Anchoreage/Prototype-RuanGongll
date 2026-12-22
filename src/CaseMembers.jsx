@@ -98,7 +98,7 @@ function Archive({item,entry}) {
 
 export default function CaseMembers({item,user,act,busy,token,draftRef,dirty,onDirty,onExpired}) {
   const [editing,setEditing]=useState(false);
-  const canEdit=item.stage!=='final' && user.canCreate && item.creatorId===user.id;
+  const canEdit=!item.supersededBy && item.stage!=='final' && user.canCreate && item.creatorId===user.id;
   const history=item.memberHistory||[];
   return <>
     <div className="case-bar">

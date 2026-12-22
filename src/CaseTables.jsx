@@ -4,15 +4,18 @@ import {STAGES,caseRole,caseDuty} from './caseQueue';
 import {progressNames,taskStatus} from './teachingProgress';
 import './overview.css';
 
-export const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && c.todo!=='补派裁定者');
+export const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && !['补派裁定者','核对原文'].includes(c.todo));
 const actions={cut:'继续切割',unify:'裁定边界',elements:'标注要素',elementReview:'复核要素',annotate:'继续标注',review:'裁定标注',final:'查看定稿'};
 function action(c) {
-  if(c.todo==='补派裁定者')return c.todo;
+  if(c.supersededBy)return '查看原案';
+  if(c.todo==='补派裁定者'||c.todo==='核对原文')return c.todo;
   return c.todo || c.stage==='final' ? actions[c.stage] : '查看进度';
 }
 function Stage({item}) {
   const tone=item.stage==='final'?'done':reviewTodo(item)||item.todo==='补派裁定者'?'review':item.todo?'active':'';
-  return <span className={'stage-tag '+tone}>{STAGES[item.stage]}</span>;
+  return <><span className={'stage-tag '+tone}>{item.supersededBy?'已修订':STAGES[item.stage]}</span>
+    {item.sourceVersion>1 && <small> 原文 v{item.sourceVersion}</small>}
+    {item.pendingSourceReports>0 && <small> {item.pendingSourceReports} 条原文反馈</small>}</>;
 }
 
 function OpenTitle({title,onOpen,disabled}) {

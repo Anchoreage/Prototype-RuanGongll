@@ -118,11 +118,14 @@ export function newCase(input, actor, known, guide=DEFAULT_GUIDE, prefix='') {
 export const member=(c,id)=>id===c.creatorId || reviewers(c).includes(id) || c.annotatorIds.includes(id);
 export function summary(c) {
   const {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,createdAt}=c;
-  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt};
+  return {id,title,type,stage,revision,creatorId,annotatorIds,reviewerId,reviewerIds:reviewers(c),createdAt,
+    ...(c.supersededBy?{supersededBy:c.supersededBy}:{}),...(c.sourceVersion?{sourceVersion:c.sourceVersion}:{})};
 }
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
-  const {reference,memberArchives=[],...visible}=c;
+  const {reference,memberArchives=[],sourceReports=[],...visible}=c;
+  visible.sourceReports=user.canCreate && c.creatorId===user.id
+    ? sourceReports : sourceReports.filter(r=>r.reporterId===user.id);
   visible.reviewerIds=reviewers(c);
   if (reviewers(c).includes(user.id)) {
     const submitted=versions=>Object.fromEntries(Object.entries(versions).filter(([,v])=>v.submitted));
@@ -234,6 +237,7 @@ export function apply(c,action,input,user,known) {
       filename:string(input.filename,'文件名',300),format:string(input.format,'格式',50)});
     return;
   }
+  if (c.supersededBy) fail(409,'此原文已修订，旧案只读，请打开修正版重新标注。');
   if (input.revision!==c.revision) fail(409,'版本已变化。请保留本地草稿，刷新案件后再提交。');
   if (c.stage==='final') fail(409,'输出阶段已锁定，需重标请创建新任务');
   switch (action) {
