@@ -5,7 +5,7 @@ import {drawLoginGraph,pickGraph} from './loginGraph';
 
 // Random positions with a little separation. Only connect nearby neighbours,
 // and keep the same connections as the field drifts.
-function scatter(width,height){
+function scatter(width,height,classic){
   const small=width<650;
   const count=Math.min(1100,Math.round(width*height/(small?1100:1510)));
   const points=[];
@@ -25,7 +25,7 @@ function scatter(width,height){
     }
     if(closest && distance<radius+closest.radius+9)continue;
     points.push({x,y,kind,scale,radius,depth,phase:Math.random()*Math.PI*2,
-      label:kind==='box'?'P'+(++number):null,
+      label:kind==='box' && !classic?'P'+(++number):null,
       neighbor:Math.random()<.46?closest:null,accent:Math.random()<.22});
   }
   return points;
@@ -37,7 +37,8 @@ function symbol(ctx,p,paper,ink){
   ctx.fillStyle=kind==='dot'?ink:paper;
   ctx.lineWidth=1;
   ctx.beginPath();
-  if(kind==='box')ctx.rect(x-r,y-r/2,2*r,r);
+  if(kind==='box' && !p.label)ctx.rect(x-r*.48,y-r*.61,r*.96,r*1.22);
+  else if(kind==='box')ctx.rect(x-r,y-r/2,2*r,r);
   else ctx.arc(x,y,r,0,2*Math.PI);
   ctx.globalAlpha=kind==='dot'?alpha:1;
   ctx.fill();
@@ -48,7 +49,15 @@ function symbol(ctx,p,paper,ink){
     ctx.moveTo(x,y-r/2);ctx.lineTo(x,y+r/2);
   }
   ctx.stroke();
-  if(kind==='box'){
+  if(kind==='box' && !p.label){
+    // A page motif, with no invented case or proposition references.
+    ctx.beginPath();
+    for(let i=-1;i<=1;i++){
+      ctx.moveTo(x-r*.29,y+i*r*.24);
+      ctx.lineTo(x+r*(i===1 ? .08 : .29),y+i*r*.24);
+    }
+    ctx.stroke();
+  }else if(kind==='box'){
     ctx.globalAlpha=alpha;
     ctx.fillStyle=ink;
     ctx.font=Math.round(11*p.scale)+'px "Workspace Mono", monospace';
@@ -60,6 +69,7 @@ export default function ArgumentField({gathering,departing=false}){
   const canvas=useRef(null);
   const {theme}=useTheme();
   const modern=theme==='legaltech';
+  const classic=theme==='classic';
   const repaint=useRef(null);
   const gather=useRef(null);
   useEffect(()=>{gather.current?.(gathering,departing);},[gathering,departing,modern]);
@@ -151,7 +161,7 @@ export default function ArgumentField({gathering,departing=false}){
       // Keep the field in place through small resizes, including mobile keyboards.
       if(Math.abs(width-fieldWidth)>fieldWidth*.3 || Math.abs(height-fieldHeight)>fieldHeight*.5){
         fieldWidth=width;fieldHeight=height;
-        points=modern?scatterSymbols(width,height):scatter(width,height);
+        points=modern?scatterSymbols(width,height):scatter(width,height,classic);
         if(modern)nodes=pickGraph(points);
       }
       last=0;
@@ -225,6 +235,6 @@ export default function ArgumentField({gathering,departing=false}){
       reduced.removeEventListener('change',refresh);
       document.removeEventListener('visibilitychange',refresh);
     };
-  },[modern]);
+  },[modern,classic]);
   return <canvas ref={canvas} className="argument-field" aria-hidden="true"/>;
 }

@@ -67,7 +67,9 @@
 }
 .lt-hero .explore:hover { color:var(--brand);background:var(--green-soft) }
 
-html[data-theme="classic"] .lt-hero-copy h1 { font-family:var(--serif);letter-spacing:.035em }
+html[data-theme="classic"] .lt-hero-copy h1 { font-family:var(--serif);letter-spacing:.035em;margin-bottom:0 }
+html[data-theme="classic"] .lt-hero-sub { margin:16px auto 26px;text-wrap:balance }
+html[data-theme="classic"] .lt-hero-sub span { display:inline-block }
 html[data-theme="legaltech"] .lt-hero {
   isolation:auto;
   --field-paper:#fdfefe;
