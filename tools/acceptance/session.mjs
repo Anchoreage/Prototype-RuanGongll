@@ -68,6 +68,8 @@ export async function login(p,username,password){
   // A retry after a rejected password reuses the open dialog.
   const dialog=loginDialog(p);
   if(!await dialog.isVisible())await openLogin(p);
+  // The modern panel clips the button while it opens, even when its box is stable.
+  await p.waitForFunction(()=>!document.querySelector('dialog.login-dialog[open] .login-pane')?.getAnimations().length);
   await field(dialog,'用户名').fill(username);
   await field(dialog,'密码').fill(password);
   await button(dialog,'登录').click();
