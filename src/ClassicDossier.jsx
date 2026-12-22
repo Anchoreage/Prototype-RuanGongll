@@ -1,15 +1,13 @@
 import React,{useLayoutEffect,useMemo,useState} from 'react';
+import {Drawer,Pages} from './SharedUI';
+import {pageOf} from './teachingProgress';
+import Icon from './Icon';
 
 const evidencePattern=/(?:证据|证物)\s*(?:编号\s*[：:]?\s*([0-9A-Za-z一二三四五六七八九十百千零〇]+)|([0-9A-Za-z一二三四五六七八九十百千零〇]+)\s*号)/g;
 const citationPattern=/《[^》]{2,40}》\s*第[0-9一二三四五六七八九十百千零〇两]+条(?:之[0-9一二三四五六七八九十]+)?(?:第[0-9一二三四五六七八九十百千零〇两]+款)?/g;
 
 function unique(values){
   return [...new Set(values.map(value=>value.trim()).filter(Boolean))];
-}
-
-function excerpt(text,limit=34){
-  const value=String(text||'').replace(/\s+/g,' ').trim();
-  return value.length>limit?value.slice(0,limit)+'…':value;
 }
 
 function dateLabel(value){
@@ -50,6 +48,8 @@ function annotationSource(item,user){
   return {version:null,status:'待生成批注'};
 }
 
+const NOTES_PER_PAGE=8;
+
 function ReadingProgress({sources,text}){
   const [percent,setPercent]=useState(null);
   const length=useMemo(()=>Array.from(text).length,[text]);
@@ -89,6 +89,8 @@ function ReadingProgress({sources,text}){
 }
 
 export default function ClassicDossier({item,user,sources}){
+  const [open,setOpen]=useState(false);
+  const [page,setPage]=useState(1);
   if(!item)return null;
   const metadata=item.metadata||{};
   const text=item.text||'';
@@ -98,16 +100,13 @@ export default function ClassicDossier({item,user,sources}){
   const props=annotation.version?.props||[];
   const labelsLocked=props.filter(prop=>prop.label).length;
   const norms=props.filter(prop=>String(prop.label||'').startsWith('GM-L'));
-  const notes=(props.length?props:item.unified||[]).slice(0,4).map((prop,index)=>({
-    number:'p'+(index+1),
-    label:prop.label||'待标注',
-    text:text.slice(prop.start,prop.end)
-  }));
+  const notes=props.length?props:item.unified||[];
+  const info=pageOf(notes,page,NOTES_PER_PAGE);
   const caseNumber=metadata['案号']||metadata['入库编号']||(item.id?'内部记录 #'+item.id.slice(0,8):'未编号');
   const court=[metadata['裁判法院'],metadata['审级'],metadata['案由']].filter(Boolean).join(' · ');
   const source=metadata.source||item.source||'案件创建记录';
   const created=dateLabel(item.createdAt);
-  const clauseValue=clauses[0]||(norms.length?'GM-L 规范 × '+norms.length:'未记录条文号');
+  const clauseValue=clauses.join('、')||(norms.length?'GM-L 规范 × '+norms.length:'未记录条文号');
   const clauseHint=clauses.length
     ? '共 '+clauses.length+' 项'
     : norms.length?'可定位 '+norms.length+' 条规范命题':'可在案件信息中补录';
@@ -115,6 +114,16 @@ export default function ClassicDossier({item,user,sources}){
   const revisionHint=['第 '+(item.round||1)+' 轮切割','要素 '+(item.elementRound||1),'关系 '+(item.annotationRound||1)].join(' · ');
   return <section className="classic-dossier" aria-label="经典原版卷宗索引" data-note-count={notes.length}>
     <ReadingProgress sources={sources} text={text}/>
+    <div className="classic-brief">
+      <span title={source}>来源　{source}</span>
+      <span>{evidence.length?'证据编号 '+evidence.length+' 项':'未编证据号'}</span>
+      <span>{clauses.length?'条款 '+clauses.length+' 项':clauseValue}</span>
+      <span>{revision}</span>
+    </div>
+    <button className="plain-action" aria-haspopup="dialog" aria-label="卷宗索引与页边批注" onClick={()=>setOpen(true)}>
+      <Icon name="book" size={16}/>卷宗与批注{notes.length?' · '+notes.length:''}
+    </button>
+    {open && <Drawer title="卷宗索引与页边批注" onClose={()=>setOpen(false)}>
     <dl className="classic-dossier-facts">
       <div data-record="source">
         <dt>来源</dt>
@@ -141,11 +150,14 @@ export default function ClassicDossier({item,user,sources}){
     <section className="classic-dossier-margin" aria-label="页边批注">
       <header><strong>页边批注</strong><span>{annotation.status}{labelsLocked?' · 已标 '+labelsLocked:''}</span></header>
       {notes.length?<ol>
-        {notes.map((note,index)=><li key={note.number+'-'+index} title={note.text}>
-          <span>{String(index+1).padStart(2,'0')}</span>
-          <div><b>{note.number} · {note.label}</b><p>{excerpt(note.text)}</p></div>
-        </li>)}
-      </ol>:<p className="classic-dossier-empty">原文进入标注后，批注会按命题编号显示在这里。</p>}
+        {info.items.map((note,index)=>{
+          const number=(info.page-1)*NOTES_PER_PAGE+index+1;
+          return <li key={number}><b>p{number} · {note.label||'待标注'}</b>
+            <p>{text.slice(note.start,note.end)}</p></li>;
+        })}
+      </ol>:<p>原文进入标注后，批注会按命题编号显示在这里。</p>}
+      <Pages name="页边批注" info={info} onPage={setPage}/>
     </section>
+    </Drawer>}
   </section>;
 }

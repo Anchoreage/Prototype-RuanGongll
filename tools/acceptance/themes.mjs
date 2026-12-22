@@ -649,6 +649,10 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     const dossier=p.locator('.classic-dossier');
     if(key==='classic'){
       await dossier.waitFor();
+      assert.ok((await dossier.boundingBox()).height<=44);
+      await button(dossier,'卷宗索引与页边批注').click();
+      const index=dossier.getByRole('dialog');
+      await index.waitFor();
       assert.deepEqual(await dossier.locator('.classic-dossier-facts>div').evaluateAll(items=>
         items.map(item=>item.dataset.record)),['source','case-number','evidence','clause','revision'],
       '经典原版应显示完整的卷宗索引');
@@ -660,8 +664,20 @@ await runBrowserCheck(async({api,pageFor,account})=>{
         '原文没有证据编号时不得生成假编号');
       assert.match(await dossier.locator('[data-record=clause]').innerText(),/GM-L 规范 × 3/);
       assert.match(await dossier.locator('[data-record=revision] b').innerText(),/^r\d+/);
-      assert.equal(await dossier.locator('.classic-dossier-margin li').count(),4);
+      const notes=dossier.locator('.classic-dossier-margin li');
+      assert.equal(await notes.count(),8);
+      assert.ok(await notes.locator('p').evaluateAll(lines=>lines.every(el=>
+        parseFloat(getComputedStyle(el).fontSize)>=14 && el.clientWidth>=el.scrollWidth-1 && el.clientHeight>=el.scrollHeight-1)));
+      assert.equal(await notes.nth(2).locator('p').textContent(),example.text.slice(example.props[2].start,example.props[2].end));
       assert.match(await dossier.locator('.classic-dossier-margin').innerText(),/页边批注/);
+      await captureEvidence(index,'完整卷宗与批注');
+      await button(index,'下一页').click();
+      assert.equal(await notes.count(),5);
+      await button(index,'关闭详情').click();
+      await p.setViewportSize({width:1280,height:720});
+      await p.waitForFunction(()=>document.querySelector('.graph-editor-scroll')?.clientHeight>=270);
+      await shot(p,'经典原版短屏画布');
+      await p.setViewportSize(desktop);
     }else{
       assert.equal(await dossier.count(),0,'卷宗索引只应出现在经典原版');
     }
@@ -691,7 +707,15 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     const tab=name=>p.getByRole('tab',{name,exact:true});
     await tab('论证图').waitFor();
     assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
-    if(key==='classic')await dossier.getByText('原文长度').waitFor();
+    if(key==='classic'){
+      await dossier.getByText('原文长度').waitFor();
+      await button(dossier,'卷宗索引与页边批注').click();
+      const index=dossier.getByRole('dialog');
+      await index.getByText(/p13 ·/).waitFor();
+      assert.ok(await index.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await p.keyboard.press('Escape');
+      await index.waitFor({state:'detached'});
+    }
     await checkWidth(p,name+'手机标注');
     assert.ok(await button(p,'下一条').evaluate(el=>el.innerText.includes('下一条')),name+' 手机保留下一条文字');
     assert.ok(await p.locator('.workflow-steps li[aria-current]').evaluate(el=>
