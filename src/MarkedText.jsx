@@ -108,11 +108,12 @@ function loadLayout(kind) {
 }
 
 const paneNames=['原文','要素','论证图'];
-function Workspace({kind,original,annotations,graph,excerpt,practice,initialPane}) {
+function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane}) {
   const layout=practice?'practice':kind;
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
-  const [active,setActive]=useState(initialPane??(practice?0:2));
+  const [pane,setActive]=useState(initialPane??(practice?0:2));
+  const active=editing?0:pane;
   const uid=React.useId();
   // Observe the actual pane width: editors can also be embedded in narrower
   // review layouts. Hidden panes stay mounted to keep drafts and selection.
@@ -143,7 +144,7 @@ function Workspace({kind,original,annotations,graph,excerpt,practice,initialPane
   const [folded,setFolded]=useState([false,false]);
   function showAnnotations(){
     setFolded(([original])=>[original,false]);
-    if(compact)setActive(1);
+    setActive(1);
     requestAnimationFrame(()=>{
       const pane=grid.current?.querySelector('.annotation-pane');
       const form=pane?.querySelector('.version-form');
@@ -220,7 +221,7 @@ function Workspace({kind,original,annotations,graph,excerpt,practice,initialPane
   }).concat('minmax(0,1fr)').join(' ');
   return <div className="pane-viewport">
     {compact && <>
-      <div className="pane-tabs" role="tablist" aria-label="标注工作区">
+      <div className="pane-tabs" inert={editing} role="tablist" aria-label="标注工作区">
         {paneNames.map((name,i)=><button type="button" role="tab" key={name}
           id={uid+'-tab-'+i} aria-controls={uid+'-pane-'+i} aria-selected={active===i}
           tabIndex={active===i?0:-1} onKeyDown={e=>tabKey(e,i)} onClick={()=>setActive(i)}>{name}</button>)}
@@ -233,8 +234,8 @@ function Workspace({kind,original,annotations,graph,excerpt,practice,initialPane
     <div ref={grid} className={'adjustable-panes panes-'+kind} style={compact?undefined:{gridTemplateColumns:columns}}>
       <div {...panel(0)} className="workspace-pane original-pane" data-folded={folded[0]||undefined}>{toggle(0,'原文')}{original}</div>
       {!compact && handle(0,'调整原文栏宽度')}
-      <div {...panel(1)} className="workspace-pane annotation-pane" data-folded={folded[1]||undefined}>{toggle(1,'要素与关系')}{annotations}</div>
-      {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} className="workspace-pane diagram-pane">{typeof graph==='function'?graph(showAnnotations):graph}</div></>}
+      <div {...panel(1)} inert={editing} className="workspace-pane annotation-pane" data-folded={folded[1]||undefined}>{toggle(1,'要素与关系')}{annotations}</div>
+      {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} inert={editing} className="workspace-pane diagram-pane">{typeof graph==='function'?graph(showAnnotations):graph}</div></>}
     </div>
     {practice && compact && active===0 && excerpt && <button type="button" className="button primary pane-mark" onClick={()=>{
       setActive(1);
@@ -242,7 +243,7 @@ function Workspace({kind,original,annotations,graph,excerpt,practice,initialPane
     }}>标注所选文字</button>}
   </div>;
 }
-export function AdjustableWorkspace({original,annotations,graph,excerpt,cut=false,practice=false,initialPane}) {
+export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} kind={kind} practice={practice} initialPane={initialPane} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
+  return <Workspace key={kind} kind={kind} editing={editing} practice={practice} initialPane={initialPane} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

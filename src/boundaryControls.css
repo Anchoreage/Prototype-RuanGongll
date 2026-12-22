@@ -1,0 +1,16 @@
+.boundary-editor {
+  display:grid;gap:8px;flex:none;padding:12px;background:var(--surface);color:var(--ink);
+  border-top:1px solid var(--border);font-size:14px;line-height:1.5;
+}
+.boundary-diff { max-height:6em;overflow:auto;overflow-wrap:anywhere;color:var(--muted);white-space:pre-wrap }
+.boundary-diff mark { background:var(--green-soft);color:var(--accent);font-weight:600 }
+.boundary-shift,.boundary-shift span,.boundary-actions { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+.boundary-shift { justify-content:space-between }
+.boundary-shift .button { min-width:34px;min-height:34px;padding:4px;font-size:17px }
+.boundary-actions { justify-content:flex-end }
+.boundary-actions .button { padding:7px 10px }
+.practice-original:has(.boundary-editor) .case-content { min-height:9em }
+.practice-original:has(.boundary-editor) { overflow:auto }
+.practice-original header .case-link { min-height:30px;font-size:14px }
+.practice-original .practice-intro { padding:8px 13px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--border);line-height:1.5 }
+.practice-shell [inert] { opacity:.55 }

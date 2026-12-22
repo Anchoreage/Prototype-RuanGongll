@@ -1,8 +1,7 @@
 /* One action row and one progress row leave the rest of the projection for work. */
 .practice-shell {
   display:flex;flex-direction:column;gap:12px;min-width:0;
-}
-.practice-shell:not(.training) {
+
   min-height:min-content;
   height:calc(100vh - 54px - 2 * var(--gutter));
   height:calc(100dvh - 54px - 2 * var(--gutter));
@@ -23,21 +22,12 @@
   padding:9px 13px;flex-wrap:wrap;gap:8px 18px;
 }
 .practice-progress .workflow-steps { flex:1;padding:0;min-width:min(100%,365px);max-width:650px;margin-right:auto }
-.practice-progress .stage-confirm { margin:0 }
 .practice-progress p { font-size:13px;color:var(--muted) }
 .practice-progress .review-checks { flex-basis:100%;padding-top:9px;margin:0 }
 .practice-progress .review-checks label { align-items:center;gap:6px;flex-wrap:wrap }
 .practice-progress .review-checks strong { margin-right:2px }
 .practice-progress .review-checks input { margin:0 }
 .practice-progress .review-checks span { line-height:1.5 }
-.training .practice-progress { position:sticky;top:6px;z-index:2 }
-.practice-shell .training-heading { padding:18px 22px }
-.practice-shell .training-heading p { margin-top:4px }
-.practice-shell .training-content { gap:20px;padding:18px 22px }
-.practice-shell .training-content h3 { margin-bottom:10px }
-.practice-shell .training-tag { padding:12px }
-.practice-shell .training-tag-heading { margin-bottom:6px }
-.practice-shell .training-badge { display:none }
 
 /* Workspace uses the case editor's grips, pane tabs, graph and label palette.
    Size the panes from the remaining space, even when review checks wrap. */
@@ -140,10 +130,6 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
   .practice-progress .button { margin-left:auto }
 }
 @media (max-width:900px) {
-  /* Keep the initial gutter inside the content so sticky progress reaches the bar. */
-  .studio-body>main:has(> .practice-shell.training) { padding-top:0 }
-  .practice-shell.training { padding-top:var(--gutter) }
-  .training .practice-progress { top:0 }
   .practice-head h1 { font-size:17px }
   .practice-progress .review-checks span { display:none }
   .practice-area .practice-key-help { display:none }
@@ -154,17 +140,15 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
   .practice-head { flex-wrap:wrap }
   .practice-head h1 { text-wrap:balance;line-height:1.4 }
   .practice-actions { flex:1 1 100%;gap:7px }
-  .training .practice-actions { flex-basis:auto;flex-grow:0 }
   .practice-actions .button { font-size:13px;min-height:34px;padding:6px;gap:4px;flex:1 }
   .practice-actions svg { display:none }
   .practice-progress { padding:9px 10px }
-  .practice-progress p,.practice-progress .stage-confirm { font-size:12px;line-height:1.5;flex:1;gap:5px }
+  .practice-progress p { font-size:12px;line-height:1.5;flex:1;gap:5px }
   .practice-progress .button { font-size:13px;padding:6px 9px;gap:5px }
   .practice-progress .review-checks { grid-template-columns:repeat(3,minmax(0,1fr));gap:4px }
   .practice-progress .review-checks label { gap:4px }
   .practice-progress .review-checks strong { font-size:12px }
   .practice-area .version-summary { gap:2px 8px;font-size:12px }
-  .practice-shell .training-heading,.practice-shell .training-content { padding:14px }
 }
 @media (max-height:780px) {
   .practice-relations { max-height:81px }
@@ -173,7 +157,6 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
 @media (max-width:410px) {
   .practice-actions { gap:4px }
   .practice-actions .button { padding-inline:4px;flex:1 1 auto }
-  .training .practice-actions { flex-basis:100% }
   .practice-progress .workflow-steps li { gap:3px;font-size:12px }
   .practice-progress .workflow-steps li:not(:last-child)::after { margin-inline:1px;min-width:3px }
 }
