@@ -1,7 +1,7 @@
 import React,{useCallback,useState,useEffect,useLayoutEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useWorkspace} from './useWorkspace';
-import {reviewComplete} from './data';
+import {practiceReview} from './data';
 import PracticeRecords from './PracticeRecords';
 import Icon from './Icon';
 import Dialog from './Dialog';
@@ -147,7 +147,7 @@ function App(){
     event.preventDefault();
     if(!workspace.switchPractice({guide:state.guide,name:new FormData(event.currentTarget).get('name')}))return;
     go('work');
-    notify('新练习已开始，请按训练、试标、正式标注、复核修订依次完成。');
+    notify('新练习已开始。拖选原文即可标注，随时可以查看指南。');
   }
   function save(){
     if(workspace.save())notify('草稿已保存到当前浏览器。');
@@ -156,7 +156,14 @@ function App(){
     if(!workspace.switchPractice({guide}))return false;
     go('work');return true;
   }
+  function requestSubmission(){
+    const review=practiceReview(state);
+    if(review.canSubmit)setDialog('submit');
+    else notify(review.reason);
+  }
+  const review=dialog==='submit'?practiceReview(state):null;
   function submitPractice(){
+    if(!review?.canSubmit)return;
     const now=new Date();
     change(s=>({...s,reviewConfirmedAt:now.toISOString(),submitted:true,submittedAt:now.toISOString(),
       elapsedSeconds:Math.floor((now.getTime()-s.startedAt)/1000)}));
@@ -164,7 +171,7 @@ function App(){
   }
   const notice=toast?.hash===location.hash?toast.message:'';
   const pageNotice=page==='feedback'||page==='review';
-  const inlineNotice=page==='work' && state.stage!=='training' && !state.submitted;
+  const inlineNotice=page==='work' && !state.submitted;
   const {theme}=useTheme();
   // Restoring an identity may redirect #overview to #users while /me loads.
   // The greeting belongs to the sign-in, independent of the destination.
@@ -276,11 +283,11 @@ function App(){
         </div>}
         {local && storageError && <p className="error" role="alert">{storageError}</p>}
         {local && page==='work' && <Workbench actorId={user.id} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
-          onSubmit={()=>reviewComplete(state)?setDialog('submit'):notify('请完成复核修订中的三项检查。')}
+          onSubmit={requestSubmission}
           onRestart={restart} onRecords={records} notify={notify}/>}
         {local && page==='guide' && <Guide guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
         {local && page==='review' && <Review guide={state.guide} notify={notify}/>}
-        {local && page==='feedback' && <Feedback onTeaching={()=>go('teaching/submitted')} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
+        {local && page==='feedback' && <Feedback key={workspace.recordId} onTeaching={()=>go('teaching/submitted')} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
         </React.Suspense>
         </ErrorBoundary>
       </NavigationGuard></main>
@@ -306,11 +313,12 @@ function App(){
       </form>
     </Dialog>}
     {dialog==='submit' && <Dialog title="提交并查看学习反馈" onClose={()=>setDialog(null)}>
-      <p>提交后，本次命题和关系将锁定，系统会展示与课程示例的差异和解释。缺少的命题与关系也会计入反馈。</p>
-      <p className="muted">已标注 {state.props.length} 个要素 · {state.rels.length} 个关系 · 指南 {state.guide.version}</p>
+      <p>可以只练习部分原文。提交后，本次要素和关系将锁定，未标注的部分也会计入反馈。</p>
+      <p className="muted">{review.propositions} 个命题 · {review.nonPropositions} 个非命题 · {state.rels.length} 条关系 · 指南 {state.guide.version}</p>
+      {review.reason && <p role="alert">{review.reason}</p>}
       <div className="dialog-actions">
         <button className="button" onClick={()=>setDialog(null)}>继续标注</button>
-        <button className="button primary" disabled={!reviewComplete(state)||state.submitted} onClick={submitPractice}>确认提交</button>
+        <button className="button primary" disabled={!review.canSubmit} onClick={submitPractice}>确认提交</button>
       </div>
     </Dialog>}
   </div>;
