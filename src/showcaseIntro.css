@@ -9,9 +9,6 @@
   .studio.is-showcase { --login-edge:0% }
 }
 .studio.is-showcase .studio-body>main { padding:0;overflow-anchor:none }
-@media (pointer:coarse) {
-  .studio.is-showcase .studio-body>main { scroll-snap-type:y proximity }
-}
 .studio.is-showcase .studio-bar {
   padding-inline:var(--entry-padding);min-height:var(--entry-height);
 }
@@ -36,7 +33,7 @@
   --field-accent:#967035;
   position:relative;isolation:isolate;display:grid;place-items:center;
   /* Center the entire group at 40% of the space below the header. */
-  grid-template-rows:1fr 20%;min-height:max(100%,260px);padding-inline:16px;scroll-snap-align:start;
+  grid-template-rows:1fr 20%;min-height:max(100%,260px);padding-inline:16px;
 }
 .argument-field {
   position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;
@@ -103,10 +100,10 @@ html[data-theme="legaltech"] .lt-hero-actions .button.primary {
   background:var(--entry-blue);border-color:var(--entry-blue);box-shadow:0 3px 8px #112f621c;
 }
 html[data-theme="legaltech"] .lt-hero-actions .button.primary:hover { background:#1a4083 }
-html[data-theme="legaltech"] .lt-hero-actions .guest-practice {
+html[data-theme="legaltech"] .lt-hero-actions .entry-register {
   background:var(--surface);border-color:#a4b6d2;color:var(--brand);
 }
-html[data-theme="legaltech"] .lt-hero-actions .guest-practice:hover { border-color:var(--brand);background:#f3f7fe }
+html[data-theme="legaltech"] .lt-hero-actions .entry-register:hover { border-color:var(--brand);background:#f3f7fe }
 html[data-theme="avantgarde"] .lt-hero {
   --field-paper:#fffdf7;
   --field-ink:var(--vision-cobalt);

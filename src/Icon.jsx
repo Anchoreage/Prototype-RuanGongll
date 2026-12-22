@@ -8,6 +8,7 @@ const symbols={
   home:<path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/>,
   todo:<><rect x="4" y="4" width="16" height="18" rx="2"/><path d="M8 2v4m8-4v4m-8 7 3 3 5-6"/></>,
   folder:<path d="M3 20V4h7l2 3h9v13ZM3 10h18"/>,
+  signup:<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2c0-7 14-7 14 0v2M20 6v6m-3-3h6"/></>,
   users:<><circle cx="9" cy="7" r="4"/><path d="M2 21v-2c0-7 14-7 14 0v2ZM16 3c5 0 5 8 0 8m2 4q4 1 4 6"/></>,
   user:<><circle cx="12" cy="7" r="4"/><path d="M4 21v-2c0-7 16-7 16 0v2Z"/></>,
   login:<path d="M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9M3 12h12m-5-5 5 5-5 5"/>,

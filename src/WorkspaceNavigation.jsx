@@ -37,7 +37,7 @@ export function IdentitySwitch({user,identity,onChange}){
   </div>;
 }
 
-export default function Navigation({active,identity,go,onLogin}){
+export default function Navigation({active,identity,go}){
   return <div className="rail-inner">
     <div className="rail-brand"><Icon name="scale" size={36}/><strong>论证研习</strong></div>
     <nav aria-label="主导航">
@@ -49,8 +49,5 @@ export default function Navigation({active,identity,go,onLogin}){
         </button>)}
       </section>)}
     </nav>
-    {identity==='guest' && <button type="button" className="rail-login" title="登录协作工作台" aria-label="登录协作工作台" onClick={onLogin}>
-      <Icon name="user" size={19}/><span>登录协作工作台</span>
-    </button>}
   </div>;
 }

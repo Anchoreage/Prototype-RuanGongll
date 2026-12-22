@@ -1,6 +1,8 @@
-import React,{useRef,useState} from 'react';
+import React,{useCallback,useLayoutEffect,useRef,useState} from 'react';
 import Icon from './Icon';
 import ShowcaseIntro from './ShowcaseIntro';
+import EntryRegistration from './EntryRegistration';
+import useEntryScroll from './useEntryScroll';
 import {useTheme} from './ThemeSwitch';
 import {SLIDE_INTERVAL,useShowcaseSlides} from './useShowcaseSlides';
 import {STAGES} from './caseQueue';
@@ -326,8 +328,10 @@ function Workflow(){
 
 function ShowcaseSummary(){
   return <div className="lt-metrics-card">
-    <span className="lt-kicker">CASE STUDY · 课程样例</span>
-    <h2>余某、徐某劳务合同纠纷</h2>
+    <div className="lt-case-title">
+      <span className="lt-kicker">CASE STUDY · 课程样例</span>
+      <h2>余某、徐某劳务合同纠纷</h2>
+    </div>
     <div className="lt-metrics-row">
       <div>
         <strong>13</strong>
@@ -370,7 +374,8 @@ function ShowcaseDeck({stage,paused}){
     step(move);
   }
   const windows=[<CaseSandbox/>,<PropositionPreview {...{activeTag,setActiveTag,toggleFilter}}/>,<Workflow/>];
-  return <section {...areaProps} className="lt-trial-grid" aria-label="交互体验与流程">
+  return <div {...areaProps} className="lt-demo-area">
+    <ShowcaseSummary/>
     <div className="lt-stage-panel" role="group" aria-roledescription="轮播" aria-label="示例窗口"
       tabIndex={0} ref={stage} onKeyDown={keyDown} data-playing={playback.playing}
       onPointerEnter={()=>setHoverPaused(true)} onPointerLeave={()=>setHoverPaused(false)}>
@@ -401,18 +406,33 @@ function ShowcaseDeck({stage,paused}){
         </div>
       </div>
     </div>
-    <ShowcaseSummary/>
-  </section>;
+  </div>;
 }
 
-export default function LegalTechShowcase({onPractice,onLogin,loginButton,paused,gathering,departing}){
+export default function LegalTechShowcase({registerRequested,onSession,onLogin,loginButton,paused,gathering,departing}){
+  const root=useRef(null);
   const stage=useRef(null);
+  const form=useRef(null);
+  const [busy,setBusy]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const scrollToPage=useEntryScroll(root,paused);
   function explore(){
-    stage.current.focus({preventScroll:true});
-    stage.current.closest('section').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    scrollToPage(1,()=>stage.current?.focus({preventScroll:true}));
   }
-  return <div className="case-ui lt-showcase">
-    <ShowcaseIntro {...{onLogin,onPractice,loginButton,gathering,departing}} onExplore={explore}/>
-    <ShowcaseDeck stage={stage} paused={paused}/>
+  const register=useCallback(()=>{
+    scrollToPage(1,()=>form.current?.elements.namedItem('username').focus({preventScroll:true}),form.current);
+  },[scrollToPage]);
+  // The dialog has released focus and useEntryScroll has reattached.
+  useLayoutEffect(()=>{if(registerRequested)register();},[registerRequested,register]);
+  return <div className="case-ui lt-showcase" ref={root}>
+    <ShowcaseIntro {...{onLogin,loginButton,gathering,departing,busy}} onExplore={explore} onRegister={register}/>
+    <section className="lt-trial-grid" aria-label="交互体验与注册">
+      <ShowcaseDeck stage={stage} paused={paused||editing||busy}/>
+      <div className="lt-registration-panel" onFocus={()=>setEditing(true)} onBlur={e=>{
+        if(!e.currentTarget.contains(e.relatedTarget))setEditing(false);
+      }}>
+        <EntryRegistration formRef={form} {...{onSession,onLogin,busy,setBusy}}/>
+      </div>
+    </section>
   </div>;
 }

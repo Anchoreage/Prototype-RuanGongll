@@ -106,10 +106,10 @@ html[data-theme="legaltech"] .studio-crumb span { color:#53657a }
   html[data-theme="legaltech"] .rail-compact .studio-rail {
     box-shadow:8px 0 24px -14px rgba(15,23,42,.24);
   }
-  html[data-theme="legaltech"] .studio-rail :is(.rail-brand,nav button,.rail-login) {
+  html[data-theme="legaltech"] .studio-rail :is(.rail-brand,nav button) {
     transition:gap 440ms cubic-bezier(.34,1.32,.64,1),padding 440ms cubic-bezier(.34,1.32,.64,1),background-color .16s,color .16s,transform .18s;
   }
-  html[data-theme="legaltech"] .studio-rail :is(section h2,.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
+  html[data-theme="legaltech"] .studio-rail :is(section h2,.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
     filter:blur(0);
     transition:opacity 340ms cubic-bezier(.22,1,.36,1),max-width 420ms cubic-bezier(.34,1.26,.64,1),max-height 360ms cubic-bezier(.22,1,.36,1),padding 360ms cubic-bezier(.22,1,.36,1),transform 420ms cubic-bezier(.34,1.32,.64,1),filter 320ms ease;
   }
@@ -121,7 +121,7 @@ html[data-theme="legaltech"] .studio-crumb span { color:#53657a }
   html[data-theme="legaltech"] .studio:not(.rail-compact) .studio-rail nav section:nth-of-type(2) button:nth-of-type(4) span { transition-delay:195ms }
   html[data-theme="legaltech"] .studio:not(.rail-compact) .studio-rail nav section:nth-of-type(3) button span { transition-delay:160ms }
   html[data-theme="legaltech"] .studio:not(.rail-compact) .studio-rail nav section:nth-of-type(4) button span { transition-delay:210ms }
-  html[data-theme="legaltech"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span,.rail-login span) {
+  html[data-theme="legaltech"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span) {
     transform:translateX(-20px) scale(.92);filter:blur(4px);transition-delay:0ms;
   }
   html[data-theme="legaltech"] .studio-rail nav button svg:first-child {

@@ -110,14 +110,12 @@ html[data-theme="blueprint"] .rail-inner section h2 {
   font-weight:600;
   letter-spacing:.08em;
 }
-html[data-theme="blueprint"] .rail-inner nav button,
-html[data-theme="blueprint"] .rail-inner .rail-login {
+html[data-theme="blueprint"] .rail-inner nav button {
   color:#d7e8ef;
   border:1px solid transparent;
   border-radius:2px;
 }
-html[data-theme="blueprint"] .rail-inner nav button:hover,
-html[data-theme="blueprint"] .rail-inner .rail-login:hover {
+html[data-theme="blueprint"] .rail-inner nav button:hover {
   color:#ffffff;
   background:#123d5c;
   border-color:#28779b;
@@ -299,7 +297,7 @@ html[data-theme="blueprint"] .lt-hero-actions .button.primary {
 html[data-theme="blueprint"] .lt-hero-actions .button.primary:hover {
   background:#087fa5;
 }
-html[data-theme="blueprint"] .lt-hero-actions .guest-practice {
+html[data-theme="blueprint"] .lt-hero-actions .entry-register {
   color:#0b5f89;
   background:#f8fbfd;
   border-color:#75a0b4;
@@ -395,15 +393,6 @@ html[data-theme="blueprint"] .lt-metrics-card {
 html[data-theme="blueprint"] .lt-kicker {
   color:#086b91;
   letter-spacing:.08em;
-}
-html[data-theme="blueprint"] .lt-metrics-row > div {
-  background:#edf4f7;
-  border-color:#abc7d2;
-  border-radius:2px;
-}
-html[data-theme="blueprint"] .lt-metrics-row strong {
-  font-family:var(--mono);
-  font-size:30px;
 }
 html[data-theme="blueprint"] .lt-metrics-row > div:nth-child(1) strong { color:#a7353e }
 html[data-theme="blueprint"] .lt-metrics-row > div:nth-child(2) strong { color:#9a6504 }

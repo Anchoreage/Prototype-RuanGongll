@@ -23,7 +23,6 @@ const research=['个人研究',['cases','folder','我的案件'],['cases/final',
 const resources=['资源',guide];
 const management=['研究管理',['manage','folder','案件管理'],['quality','analysis','一致性分析'],['guides','book','指南管理']];
 export const menu={
-  guest:[['本地沙盒练习',['work','pen','独立练习'],['review','scale','裁定练习'],training[1],guide]],
   student:[common,['学习',['teaching','teach','我的作业'],...training],resources],
   teacher:[['工作空间',common[1]],lessons,resources],
   researcher:[common,research,resources],
@@ -54,7 +53,7 @@ export function titleFor(identity,route){
 // Shared routes follow the active identity. A direct link can select another
 // granted identity. A missing grant must never render the destination component.
 export function resolveSpace(user,route,preferred){
-  if(!user)return {identity:'guest',allowed:true};
+  if(!user)return {identity:null,allowed:false};
   const granted=identitiesFor(user);
   const current=granted.includes(preferred)?preferred:granted[0];
   const education=granted[0];

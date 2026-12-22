@@ -5,7 +5,7 @@ import ArgumentField from './ArgumentField';
 import Icon from './Icon';
 import './showcaseIntro.css';
 
-export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,gathering,departing}){
+export default function ShowcaseIntro({onLogin,onRegister,onExplore,busy,loginButton,gathering,departing}){
   const slot=useRef(null);
   const {theme}=useTheme();
   useDockActions(slot,theme==='legaltech');
@@ -17,10 +17,10 @@ export default function ShowcaseIntro({onLogin,onPractice,onExplore,loginButton,
       <p className="lt-hero-sub"><span>面向裁判文书的命题切割、</span><span>语义标注与双人协作论证图平台</span></p>
       <div className="lt-action-slot" ref={slot}>
         <div className="lt-hero-actions">
-          <button type="button" className="button guest-practice" title="进入免登录独立练习" onClick={onPractice}>
-            <Icon name="user" size={17}/>游客
+          <button type="button" className="button entry-register" onClick={onRegister} disabled={busy}>
+            <Icon name="signup" size={17}/>注册
           </button>
-          <button type="button" className="button primary entry-login" aria-haspopup="dialog" ref={loginButton} onClick={onLogin}>
+          <button type="button" className="button primary entry-login" aria-haspopup="dialog" ref={loginButton} onClick={onLogin} disabled={busy}>
             <Icon name="login" size={17}/>登录
           </button>
         </div>

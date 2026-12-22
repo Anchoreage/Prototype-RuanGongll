@@ -249,10 +249,10 @@ html[data-theme="avantgarde"] .lecture-launch:hover {
   html[data-theme="avantgarde"] .rail-compact .studio-rail::after {
     transform:scaleY(1);
   }
-  html[data-theme="avantgarde"] .studio-rail :is(.rail-brand,nav button,.rail-login) {
+  html[data-theme="avantgarde"] .studio-rail :is(.rail-brand,nav button) {
     transition:gap 320ms cubic-bezier(.16,1,.3,1),padding 320ms cubic-bezier(.16,1,.3,1),background-color 140ms steps(2,end),box-shadow 180ms steps(2,end),transform 160ms var(--ag-ease);
   }
-  html[data-theme="avantgarde"] .studio-rail :is(.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
+  html[data-theme="avantgarde"] .studio-rail :is(.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
     clip-path:inset(0 0 0 0);
     transition:clip-path 300ms cubic-bezier(.16,1,.3,1),max-width 320ms cubic-bezier(.16,1,.3,1),transform 300ms cubic-bezier(.16,1,.3,1),opacity 180ms steps(3,end);
   }
@@ -260,7 +260,7 @@ html[data-theme="avantgarde"] .lecture-launch:hover {
     transform-origin:top left;
     transition:max-height 280ms cubic-bezier(.16,1,.3,1),padding 280ms cubic-bezier(.16,1,.3,1),transform 260ms steps(4,end),opacity 160ms steps(3,end);
   }
-  html[data-theme="avantgarde"] .rail-compact .studio-rail :is(.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
+  html[data-theme="avantgarde"] .rail-compact .studio-rail :is(.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
     clip-path:inset(0 100% 0 0);transform:translateX(-24px);
   }
   html[data-theme="avantgarde"] .rail-compact .studio-rail section h2 {
@@ -420,13 +420,6 @@ html[data-theme="avantgarde"] .lt-chip {
 html[data-theme="avantgarde"] .lt-tri-panel li.active .lt-chip { border-color:#FFFFFF }
 html[data-theme="avantgarde"] .lt-tri-foot { border-top:1px solid var(--ink-industrial);color:#4A4843 }
 
-html[data-theme="avantgarde"] .rail-inner .rail-login {
-  border-radius:0;border:2px solid var(--ink-industrial);
-  background:var(--construct-crimson);color:#FFFFFF;box-shadow:var(--ag-shadow);
-}
-html[data-theme="avantgarde"] .rail-inner .rail-login:hover {
-  background:var(--ink-industrial);color:#FFFFFF;
-}
 html[data-theme="avantgarde"] .lt-bento-card {
   position:relative;background:#FFFFFF;
   border:2px solid var(--ink-industrial);border-radius:0;
@@ -491,13 +484,6 @@ html[data-theme="avantgarde"] .lt-export-row code { color:var(--construct-crimso
 html[data-theme="avantgarde"] .lt-metrics-card {
   border:2px solid var(--ink-industrial);border-radius:0;
   box-shadow:var(--ag-shadow);
-}
-html[data-theme="avantgarde"] .lt-metrics-row > div {
-  border-radius:0;border:2px solid var(--ink-industrial);background:var(--bg-archive-cream);
-  box-shadow:var(--ag-shadow);
-}
-html[data-theme="avantgarde"] .lt-metrics-row strong {
-  font-family:var(--condensed-font);font-size:38px;font-weight:800;
 }
 html[data-theme="avantgarde"] .lt-kicker { color:var(--construct-crimson) }
 html[data-theme="avantgarde"] .lt-caption { font-family:var(--display-font) }

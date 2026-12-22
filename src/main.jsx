@@ -49,7 +49,6 @@ function App(){
   const [collapsed,setCollapsed]=useState(false);
   const [mobile,setMobile]=useState(()=>matchMedia('(max-width:900px)').matches);
   const mainRef=useRef(null);
-  const [role,setRole]=useState('student');
   const [toast,setToast]=useState(null);
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
@@ -59,7 +58,6 @@ function App(){
   const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
   const listRoute=openId ? from||'cases' : page==='lecture'?'overview':route;
   const backToList=()=>from?history.back():go('cases',{replace:true});
-  const local=localPages.includes(page) && (!token || Boolean(user && allowed));
   // The lecture overlays the overview. Keep the caller's place underneath it.
   const scrollPage=page==='overview'?page:route;
   useLayoutEffect(()=>{
@@ -74,7 +72,7 @@ function App(){
     screen.addEventListener('change',resize);
     return ()=>screen.removeEventListener('change',resize);
   },[]);
-  const active=identity==='guest'?page:activePage(route,from);
+  const active=activePage(route,from);
   function notify(msg){
     setToast({message:msg,hash:location.hash});clearTimeout(timer.current);
     timer.current=setTimeout(()=>setToast(null),3800);
@@ -108,7 +106,7 @@ function App(){
     return ()=>{ctrl.abort();window.removeEventListener('focus',refresh);};
   },[token,user?.id,user?.mustChangePassword,identity]);
   function exit(){
-    session('');setUser(null);setRole('student');setDialog(null);setAccountError('');setArrival(null);
+    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);
   }
   async function logout(){
     if(!canLeave(guard))return;
@@ -172,7 +170,8 @@ function App(){
   const arriving=arrival?.route===route && theme==='legaltech';
   const departing=arriving && !arrival.welcome;
   const welcoming=arriving && arrival.welcome;
-  const showRail=local || Boolean(token);
+  const local=Boolean(user && allowed && !departing && localPages.includes(page));
+  const showRail=Boolean(token);
   const entry=!showRail || departing;
   useEffect(()=>{
     if(!arrival)return;
@@ -186,7 +185,7 @@ function App(){
     return ()=>{clearTimeout(id);motion.removeEventListener('change',finish);};
   },[arrival,arriving,departing]);
   const loginButton=useRef(null);
-  const dismissLogin=useCallback(()=>setDialog(null),[]);
+  const dismissLogin=useCallback(register=>setDialog(register?'register':null),[]);
   const loginOpen=departing || (!token && (dialog==='login' || dialog==='closingLogin'));
   const split=entry && theme==='legaltech' && loginOpen;
   const closing=dialog==='closingLogin';
@@ -209,12 +208,11 @@ function App(){
     }
     session(value);
     setDialog(null);
-    // Keep direct links to a case or assignment. Guests entering from practice
-    // go to their overview and can still use Back to return to the practice.
-    if(local || page==='overview')go('overview',{replace:!local,confirmed:true});
+    // Keep deep links until the authenticated identity can resolve them.
+    if(page==='overview')go('overview',{replace:true,confirmed:true});
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
-  const navigation=(!token||user) && <Navigation active={active} go={go} identity={identity} onLogin={openLogin}/>;
+  const navigation=user && <Navigation active={active} go={go} identity={identity}/>;
   const mode=['draft','submitted','manage','progress'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
@@ -246,7 +244,7 @@ function App(){
         {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (entry ? <LegalTechShowcase onPractice={()=>go('work')} onLogin={openLogin}
+        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onSession={loggedIn} onLogin={openLogin}
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
@@ -259,18 +257,15 @@ function App(){
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {local && (page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>
-          {!user && <select aria-label="演示角色" value={role} onChange={e=>{if(canLeave(guard))setRole(e.target.value);}}>
-            <option value="student">学生</option><option value="teacher">教师 / 裁定者</option>
-          </select>}
           {page==='guide' && identity==='lead' && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
         </div>}
         {local && storageError && <p className="error" role="alert">{storageError}</p>}
-        {local && page==='work' && <Workbench actorId={user?.id||'guest'} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
+        {local && page==='work' && <Workbench actorId={user.id} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
           onSubmit={()=>reviewComplete(state)?setDialog('submit'):notify('请完成复核修订中的三项检查。')}
           onRestart={restart} onRecords={records} notify={notify}/>}
-        {local && page==='guide' && <Guide guide={state.guide} visitor={!user} teacher={user?identity==='student':role==='teacher'} notify={notify} onActivate={activateGuide}/>}
-        {local && page==='review' && <Review onSwitchRole={()=>setRole('teacher')} teacher={Boolean(user)||role==='teacher'} guide={state.guide} notify={notify}/>}
-        {local && page==='feedback' && <Feedback onTeaching={user?()=>go('teaching/submitted'):undefined} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
+        {local && page==='guide' && <Guide guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
+        {local && page==='review' && <Review guide={state.guide} notify={notify}/>}
+        {local && page==='feedback' && <Feedback onTeaching={()=>go('teaching/submitted')} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
         </React.Suspense>
         </ErrorBoundary>
       </NavigationGuard></main>

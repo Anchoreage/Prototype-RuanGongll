@@ -104,7 +104,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
  </>;
 }
 
-export default function Review({teacher,guide,notify,onSwitchRole}){
+export default function Review({guide,notify}){
  const allowSwitch=useCanLeave();
  const [index,setIndex]=useState(0);
  const [records,setRecords]=useState(()=>{
@@ -120,26 +120,15 @@ export default function Review({teacher,guide,notify,onSwitchRole}){
   downloadJSON({schemaVersion:2,decisions},'关系裁定结果.json');
  }
  return <>
-  <div className="page-heading"><div><h1>裁定练习</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!teacher||!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
+  <div className="page-heading"><div><h1>裁定练习</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
   <p className="muted">六命题节选 · <span style={{whiteSpace:'nowrap'}}>共 {REVIEW_ITEMS.length} 处待复核关系</span></p>
   <div className="review-layout">
    <aside className="panel review-index"><h2>复核清单</h2>{REVIEW_ITEMS.map((x,n)=>{
     const record=records[x.id];const latest=record?.versions.at(-1);
-    const subtitle=teacher
-      ? (latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定')
-      : (latest?`v${latest.version} 已定稿 · 只读预览`:'只读预览');
+    const subtitle=latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定';
     return <button className={index===n?'active':''} aria-current={index===n?'true':undefined} key={x.id} onClick={()=>{if(index!==n&&allowSwitch())setIndex(n);}}><span>0{n+1}</span><div><strong>{x.title}</strong><small>{subtitle}</small></div>{latest&&<Icon name="check"/>}</button>;
-   })}<p>{teacher?'原始版本与每次定稿均保留。申请修改后创建修订草稿，填写依据再锁定新版本。':'当前为学生只读视角，可自由切换题目对照两份独立版本；切换教师角色后可参与裁定。'}</p></aside>
-   <div>{!teacher?<section className="panel review-preview">
-    <div className="review-preview-bar">
-     <div><h2>体验教师裁定</h2><p>切换演示角色后可选用任一版本，或重标关系并填写理由。练习记录仅保存在本机。</p></div>
-     <button className="button primary" type="button" onClick={onSwitchRole}><Icon name="scale"/>切换为教师 / 裁定者</button>
-    </div>
-    <h3>{item.title}</h3><Premises item={item}/>
-    <div className="review-preview-options">
-     {['A','B'].map(key=><div key={key}><b>版本 {key}</b><code>{item[key.toLowerCase()]}</code></div>)}
-    </div>
-   </section>:<DecisionCase key={item.id} item={item} record={records[item.id]} guide={guide} onSave={save} notify={notify}/>}</div>
+   })}<p>原始版本与每次定稿均保留。申请修改后创建修订草稿，填写依据再锁定新版本。</p></aside>
+   <div><DecisionCase key={item.id} item={item} record={records[item.id]} guide={guide} onSave={save} notify={notify}/></div>
   </div>
  </>;
 }

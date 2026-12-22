@@ -3,7 +3,7 @@ import Icon from './Icon';
 import {readDocumentText} from './caseDocument.js';
 import {DEFAULT_GUIDE,validateGuide,isPropositionLabel,tagDescription} from './data';
 import {downloadJSON} from './downloadJSON.js';
-export default function Guide({guide,teacher,onActivate,notify,visitor}){
+export default function Guide({guide,canImport,onActivate,notify}){
  const [candidate,setCandidate]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[fileName,setFileName]=useState('');const fileRef=useRef(null);
  async function importFile(file){if(!file)return;setError('');setCandidate(null);setFileName(file.name);if(file.size>8*1024*1024){setError('文件超过8 MB，请使用较小文件。');return;}setBusy(true);try{
   const ext=file.name.split('.').at(-1).toLowerCase();let g;
@@ -29,11 +29,11 @@ export default function Guide({guide,teacher,onActivate,notify,visitor}){
    </section>;
  }
  return <>
- <div className="page-heading"><div><h1>标注指南</h1></div>{teacher&&<button className="button" onClick={()=>downloadJSON(DEFAULT_GUIDE,'标注指南模板.json')}><Icon name="download"/>下载 JSON 模板</button>}</div>
- {teacher ? <section className="import-area" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();importFile(e.dataTransfer.files[0]);}}><Icon name="upload" size={32}/><div><h2>{visitor?'从文件导入标注指南':'导入本机练习指南'}</h2><p>JSON / PDF / DOCX / TXT · ≤ 8 MB</p></div><input ref={fileRef} type="file" accept=".json,.pdf,.docx,.txt" hidden onChange={e=>importFile(e.target.files[0])}/><button className="button primary" disabled={busy} onClick={()=>fileRef.current.click()}>{busy?'正在读取…':'选择文件'}</button></section>
-   : <p className="muted" role="note">{visitor?'当前为学生只读视角。切换上方“演示角色”为教师 / 裁定者后，可导入并启用自定义标注指南。':'这里展示本机练习指南。案件与教学作业使用各自锁定的指南版本。'}</p>}
+ <div className="page-heading"><div><h1>标注指南</h1></div>{canImport&&<button className="button" onClick={()=>downloadJSON(DEFAULT_GUIDE,'标注指南模板.json')}><Icon name="download"/>下载 JSON 模板</button>}</div>
+ {canImport ? <section className="import-area" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();importFile(e.dataTransfer.files[0]);}}><Icon name="upload" size={32}/><div><h2>导入本机练习指南</h2><p>JSON / PDF / DOCX / TXT · ≤ 8 MB</p></div><input ref={fileRef} type="file" accept=".json,.pdf,.docx,.txt" hidden onChange={e=>importFile(e.target.files[0])}/><button className="button primary" disabled={busy} onClick={()=>fileRef.current.click()}>{busy?'正在读取…':'选择文件'}</button></section>
+   : <p className="muted" role="note">这里展示本机练习指南。案件与教学作业使用各自锁定的指南版本。</p>}
  {error&&<p className="error" role="alert">{error}</p>}
- {candidate&&<section className="preview-banner"><div><h2>导入预览 · {fileName}</h2><p>{candidate.referenceOnly?'已提取参考正文。下方规则候选来自课程框架，请对照正文核对版本及下方可编辑的定义后启用。':'名称、版本、代码、定义校验通过，请核对内容后启用。'}</p><p>启用将创建新练习并锁定此指南版本。原草稿会保留在“练习记录”中。</p></div><div className="row"><button className="button" onClick={()=>{setCandidate(null);setError('');}}>取消导入</button><button className="button primary" disabled={!teacher} onClick={()=>{if(candidate.version==='待核对'){setError('请根据导入的指南正文填写版本。');return;}const err=validateGuide(candidate);if(err){setError(err);return;}if(onActivate({...candidate,importedAt:new Date().toISOString()})===false)return;setCandidate(null);notify('指南已启用，新的独立练习已创建。');}}>确认规则并新建练习</button></div></section>}
+ {candidate&&<section className="preview-banner"><div><h2>导入预览 · {fileName}</h2><p>{candidate.referenceOnly?'已提取参考正文。下方规则候选来自课程框架，请对照正文核对版本及下方可编辑的定义后启用。':'名称、版本、代码、定义校验通过，请核对内容后启用。'}</p><p>启用将创建新练习并锁定此指南版本。原草稿会保留在“练习记录”中。</p></div><div className="row"><button className="button" onClick={()=>{setCandidate(null);setError('');}}>取消导入</button><button className="button primary" disabled={!canImport} onClick={()=>{if(candidate.version==='待核对'){setError('请根据导入的指南正文填写版本。');return;}const err=validateGuide(candidate);if(err){setError(err);return;}if(onActivate({...candidate,importedAt:new Date().toISOString()})===false)return;setCandidate(null);notify('指南已启用，新的独立练习已创建。');}}>确认规则并新建练习</button></div></section>}
  <div className="guide-heading" onChange={()=>setError('')}><div><h2>{current.name}</h2><p>版本 {current.version} · 来源 {current.sourceName}</p></div>{candidate&&<div className="row"><label>名称<input aria-label="指南名称" value={current.name} onChange={e=>setCandidate({...candidate,name:e.target.value})}/></label><label>版本<input aria-label="指南版本" value={current.version} onChange={e=>setCandidate({...candidate,version:e.target.value})}/></label></div>}</div>
  <p><a href="./guides/法律论证结构标注与图示指南-v1.2.docx" download>下载课程修订版指南原文（DOCX）</a></p>
  <h2 className="section-label">核心命题要素（{coreTags.length} 类）</h2>

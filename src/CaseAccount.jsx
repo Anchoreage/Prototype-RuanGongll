@@ -25,7 +25,7 @@ function LoginLines({ceiling=false}){
 }
 
 export function LoginDialog({onSession,onClose,teaching=false,split,closing,departing,trigger,onClosing}) {
-  const [signup,setSignup] = useState(false);
+  const registering=useRef(false);
   const [status,setStatus] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -39,7 +39,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   useLayoutEffect(()=>{username.current.focus({preventScroll:true});},[]);
   useLayoutEffect(()=>{
     if(!split || !trigger.current || matchMedia('(prefers-reduced-motion: reduce)').matches){
-      if(closing)onClose();
+      if(closing)onClose(registering.current);
       return;
     }
     // Keep the fields stationary and clip the bars to the moving panel.
@@ -60,14 +60,13 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     });
     const animation=morph(fill,button);
     const reveal=morph(pane.current,crop);
-    if(closing)animation.onfinish=onClose;
+    if(closing)animation.onfinish=()=>onClose(registering.current);
     return ()=>{animation.cancel();reveal.cancel();};
   },[split,closing,trigger,onClose]);
   useEffect(() => {
     const ctrl = new AbortController();
     caseRequest('/status',null,'GET',undefined,ctrl.signal).then(value => {
       setStatus(value);
-      if (!value.initialized) setSignup(true);
     }).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
     return () => {
       ctrl.abort();
@@ -87,12 +86,11 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     const pass=String(credentials.password||'');
     if(!name){setError('请输入用户名。');username.current?.focus();return;}
     if(!pass){setError('请输入密码。');return;}
-    if(signup && pass.length<8){setError('密码至少需要 8 个字符。');return;}
     const ctrl=new AbortController();
     authRequest.current=ctrl;
     setBusy(true); setError('');
     try {
-      const result = await caseRequest(signup?'/register':'/login',null,'POST',credentials,ctrl.signal);
+      const result = await caseRequest('/login',null,'POST',credentials,ctrl.signal);
       if(!ctrl.signal.aborted)onSession(result);
     } catch (e) {
       if(ctrl.signal.aborted)return;
@@ -100,18 +98,18 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       setError(e.message);
     } finally {setBusy(false);}
   }
-  const title=signup?'注册案件账号':teaching?'登录教学任务':'登录案件工作台';
+  const title=teaching?'登录教学任务':'登录案件工作台';
   function dismiss(){
     if(closing || departing)return;
     authRequest.current?.abort();
-    if(!split){onClose();return;}
+    if(!split){onClose(registering.current);return;}
     // Esc may interrupt the opening transition. Collapse from the visible shape.
     for(const el of [surface.current,pane.current]){
       for(const animation of el.getAnimations())animation.commitStyles();
     }
     onClosing();
   }
-  const demo=!signup && status?.demo;
+  const demo=status?.demo;
   return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} title={title} showHeading={!split} tools={<ThemeToggle/>}
     onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
@@ -120,25 +118,24 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       <section className="case-auth" aria-busy={busy}>
         {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
         {split && <div className="login-heading">
-          <h2>{signup?'创建账号':teaching?'登录教学任务':'欢迎回来'}</h2>
+          <h2>{teaching?'登录教学任务':'欢迎回来'}</h2>
           {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
             <Icon name="projector" size={16}/>登录演示账号
           </button>}
         </div>}
-        {status?.initialized===false && <p>首次注册的账号可以管理身份，并可为自己开通研究负责人权限。</p>}
+        {status?.initialized===false && <p>还没有账号，请先注册。</p>}
         <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
           <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
-          {signup && <label>显示名称<input name="displayName" aria-label="显示名称" maxLength={100} placeholder="选填，用于界面展示" autoComplete="name" /></label>}
           <div className="login-password">
-            <label>密码<input ref={password} type={split && reveal?'text':'password'} name="password" aria-label="密码" minLength={signup?8:undefined} maxLength={256} placeholder={signup?'至少 8 个字符':'请输入密码'} autoComplete={signup?'new-password':'current-password'} required /></label>
+            <label>密码<input ref={password} type={split && reveal?'text':'password'} name="password" aria-label="密码" maxLength={256} placeholder="请输入密码" autoComplete="current-password" required /></label>
             {split && <button className="password-eye" type="button" aria-label={reveal?'隐藏密码':'显示密码'} onClick={()=>setReveal(!reveal)}>
               <Icon name={reveal?'eyeOff':'eye'} size={19}/>
             </button>}
           </div>
           {error && <p className="case-error" role="alert">{error}</p>}
           <div className="case-actions">
-            <button ref={submitButton} className="button primary" disabled={busy}>{signup?'注册并登录':'登录'}</button>
-            <button className="button" type="button" disabled={busy} onClick={()=>{setSignup(!signup);setReveal(false);setError('');}}>{signup?'使用已有账号':'注册新账号'}</button>
+            <button ref={submitButton} className="button primary" disabled={busy}>登录</button>
+            <button className="button" type="button" disabled={busy} onClick={()=>{registering.current=true;dismiss();}}>注册新账号</button>
             {split && <button type="button" className="button" onClick={dismiss}>退出登录</button>}
           </div>
         </form>
@@ -152,7 +149,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   </Dialog>;
 }
 
-function AccountPasswordField({label,name,autoComplete,placeholder}){
+export function AccountPasswordField({label,name,autoComplete,placeholder}){
   const [show,setShow]=useState(false);
   return <div className="account-password">
     <label>{label}

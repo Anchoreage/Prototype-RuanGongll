@@ -5,6 +5,13 @@ import {activePage,identitiesFor,menu,resolveSpace,titleFor} from '../src/identi
 const normal={id:'u'},teacher={...normal,isTeacher:true},lead={...normal,canCreate:true};
 const demo={...teacher,...lead,isAdmin:true,demo:true};
 
+test('未登录的访问者没有工作空间身份，不能用旧链接进入本机练习',()=>{
+  assert.deepEqual(identitiesFor(null),[]);
+  for(const page of ['work','feedback','guide','review']){
+    assert.deepEqual(resolveSpace(null,page,'student'),{identity:null,allowed:false});
+  }
+});
+
 test('身份相互独立，负责人合并个人研究，演示账号可单独展示两种研究视图',()=>{
   assert.deepEqual(identitiesFor(normal),['student','researcher']);
   assert.deepEqual(identitiesFor(teacher),['teacher','researcher']);

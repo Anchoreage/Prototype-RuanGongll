@@ -85,13 +85,6 @@ html,body { height:100%;overflow:hidden;overscroll-behavior:none }
 .rail-inner nav button { width:100%;white-space:nowrap;padding:10px 10px 10px 11px;gap:10px;font-size:14px;border-radius:7px;overflow:hidden }
 .rail-inner nav button svg { width:19px;height:19px;flex:none }
 .rail-inner nav button[aria-current] { color:var(--green);font-weight:600;background:var(--green-soft) }
-.rail-inner .rail-login {
-  margin-top:auto;margin-bottom:14px;width:100%;white-space:nowrap;overflow:hidden;
-  padding:10px 10px 10px 11px;gap:10px;font-size:14px;font-weight:600;
-  color:var(--brand);background:var(--green-soft);border-radius:7px;
-}
-.rail-inner .rail-login svg { width:19px;height:19px;flex:none }
-.rail-inner .rail-login:hover { background:var(--brand);color:var(--on-accent) }
 .studio-person span { white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:10em }
 .studio-body { flex:1;min-width:0;height:100%;display:flex;flex-direction:column;overflow:hidden }
 .studio-bar { flex:none;background:white;display:flex;align-items:center;border-bottom:1px solid var(--border);min-height:54px;font-size:14px;gap:16px;padding:0 18px }
@@ -119,18 +112,18 @@ html[data-theme=classic] .overview-numbers button:is(:hover,:focus-visible)>span
 .navigation-sheet::backdrop,.dialog::backdrop { background:var(--backdrop) }
 body:has(dialog:modal) { overflow:hidden }
 @media (min-width:901px) {
-  .studio-rail :is(.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
+  .studio-rail :is(.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
     display:inline-block;max-width:110px;overflow:hidden;white-space:nowrap;
   }
   .studio.rail-compact .studio-rail { width:72px }
   .rail-compact .studio-rail section h2 {
     opacity:0;max-height:0;padding-block:0;margin:0;pointer-events:none;
   }
-  .rail-compact .studio-rail :is(.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
+  .rail-compact .studio-rail :is(.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
     opacity:0;max-width:0;margin:0;pointer-events:none;
   }
-  .rail-compact .studio-rail :is(.rail-brand,nav button,.rail-login) { gap:0 }
-  .rail-compact .studio-rail :is(nav button,.rail-login) { padding-inline:11px }
+  .rail-compact .studio-rail :is(.rail-brand,nav button) { gap:0 }
+  .rail-compact .studio-rail nav button { padding-inline:11px }
   .rail-compact .studio-rail .rail-brand { padding-inline:10px }
 }
 @media (min-width:901px) and (prefers-reduced-motion:no-preference) {
@@ -141,13 +134,13 @@ body:has(dialog:modal) { overflow:hidden }
   html[data-theme="classic"] .rail-compact .studio-rail {
     background:#f9fbfa;box-shadow:inset -3px 0 0 var(--green-soft),6px 0 18px -14px rgb(36 84 71 / .28);
   }
-  html[data-theme="classic"] .studio-rail :is(section h2,.rail-brand strong,nav button span,.rail-login span,nav button svg:not(:first-child)) {
+  html[data-theme="classic"] .studio-rail :is(section h2,.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
     transition:opacity 360ms ease,max-width 440ms cubic-bezier(.22,.68,.18,1),max-height 400ms cubic-bezier(.22,.68,.18,1),padding 400ms ease,transform 440ms cubic-bezier(.22,.68,.18,1);
   }
-  html[data-theme="classic"] .studio-rail :is(.rail-brand,nav button,.rail-login) {
+  html[data-theme="classic"] .studio-rail :is(.rail-brand,nav button) {
     transition:gap 440ms cubic-bezier(.22,.68,.18,1),padding 440ms cubic-bezier(.22,.68,.18,1),background-color 220ms ease,color 220ms ease;
   }
-  html[data-theme="classic"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span,.rail-login span) {
+  html[data-theme="classic"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span) {
     transform:translateX(-16px);
   }
   html[data-theme="classic"] .studio-rail .rail-brand svg {

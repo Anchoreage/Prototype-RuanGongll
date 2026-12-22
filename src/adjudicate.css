@@ -165,19 +165,12 @@
 .rv-return .rv-note { max-width:44em; }
 .rv-footer .case-actions .button { min-height:36px; padding:7px 12px; }
 .rv-panel .rv-footer { padding-inline:2px; }
-.rv-review code,.review-layout code,.review-preview code { font-family:var(--ui-font); font-variant-numeric:tabular-nums; }
+.rv-review code,.review-layout code { font-family:var(--ui-font); font-variant-numeric:tabular-nums; }
 
-/* Practice uses a read-only example before the teacher role is selected. */
-.review-preview { margin-top:20px; padding:clamp(16px,2vw,28px); line-height:1.75; }
-.review-layout .review-preview { margin-top:0; }
-.review-preview-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--border); }
-.review-preview-bar p { color:var(--muted); }
-.review-preview-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:14px; margin-top:14px; }
-.review-preview-options>div { display:grid; gap:6px; padding:14px; background:var(--subtle); border-left:3px solid var(--accent); }
 .review-layout .review-index button { border-radius:min(4px,var(--radius)); }
 .review-layout .review-index button:not(.active):hover { background:var(--subtle); }
 .review-layout .review-index button.active,.review-layout .compare-version.chosen { background:var(--green-soft); border-color:var(--accent); }
-.review-layout .review-index button>span,.review-layout .compare-version code,.review-preview code { color:var(--accent); }
+.review-layout .review-index button>span,.review-layout .compare-version code { color:var(--accent); }
 .review-layout .review-index p,.review-layout .decision-panel details,.review-layout .compare-version :is(p,.row>span) { font-size:13px; color:var(--muted); }
 .review-layout .review-index p { border-color:var(--border); }
 .review-layout .review-source p,.review-layout .decision-panel textarea { font:14px/1.8 var(--ui-font); }
@@ -214,7 +207,7 @@ html[data-theme="avantgarde"] .review-index button.active {
   box-shadow:inset 5px 0 var(--construct-crimson);
 }
 html[data-theme="avantgarde"] .review-index button.active :is(small,span) { color:var(--ink); }
-html[data-theme="avantgarde"] :is(.rv-side,.rv-version,.rv-return,.rv-table,.review-preview-options>div) {
+html[data-theme="avantgarde"] :is(.rv-side,.rv-version,.rv-return,.rv-table) {
   border:2px solid var(--border);
   border-radius:0;
 }
