@@ -28,6 +28,8 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
   const {full,button}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false),[snap,setSnap]=useState(true);
   const {nodes,byId,op,tool,readOnly,reset,cancel,pick}=draft;
+  const [intent,setIntent]=useState(null);
+  const choice=op.step==='choose' && intent?.op===op?draft.choices.find(item=>item.code===intent.code):null;
   const [search,setSearch]=useState(null),[branch,setBranch]=useState(null);
   const isolated=branch && branch===op.id && op.step==='view'?branch:null;
   if(branch && !isolated)setBranch(null);
@@ -132,7 +134,8 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
         <Tool icon="help" label="图上操作说明" aria-expanded={help} onClick={()=>setHelp(!help)}/>
         </>}
       </div>
-      {!readOnly && <RelationControls draft={draft} traceControl={
+      {!readOnly && <RelationControls draft={draft} preview={choice}
+        onPreview={code=>setIntent(code?{op,code}:null)} traceControl={
         <Tool icon="fit" label={isolated?'退出聚焦':'只看这条推理'} aria-pressed={!!isolated}
           onClick={()=>setBranch(isolated?null:op.id)}>{isolated?'退出':'聚焦'}</Tool>}>
         {moving?<span>拖动或按方向键移动节点</span>:<>
@@ -144,7 +147,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
       {help && <GraphHelp readOnly={readOnly} moving={moving} onClose={closeHelp}/>}
       {nodes.length ? <GraphCanvas ref={canvas} key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide} visible={!preview}
         selected={selected} editingId={op.id} focusId={focusId} moving={moving} snap={snap} disabled={readOnly}
-        draft={draft} matches={matches} isolated={isolated} onPick={pick} onConnect={draft.connect}/> : <p className="ge-empty">先给原文片段标注命题标签，即可在图中建立关系。</p>}
+        draft={draft} choice={choice} matches={matches} isolated={isolated} onPick={pick} onConnect={draft.connect}/> : <p className="ge-empty">先给原文片段标注命题标签，即可在图中建立关系。</p>}
     </div>
     {preview && <GuidePreview props={props} rels={rels} guide={guide}/>}
   </section>;

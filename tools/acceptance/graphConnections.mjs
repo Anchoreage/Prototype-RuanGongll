@@ -52,10 +52,29 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await capture('choices');
   assert.equal(await node('r3').count(),0);
   assert.deepEqual(await canvas.boundingBox(),top);
+  await button(editor,'J 组合').hover();
+  assert.equal(await editor.locator('.graph-editor-drag').getAttribute('marker-end'),null);
   await click('J 组合');
   await linkNodes(p,'r3','p5');
   const key=await node('r3').getAttribute('data-node-id');
   await click('选择图中关系修改');
+  await node('r1').click();
+  async function dragTarget(to){
+    const handle=await editor.locator('[data-handle="target"]').boundingBox();
+    const target=to?await node(to).boundingBox():await canvas.boundingBox();
+    await p.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+    await p.mouse.down();
+    await p.mouse.move(target.x+(to?target.width/2:14),target.y+(to?target.height/2:15),{steps:12});
+    await p.mouse.up();
+  }
+  await dragTarget(null);
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
+  const stable=await node('r1').getAttribute('data-node-id');
+  await dragTarget('p3');
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p3)');
+  assert.equal(await node('r1').getAttribute('data-node-id'),stable);
+  await node('r1').click();
+  await dragTarget('p2');
   await node('r3').click();
   await click('放大');
   await click('只看这条推理');

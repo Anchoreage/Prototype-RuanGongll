@@ -8,25 +8,27 @@ function Impact({changes,name}){
   </span>);
 }
 
-function TypeOptions({draft}){
+function TypeOptions({draft,onPreview}){
   const [reason,setReason]=useState('');
   const legal=draft.choices.some(item=>!item.reason);
   return <>
     {draft.choices.map(item=><Tool key={item.code} className="ge-button relation-type" data-relation-type={item.code}
       aria-disabled={!!item.reason} title={item.reason||item.description}
       aria-description={item.reason||item.description}
-      onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setReason(item.reason);}}
-      onBlur={()=>setReason('')} onClick={()=>item.reason?setReason(item.reason):draft.choose(item)}>
+      onPointerEnter={()=>onPreview?.(item.code)} onPointerLeave={()=>onPreview?.(null)}
+      onFocus={e=>{if(e.currentTarget.matches(':focus-visible')){setReason(item.reason);onPreview?.(item.code);}}}
+      onBlur={()=>{setReason('');onPreview?.(null);}} onClick={()=>item.reason?setReason(item.reason):draft.choose(item)}>
       <b>{item.code}</b> {item.name}
     </Tool>)}
     {(reason || !legal) && <span className="graph-editor-error" role="alert">{reason||'这两个端点没有可用关系，请更换终点。'}</span>}
   </>;
 }
 
-export function RelationControls({draft,children,traceControl}){
+export function RelationControls({draft,children,traceControl,preview,onPreview}){
   const {op,current,isGroup,choices,membership,name,move,cancel,save,remove,pick,error}=draft;
   const {step,id,part,from,to,members,plan}=op;
   const controls=useRef(null);
+  const pair=preview?.endpointsShown || [from,to];
   useLayoutEffect(()=>{
     const el=controls.current;
     if(!el.clientWidth)return;
@@ -36,12 +38,13 @@ export function RelationControls({draft,children,traceControl}){
       el.querySelector('[data-relation-type][aria-disabled=false]')?.focus({preventScroll:true});
     }
   },[step]);
-  return <div className="ge-selection" ref={controls} data-step={step} role="group" aria-label="当前关系操作">
+  return <div className="ge-selection" ref={controls} data-step={step} role="group" aria-label="当前关系操作"
+    onKeyDown={e=>{if(e.key==='Escape' && !e.nativeEvent.isComposing){e.preventDefault();cancel();}}}>
     {step==='idle' && children}
     {step==='target' && <strong>{name(from)} → …</strong>}
-    {step==='choose' && <strong>{name(from)} → {name(to)}</strong>}
+    {step==='choose' && <strong>{pair.map(name).join(preview?.group?' + ':' → ')}</strong>}
     {current && <strong>{name(id)} · {current.type}</strong>}
-    {(step==='choose'||step==='type') && !!choices.length && <TypeOptions key={from+':'+to} draft={draft}/>}
+    {(step==='choose'||step==='type') && !!choices.length && <TypeOptions key={from+':'+to} draft={draft} onPreview={onPreview}/>}
     {step==='direction' && current.sources.map((key,i)=><Tool key={key}
       onClick={()=>save({id,type:op.type,sources:[key],target:current.sources[1-i]})}>
       {name(key)} → {name(current.sources[1-i])}
