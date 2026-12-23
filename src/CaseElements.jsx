@@ -1,9 +1,9 @@
 import {reviewSessionKey} from './reviewFocus';
-import {EditHistory,useEditHistory} from './EditHistory';
+import {useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
 import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
-import {HeaderActions,useCaseChanges} from './CaseControls';
+import {DraftActions,useCaseChanges} from './CaseControls';
 import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
@@ -89,11 +89,8 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
     <CorrectionFeedback item={item} version={version} kind="elements" userId={user.id} reason={previous?.feedback} onLocate={setFocusRequest}/>
     <VersionEditor item={item} focusRequest={focusRequest} version={version} setVersion={setVersion} elementsOnly busy={busy}/>
     {error && <p className="case-error" role="alert">{error}</p>}
-    <HeaderActions>
-      <EditHistory history={history}/>
-      <button className="button" disabled={busy} onClick={()=>save(false)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存要素草稿</button>
-      <button className="button primary" disabled={busy} onClick={()=>save(true)}>提交要素标注</button>
-    </HeaderActions>
+    <DraftActions history={history} busy={busy} saveLabel="保存要素草稿" submitLabel="提交要素标注"
+      save={()=>save(false)} submit={()=>save(true)}/>
   </section>;
 }
 

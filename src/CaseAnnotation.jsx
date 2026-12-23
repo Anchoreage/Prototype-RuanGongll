@@ -1,10 +1,10 @@
 import {reviewSessionKey} from './reviewFocus';
-import {EditHistory,useEditHistory} from './EditHistory';
+import {useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useState} from 'react';
 import {validateRelations} from './data';
 import {versionFromSpans,VersionEditor,VersionView,Figures} from './VersionEditor';
-import {HeaderActions,useCaseChanges} from './CaseControls';
+import {DraftActions,useCaseChanges} from './CaseControls';
 import {CorrectionFeedback} from './CorrectionFeedback';
 import Adjudicate from './Adjudicate';
 export {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
@@ -34,7 +34,8 @@ function Annotation({item,user,act,busy,draftRef}) {
     {!item.elementDecision && <p className="case-hint">旧版案件可同时编辑标签和关系。</p>}
     <VersionEditor ref={editor} item={item} focusRequest={focusRequest} actorId={user.id} version={version} setVersion={setVersion} busy={busy} labelsLocked={!!item.elementDecision}/>
     {error && <p role="alert" className="case-error">{error}</p>}
-    <HeaderActions><EditHistory history={history}/><button className="button" disabled={busy} onClick={()=>submit(false)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存标注草稿</button><button className="button primary" disabled={busy} onClick={()=>submit(true)}>提交独立标注</button></HeaderActions>
+    <DraftActions history={history} busy={busy} saveLabel="保存标注草稿" submitLabel="提交独立标注"
+      save={()=>submit(false)} submit={()=>submit(true)}/>
   </section>;
 }
 

@@ -835,7 +835,9 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       await index.waitFor({state:'detached'});
     }
     await checkWidth(p,name+'手机标注');
-    assert.ok(await button(p,'下一条').evaluate(el=>el.innerText.includes('下一条')),name+' 手机保留下一条文字');
+    await button(p,'更多').click();
+    assert.ok(await button(p,'下一条').evaluate(el=>el.innerText.includes('下一条')),name+' 手机菜单保留下一条文字');
+    await p.keyboard.press('Escape');
     assert.ok(await p.locator('.workflow-steps li[aria-current]').evaluate(el=>
       parseFloat(getComputedStyle(el,'::after').width)>=12),name+' 当前阶段后应有可见连线');
     assert.ok(await p.locator('.version-summary summary').evaluate(el=>

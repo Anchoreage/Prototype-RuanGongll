@@ -1,7 +1,7 @@
 import {EditHistory,useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useRef, useState} from 'react';
-import {HeaderActions,useCaseChanges} from './CaseControls';
+import {DraftActions,useCaseChanges} from './CaseControls';
 import {authorName} from './CaseTeam';
 import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
@@ -192,10 +192,10 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
     {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
     : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps}/>
-      <HeaderActions><EditHistory history={history}/><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
-      <button disabled={busy||!spans.length} className="button primary" onClick={()=>{
+      <DraftActions history={history} busy={busy} saveLabel="保存切割草稿" submitLabel="提交独立切割"
+      save={save} canSubmit={!!spans.length} submit={()=>{
         if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true},history);
-      }}>提交独立切割</button></HeaderActions></>}
+      }}/></>}
   </section>;
   if (!isReviewer) return <section className="panel case-box"><h2>{item.stage==='cut'?'等待标注员提交切割':'等待边界裁定'}</h2>
     <p>全部标注员提交切割后，裁定者才能统一边界。请刷新案件查看进展。</p></section>;

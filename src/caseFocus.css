@@ -19,11 +19,16 @@
 .case-focus-bar .focus-info { color:var(--muted) }
 .focus-commands { display:contents }
 .focus-commands .case-actions { flex:none;flex-wrap:nowrap }
-.case-focus-bar .focus-controls { margin-left:auto }
+.case-focus .case-editor-field[hidden] { display:none }
+.focus-navigation { margin-left:auto;position:relative }
+.case-focus-bar .focus-more,.focus-controls button:first-child span,.draft-short { display:none }
+.focus-state { flex:none;width:4.8em;display:flex;justify-content:center }
 .case-focus-bar .focus-info { gap:3px }
 .case-focus-bar .focus-actions .button { padding-inline:12px }
 .focus-controls .plain-action { color:var(--muted) }
 .focus-actions:empty { display:none }
+/* Themed hover lifts must not move a save target as it is re-enabled. */
+.case-focus-bar .focus-actions button { transform:none !important }
 .save-state { color:var(--success);display:flex;align-items:center;gap:4px }
 .save-state.dirty { color:var(--amber) }
 .case-information h2 { overflow-wrap:anywhere }
@@ -31,6 +36,7 @@
 .case-ui .draft-conflict { scroll-margin-block-start:110px;overflow-wrap:anywhere }
 .case-ui .case-version { padding-block:10px 16px;scroll-padding-block:10px;scroll-snap-type:y proximity }
 .case-ui .case-version li { scroll-snap-align:start }
+.case-ui .draft-conflict .case-version { scroll-snap-type:none }
 .workflow-steps {
   margin:0;padding:9px clamp(10px,3.5vw,60px);display:flex;align-items:center;
   list-style:none;overflow:auto;white-space:nowrap;background:var(--surface);
@@ -143,8 +149,8 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
 }
 @media (max-width:875px) {
   .case-focus .case-focus-bar {
-    position:static;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;
-    grid-template-areas:'back title info' 'commands commands commands';gap:4px 6px;padding:5px 10px 8px;
+    position:static;display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;align-items:center;
+    grid-template-areas:'back title state info' 'commands commands commands commands';gap:4px 6px;padding:5px 10px 8px;
   }
   .case-focus-bar>.plain-action:first-child { grid-area:back;justify-self:start }
   .case-focus-bar>.plain-action:first-child span { display:none }
@@ -155,13 +161,22 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
   }
   .case-focus-bar .focus-info { grid-area:info;justify-self:end }
   .focus-commands { grid-area:commands;display:flex;align-items:center;gap:8px }
-  .case-focus-bar .focus-controls { margin:0;gap:4px }
-  .case-focus-bar .focus-controls .plain-action { min-width:32px;justify-content:center }
-  .focus-controls .focus-next { color:var(--green);font-weight:600 }
-  .case-focus-bar .save-state { font-size:12px;color:var(--muted) }
-  .case-focus-bar .save-state.dirty { color:var(--amber) }
-  .case-focus-bar .focus-actions { margin-left:auto;gap:9px }
-  .case-focus .focus-actions .button { font-size:13px;min-height:34px;padding:6px 9px }
+  .focus-navigation { margin:0 }
+  .focus-state { grid-area:state;width:56px;font-size:12px }
+  .case-focus-bar .focus-more { display:flex;min-width:48px;min-height:44px;justify-content:center }
+  .case-focus-bar .focus-more[aria-expanded=false]+.focus-controls { display:none }
+  .case-focus-bar .focus-controls {
+    position:absolute;top:100%;left:0;z-index:2;display:grid;padding:4px;gap:0;
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:0 6px 22px #172a4426;
+  }
+  .case-focus-bar .focus-controls .plain-action { min-height:44px;min-width:138px;gap:10px;padding-inline:12px }
+  .focus-controls button:first-child span { display:inline }
+  .focus-controls .focus-next svg { order:-1 }
+  html[data-theme=blueprint] .case-focus-bar .focus-controls { background:#0b2a45 }
+  .case-focus-bar .focus-actions { margin-left:auto;gap:7px }
+  .case-focus-bar .practice-history .icon-button { width:44px;height:44px }
+  .case-focus .focus-actions .button { font-size:13px;min-height:44px;padding:6px 8px }
   .case-focus .workflow-steps { display:flex;gap:0;overflow:visible;padding:6px 12px }
   .case-focus .workflow-steps li { font-size:12px;flex-direction:row;gap:0 }
   .case-focus .workflow-steps li:not([aria-current]) span { display:none }
@@ -176,22 +191,17 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
   .version-summary details { order:1 }
   .version-summary details:not([open]) summary span { display:none }
 }
-@media (max-width:410px) {
-  .case-focus-bar .save-state svg,.focus-controls .focus-next svg { display:none }
-  .focus-commands { gap:6px }
-  .case-focus-bar .save-state { border-left:1px solid var(--border);padding-left:6px }
-}
-@media (max-width:375px) {
-  .focus-commands { gap:3px }
-  .case-focus-bar .focus-controls { gap:2px }
-  .case-focus-bar .focus-controls .plain-action { padding-inline:1px;min-width:28px }
+@media (max-width:395px) {
+  .focus-commands { gap:4px }
   .case-focus-bar h1 { font-size:13px;padding-inline:4px }
-  .case-focus .focus-actions .button { padding:6px 4px;font-size:12px }
   .case-focus .case-focus-bar { column-gap:4px;padding-inline:6px 10px }
+  .case-focus-bar .focus-actions { gap:5px }
+  .case-focus .focus-actions .button { min-width:clamp(62px,21vw,86px);padding:6px }
+  .case-focus .focus-actions .button span:first-child { display:none }
+  .case-focus .focus-actions .draft-short { display:inline }
 }
 @media (max-width:345px) {
   .case-focus-bar .focus-info svg { display:none }
-  .case-focus-bar .save-state { padding-left:4px }
 }
 .version-summary details { max-width:100% }
 .version-summary details[open] { flex-basis:100%;order:2 }

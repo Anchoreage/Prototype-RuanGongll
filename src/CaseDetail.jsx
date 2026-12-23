@@ -87,6 +87,33 @@ function serverDraft(item,stage,userId) {
   return item.final||item.annotationHistory?.at(-1);
 }
 
+function CaseNavigation({busy,onRefresh,onNext}) {
+  const [open,setOpen]=useState(false);
+  const root=useRef(null),toggle=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    const outside=e=>{if(!root.current?.contains(e.target))setOpen(false);};
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[open]);
+  function close(){
+    setOpen(false);
+    if(open)toggle.current?.focus();
+  }
+  return <div className="focus-navigation" ref={root}
+    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}
+    onKeyDown={e=>{if(open && e.key==='Escape'){e.stopPropagation();close();}}}>
+    <button className="plain-action focus-more" ref={toggle} aria-expanded={open} aria-controls="case-navigation"
+      onClick={()=>setOpen(!open)}>更多<Icon name="chevron" size={14}/></button>
+    <div className="case-actions focus-controls" id="case-navigation">
+      <button className="plain-action" title="刷新案件" aria-label="刷新案件" disabled={busy}
+        onClick={()=>{close();onRefresh();}}><Icon name="refresh"/><span>刷新案件</span></button>
+      <button className="plain-action focus-next" aria-label="下一条" title={onNext?'下一条':'暂无待办案件'} disabled={!onNext||busy}
+        onClick={()=>{close();onNext();}}><span>下一条</span><Icon name="arrow" size={16}/></button>
+    </div>
+  </div>;
+}
+
 export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired}) {
   const {theme}=useTheme();
   const [item,setItem]=useState(null);
@@ -214,26 +241,25 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
       if(next.supersededBy){setEditing(false);setMemberDirty(false);}
       setItem(next);
     }}/>;
+  const writing=item && draftStages.includes(item.stage) && item.annotatorIds.includes(user.id) && !saved?.submitted;
   return <div className="case-detail case-focus">
     <header className="case-focus-bar">
       <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={onBack}><Icon name="back"/><span>返回</span></button>
       {item && <>
         <h1 title={item.title}>{item.title}</h1>
         <strong>{purposeNames[item.purpose]} · {STAGES[item.stage]}</strong>
+        <div className="focus-state" role="status">
+          {conflict ? <span className="save-state dirty">版本冲突</span> : dirty ? <span className="save-state dirty">未保存</span>
+            : saved && !saved.submitted ? <span className="save-state"><Icon name="check" size={15}/>已保存</span> : null}
+        </div>
         <button className="plain-action focus-info" aria-label="案件信息" aria-expanded={info} title="指南、参与人及历次审查记录"
           onClick={()=>setInfo(!info)}>{!item.supersededBy && !item.reviewerIds.length && item.creatorId===user.id && user.canCreate?'补派裁定者':'案件信息'}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
-      </>}
-      <div className="focus-commands">
-        <div className="case-actions focus-controls">
-          <button className="plain-action" title="刷新案件" aria-label="刷新案件" disabled={busy||!!conflict} onClick={()=>run(()=>refresh())}><Icon name="refresh"/></button>
-          <button className="plain-action focus-next" aria-label="下一条" title={onNext?'下一条':'暂无待办案件'} disabled={!onNext||busy||!!conflict} onClick={()=>{if(allowBack())run(onNext);}}><span>下一条</span><Icon name="arrow" size={16}/></button>
-        </div>
-        {item && <>
-          {conflict ? <span className="save-state dirty">版本冲突</span> : dirty ? <span className="save-state dirty">未保存</span>
-            : saved && !saved.submitted ? <span className="save-state"><Icon name="check"/>已保存</span> : null}
+        <div className="focus-commands">
+          <CaseNavigation busy={busy||!!conflict} onRefresh={()=>run(()=>refresh())}
+            onNext={onNext && (()=>{if(allowBack())run(onNext);})}/>
           <div className="case-actions focus-actions" ref={setTarget}/>
-        </>}
-      </div>
+        </div>
+      </>}
     </header>
     {item && <ol className="workflow-steps" aria-label="案件阶段">{casePhases.map(({title},i)=>
       <li key={title} className={i<progress.index?'complete':''} aria-current={i===progress.index?'step':undefined}>
@@ -243,10 +269,8 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
       </li>)}</ol>}
     {item && theme==='classic' && <ClassicDossier item={item} user={user} sources={readingSources}/>}
     {error && <p className="case-error" role="alert">{error}</p>}
-    {message && <p className="case-success" role="status">{message}</p>}
+    {message && <p className={message.endsWith('草稿已保存。')?'case-sr':'case-success'} role="status">{message}</p>}
     {item ? <>
-      {conflict && <DraftConflict guide={item.guide} title={item.title} text={item.text} local={conflict.local} remote={conflict.remote}
-        onReload={conflict.latest?loadServerVersion:null}/>}
       {(info||memberDirty) && <section className="panel case-box case-information" hidden={!info}>
         <div className="case-bar"><h2>{item.title}</h2><button className="plain-action" onClick={()=>setInfo(false)}>收起信息<Icon name="close"/></button></div>
         <p>{item.type} · {role} · {resultLabel(item)} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
@@ -266,12 +290,14 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         {item.elementDecision && <ElementHistory item={item} user={user}/>}
       </section>}
       {sourceTarget?createPortal(sourceActions,sourceTarget):sourceActions}
+      {conflict && <DraftConflict guide={item.guide} title={item.title} text={item.text} local={conflict.local} remote={conflict.remote}
+        onReload={conflict.latest?loadServerVersion:null}/>}
       {item.purpose==='team-pilot' && <PilotCalibration item={item} user={user} token={token} busy={busy||!!conflict}
         memberDirty={memberDirty} onOpen={onOpen} onExpired={onExpired}
         onChange={patch=>setItem(current=>current?.id===item.id && current.revision===item.revision?
           {...current,...patch}:current)}/>}
       <CaseControls value={{target,setEditing,setMessage,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null,setReadingSources:theme==='classic'?setReadingSources:null}}>
-      <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}>
+      <fieldset key={editorKey} className="case-editor-field" hidden={writing && !!conflict} disabled={item.stage!=='final' && (busy||!!conflict)}>
       {item.supersededBy && item.stage!=='final' ? <SourceArchive item={item} user={user}/>
        : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>

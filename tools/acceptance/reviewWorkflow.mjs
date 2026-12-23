@@ -26,6 +26,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await field(review,'要素复核意见').fill('核对第二处。');
   await button(review,'退回要素并反馈').click();
   await review.getByText(/已提交 1 \/ 2 份/).waitFor();
+  await button(p,'更多').click();
   await button(p,'刷新案件').click();
   await button(p,'定位 p2').click();
   await p.locator('mark[data-number="p2"][aria-current=true]').waitFor();

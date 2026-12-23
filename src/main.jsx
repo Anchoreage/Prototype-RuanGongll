@@ -181,6 +181,9 @@ function App(){
   const local=Boolean(user && allowed && !departing && localPages.includes(page));
   const showRail=Boolean(token);
   const entry=!showRail || departing;
+  // Reserve the case layout while /me resolves a direct link. Rendering
+  // authorization and the account error recovery path remain independent.
+  const caseLayout=openId && !entry && (user?allowed:!accountError);
   useEffect(()=>{
     if(!arrival)return;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -242,7 +245,7 @@ function App(){
       {editor}
     </section>
   </main>;
-  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(openId && user && allowed && !entry?' has-case':'')}>
+  return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(caseLayout?' has-case':'')}>
     {showRail && <aside className="studio-rail" inert={departing || welcoming}>{navigation}</aside>}
     <div className="studio-body">
       {arrival?.phase==='notice' && <div className="toast login-notice" role="status">{arrival.greeting}{arrival.username}</div>}

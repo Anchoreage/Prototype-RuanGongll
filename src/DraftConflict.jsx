@@ -42,7 +42,12 @@ function DraftPreview({guide,title,draft,text}) {
 // contents with a fresh revision until the user explicitly reloads.
 export default function DraftConflict({guide,title,text,local,remote,onReload}) {
   const panel=React.useRef(null);
-  React.useEffect(()=>{panel.current?.focus();},[]);
+  React.useLayoutEffect(()=>{
+    const el=panel.current;
+    el.focus({preventScroll:true});
+    const top=el.getBoundingClientRect().top;
+    if(top<60 || top>window.innerHeight-100)el.scrollIntoView({block:'start'});
+  },[]);
   return <section className="panel case-box draft-conflict" role="alert" tabIndex={-1} ref={panel}>
     <h2>草稿版本冲突</h2>
     <p>{onReload?'其他窗口已更新这份记录，当前内容尚未写入。请先对照两份内容，必要时下载本地副本。载入服务器版本会替换本窗口的编辑。'
