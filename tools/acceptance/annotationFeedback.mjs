@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assignLabel,propMark} from './support/labels.mjs';
 import {button,captureEvidence,field,promoteLead,promoteTeacher,runBrowserCheck,checkRelationDraft} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
@@ -16,10 +17,49 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(t,'合并片段 3 与 4').click();
   await button(t,'确认合并').click();
   assert.equal(await t.locator('.case-spans li').count(),3);
-  await button(t,'撤销上次切割').click();
+  await button(t,'撤销').click();
   assert.equal(await t.locator('.case-spans li').count(),4);
   assert.ok(await button(t,'保存候选校正').isDisabled(),'撤销应还原标签、片段标识与关系');
-  await t.setViewportSize({width:390,height:844});
+  await button(t,'重做').click();
+  assert.equal(await t.locator('.case-spans li').count(),3);
+  await button(t,'校正标签与关系').click();
+  await assignLabel(t,1,'SM');
+  assert.equal(await propMark(t,1).getAttribute('data-label'),'SM');
+  await button(t,'选择图中关系修改').click();
+  await button(t,'图节点 r1').click();
+  await button(t.locator('.graph-editor'),'移除选中的关系').click();
+  assert.equal(await button(t,'图节点 r1').count(),0);
+  await t.keyboard.press('Meta+z');
+  await button(t,'图节点 r1').waitFor();
+  await t.keyboard.press('Control+Shift+z');
+  assert.equal(await button(t,'图节点 r1').count(),0);
+  await button(t,'撤销').click();
+  await button(t,'撤销').click();
+  assert.equal(await propMark(t,1).getAttribute('data-label'),'SF');
+  await button(t,'校正切割').click();
+  await button(t,'撤销').click();
+  assert.equal(await t.locator('.case-spans li').count(),4);
+  assert.ok(await button(t,'保存候选校正').isDisabled());
+  await button(t,'校正标签与关系').click();
+  await assignLabel(t,1,'SM');
+  await button(t,'保存候选校正').click();
+  await t.getByText('已保存候选校正。',{exact:true}).waitFor();
+  await button(t,'撤销').click();
+  assert.ok(await button(t,'保存候选校正').isEnabled(),'保存后撤销必须重新标为未保存');
+  assert.equal(await propMark(t,1).getAttribute('data-label'),'SF');
+  await button(t,'重做').click();
+  assert.ok(await button(t,'保存候选校正').isDisabled(),'重做回到保存点');
+  await button(t,'撤销').click();
+  await button(t,'保存候选校正').click();
+  await t.getByText('已保存候选校正。',{exact:true}).waitFor();
+  await captureEvidence(t.locator('.teaching-editor'),'教师校正编辑历史');
+  await button(t,'校正切割').click();
+  for(const width of [320,390]){
+    await t.setViewportSize({width,height:844});
+    const controls=t.locator('.candidate-tools');
+    assert.ok((await controls.boundingBox()).height<50,'窄屏校正工具应在一行');
+    await captureEvidence(controls,width+'宽校正工具');
+  }
   await button(t,'查看 r1').first().click();
   await t.locator('.version-relations [aria-current] code').waitFor();
   await t.getByRole('tab',{name:'论证图'}).click();
@@ -47,6 +87,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await t.getByRole('checkbox',{name:/已核校此案/}).check();
   await button(t,'发布当前标准版本').click();
   await button(t,'查看版本 1').waitFor();
+  for(const action of ['撤销','重做'])assert.ok(await button(t,action).isDisabled(),'发布后重置历史');
   const result=t.getByRole('region',{name:'发布结果'});
   await t.locator('[aria-label="发布结果"]:focus').waitFor();
   assert.ok(await result.evaluate(el=>{

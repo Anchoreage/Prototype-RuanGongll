@@ -81,7 +81,7 @@ function AdjustCut({session,target,onApply,onCancel}){
   </Dialog>;
 }
 
-export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,onUndo,gaps=[],unifying=false,returnTo}){
+export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps=[],unifying=false,returnTo}){
   const ref=useRef(null),mirror=useRef(null),list=useRef(null);
   const [error,setError]=useState('');
   const [current,setCurrent]=useState(null);
@@ -159,9 +159,7 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     {error && <p className="case-error" role="alert">{error}</p>}
     {!unifying && notice}
   </>} annotations={<div className="case-detail" ref={list}>
-    <div className="case-bar"><h3>切割片段（{spans.length}）</h3>
-      {onUndo && <button type="button" className="case-link" onClick={()=>{setCurrent(null);setError('');onUndo();}}>撤销上次切割</button>}
-    </div>
+    <h3>切割片段（{spans.length}）</h3>
     <SpanList spans={spans} text={text} current={current} onLocate={locate} rels={session.rels}
       onRemove={i=>edit({kind:'remove',target:spans[i]},null)}
       onSegment={(i,kind)=>setSegment({target:spans[i],kind})}

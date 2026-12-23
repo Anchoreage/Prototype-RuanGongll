@@ -90,6 +90,11 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .teach-tabs button { font-size:14px; color:var(--muted); background:none; border:0; padding:0 2px 12px; border-bottom:2px solid transparent; }
 .teach-tabs button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
 .teach-switch { gap:4px; }
+.teaching-space .candidate-tools { gap:4px; }
+.candidate-tools .practice-history .icon-button { width:38px; height:38px; }
+@media(max-width:380px) {
+  .candidate-tools .teach-switch button { padding-inline:4px; }
+}
 .teach-switch button { border:1px solid transparent; background:transparent; color:var(--muted); padding:7px 12px; min-height:36px; border-radius:min(5px,var(--radius)); }
 .teach-switch button[aria-pressed=true] { background:var(--green-soft); border-color:var(--accent-line); color:var(--accent); font-weight:600; }
 .teach-switch button:hover { color:var(--accent); background:var(--subtle); }

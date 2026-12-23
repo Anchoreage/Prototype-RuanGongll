@@ -1,3 +1,4 @@
+import {EditHistory,useEditHistory} from './EditHistory';
 import {ReleaseResult,ReleaseScope,releaseLabel} from './PublicationControls';
 import TeachingTrial from './TeachingTrial';
 import {rehearsalIssue} from './rehearsal';
@@ -51,20 +52,18 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   const path='/teaching/candidates/'+encodeURIComponent(id);
   const [trial,setTrial]=useState(null);
   const [candidate,setCandidate]=useState(null);
-  const [version,setVersion]=useState({props:[],rels:[]});
   const [title,setTitle]=useState('');
   const [instructions,setInstructions]=useState('');
-  const dirty=!!candidate && (title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || '') ||
-    ['props','rels'].some(key=>version[key]!==candidate[key] &&
-      JSON.stringify(version[key])!==JSON.stringify(candidate[key])));
   const [phase,setPhase]=useState('cut');
-  const [cutHistory,setCutHistory]=useState([]);
   const [inspect,setInspect]=useState('');
   const [access,setAccess]=useState('assigned');
   const [approved,setApproved]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
+  const history=useEditHistory(()=>({props:[],rels:[]}),busy||!!trial,changed);
+  const version=history.value;
+  const dirty=!!candidate && (history.dirty || title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || ''));
   const published=candidate?.status==='published' && !dirty;
   const publication=useRef(null),editor=useRef(null);
   useEffect(()=>{
@@ -73,11 +72,12 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     publication.current.scrollIntoView({block:'center'});
   },[published,message]);
   const pending=useRef(false);
-  const allowBack=useUnsavedChanges(dirty,'教学候选还有未保存的修改，确认放弃并离开吗？');
+  const allowBack=useUnsavedChanges(dirty,'教学候选还有未保存的修改，确认放弃并离开吗？',busy?'正在保存教学候选，请稍后再离开。':null);
   function report(e){if(e.status===401)onExit();else setError(e.message);}
-  function synchronize(c){
-    setCutHistory([]);
-    setAccess('assigned');setCandidate(c);setVersion({props:c.props,rels:c.rels});
+  function synchronize(c,snapshot){
+    if(snapshot)history.confirm(snapshot);
+    else history.reset({props:c.props,rels:c.rels});
+    setAccess('assigned');setCandidate(c);
     setTitle(c.title);setInstructions(c.instructions || '');setApproved(false);
   }
   useEffect(()=>{
@@ -86,22 +86,13 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     return ()=>ctrl.abort();
   },[id,token]);
   function changed(){setApproved(false);setError('');setMessage('');}
-  function editVersion(next) {
-    changed();setCutHistory([]);setVersion(next);
-  }
-  function editSpans(next){
-    changed();setCutHistory(previous=>[...previous.slice(-29),version]);setVersion(next);
-  }
-  function undoCut(){
-    changed();setVersion(cutHistory.at(-1));setCutHistory(previous=>previous.slice(0,-1));
-  }
   async function update(action) {
     if(pending.current || (action==='publish' && editor.current?.ready()===false))return;
     pending.current=true;setBusy(true);setMessage('');setError('');
     try{
       const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version}:{confirmed:approved,access};
       const result=await caseRequest(path+'/'+action,token,'POST',{...data,revision:candidate.revision});
-      synchronize(result.candidate);
+      synchronize(result.candidate,action==='save'?version:null);
       setMessage(action==='save'?'已保存候选校正。':'已确认发布标准版本 '+result.standard.version+'。');
     }catch(e){report(e);}
     finally{pending.current=false;setBusy(false);}
@@ -127,11 +118,16 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
         <fieldset disabled={busy} className="teaching-lock"><div className="teaching-editor">
           <label>候选标题<input aria-label="候选标题" value={title} maxLength={500} onChange={e=>{changed();setTitle(e.target.value);}}/></label>
           <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
-          <div className="case-actions"><button className={'button'+(phase==='cut'?' primary':'')} aria-pressed={phase==='cut'} onClick={()=>{setInspect('');setPhase('cut');}}>校正切割</button>
-            <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={editSpans}
-            onUndo={cutHistory.length?undoCut:null} onInspect={id=>{setInspect(id);setPhase('annotate');}}/>
-            : <VersionEditor ref={editor} actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={editVersion} busy={busy}/>}
+          <div className="case-bar candidate-tools">
+            <div className="teach-switch" role="group" aria-label="校正内容">
+              <button type="button" aria-pressed={phase==='cut'} onClick={()=>{setInspect('');setPhase('cut');}}>校正切割</button>
+              <button type="button" aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button>
+            </div>
+            <EditHistory history={history}/>
+          </div>
+          {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={history.change}
+            onInspect={id=>{setInspect(id);setPhase('annotate');}}/>
+            : <VersionEditor ref={editor} actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={history.change} busy={busy}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>
       </section>
