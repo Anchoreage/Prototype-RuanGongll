@@ -26,13 +26,14 @@ export const menu={
   lead:[common,research,management,resources],
   admin:[['系统管理',['users','users','用户与身份管理']]]
 };
-export const titles={overview:'工作概览',todo:'我的待办',teaching:'我的作业',lecture:'课堂讲解',publications:'定稿转教学',
+export const titles={tutorial:'互动教程',overview:'工作概览',todo:'我的待办',teaching:'我的作业',lecture:'课堂讲解',publications:'定稿转教学',
   users:'用户与身份管理',cases:'我的案件',adjudication:'我的裁定',manage:'案件管理',quality:'一致性分析',
   work:'自主练习',feedback:'学习反馈',review:'裁定练习',guide:'标注指南',guides:'指南管理'};
 
 export function activePage(route,from){
   const [page]=route.split('/');
   if(page==='publications')return 'teaching';
+  if(page==='tutorial')return 'guide';
   if(page==='feedback')return 'work';
   if(route==='cases/final'||(page==='cases' && from==='cases/final'))return 'cases/final';
   if(['review','adjudication','manage','cases'].includes(page))return 'todo';
@@ -69,7 +70,7 @@ export function resolveSpace(user,route,preferred){
     case 'users':target='admin';break;
     case 'guides':case 'manage':target='lead';break;
     case 'quality':case 'cases':case 'review':case 'adjudication':target=research;break;
-    case 'guide':target=current==='admin'?education:current;break;
+    case 'tutorial':case 'guide':target=current==='admin'?education:current;break;
   }
   return granted.includes(target)?{identity:target,allowed:true}:{identity:current,allowed:false};
 }

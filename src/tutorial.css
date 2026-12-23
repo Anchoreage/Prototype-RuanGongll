@@ -1,0 +1,28 @@
+.case-ui .tutorial { gap:12px }
+.tutorial h1 small { color:var(--muted);font:500 15px var(--ui-font);margin-left:10px }
+.lesson-chapters { display:grid;grid-template-columns:repeat(6,1fr);gap:4px;border-bottom:1px solid var(--border) }
+.lesson-chapters button {
+  display:flex;gap:8px;align-items:center;justify-content:center;
+  color:var(--muted);background:none;border:none;border-bottom:3px solid transparent;
+  min-height:44px;padding:4px 0 8px;font-size:15px;
+}
+.lesson-chapters button>span:first-child {
+  background:var(--subtle);display:grid;place-items:center;border-radius:50%;width:24px;height:24px;font-size:13px;
+}
+.lesson-chapters button[aria-current],.lesson-chapters button:hover { color:var(--accent);border-color:currentColor }
+.lesson-chapters button[aria-current] { font-weight:700 }
+.lesson-chapters button[aria-current]>span:first-child { color:var(--on-accent);background:var(--accent) }
+.lesson-objective [role=status] { display:flex;gap:8px;align-items:center;font-size:15px;line-height:1.6 }
+.lesson-objective [role=status] svg { color:var(--accent) }
+.assignment.tutorial .version-editor { --graph-editor-height:clamp(380px,calc(100dvh - 308px),800px) }
+@media(max-width:850px){
+  .case-ui .tutorial { gap:8px }
+  .lesson-chapters { grid-template-columns:repeat(3,1fr) }
+  .lesson-chapters button { gap:4px;font-size:14px;min-height:38px;padding:3px 0 }
+  .lesson-chapters button>span:first-child { width:20px;height:20px }
+  .tutorial h1 small { display:none }
+  .tutorial .lesson-objective { gap:6px }
+  .lesson-objective .case-actions { width:100%;justify-content:flex-end;gap:9px }
+  .lesson-objective .practice-history { margin-right:auto }
+  .lesson-objective .case-link { padding-inline:0 }
+}

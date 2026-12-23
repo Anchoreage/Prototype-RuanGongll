@@ -4,7 +4,7 @@ import {readDocumentText} from './caseDocument.js';
 import {DEFAULT_GUIDE,validateGuide,isPropositionLabel,tagDescription} from './data';
 import {exampleHint,labelPath} from './labelGuidance';
 import {downloadJSON} from './downloadJSON.js';
-export default function Guide({guide,canImport,onActivate,notify}){
+export default function Guide({guide,canImport,onActivate,notify,onTutorial}){
  const [candidate,setCandidate]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[fileName,setFileName]=useState('');const fileRef=useRef(null);
  async function importFile(file){if(!file)return;setError('');setCandidate(null);setFileName(file.name);if(file.size>8*1024*1024){setError('文件超过8 MB，请使用较小文件。');return;}setBusy(true);try{
   const ext=file.name.split('.').at(-1).toLowerCase();let g;
@@ -32,7 +32,9 @@ export default function Guide({guide,canImport,onActivate,notify}){
    </section>;
  }
  return <>
- <div className="page-heading"><div><h1>标注指南</h1></div>{canImport&&<button className="button" onClick={()=>downloadJSON(DEFAULT_GUIDE,'标注指南模板.json')}><Icon name="download"/>下载 JSON 模板</button>}</div>
+ <div className="page-heading"><div><h1>标注指南</h1></div><div className="case-actions">
+ {onTutorial && <button className="button primary" onClick={onTutorial}><Icon name="projector"/>互动教程</button>}
+ {canImport&&<button className="button" onClick={()=>downloadJSON(DEFAULT_GUIDE,'标注指南模板.json')}><Icon name="download"/>下载 JSON 模板</button>}</div></div>
  {canImport ? <section className="import-area" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();importFile(e.dataTransfer.files[0]);}}><Icon name="upload" size={32}/><div><h2>导入本机练习指南</h2><p>JSON / PDF / DOCX / TXT · ≤ 8 MB</p></div><input ref={fileRef} type="file" accept=".json,.pdf,.docx,.txt" hidden onChange={e=>importFile(e.target.files[0])}/><button className="button primary" disabled={busy} onClick={()=>fileRef.current.click()}>{busy?'正在读取…':'选择文件'}</button></section>
    : <p className="muted" role="note">这里展示本机练习指南。案件与教学作业使用各自锁定的指南版本。</p>}
  {error&&<p className="error" role="alert">{error}</p>}

@@ -30,12 +30,13 @@ import './account.css';
 import LegalTechShowcase from './LegalTechShowcase';
 const TeachingWorkspace=React.lazy(()=>import('./TeachingWorkspace'));
 const Workbench=React.lazy(()=>import('./Workbench'));
+const Tutorial=React.lazy(()=>import('./Tutorial'));
 const Guide=React.lazy(()=>import('./Guide'));
 const Review=React.lazy(()=>import('./Review'));
 const Feedback=React.lazy(()=>import('./Feedback'));
 
 const CasePublications=React.lazy(()=>import('./CasePublications'));
-const localPages=['work','guide','review','feedback'];
+const localPages=['tutorial','work','guide','review','feedback'];
 
 function App(){
   const workspace=useWorkspace();
@@ -285,7 +286,8 @@ function App(){
         {local && page==='work' && <Workbench actorId={user.id} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
           onSubmit={requestSubmission}
           onRestart={restart} onRecords={records} notify={notify}/>}
-        {local && page==='guide' && <Guide guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
+        {local && page==='tutorial' && <Tutorial key={user.id} actorId={user.id} exit={()=>go('guide')}/>}
+        {local && page==='guide' && <Guide onTutorial={()=>go('tutorial')} guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
         {local && page==='review' && <Review displayName={user?.displayName} guide={state.guide} notify={notify}/>}
         {local && page==='feedback' && <Feedback key={workspace.recordId} onTeaching={()=>go('teaching/submitted')} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
         </React.Suspense>
