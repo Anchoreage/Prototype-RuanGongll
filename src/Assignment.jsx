@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {createDraftWriter} from './draftWriter';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {GuideRules} from './GuideLibrary';
 import {useCanLeave,useUnsavedChanges} from './SharedUI';
@@ -54,7 +55,7 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
       if(e.status===409 && action==='attempt'){
         try{
           const latest=await caseRequest(path,token);
-          if(latest.attempt?.revision!==record.attempt.revision){
+          if(latest.attempt?.revision!==data.revision){
             setConflict({latest,local:auto?submittedDraft.current||data:data});
             return false;
           }
@@ -152,50 +153,47 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
   const [review,setReview]=useState(false);
   const [inspect,setInspect]=useState(null);
   const [error,setError]=useState('');
-  const [waiting,setWaiting]=useState(false);
+  const [writer]=useState(()=>createDraftWriter(attempt.revision));
+  const [writing,setWriting]=useState('');
   const [status,setStatus]=useState('');
   const [paused,setPaused]=useState(false);
   const text=attempt.text ?? standard.text;
-  const editor=useRef(null),revision=useRef(attempt.revision),writer=useRef(null);
-  const disabled=busy || waiting;
+  const editor=useRef(null),latest=useRef(null);
+  const disabled=busy || writing==='manual';
   const history=useEditHistory(()=>({props:attempt.props,rels:attempt.rels}),disabled||!!editing,()=>{
     setError('');setStatus('');setPaused(false);
   });
-  const version=history.value;
-  const [saved,setSaved]=useState(version);
-  const dirty=version!==saved;
-  useUnsavedChanges(!rehearsal && (dirty || !!editing),'作业还有未保存的修改，确认放弃并离开吗？');
+  const {value:version,dirty}=history;
+  useUnsavedChanges(!rehearsal && (dirty || !!editing || paused),'作业还有未保存的修改，确认放弃并离开吗？',
+    !rehearsal && writing && '正在保存当前作业，保存完成后可离开。');
   const phase=phaseOf(step);
   const data={...version,...(attempt.text ? {text} : {}),phase,submit:false};
-  React.useImperativeHandle(draftRef,()=>({...data,revision:revision.current}));
+  React.useLayoutEffect(()=>{
+    latest.current={snapshot:version,payload:data};
+    return ()=>{latest.current=null;};
+  },[version,phase,text]);
+  React.useImperativeHandle(draftRef,()=>({...data,revision:writer.revision}));
   useEffect(()=>{
     if(!key)return;
     try{sessionStorage.setItem(key,JSON.stringify({revision:attempt.revision,step}));}catch{ /* Optional view preference. */ }
   },[key,attempt.revision,step]);
   async function write(payload,auto=false){
     if(disabled)return false;
-    if(!auto)setWaiting(true);
+    setWriting(auto?'auto':'manual');
     try{
-      if(writer.current && !await writer.current)return false;
-      setStatus('保存中…');
-      const pending=save({...payload,revision:revision.current},auto);
-      writer.current=pending;
-      const result=await pending;
-      writer.current=null;
-      if(!result){setPaused(true);setStatus('保存失败');return false;}
-      revision.current=result.attempt.revision;
-      setSaved(version);
-      setStatus(rehearsal?'本次试做已暂存':auto?'已保存':'作业草稿已保存。');setPaused(false);
+      const result=await writer.write({snapshot:version,payload},auto,{
+        send:save,latest:()=>latest.current,confirm:history.confirm
+      });
+      setPaused(!result);
+      setStatus(!result?'保存失败':rehearsal?'本次试做已暂存':auto?'已保存':'作业草稿已保存。');
       return result;
-    }finally{
-      if(!auto)setWaiting(false);
-    }
+    }finally{setWriting('');}
   }
   useEffect(()=>{
-    if(disabled || !dirty || editing || review || paused || writer.current)return;
+    if(disabled || !dirty || editing || review || paused || writing)return;
     const timer=setTimeout(()=>write(data,true),1000);
     return ()=>clearTimeout(timer);
-  },[disabled,dirty,editing,review,paused,version,saved,phase]);
+  },[disabled,dirty,editing,review,paused,version,writing,phase]);
 
   async function go(next,selection=null,submit=false){
     if(disabled)return;
@@ -214,7 +212,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
     const result=await write(payload);
     if(!result)return;
     const next={props:result.attempt.props,rels:result.attempt.rels};
-    history.reset(next);setSaved(next);
+    history.reset(next);
     setEditing('');setInspect(null);
   }
   function check(){
@@ -229,7 +227,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
       <h2 className="case-sr">{cut?'独立切割':elements?'要素标注':'关系构建'}</h2>
       <AnswerSteps step={step} onChange={next=>go(next,next==='cut'?inspect:null)} disabled={disabled||!!editing}/>
       {!editing && <div className="case-actions">
-        <span role="status" className="attempt-status">{dirty && !paused && status!=='保存中…'?(rehearsal?'试做中':'未保存'):status}</span>
+        <span role="status" className="attempt-status">{writing?'保存中…':dirty && !paused?(rehearsal?'试做中':'未保存'):status}</span>
         <EditHistory history={history}/>
         <button className="button" disabled={disabled} onClick={()=>go(step,inspect)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
       </div>}

@@ -5,6 +5,8 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 
 export function useEditHistory(initial,disabled,onChange){
   const [state,set]=useState(()=>openSession(initial()));
+  const [saved,confirm]=useState(state.present);
+  function reset(value){set(openSession(value));confirm(value);}
   function apply(action){
     if(disabled)return;
     onChange?.();
@@ -13,7 +15,7 @@ export function useEditHistory(initial,disabled,onChange){
   const undo=disabled || !state.past.length?null:()=>apply('undo');
   const redo=disabled || !state.future.length?null:()=>apply('redo');
   useAnnotationKeys({onUndo:undo,onRedo:redo});
-  return {value:state.present,change:value=>apply(()=>value),reset:value=>set(openSession(value)),undo,redo};
+  return {value:state.present,dirty:state.present!==saved,confirm,change:value=>apply(()=>value),reset,undo,redo};
 }
 
 export function EditHistory({history}){
