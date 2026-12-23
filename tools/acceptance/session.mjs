@@ -1,3 +1,4 @@
+import {installLayoutObserver} from './support/layout.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -220,8 +221,9 @@ export async function runBrowserCheck(scenario,{deviceScaleFactor}={}) {
       const {token,user}=await api('/login',null,{username,password});
       return {...user,token,password};
     }
-    async function pageFor(actor,hash,{mobile=false}={}) {
-      const ctx=await browser.newContext({viewport:{width:1365,height:920},acceptDownloads:true,deviceScaleFactor,isMobile:mobile,hasTouch:mobile});
+    async function pageFor(actor,hash,{mobile=false,viewport={width:1365,height:920}}={}) {
+      const ctx=await browser.newContext({viewport,acceptDownloads:true,deviceScaleFactor,isMobile:mobile,hasTouch:mobile});
+      await ctx.addInitScript(installLayoutObserver);
       const p=await ctx.newPage();
       await p.route('**/*',route=>{
         const url=route.request().url();
@@ -237,7 +239,7 @@ export async function runBrowserCheck(scenario,{deviceScaleFactor}={}) {
       assert.equal(await p.locator('vite-error-overlay').count(),0);
       return p;
     }
-    await scenario({base,api,account,pageFor,data});
+    await scenario({base,api,account,pageFor,data,browser});
     assert.deepEqual(errors,[]);
   } finally {
     try {await browser?.close();}

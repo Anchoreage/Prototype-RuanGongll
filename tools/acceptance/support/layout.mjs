@@ -4,27 +4,35 @@ import {join} from 'node:path';
 
 // Start before navigation. Include late responses and lazy components. Only
 // exclude events the browser classifies as following recent input.
-export async function observeLayout(page){
-  await page.addInitScript(()=>{
-    let first=-Infinity,last=-Infinity,total=0,maximum=0;
-    const shifts=[];
-    function collect(entries){
-      for(const event of entries){
-        if(event.hadRecentInput)continue;
-        if(event.startTime-last>=1000 || event.startTime-first>=5000){
-          first=event.startTime;
-          total=0;
-        }
-        last=event.startTime;
-        total+=event.value;
-        maximum=Math.max(maximum,total);
-        shifts.push([event.value,event.sources.map(({node})=>node?.getAttribute?.('class')||node?.nodeName)]);
+export function installLayoutObserver(){
+  if(window.readLayout || window.top!==window)return;
+  if(!PerformanceObserver.supportedEntryTypes.includes('layout-shift'))throw Error('浏览器不支持 CLS 采集');
+  let first=-Infinity,last=-Infinity,total=0,maximum=0;
+  const shifts=[];
+  function collect(entries){
+    for(const event of entries){
+      if(event.hadRecentInput)continue;
+      if(event.startTime-last>=1000 || event.startTime-first>=5000){
+        first=event.startTime;
+        total=0;
       }
+      last=event.startTime;
+      total+=event.value;
+      if(maximum<0.1 && total>=0.1)window.reportLayoutFailure?.({
+        route:location.hash,width:innerWidth,height:innerHeight,score:total,
+        nodes:event.sources.map(({node})=>node?.className?.baseVal??node?.className??node?.nodeName)
+      });
+      maximum=Math.max(maximum,total);
+      shifts.push([event.value,event.sources.map(({node})=>node?.getAttribute?.('class')||node?.nodeName)]);
     }
-    const observer=new PerformanceObserver(list=>collect(list.getEntries()));
-    observer.observe({type:'layout-shift',buffered:true});
-    window.readLayout=()=>{collect(observer.takeRecords());return {maximum,shifts};};
-  });
+  }
+  const observer=new PerformanceObserver(list=>collect(list.getEntries()));
+  observer.observe({type:'layout-shift',buffered:true});
+  window.readLayout=()=>{collect(observer.takeRecords());return {maximum,shifts};};
+}
+
+export async function observeLayout(page){
+  await page.addInitScript(installLayoutObserver);
 }
 
 export async function settled(page){

@@ -80,7 +80,7 @@ function App(){
   }
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   useEffect(()=>{
-    if(!token)return;
+    if(!token || user)return;
     const ctrl=new AbortController();
     setAccountError('');
     caseRequest('/me',token,'GET',undefined,ctrl.signal).then(({user})=>{
@@ -91,7 +91,7 @@ function App(){
       else setAccountError(e.message);
     });
     return ()=>ctrl.abort();
-  },[token,retry]);
+  },[token,retry,user]);
   const lastSpace=useRef(null);
   // A grant can change in another tab. Revalidate without replacing an editor
   // or its drafts while the user still has the same identity.
@@ -231,6 +231,9 @@ function App(){
       setArrival({phase,greeting,username:account.username});
     }
     newAccountId.current=null;
+    // /login returns the same verified identity as /me. Do not wait for a
+    // second round trip while the welcome animation is running.
+    setUser(account);
     session(value);
     setDialog(null);
     // Keep deep links until the authenticated identity can resolve them.
@@ -239,6 +242,11 @@ function App(){
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
   const navigation=user && <Navigation active={active} go={go} identity={identity}/>;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
+  // Resolve restored sessions before choosing a shell. A stale session must
+  // never display a blank rail or an "access denied" workspace first.
+  if(token && !user && !accountError)return <main className="account-gate">
+    <p role="status">正在读取账号…</p>
+  </main>;
   if(user?.mustChangePassword)return <main className="account-gate">
     <section className="panel">
       <header><h1><Icon name="lock" size={21}/>设置新密码</h1><ThemeToggle/></header>
@@ -247,7 +255,9 @@ function App(){
   </main>;
   return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(caseLayout?' has-case':'')}>
     {showRail && <aside className="studio-rail" inert={departing || welcoming}>{navigation}</aside>}
-    <div className="studio-body">
+    {/* The full-width showcase stays in place through its exit animation.
+        Mount the workspace at its final width, keeping the animated rail alive. */}
+    <div key={entry?'showcase':'workspace'} className="studio-body">
       {arrival?.phase==='notice' && <div className="toast login-notice" role="status">{arrival.greeting}{arrival.username}</div>}
       {welcoming && <div className="login-welcome" role="status">
         <p>{arrival.greeting}<strong>{arrival.username}</strong></p>

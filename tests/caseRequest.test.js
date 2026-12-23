@@ -6,9 +6,11 @@ test('旧服务缺少教学身份时提示重启，区分教师、学生和旧�
   const user={demo:true,canCreate:true,isAdmin:true};
   t.mock.method(globalThis,'fetch',async()=>Response.json({user}));
   await assert.rejects(caseRequest('/me'),/版本不一致.*重启案件服务/);
+  await assert.rejects(caseRequest('/login',null,'POST'),/版本不一致.*重启案件服务/);
   for(const isTeacher of [true,false]){
     user.isTeacher=isTeacher;
     assert.deepEqual(await caseRequest('/me'),{user});
+    assert.deepEqual(await caseRequest('/login',null,'POST'),{user});
   }
 });
 
