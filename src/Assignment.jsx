@@ -90,7 +90,7 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
 
 const steps=[['cut','切割'],['labels','要素标注'],['relations','关系构建'],['feedback','反馈']];
 const phaseOf=step=>step==='cut'?'cut':'annotate';
-function AnswerSteps({step,onChange,disabled}){
+export function AnswerSteps({step,onChange,disabled}){
   return <ol className="teach-steps" aria-label="作答步骤">
     {steps.map(([key,name],i)=><li key={key} aria-current={step===key?'step':undefined}>
       {onChange && key!=='feedback'?<button type="button" disabled={disabled || step===key} onClick={()=>onChange(key)}>
@@ -109,7 +109,7 @@ function restoreStep(attempt,key){
   return attempt.props.some(p=>!p.label)?'labels':'relations';
 }
 
-function AnswerReview({version,guide,open,submit,text,busy}){
+function AnswerReview({version,guide,open,submit,text,busy,rehearsal}){
   const {props,rels}=version;
   const used=new Set(rels.flatMap(r=>[...r.sources,r.target]));
   const missing=props.findIndex(p=>!p.label);
@@ -117,23 +117,23 @@ function AnswerReview({version,guide,open,submit,text,busy}){
   const invalid=validateRelations(props,rels,{guide});
   const gaps=cutGaps(text,props);
   return <Dialog title="提交复核" className="answer-review" busy={busy} onClose={()=>open()}>
-    <p>{props.length} 个要素 · {rels.length} 条关系。提交后答卷将锁定。</p>
+    <p>{props.length} 个要素 · {rels.length} 条关系。{rehearsal?'本次试做仅生成预览，不计入进度。':'提交后答卷将锁定。'}</p>
     {missing!==-1 && <button className="case-link" onClick={()=>open('labels',props[missing].id)}>p{missing+1} 尚未标注，前往补标</button>}
     {invalid && <p className="case-error" role="alert">{invalid}</p>}
     {!!gaps.length && <button className="case-link" onClick={()=>open('cut')}>查看 {gaps.length} 处未切原文</button>}
     {!!isolated.length && <p>未连线的命题可保留。{isolated.slice(0,8).join('、')}{isolated.length>8?' 等 '+isolated.length+' 项':''}</p>}
     <div className="case-actions">
       <button className="button" disabled={busy} onClick={()=>open()}>继续修改</button>
-      <button className="button primary" disabled={busy || missing!==-1 || !!invalid || !props.length} onClick={submit}>提交作业并查看反馈</button>
+      <button className="button primary" disabled={busy || missing!==-1 || !!invalid || !props.length} onClick={submit}>{rehearsal?'模拟提交并查看反馈':'提交作业并查看反馈'}</button>
     </div>
   </Dialog>;
 }
 
 // Only completed edits are queued. One writer owns the revision and an
 // explicit action always waits for the preceding automatic save to settle.
-export function AttemptEditor({record,busy,save,actorId,draftRef}){
+export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false}){
   const {standard,attempt}=record;
-  const key=['answer-view',actorId,standard.id,standard.version].join(':');
+  const key=rehearsal?null:['answer-view',actorId,standard.id,standard.version].join(':');
   const [step,setStep]=useState(()=>restoreStep(attempt,key));
   const [editing,setEditing]=useState('');
   const [review,setReview]=useState(false);
@@ -151,11 +151,12 @@ export function AttemptEditor({record,busy,save,actorId,draftRef}){
   const version=history.value;
   const [saved,setSaved]=useState(version);
   const dirty=version!==saved;
-  useUnsavedChanges(dirty || !!editing,'作业还有未保存的修改，确认放弃并离开吗？');
+  useUnsavedChanges(!rehearsal && (dirty || !!editing),'作业还有未保存的修改，确认放弃并离开吗？');
   const phase=phaseOf(step);
   const data={...version,...(attempt.text ? {text} : {}),phase,submit:false};
   React.useImperativeHandle(draftRef,()=>({...data,revision:revision.current}));
   useEffect(()=>{
+    if(!key)return;
     try{sessionStorage.setItem(key,JSON.stringify({revision:attempt.revision,step}));}catch{ /* Optional view preference. */ }
   },[key,attempt.revision,step]);
   async function write(payload,auto=false){
@@ -171,7 +172,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef}){
       if(!result){setPaused(true);setStatus('保存失败');return false;}
       revision.current=result.attempt.revision;
       setSaved(version);
-      setStatus(auto?'已保存':'作业草稿已保存。');setPaused(false);
+      setStatus(rehearsal?'本次试做已暂存':auto?'已保存':'作业草稿已保存。');setPaused(false);
       return result;
     }finally{
       if(!auto)setWaiting(false);
@@ -219,9 +220,9 @@ export function AttemptEditor({record,busy,save,actorId,draftRef}){
       <h2 className="case-sr">{cut?'独立切割':elements?'要素标注':'关系构建'}</h2>
       <AnswerSteps step={step} onChange={next=>go(next,next==='cut'?inspect:null)} disabled={disabled||!!editing}/>
       {!editing && <div className="case-actions">
-        <span role="status" className="attempt-status">{dirty && !paused && status!=='保存中…'?'未保存':status}</span>
+        <span role="status" className="attempt-status">{dirty && !paused && status!=='保存中…'?(rehearsal?'试做中':'未保存'):status}</span>
         <EditHistory history={history}/>
-        <button className="button" disabled={disabled} onClick={()=>go(step,inspect)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存作业草稿</button>
+        <button className="button" disabled={disabled} onClick={()=>go(step,inspect)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
       </div>}
     </div>
     <fieldset disabled={disabled} className="teaching-lock"><div className="teaching-editor">
@@ -244,7 +245,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef}){
           :<button className="button primary" onClick={check}>复核并提交</button>}
       </div>}
     </div></fieldset>
-    {review && !busy && <AnswerReview version={version} guide={standard.guide} text={text} busy={disabled}
+    {review && !busy && <AnswerReview rehearsal={rehearsal} version={version} guide={standard.guide} text={text} busy={disabled}
       open={(next,propId)=>{setReview(false);if(next)go(next,{propId});}}
       submit={()=>{setReview(false);go(step,null,true);}}/>}
   </section>;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compareTeachingAnswer} from '../server/teachingFeedback.js';
+import {compareTeachingAnswer} from '../src/answerComparison.js';
 
 const p=(id,start,end,label='SF')=>({id,start,end,label});
 const r=(id,type,sources,target=null)=>({id,type,sources,target});

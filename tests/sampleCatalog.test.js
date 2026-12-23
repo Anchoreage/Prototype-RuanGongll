@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {unzipSync,strFromU8} from 'fflate';
 import {SAMPLE_CANDIDATES} from '../server/sampleCatalog.js';
 import {DEFAULT_GUIDE, GUIDE_EXAMPLE, validateRelations} from '../src/data.js';
-import {compareTeachingAnswer} from '../server/teachingFeedback.js';
+import {compareTeachingAnswer} from '../src/answerComparison.js';
 
 test('十件独立案件的候选区间、标签、论证图关系和逐项依据完全对应',()=>{
   const all=SAMPLE_CANDIDATES;

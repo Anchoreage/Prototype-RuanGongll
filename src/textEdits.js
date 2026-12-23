@@ -168,3 +168,14 @@ export function withoutDependents(rels,ids) {
   for (const id of removed) for (const parent of dependents.get(id) || []) removed.add(parent);
   return rels.filter(r=>!removed.has(r.id));
 }
+
+export function copyChanges(original,attempt,input){
+  const before=attempt.text ?? original;
+  const text=input.text===undefined ? before : input.text;
+  const edits=input.textEdits===undefined ? [replacement(before,text)] : input.textEdits;
+  const runs=replayEdits(before,text,edits);
+  if(!runs)return null;
+  if (text===original) return {};
+  const previous=attempt.textRuns ?? initialRuns(original);
+  return {text,textRuns:text===before ? previous : composeRuns(runs,previous)};
+}

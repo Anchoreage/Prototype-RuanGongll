@@ -1,3 +1,4 @@
+import TeachingTrial from './TeachingTrial';
 import {ReleaseResult,ReleaseScope} from './PublicationControls';
 import React, {useState} from 'react';
 import {caseRequest} from './CaseApi';
@@ -8,12 +9,13 @@ export function canPublishCase(item,user){
   return user?.isTeacher && item.stage==='final' && (user.id===item.creatorId || caseDuty(item,user.id)==='review');
 }
 
-export default function TeachingPublication({item,token,onExpired,user}) {
+export default function TeachingPublication({item,token,onExpired,user,children}) {
   if(!canPublishCase(item,user))return null;
-  return <PublishForm key={item.id} item={item} token={token} onExpired={onExpired}/>;
+  return <PublishForm key={item.id} item={item} token={token} onExpired={onExpired}>{children}</PublishForm>;
 }
 
-function PublishForm({item,token,onExpired}) {
+function PublishForm({item,token,onExpired,children}) {
+  const [trial,setTrial]=useState(false);
   const [title,setTitle]=useState(item.title);
   const [instructions,setInstructions]=useState('');
   const [access,setAccess]=useState('assigned');
@@ -36,8 +38,11 @@ function PublishForm({item,token,onExpired}) {
     }catch(e){if(e.status===401)onExpired();else setError(e.message);}
     finally{setBusy(false);}
   }
-  return <section className="panel case-box">
-    <h2>发布教学标准</h2>
+  if(trial)return <TeachingTrial material={{...item,title,instructions}} onBack={()=>setTrial(false)}/>;
+  return <>{children}<section className="panel case-box">
+    <div className="case-bar"><h2>发布教学标准</h2>
+      {!standard && <button className="button" disabled={busy} onClick={()=>setTrial(true)}>以学生视角试做</button>}
+    </div>
     {standard ? <ReleaseResult standard={standard}/> :
       <form className="teaching-publish-form" onSubmit={publish}>
         <label>教学任务名称<input aria-label="教学任务名称" value={title} maxLength={500} required onChange={e=>setTitle(e.target.value)}/></label>
@@ -47,5 +52,5 @@ function PublishForm({item,token,onExpired}) {
         {error && <p role="alert" className="case-error">{error}</p>}
         <div className="case-actions"><button className="button primary" disabled={busy||!confirmed||!title.trim()}>确认发布教学标准</button></div>
       </form>}
-  </section>;
+  </section></>;
 }

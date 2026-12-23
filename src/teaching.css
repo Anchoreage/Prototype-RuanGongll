@@ -227,3 +227,6 @@ html[data-theme="avantgarde"] .teach-switch button[aria-pressed=true] { color:va
 .release-scope legend { font-weight:600;padding-inline:4px }
 .release-scope .teaching-confirm { display:flex;align-items:center;min-height:36px;cursor:pointer }
 .release-scope input[type=radio] { width:16px;height:16px;margin:0;accent-color:var(--accent) }
+
+/* Give the preview the same available space as a student's assignment. */
+.teaching-space:has(.teaching-trial) :is(.page-heading,.workspace-views) { display:none }

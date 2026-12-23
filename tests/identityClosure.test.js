@@ -5,7 +5,7 @@ import {canonicalizeRelations,checkRelation,expression,validateRelations} from '
 import {editGraphRelation,graphEditorNodes,removeGraphRelation} from '../src/graphEditing.js';
 import {DEFAULT_GUIDE,GUIDE_EXAMPLE,feedback,freshAttempt} from '../src/data.js';
 import {annotation} from '../server/cases.js';
-import {compareTeachingAnswer} from '../server/teachingFeedback.js';
+import {compareTeachingAnswer} from '../src/answerComparison.js';
 import {finalRecord,makeWorkbook} from '../src/caseExport.js';
 import {validateCaseReference} from '../src/caseReference.js';
 

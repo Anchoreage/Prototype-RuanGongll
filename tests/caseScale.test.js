@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {newCase,apply} from '../server/cases.js';
 import {GUIDE_EXAMPLE} from '../src/data.js';
 import {buildGraphFigures} from '../src/caseGraph.js';
-import {compareTeachingAnswer} from '../server/teachingFeedback.js';
+import {compareTeachingAnswer} from '../src/answerComparison.js';
 import {finalRecord,makeWorkbook} from '../src/caseExport.js';
 
 // Ten page-separated blocks with original UTF-16 anchors and independent arguments.

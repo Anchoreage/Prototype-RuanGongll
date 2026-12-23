@@ -1,4 +1,6 @@
 import {ReleaseResult,ReleaseScope,releaseLabel} from './PublicationControls';
+import TeachingTrial from './TeachingTrial';
+import {rehearsalIssue} from './rehearsal';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
@@ -47,6 +49,7 @@ function History({path,versions,token,report}) {
 
 export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssign}) {
   const path='/teaching/candidates/'+encodeURIComponent(id);
+  const [trial,setTrial]=useState(null);
   const [candidate,setCandidate]=useState(null);
   const [version,setVersion]=useState({props:[],rels:[]});
   const [title,setTitle]=useState('');
@@ -103,9 +106,17 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     }catch(e){report(e);}
     finally{pending.current=false;setBusy(false);}
   }
-  useAnnotationKeys({onSave:candidate?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
+  useAnnotationKeys({onSave:candidate&&!trial?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
+  if(trial)return <TeachingTrial material={trial} onBack={()=>setTrial(null)}/>;
+  function preview(){
+    const snapshot={title,instructions,guide:candidate.guide,text:candidate.text,final:version};
+    const issue=rehearsalIssue(snapshot);
+    if(issue){setError(issue);return;}
+    setError('');setTrial(snapshot);
+  }
   return <div className="case-detail">
     <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button>
+      {candidate && <button className="button" disabled={busy} onClick={preview}>以学生视角试做</button>}
       {!published && <span className="teach-save-status" role="status">{message}</span>}
     </div>
     {error && <p role="alert" className="case-error">{error}</p>}

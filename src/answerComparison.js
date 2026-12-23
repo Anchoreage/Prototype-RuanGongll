@@ -1,7 +1,8 @@
+import {transferSpans} from './textEdits.js';
 // Evaluates one validated, submitted answer against its pinned exercise version.
 // The caller controls access. Never include teacher notes or the source snapshot.
-import {numbering} from '../src/annotationRules.js';
-import {buckets,compareRelations} from '../src/relationComparison.js';
+import {numbering} from './annotationRules.js';
+import {buckets,compareRelations} from './relationComparison.js';
 
 function orderedElements(text, props, numbers) {
   return [...props].sort((a,b)=>a.start-b.start || a.end-b.end).map(p=>({
@@ -76,4 +77,23 @@ export function compareTeachingAnswer(text,standard,answer,guide=standard.guide)
         missing:count(relations,'missing'),extra:count(relations,'extra')}
     },elements,relations
   };
+}
+
+export function compareWorkingCopy(standard,answer,copy) {
+  if (!copy.text) return compareTeachingAnswer(standard.text,standard.final,answer,standard.guide);
+  const positions=transferSpans(answer.props,copy.textRuns);
+  const display=new Map();
+  let cursor=0;
+  const projected=answer.props.map((p,i)=>{
+    const mapped=positions[i];
+    display.set(p.id,{start:p.start,end:p.end,text:copy.text.slice(p.start,p.end),
+      originalRange:mapped ? {start:mapped.start,end:mapped.end} : null});
+    if (mapped) {cursor=mapped.end;return mapped;}
+    // Internal comparison only. An empty interval cannot match or overlap a
+    // teacher span, even as a nested endpoint. Preserve the student's order.
+    return {...p,start:cursor,end:cursor};
+  });
+  const feedback=compareTeachingAnswer(standard.text,standard.final,{...answer,props:projected},standard.guide);
+  for (const row of feedback.elements) if (row.actual) Object.assign(row.actual,display.get(row.actual.id));
+  return feedback;
 }

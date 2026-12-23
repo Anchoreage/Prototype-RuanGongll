@@ -8,7 +8,7 @@ import {buildGraphFigures} from '../src/caseGraph.js';
 import {validateExpression} from '../src/relationExpression.js';
 import {compareRelations} from '../src/relationComparison.js';
 import {annotation} from '../server/cases.js';
-import {compareTeachingAnswer} from '../server/teachingFeedback.js';
+import {compareTeachingAnswer} from '../src/answerComparison.js';
 import {compareWorkingCopy} from '../server/temporaryFeedback.js';
 import {initialRuns} from '../src/textEdits.js';
 
