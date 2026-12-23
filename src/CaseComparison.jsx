@@ -83,10 +83,11 @@ function Evidence({row,side,title,version,guide,onAdopt,match,decisions}) {
   </section>;
 }
 
-export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft,decisions}) {
+export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft,decisions,selectionRef}) {
   const rows=useMemo(()=>reviewRows(reference,submitted,guide),[reference,submitted,guide]);
   const nav=useReviewNavigation(rows);
   const {active,changes,shown,select}=nav;
+  React.useImperativeHandle(selectionRef,()=>active,[active]);
   const match=useMemo(()=>draft && draftMatches(draft,guide),[draft,guide]);
   const rels=rows.filter(r=>r.field==='relation');
   return <div className="rv-review">

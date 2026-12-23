@@ -4,6 +4,7 @@ import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
 import {reviewModel,resolveReview,decideReview} from './reviewConsensus';
 import ReviewChoices from './ReviewChoices';
+import {useReturnLocations} from './CorrectionFeedback';
 import {adoptReviewRow} from './reviewComparison';
 import {validateRelations} from './annotationRules';
 import Icon from './Icon';
@@ -34,6 +35,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const right=authors.includes(rightId)&&rightId!==left?rightId:authors.find(id=>id!==left);
   const visible=right?[left,right]:[left];
   const returning=targets.filter(id=>authors.includes(id));
+  const refs=useReturnLocations(item,'annotations',returning);
   const chosen=authors.includes(source)?source:'';
   const editing=source==='custom' && !!draft;
   const itemized=source==='itemized';
@@ -42,10 +44,11 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   // A hidden relabeling draft and the two sets of opinions are independent.
   // Keep all of them in the recoverable copy, regardless of the current tab.
   React.useImperativeHandle(draftRef,()=>({
-    ...(itemized?result.version:draft),itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,expertOpinion,reason,returnMode,targets,returnReason
+    ...(itemized?result.version:draft),itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,expertOpinion,reason,returnMode,targets,returnReason,locations:refs.locations
   }));
   function feedback(message='') { setError('');setNotice(message); }
   function decisionMode(sendBack){
+    if(sendBack && right && !returnMode)refs.attach();
     setReturnMode(sendBack);
     feedback();
     requestAnimationFrame(()=>{
@@ -125,7 +128,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
       reference={item.annotations[left]} submitted={item.annotations[right]}
       referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
-      title="独立提交对照" onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
+      title="独立提交对照" selectionRef={refs.current} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
     {itemized && <details className="rv-complete"><summary>查看逐项裁定稿 · {result.version.props.filter(p=>p.label).length}/{result.version.props.length} 个标签 · {result.version.rels.length} 条关系</summary>
@@ -172,6 +175,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
             setTargets(e.target.checked?[...returning,id]:returning.filter(x=>x!==id));feedback();markDirty();
           }}/>退回标注员 {name(id)} 的关系稿</label>)}
       </div>
+      {right && refs.chips}
       <label className="rv-return-reason">裁定理由（退回意见）
         <textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={returnReason}
           placeholder="写明需要修改的关系及理由" onChange={e=>setReturnReason(e.target.value)}/>
@@ -182,7 +186,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
           : '勾选需修改的关系稿并填写退回意见，再提交反馈。'}</p>
         <button type="button" className={'button'+(returning.length?' primary':'')}
           disabled={!returning.length || !returnReason.trim()}
-          onClick={()=>act('return-annotations',{targets:returning,reason:returnReason})}>退回关系并反馈</button>
+          onClick={()=>act('return-annotations',{targets:returning,reason:returnReason,locations:refs.locations})}>退回关系并反馈</button>
       </div>
     </fieldset> : <div className="rv-opinions">
       <label>裁定理由<textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={reason}

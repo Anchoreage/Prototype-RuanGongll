@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowserCheck,promoteLead,captureEvidence} from './session.mjs';
+import {runBrowserCheck,promoteLead,captureEvidence,button,field} from './session.mjs';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
@@ -17,5 +17,18 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await p.setViewportSize({width:320,height:640});
   assert.ok(await p.locator('.workflow-steps').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await captureEvidence(p.locator('body'),'review-stage');
-  console.log('PASS  案件四段进度、当前状态及手机宽度');
+  await update(b,'cuts',{spans,submit:true});
+  await update(owner,'unify',{spans});
+  for(const actor of [a,b])await update(actor,'elements',{props:example.props,submit:true});
+  const review=await pageFor(owner,'cases/'+item.id);
+  await button(review,'定位要素 p2').click();
+  await field(review,'退回标注员 A').check();
+  await field(review,'要素复核意见').fill('核对第二处。');
+  await button(review,'退回要素并反馈').click();
+  await review.getByText(/已提交 1 \/ 2 份/).waitFor();
+  await button(p,'刷新案件').click();
+  await button(p,'定位 p2').waitFor();
+  await captureEvidence(p.locator('body'),'review-feedback');
+  assert.equal((await api('/cases/'+item.id,b)).case.elementHistory.length,0);
+  console.log('PASS  案件四段进度、手机宽度、退回定位及反馈隔离');
 });
