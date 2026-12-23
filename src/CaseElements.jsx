@@ -6,6 +6,7 @@ import {HeaderActions,useMarkDirty} from './CaseControls';
 import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
+import ReviewRecheck from './ReviewRecheck';
 import {CorrectionFeedback,useReturnLocations} from './CorrectionFeedback';
 import {spanKey} from './reviewComparison';
 import './adjudicate.css';
@@ -112,7 +113,9 @@ function ElementReview({item,busy,act,draftRef}) {
         <VersionView version={item.elements[id]} text={item.text} guide={item.guide}/></details>)}
     </> : <>
       <details><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
-      <Comparison item={item} versions={item.elements} selectionRef={refs.current}/>
+      <ReviewRecheck item={item} kind="elements" selectionRef={refs.current}>
+        <Comparison item={item} versions={item.elements} selectionRef={refs.current}/>
+      </ReviewRecheck>
       <fieldset className="rv-return" disabled={busy}>
         <legend>需要修正的标注员</legend>
         <p className="case-hint">仅退回勾选的版本，其余提交保持锁定。通过复核时请清空勾选。</p>

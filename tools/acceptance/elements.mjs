@@ -153,6 +153,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await assignLabel(x,1,'SF');
   assert.equal((await post(x,'提交要素标注',path+'/elements')).stage,'elementReview');
   await button(t,'刷新案件').click();
+  await t.getByRole('table',{name:'返工前后对照'}).waitFor();
+  await button(t,'全部对照').click();
   await t.getByText('共 2 个要素，0 处标签不同',{exact:true}).waitFor();
   const approved=await post(t,'确认要素，进入关系标注',path+'/approve-elements');
   assert.equal(approved.stage,'annotate');

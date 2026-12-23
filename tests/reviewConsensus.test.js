@@ -88,3 +88,34 @@ test('多人退回以各自的语义对象为准，缺失关系退化到本人�
   assert.equal(feedbackLocations(c,{...v,rels:[v.rels[0]]},anchors)[0].node,undefined);
   assert.ok(!feedbackLocations({...c,sourceVersion:2},v,anchors)[0].node);
 });
+
+test('返工保留同一裁定者未受影响的判断，定位未改和实际修改均须重新检查',async()=>{
+  const {reviewDelta,resumeReview}=await import('../src/reviewDelta.js');
+  const c=makeItem(),model=reviewModel(c);
+  c.reviewerIds.push('r2');
+  const [p1,p3,third]=model.disputes;
+  const choices={[p1.key]:{author:'a'},[p3.key]:{author:'c'},[third.key]:{author:'c'}};
+  const itemReview=resolveReview(model,choices).record;
+  const send=()=>apply(c,'return-annotations',{revision:c.revision,itemReview,targets:['c'],reason:'核对',
+    locations:[{authorId:'c',caseId:c.id,version:3,round:1,sourceVersion:1,ids:['c0']}]},{id:'r'});
+  send();
+  const previous=c.annotationHistory[0],anchors=previous.anchors.c;
+  assert.equal(view(c,{id:'c'}).reviewSnapshot,undefined);
+  assert.equal(view(c,{id:'r'}).reviewSnapshot,undefined);
+  const before=previous.annotations.c;
+  const next={...before,rels:[{...before.rels[0],sources:['c1','c0']},before.rels[1]]};
+  apply(c,'annotations',{...next,revision:c.revision,submit:true},{id:'c'});
+  const delta=reviewDelta(before,c.annotations.c,guide,anchors);
+  assert.deepEqual(delta.rows.map(r=>r.reason),['退回未改','受影响引用','受影响引用']);
+  assert.deepEqual(reviewDelta(before,c.annotations.c,guide).rows,[]);
+  const reviewer=view(c,{id:'r'});
+  assert.equal(view(c,{id:'r2'}).reviewSnapshot,undefined);
+  assert.equal(view(c,{id:'a'}).reviewSnapshot,undefined);
+  const resumed=resumeReview(reviewModel(reviewer));
+  assert.deepEqual(resumed.result.choices,{[p3.key]:{author:'c'}});
+  assert.deepEqual(resumed.recheck,[p1.key,third.key]);
+  reviewer.annotations.c.props[2].label='SF';
+  assert.deepEqual(resumeReview(reviewModel(reviewer)).result.choices,{});
+  assert.equal(reviewDelta(before,reviewer.annotations.c,guide,anchors).rows[1].reason,'其他变更');
+  assert.throws(()=>send(),/轮次/);
+});

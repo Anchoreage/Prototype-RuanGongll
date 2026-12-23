@@ -110,6 +110,10 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(item.stage,'annotate');
   await action(c,'annotations',{...versions[2],submit:true});
   await button(page,'刷新案件').click();
+  await page.getByRole('table',{name:'返工前后对照'}).waitFor();
+  await page.getByText('退回未改',{exact:true}).first().waitFor();
+  await captureEvidence(page.locator('body'),'review-recheck');
+  await button(page,'全部对照').click();
   await table.waitFor();
 
   await field(page,'右侧版本').selectOption(c.id);

@@ -2,7 +2,9 @@ import React,{useRef,useState} from 'react';
 import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
 import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
-import {reviewModel,resolveReview,decideReview} from './reviewConsensus';
+import ReviewRecheck from './ReviewRecheck';
+import {resumeReview,correctionRounds} from './reviewDelta';
+import {reviewModel,decideReview} from './reviewConsensus';
 import ReviewChoices from './ReviewChoices';
 import {useReturnLocations} from './CorrectionFeedback';
 import {adoptReviewRow} from './reviewComparison';
@@ -16,9 +18,11 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const authors=item.annotatorIds;
   const [leftId,setLeft]=useState(authors[0]);
   const [rightId,setRight]=useState(authors[1]);
+  const [inspecting,setInspecting]=useState(()=>correctionRounds(item,'annotations')[0]?.id);
   const model=React.useMemo(()=>authors.length>1?reviewModel(item):null,[item,authors]);
-  const [result,setResult]=useState(()=>model && resolveReview(model));
-  const [source,setSource]=useState('');
+  const [resumed]=useState(()=>model && resumeReview(model));
+  const [result,setResult]=useState(resumed?.result);
+  const [source,setSource]=useState(item.reviewSnapshot && model?'itemized':'');
   const [draft,setDraft]=useState(null);
   const [last,setLast]=useState(null);
   const [expertOpinion,setExpertOpinion]=useState('');
@@ -113,6 +117,10 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   return <section className="panel case-box rv-panel" ref={top}>
     <div className="rv-line">
       <h2>独立稿裁定</h2>
+    </div>
+    {right && !returnMode && <ReviewChoices model={model} result={result} active={itemized} name={name}
+      start={()=>choose('itemized')} decide={decide} recheck={resumed.recheck}/>}
+    <ReviewRecheck item={item} kind="annotations" selectionRef={refs.current} onAuthor={setInspecting}>
       {right && <div className="rv-selectors">
         <span>对照版本 {name(left)} 和 {name(right)}</span>
         {visible.map((id,i)=><React.Fragment key={i}>
@@ -122,13 +130,11 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
           </select>
         </React.Fragment>)}
       </div>}
-    </div>
-    {right && !returnMode && <ReviewChoices model={model} result={result} active={itemized} name={name}
-      start={()=>choose('itemized')} decide={decide}/>}
     {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
       reference={item.annotations[left]} submitted={item.annotations[right]}
       referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
       title="独立提交对照" selectionRef={refs.current} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
+    </ReviewRecheck>
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
     {itemized && <details className="rv-complete"><summary>查看逐项裁定稿 · {result.version.props.filter(p=>p.label).length}/{result.version.props.length} 个标签 · {result.version.rels.length} 条关系</summary>
@@ -136,7 +142,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       <button type="button" className="button" onClick={()=>replace(result.version)}>以当前裁定稿自由重标</button>
     </details>}
     <div className="rv-versions">
-      {visible.map(id=>{
+      {(inspecting?[inspecting]:visible).map(id=>{
         const v=item.annotations[id];
         return <div className="rv-version" key={id}>
           <div className="rv-line"><h3>标注员 {name(id)}</h3><small>{v.props.length} 个要素 · {v.rels.length} 条关系</small></div>
@@ -186,7 +192,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
           : '勾选需修改的关系稿并填写退回意见，再提交反馈。'}</p>
         <button type="button" className={'button'+(returning.length?' primary':'')}
           disabled={!returning.length || !returnReason.trim()}
-          onClick={()=>act('return-annotations',{targets:returning,reason:returnReason,locations:refs.locations})}>退回关系并反馈</button>
+          onClick={()=>act('return-annotations',{targets:returning,reason:returnReason,locations:refs.locations,
+            itemReview:result && Object.keys(result.choices).length?result.record:undefined})}>退回关系并反馈</button>
       </div>
     </fieldset> : <div className="rv-opinions">
       <label>裁定理由<textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={reason}
