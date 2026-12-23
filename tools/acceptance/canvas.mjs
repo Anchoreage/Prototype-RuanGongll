@@ -27,6 +27,9 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const p4=sample.props[3];
   assert.ok((await editor.getByRole('tooltip').textContent()).includes(sample.text.slice(p4.start,p4.end)));
   await node('p4').press('Enter');
+  await button(p,'保存标注草稿').click();
+  await p.getByText('标注草稿已保存。',{exact:true}).waitFor();
+  assert.equal(await node('p4').getAttribute('aria-pressed'),'true','同稿保存应保留连线起点');
   assert.equal(await node('p4').getAttribute('data-trace'),'current');
   assert.equal(await node('r1').getAttribute('data-trace'),'downstream');
   assert.equal(await node('p10').getAttribute('data-trace'),'unrelated');
@@ -145,6 +148,14 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
     await node('p5').click();
     assert.ok(await button(editor,'J 组合').isVisible());
     await button(editor,'取消图上操作').click();
+    await button(editor,'从列表连线').press('Enter');
+    await p.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='筛选端点');
+    await p.keyboard.type('p4');
+    await p.keyboard.press('Tab');
+    await p.keyboard.press('Enter');
+    await tab('论证图').click();
+    assert.equal(await node('p4').getAttribute('aria-pressed'),'true','键盘筛选后应能直接选中端点');
+    await button(editor,'取消图上操作').click();
     await button(editor,'指南标准图').click();
     await editor.getByText('● S 支持',{exact:true}).waitFor();
     await tab('原文').click();
@@ -158,6 +169,6 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   }
   const snapshot=(await api(path,writer)).case;
   assert.deepEqual(snapshot.annotations[writer.id].rels,sample.rels);
-  assert.equal(snapshot.revision,current.revision);
+  assert.equal(snapshot.revision,current.revision+1);
   console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图、全屏及四主题手机页签保留选中端点');
 });

@@ -153,11 +153,12 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     setFolded(([original])=>[original,false]);
     setActive(1);
     requestAnimationFrame(()=>{
-      const pane=grid.current?.querySelector('.annotation-pane');
-      const form=pane?.querySelector('.version-form');
-      if(form)form.open=true;
-      const input=pane?.querySelector('[aria-label="起点"],input[type="checkbox"]') || pane?.querySelector('[aria-label="关系类型"]');
-      input?.focus();
+      const form=grid.current?.querySelector('.annotation-pane .version-form');
+      if(!form)return;
+      form.open=true;
+      const search=form.querySelector('input[type=search]');
+      search?.focus();
+      search?.select();
     });
   }
   useLayoutEffect(()=>{

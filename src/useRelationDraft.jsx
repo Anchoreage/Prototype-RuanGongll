@@ -17,8 +17,12 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
   const byId=useMemo(()=>new Map(nodes.map(n=>[n.id,n])),[nodes]);
   const name=id=>byId.get(id)?.number;
   const identities=useMemo(()=>identityIndex(props,rels,guide),[props,rels,guide]);
+  // A same-draft save returns fresh JSON for the pinned guide. Only a change
+  // to its version or the rules that govern endpoints invalidates a preview.
+  const rules=useMemo(()=>JSON.stringify([guide?.version,...[guide?.tags,guide?.subtypes,guide?.relations]
+    .map(rows=>rows?.map(({code,parent,base})=>[code,parent,base]))]),[guide]);
   // Never allow an old confirmation to delete newly added dependents.
-  const stale=saved && (saved.rels!==rels || saved.props!==props || saved.guide!==guide || saved.record!==record || readOnly);
+  const stale=saved && (saved.rels!==rels || saved.props!==props || saved.rules!==rules || saved.record!==record || readOnly);
   if(stale){setSaved(null);setError('');}
   const op=stale?idle:saved?.op??idle;
   const {step,id,from,to}=op;
@@ -30,7 +34,7 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     return !pending;
   }
   function move(next=idle){
-    setSaved(next.step==='idle'?null:{op:next,props,rels,guide,record});
+    setSaved(next.step==='idle'?null:{op:next,props,rels,rules,record});
     setError('');setNotice('');
   }
   function reset(next='create'){
