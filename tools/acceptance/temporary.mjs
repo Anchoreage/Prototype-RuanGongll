@@ -45,6 +45,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   for (const start of [0,4,6]) await add(start);
   await click('完成切割，开始标注');
   for (const [i,label] of ['SF','SF','SF','SM'].entries()) await assignLabel(p,i+1,label);
+  await button(p,'进入关系构建').click();
   await p.getByText('表单建关系',{exact:true}).click();
   await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({label:'p4 · SM'});
   await click('加入关系');
@@ -96,6 +97,8 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await click('应用修改并保存');
   await add(4);await click('完成切割，开始标注');
   await assignLabel(p,3,'SM');
+  await click('进入关系构建');
+  await click('复核并提交');
   await click('提交作业并查看反馈');
   await p.getByText(/无法按原文比对的片段有 p3/).waitFor();
   const submitted=await current();

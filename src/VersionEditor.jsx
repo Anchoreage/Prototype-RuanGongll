@@ -68,14 +68,15 @@ function reveal(element) {
   if(top<0 || top+element.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
 }
 
-export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId=''}) {
+export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId='',initialPropId='',focusRequest,student=false}) {
   const {guide}=item;
+  const root=React.useRef(null);
   const props=useMemo(()=>orderedSpans(version.props),[version.props]);
   const {rels}=version;
   const [labelError,setLabelError]=useState('');
   const [tab,setTab]=useState(initialRelationId?'rels':'props');
   const draft=useRelationDraft(guide,props,rels);
-  const [focusId,setFocus]=useState(initialRelationId);
+  const [focusId,setFocus]=useState(initialRelationId||initialPropId);
   const markDirty=useMarkDirty();
   const selected=React.useRef(null);
   const nums=useMemo(()=>numbering(props,rels),[props,rels]);
@@ -100,6 +101,22 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(initialRelationId)selected.current?.scrollIntoView({block:'center'});
   },[initialRelationId]);
 
+  React.useLayoutEffect(()=>{
+    const id=focusRequest?.id || initialPropId;
+    if(!id)return;
+    const relation=focusRequest?.kind==='relation';
+    if(!(relation?rels:props).some(p=>p.id===id)){setLabelError('原标注已变化，请重新选择。');return;}
+    focus(id);
+    const frame=requestAnimationFrame(()=>{
+      const container=root.current;
+      const index=relation?1:0;
+      container?.querySelectorAll('[role=tab]')[index]?.click();
+      const area=container?.querySelector(relation?'.annotation-pane':'.original-pane');
+      area?.querySelector('.pane-toggle[aria-expanded=false]')?.click();
+      area?.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[focusRequest,initialPropId]);
   const canLabel=!busy && !labelsLocked && tab==='props';
   function focus(id,event) {
     const relation=rels.some(r=>r.id===id);
@@ -134,7 +151,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(result.error)setLabelError(result.error);
     else relations(result.rels);
   }
-  return <div className="version-editor" data-graph={!elementsOnly}>
+  return <div className="version-editor" ref={root} data-graph={!elementsOnly}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
     <AdjustableWorkspace initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
@@ -181,7 +198,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     {!elementsOnly && <div className="version-summary">
       <span>{props.length} 个要素{!elementsOnly && ' · '+rels.length+' 条关系'}</span>
       {!elementsOnly && !!rels.length && <ArgumentRoles version={version} guide={guide}/>}
-      <span>{missing?'还有 '+missing+' 个要素待标注':labelsLocked?'要素已复核并锁定':'已完成全部标签'}</span>
+      <span>{missing?'还有 '+missing+' 个要素待标注':student?'已完成全部标签':labelsLocked?'要素已复核并锁定':'已完成全部标签'}</span>
     </div>}
   </div>;
 }

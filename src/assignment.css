@@ -1,0 +1,59 @@
+.case-ui .assignment[data-draft] { gap:10px }
+.case-ui .assignment .attempt { padding:12px;gap:10px }
+.case-ui .assignment[data-draft] .teach-detail-title { display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:10px 14px }
+.case-ui .assignment[data-draft] .teach-detail-title .case-bar { justify-content:flex-start;min-width:0;flex:1;gap:10px }
+.case-ui .assignment[data-draft] .teach-detail-title h1 { font-size:18px;overflow-wrap:anywhere }
+.assignment-instructions { font-size:14px;min-width:0 }
+.assignment-instructions[open] { width:100% }
+.assignment-instructions>summary { color:var(--accent);cursor:pointer }
+.assignment .attempt-bar { gap:10px }
+.attempt-bar .case-actions { gap:7px;flex-wrap:nowrap }
+.attempt-bar .button { min-height:34px;font-size:13px;padding:6px 10px }
+.attempt-status { color:var(--muted);font-size:13px;min-width:0 }
+.assignment .teach-steps button { padding:5px;border:0;color:inherit;background:none }
+.assignment .teach-steps li[aria-current] button { font-weight:700;color:var(--accent);opacity:1;cursor:default }
+.assignment .teach-steps b { font-size:13px;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--subtle) }
+.assignment .teach-steps li[aria-current] b { background:var(--accent);color:var(--on-accent) }
+.case-ui .assignment .teaching-editor { gap:10px }
+.case-ui .assignment .attempt-actions { justify-content:end;padding-bottom:env(safe-area-inset-bottom,0px) }
+.assignment .version-editor { --graph-editor-height:clamp(408px,calc(100dvh - 300px),830px) }
+.answer-review { display:grid;gap:13px }
+.answer-review>.case-link { justify-self:start }
+.answer-review .case-actions { justify-content:flex-end }
+@media (max-width:850px) {
+  .case-ui .assignment[data-draft] .teach-detail-title { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:7px 10px }
+  .case-ui .assignment[data-draft] .teach-detail-title .case-bar { grid-row:1;grid-column:1/-1 }
+  .case-ui .assignment[data-draft] .teach-detail-title>.button { justify-self:start;min-height:30px;font-size:13px;padding:4px 7px }
+  .assignment-instructions[open] { grid-column:1/-1 }
+  .assignment-instructions>summary { font-size:13px }
+  .case-ui .assignment .attempt { padding:8px }
+  .assignment .attempt-bar { display:grid;grid-template-columns:minmax(0,1fr);gap:6px }
+  .attempt-bar .case-actions { justify-content:end }
+  .attempt-bar .case-actions .button { flex:none }
+  .attempt-bar .attempt-status { margin-right:auto }
+  .assignment .teach-steps { gap:2px;justify-content:space-between;font-size:13px }
+  .assignment .teach-steps li+li::before { display:none }
+  .assignment .teach-steps button { padding:5px 2px }
+  .assignment .teach-steps b { font-size:12px;width:18px;height:18px }
+  .case-ui .assignment .attempt-actions .button { font-size:14px;padding:8px 10px;flex:1 }
+  .case-ui .assignment .attempt .pane-tabs~.panes-graph :is(.marked-original,.annotation-pane,.graph-editor:not(.ge-full)) {
+    height:max(360px,calc(100dvh - 450px - var(--excerpt-space,0px)));
+  }
+}
+@media (max-width:380px){
+  .assignment .teach-steps b { display:none }
+  .assignment .attempt-status { font-size:12px }
+  .case-ui .assignment .attempt-actions .button { padding-inline:4px;font-size:13px }
+}
+@container annotation-column (min-width:431px) {
+  .attempt .label-board { gap:6px;padding-bottom:6px }
+  .attempt .label-group { gap:5px }
+  .attempt .label-group+.label-group { padding-top:6px }
+  .attempt .label-board-head { padding:3px 0;min-height:36px }
+  .attempt .label-group button { min-height:34px;padding-block:5px }
+}
+@container pane-space (max-width:600px) {
+  .case-ui .assignment .version-editor .panes-labels .annotation-pane {
+    max-height:max(236px,calc(71dvh - 330px));
+  }
+}
