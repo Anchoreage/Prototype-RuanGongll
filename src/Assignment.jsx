@@ -44,7 +44,12 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
     lock.current=true;if(!auto)setBusy(true);setError('');setMessage('');
     try {
       const result=await caseRequest(path+'/'+action,token,'POST',data);
-      setRecord(result);setMessage(successMessage);return result;
+      // A published version pins its guide. Saving an answer must not reset an in-flight connection.
+      setRecord(previous=>action==='attempt' && previous.standard.id===result.standard.id &&
+        previous.standard.version===result.standard.version
+        ? {...result,standard:{...result.standard,guide:previous.standard.guide}}
+        : result);
+      setMessage(successMessage);return result;
     }catch(e){
       if(e.status===409 && action==='attempt'){
         try{

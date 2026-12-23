@@ -1,5 +1,4 @@
 import {assignLabel,propMark} from './support/labels.mjs';
-import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
@@ -66,8 +65,16 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   assert.deepEqual(await p.locator('.marked-original mark').evaluateAll(nodes=>nodes.map(n=>n.dataset.label)),['','',''],'一笔批量赋值应整组撤销');
   await button(p,'重做').click();
   await button(p,'重做').click();
+  // Keep the first endpoint selected through the pending autosave.
+  await assignLabel(p,2,'SM');
+  await p.locator('.label-group [data-label="SF"]').click();
+  const flushed=p.waitForResponse(r=>r.url().endsWith('/attempt') && r.ok());
   await button(p,'进入关系构建').click();
-  await linkNodes(p,'p2','p3');
+  await button(p,'图节点 p2').click();
+  await flushed;
+  await p.locator('.attempt-status').getByText('已保存',{exact:true}).waitFor();
+  await button(p,'图节点 p3').click();
+  await p.locator('.graph-editor [data-relation-type="S"]').click();
   await button(p,'调整布局').click();
   await button(p,'吸附对齐').click();
   const node=button(p,'图节点 p2'),other=button(p,'图节点 p3');
