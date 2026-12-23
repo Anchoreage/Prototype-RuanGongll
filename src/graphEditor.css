@@ -380,3 +380,12 @@ html[data-theme=avantgarde] .ge-button[aria-pressed=true]:hover {
 .graph-object[data-match] rect { stroke:var(--accent);stroke-width:3 }
 .graph-object[data-match]:not([aria-current]) rect { fill:var(--green-soft) }
 .graph-object[data-muted] { opacity:.18 }
+
+/* Preserve the workspace on a short laptop display without putting the
+   minimap over the bottom row of the argument. */
+@media (max-height:800px) {
+  @container graph-space (min-width:451px) {
+    .graph-editor:not(.lesson-map) .ge-bottom { padding-block:4px 10px }
+    .graph-editor:not(.lesson-map) .ge-overview { width:88px;height:50px }
+  }
+}
