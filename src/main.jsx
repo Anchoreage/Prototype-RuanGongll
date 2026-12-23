@@ -5,7 +5,7 @@ import {practiceReview} from './data';
 import PracticeRecords from './PracticeRecords';
 import Icon from './Icon';
 import Dialog from './Dialog';
-import {NavigationGuard,canLeave} from './SharedUI';
+import {NavigationGuard,canLeave,useNavigationGuard} from './SharedUI';
 import CaseWorkspace from './CaseWorkspace';
 import {AccountEditor,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
@@ -53,7 +53,7 @@ function App(){
   const [toast,setToast]=useState(null);
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
-  const guard=useRef(null);
+  const guard=useNavigationGuard(notify);
   const {route,go,from,allowed,identity,switchTo}=useIdentityRoute(user,guard,setDialog);
   const [page,subpage]=route.split('/');
   const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
@@ -116,7 +116,7 @@ function App(){
     catch(e){if(e.status!==401)throw e;}
     finally {setAccountBusy(false);}
     if(!isCurrentSession())return;
-    guard.current='';exit();go('overview',{replace:true});
+    exit();go('overview',{replace:true,confirmed:true});
   }
   async function saveAccount(kind,data){
     const password=kind==='password';

@@ -1,3 +1,4 @@
+import {createLeaveGuard} from './leaveGuard';
 import React,{useId,useLayoutEffect,useRef} from 'react';
 import Icon from './Icon';
 import './teaching.css';
@@ -31,13 +32,31 @@ export function Drawer({title,onClose,children}) {
   </dialog>;
 }
 
-
-// Only the active editor owns the navigation warning. Reading the ref at
-// click time also covers toolbar actions outside the editor's React subtree.
 export const NavigationGuard=React.createContext(null);
 
-export function canLeave(ref) {
-  return !ref?.current || window.confirm(ref.current);
+export function useNavigationGuard(notify){
+  const [guard]=React.useState(()=>{
+    const warn=event=>{event.preventDefault();event.returnValue='';};
+    return createLeaveGuard({
+      confirm:message=>window.confirm(message),
+      blocked:notify,
+      watch:active=>active?window.addEventListener('beforeunload',warn):window.removeEventListener('beforeunload',warn)
+    });
+  });
+  return guard;
+}
+
+export const canLeave=guard=>guard?.canLeave()??true;
+
+function useChildScope(){
+  const parent=React.useContext(NavigationGuard);
+  return React.useMemo(()=>parent?.child(),[parent]);
+}
+
+export function LeaveScope({scopeRef,children}){
+  const scope=useChildScope();
+  React.useImperativeHandle(scopeRef,()=>scope,[scope]);
+  return <NavigationGuard value={scope}>{children}</NavigationGuard>;
 }
 
 export function useCanLeave() {
@@ -45,17 +64,12 @@ export function useCanLeave() {
   return ()=>canLeave(guard);
 }
 
-export function useUnsavedChanges(dirty,message) {
-  const guard=React.useContext(NavigationGuard);
+// Returning to the parent only discards this editor. Changing the route
+// checks the entire page, including any children above a pending import.
+export function useUnsavedChanges(dirty,message,blocking){
+  const scope=useChildScope();
   useLayoutEffect(()=>{
-    if(!dirty||!guard)return;
-    guard.current=message;
-    function warn(event){event.preventDefault();event.returnValue='';}
-    window.addEventListener('beforeunload',warn);
-    return ()=>{
-      guard.current='';
-      window.removeEventListener('beforeunload',warn);
-    };
-  },[dirty,guard,message]);
-  return ()=>canLeave(guard);
+    if(scope && (dirty || blocking))return scope.register(message,blocking);
+  },[dirty,scope,message,blocking]);
+  return ()=>canLeave(scope);
 }

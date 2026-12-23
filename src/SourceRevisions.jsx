@@ -96,9 +96,9 @@ function SourcePanel({item,token,dirty,reporting,manage,onExpired,onChange,close
   const sourceVersion=base.sourceVersion??1;
   const changed=!!(draft?.reason || draft?.confirmed || (draft?.text!=null && draft.text!==base.text));
   const warning='原文反馈或处理意见尚未保存，确认放弃修改吗？';
-  useUnsavedChanges(!dirty && changed,warning);
+  const canClose=useUnsavedChanges(changed,warning);
   function leave(back=false){
-    if(busy || (changed && !window.confirm(warning)))return;
+    if(busy || !canClose())return;
     if(back){setDraft(null);setError(null);}
     else close();
   }
