@@ -32,11 +32,14 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
     await p.mouse.move(...origin);await p.mouse.down();await p.mouse.move(...target,{steps:14});await p.mouse.up();
   }
   await drag('p7','p9');
+  await editor.locator('.graph-editor-drag').waitFor({state:'attached'});
+  assert.equal(await node('r1').count(),0);
+  await button(editor,'S 支持').click();
   await p.locator('.case-list code').filter({hasText:'S(p7, p9)'}).waitFor();
   const id=await node('r1').getAttribute('data-node-id');
   assert.ok(id);
   await button(p,'选择图中关系修改').click();await node('r1').click();
-  await drag('p7','p8');await button(p,'保存图上修改').click();
+  await button(editor,'换终点').click();await node('p8').click();
   await p.locator('.case-list code').filter({hasText:'S(p7, p8)'}).waitFor();
   assert.equal(await node('r1').getAttribute('data-node-id'),id);
   await button(editor,'调整布局').click();

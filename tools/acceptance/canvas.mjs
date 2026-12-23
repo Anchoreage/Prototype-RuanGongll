@@ -137,7 +137,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
     await tab('论证图').click();
     assert.equal(await node('p4').getAttribute('aria-pressed'),'true');
     await node('p5').click();
-    assert.ok(await button(editor,'确认建立图上关系').isEnabled());
+    assert.ok(await button(editor,'J 组合').isVisible());
     await button(editor,'取消图上操作').click();
     await button(editor,'指南标准图').click();
     await editor.getByText('● S 支持',{exact:true}).waitFor();
