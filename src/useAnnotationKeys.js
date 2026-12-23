@@ -4,9 +4,9 @@ export const LABEL_KEYS=['SF','SM','GF','GM'];
 
 // Each screen mounts a single active editor. Leave native form navigation,
 // IME composition and keys belonging to dialogs and menus alone.
-export function useAnnotationKeys({onLabel,onSave,onUndo,onRedo}) {
+export function useAnnotationKeys({onLabel,onSave,onUndo,onRedo,onClear}) {
   useEffect(()=>{
-    if(!onLabel && !onSave && !onUndo && !onRedo)return;
+    if(!onClear && !onLabel && !onSave && !onUndo && !onRedo)return;
     function shortcut(e) {
       if(e.defaultPrevented || e.altKey || e.isComposing ||
         document.hidden || document.querySelector('dialog:modal, [role="menu"]'))return;
@@ -23,11 +23,12 @@ export function useAnnotationKeys({onLabel,onSave,onUndo,onRedo}) {
         if(!e.repeat)action();
         return;
       }
+      if(e.key==='Escape' && onClear && !el.closest?.('.graph-editor')){onClear();return;}
       if(!onLabel || e.repeat || e.shiftKey || !/^[1-4]$/.test(e.key))return;
       if(el.isContentEditable || el.closest?.('input,select,textarea,[role=textbox],fieldset:disabled,.graph-editor'))return;
       if(onLabel(LABEL_KEYS[Number(e.key)-1])!==false)e.preventDefault();
     }
     window.addEventListener('keydown',shortcut);
     return ()=>window.removeEventListener('keydown',shortcut);
-  },[onLabel,onSave,onUndo,onRedo]);
+  },[onLabel,onSave,onUndo,onRedo,onClear]);
 }

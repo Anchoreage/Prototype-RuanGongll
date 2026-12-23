@@ -64,3 +64,18 @@ test('文本编辑保存净变更与坐标映射，改文可预览嵌套引用�
   assert.equal(proposal.removedRelations,2);
   assert.equal(source.rels.length,10);
 });
+
+test('批量标注为一次编辑，陈旧选择、非法标签或破坏已有引用时整批拒绝',()=>{
+  const [a,b]=GUIDE_EXAMPLE.props;
+  const before={props:[a,b],rels:[{id:'r1',type:'S',sources:[a.id],target:b.id}],guide};
+  const apply=(label,ids=[a.id,b.id])=>previewEdit(before,{kind:'labels',ids,label});
+  assert.ok(apply('IS').error);
+  assert.ok(apply('SF',[b.id,'missing']).error);
+  assert.ok(apply('invalid').error);
+  const {after}=apply('SM');
+  assert.deepEqual(after.props.map(p=>p.label),['SM','SM']);
+  assert.equal(after.rels,before.rels);
+  const history=revise(openSession(before),()=>after);
+  assert.equal(revise(history,'undo').present,before);
+  assert.equal(previewEdit({...before,submitted:true},{kind:'labels',ids:[a.id],label:'SM'}).after,undefined);
+});

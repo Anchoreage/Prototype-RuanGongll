@@ -56,6 +56,12 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
     if(!target)return {error:'请选择要移除的片段。'};
     next=props.filter(p=>p!==target);
     if(edit.cascade)links=withoutDependents(rels,[target.id]);
+  }else if(kind==='labels'){
+    const ids=new Set(edit.ids);
+    if(!ids.size || props.filter(p=>ids.has(p.id)).length!==ids.size)return {error:'原片段已变化，请重新选择。'};
+    if(edit.label!=='' && ![...guide.tags,...(guide.subtypes||[])].some(t=>t.code===edit.label))return {error:'当前指南不含此标签。'};
+    next=props.map(p=>ids.has(p.id) && p.label!==edit.label?{...p,label:edit.label}:p);
+    if(next.every((p,i)=>p===props[i]))return {unchanged:true};
   }else if(kind==='label'){
     if(!target)return {error:'请选择要标注的片段。'};
     next=props.map(p=>p===target?{...p,label:edit.label}:p);

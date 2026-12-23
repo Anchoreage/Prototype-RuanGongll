@@ -1,3 +1,4 @@
+import {propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {button,field,captureEvidence,runBrowserCheck,promoteLead,login,currentIdentity} from './session.mjs';
 
@@ -134,7 +135,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await adoptA.getAttribute('aria-pressed'),'true');
   assert.notDeepEqual(initial,await styleKey(adoptA),'选中版本后需要显示确认状态');
   await button(page,'采纳版本 B 的 p1').click();
-  assert.equal(await field(page,'p1 标签').inputValue(),'GF');
+  assert.equal(await propMark(page,1).getAttribute('data-label'),'GF');
   await button(page,'撤销上次采纳').click();
   await button(page,'下一处差异').click();
   assert.equal(await table.locator('tr[aria-current=true]').getAttribute('data-kind'),'direction');
@@ -159,7 +160,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(page,'定位 r4 单方关系').click();
   assert.match(decodeURIComponent(await images.last().getAttribute('src')),/>A<\/text>/);
   await button(page,'采纳版本 B 的 r4').click();
-  assert.equal(await field(page,'p1 标签').inputValue(),'SF');
+  assert.equal(await propMark(page,1).getAttribute('data-label'),'SF');
   await page.setViewportSize({width:390,height:840});
   assert.ok(await page.locator('.rv-review').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.setViewportSize({width:1365,height:920});

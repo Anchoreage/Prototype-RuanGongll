@@ -21,7 +21,7 @@ export function labelChildren(code,guide){
 export function labelHint(code,guide=DEFAULT_GUIDE){
   const tag=entry(code,guide);
   if(!tag)return code;
-  const detail=labelChildren(code,guide).length?'当前为父类，可在“要素标签”中选择子类后保存。':'';
+  const detail=labelChildren(code,guide).length?'当前为父类，可直接点击子类调整。':'';
   return [labelPath(code,guide),tagDescription(tag),detail].filter(Boolean).join('　');
 }
 
@@ -30,7 +30,7 @@ export function labelHint(code,guide=DEFAULT_GUIDE){
 export function exampleHint(tag,guide){
   if(tag.code!=='GM' || tag.example!==entry('GM',DEFAULT_GUIDE).example ||
     !labelChildren('GM',guide).some(t=>t.code==='GM-L'))return '';
-  return labelPath('GM-L',guide)+'。这句话直接引用法律条文，规定所有合同当事人的履行义务。按 4 或点 GM 只保存父类，需再选择 GM-L 并保存要素。';
+  return labelPath('GM-L',guide)+'。这句话直接引用法律条文，规定所有合同当事人的履行义务。按 4 或点 GM 只保存父类，需要细分时可直接点击 GM-L。';
 }
 
 // Only call this with two submitted labels. A common ancestor explains a

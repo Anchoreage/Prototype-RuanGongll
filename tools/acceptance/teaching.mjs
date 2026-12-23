@@ -1,3 +1,4 @@
+import {assignLabel,propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
@@ -31,7 +32,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
     await button(p,'加入所选片段').click();
   }
   await button(p,'完成切割，开始标注').click();
-  for(const [index,label] of ['GM-L','SF','GM-L'].entries()) await field(p,'p'+(index+1)+' 标签').selectOption(label);
+  for(const [index,label] of ['GM-L','SF','GM-L'].entries()) await assignLabel(p,index+1,label);
   await p.getByText('表单建关系',{exact:true}).click();
   const source=field(p,'起点'), target=field(p,'终点');
   await source.selectOption({index:2});await target.selectOption({label:'p3 · GM-L'});
@@ -60,7 +61,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   assert.ok(Math.abs((await node.boundingBox()).y-moved.y)<2,'保存草稿不应推移画布');
   await p.reload();await button(p,'继续作业').click();
   assert.equal(await node.getAttribute('transform'),position,'返回作业应恢复节点布局');
-  assert.equal(await field(p,'p2 标签').inputValue(),'SF');
+  assert.equal(await propMark(p,2).getAttribute('data-label'),'SF');
   await button(p,'提交作业并查看反馈').click();
   await p.getByRole('heading',{name:'逐项反馈'}).waitFor();
   assert.equal(await p.locator('.teaching-space h1').count(),1);

@@ -1,3 +1,4 @@
+import {labelKey} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
@@ -31,8 +32,8 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
   const {content,sentence}=await selectText(p,span);
   if(selectionMode==='tablet'){
     // A native selection can be completed after touchend, just before tapping a label.
-    await p.locator('.practice-keys button').first().dispatchEvent('pointerdown',{pointerType:'touch'});
-    await p.locator('.practice-keys button').first().click();
+    await p.locator('.label-group button').first().dispatchEvent('pointerdown',{pointerType:'touch'});
+    await p.locator('.label-group button').first().click();
     await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
     return;
   }
@@ -42,19 +43,17 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
     assert.equal(await p.getByRole('tab',{name:'要素'}).getAttribute('aria-selected'),'true');
   }
   await content.locator('mark[data-selection-preview]').waitFor({state:'attached'});
-  assert.equal(await p.locator('.practice-fields .selected-text').textContent(),sentence);
-  assert.ok(await field(p,'要素标签').isEnabled());
-  assert.ok(await p.locator('.practice-meaning').isVisible());
+  assert.equal(await content.locator('mark[data-selection-preview]').textContent(),sentence);
+  assert.ok(await labelKey(p,label).isEnabled());
   if(keyboard){
     await content.focus();
     for(const [key,label] of [['4','GM'],['3','GF'],['2','SM'],['1','SF']]){
       await p.keyboard.press(key);
       await p.locator('.practice-props .unit-label').filter({hasText:new RegExp('^'+label+'$')}).waitFor();
-      assert.equal(await field(p,'要素标签').inputValue(),label);
+      assert.equal(await labelKey(p,label).getAttribute('aria-pressed'),'true');
     }
   }else{
-    await field(p,'要素标签').selectOption(label);
-    await button(p,'保存要素').click();
+    await labelKey(p,label).click();
   }
   await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
 }
@@ -89,10 +88,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await p.locator('.workbench .graph-editor').count(),1);
   assert.equal(await p.locator('.graph-panel').count(),0);
   assert.ok(await p.locator('.workbench').evaluate(el=>el.getBoundingClientRect().top<230),'投影首屏为标注留出空间');
-  assert.ok(await button(p,'保存要素').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'保存要素可见');
-  assert.ok(await field(p,'要素标签').isDisabled());
-  assert.ok(await button(p,'保存要素').isDisabled());
-  assert.equal(await p.locator('.practice-keys button:disabled').count(),4);
+  assert.ok(await labelKey(p,'SF').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'常用标签可见');
+  assert.ok(await labelKey(p,'SF').isDisabled());
+  assert.equal(await p.locator('.label-group button:disabled').count(),16);
   assert.ok(await button(p,'导出标注').isDisabled());
   await markFact(p,example.props[4],true);
   await p.setViewportSize({width:390,height:844});
@@ -100,7 +98,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await original.waitFor();
   assert.equal(await original.getAttribute('aria-selected'),'true');
   await markFact(p,example.props[5],false,'touch');
-  await field(p,'要素标签').waitFor();
+  await labelKey(p,'SF').waitFor();
   assert.ok(await p.locator('.workbench').evaluate(el=>
     el.querySelector('.practice-props').getBoundingClientRect().bottom<=
     el.querySelector('.version-summary').getBoundingClientRect().top+1
@@ -113,8 +111,8 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await markFact(p,example.props[6],false,'tablet');
   for(const span of example.props.slice(7,9))await markFact(p,span);
   await button(p.locator('.practice-list-head'),'新建').click();
-  assert.ok(await field(p,'要素标签').isDisabled());
-  assert.equal(await p.locator('.practice-meaning').count(),0);
+  assert.ok(await labelKey(p,'SF').isDisabled());
+  assert.equal(await p.locator('.label-description').count(),0);
   for(const [key,name] of themes){
     await selectTheme(p,key,name);
     const visible=await p.locator('.practice-props').evaluate(list=>{
@@ -265,7 +263,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.setViewportSize({width:1280,height:720});
   await button(p,'回看原始标注').click();
   await p.getByRole('heading',{name:'复核完成 · 已提交'}).waitFor();
-  assert.ok(await button(p,'保存要素').isDisabled());
+  assert.equal(await p.locator('.label-board').count(),0);
   assert.ok(await button(p,'删除关系 r1').isDisabled());
   await button(p,'图节点 p1').press('Control+z');
   assert.equal(await button(p,'撤销').count(),0);
@@ -320,22 +318,22 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const {content}=await selectText(p,{start:sentence.end-1,end:sentence.end});
   await content.dispatchEvent('mouseup');
   await p.locator('.practice-assistant [role=alert]').filter({hasText:/标点/}).waitFor();
-  assert.ok(await field(p,'要素标签').isDisabled());
+  assert.ok(await labelKey(p,'SF').isDisabled());
   await selectText(p,sentence);
   await content.dispatchEvent('mouseup');
   await content.focus();
   await p.keyboard.press('4');
   const tag=p.locator('.practice-props .unit-label');
   assert.equal(await tag.textContent(),'GM');
-  await p.locator('.practice-meaning').filter({hasText:/父类.*子类/}).waitFor();
+  await p.locator('.label-description summary').click();
+  await p.locator('.label-description').filter({hasText:/父类.*子类/}).waitFor();
   await button(p,'查看指南').click();
   await p.getByRole('dialog').locator('.example-hint').filter({hasText:/GM 一般规范判断 → GM-L 法律条文/}).waitFor();
   await button(p,'继续练习').click();
   assert.equal(await tag.textContent(),'GM','查看指南应保留已保存的选区');
-  await field(p,'要素标签').selectOption('GM-L');
-  await button(p,'保存要素').click();
+  await labelKey(p,'GM-L').click();
   assert.equal(await tag.textContent(),'GM-L');
-  await p.locator('.practice-keys button[data-label-base="GM"]').click();
+  await labelKey(p,'GM').click();
   assert.equal(await tag.textContent(),'GM','按钮和快捷键保存同一父类');
 
   await button(p,'调整边界').click();

@@ -81,7 +81,6 @@ function ElementEditor({item,previous,busy,act,draftRef}) {
   return <section className="panel case-box annotation-session">
     <h2>要素标注 · 第 {item.elementRound||1} 轮</h2>
     {previous?.feedback && <p className="case-warning">裁定者反馈　{previous.feedback}</p>}
-    <p>已标注 {labeled.length} / {version.props.length}。依据统一边界选择标签，复核通过后再建立关系。</p>
     <VersionEditor item={item} version={version} setVersion={v=>{setVersion(v);setError('');markDirty();}} elementsOnly busy={busy}/>
     {error && <p className="case-error" role="alert">{error}</p>}
     <HeaderActions>

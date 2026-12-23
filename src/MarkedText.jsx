@@ -8,7 +8,7 @@ export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end
 
 // Keep the text nodes identical to the original, including all gaps and
 // whitespace. Numbering is painted by CSS and never counts towards offsets.
-function Runs({text,spans,focusId,related,onLocate,guide,current,gap}) {
+function Runs({text,spans,focusId,related,selected,onLocate,guide,current,gap}) {
   const content=[];
   function appendGap(left,right){
     if(!gap || gap.start<left || gap.end>right){content.push(text.slice(left,right));return;}
@@ -21,8 +21,9 @@ function Runs({text,spans,focusId,related,onLocate,guide,current,gap}) {
     content.push(<mark key={start} data-number={'p'+(index+1)} data-start={start} data-end={end}
       data-label={label} data-label-base={label?labelBase(label,guide):undefined} data-located={start===current||undefined}
       {...(onLocate && {role:'button',tabIndex:0,'aria-current':focusId===id||undefined,'data-related':related?.has(id)||undefined,
-        onClick:()=>onLocate(id),onKeyDown:e=>{
-          if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(id);}
+        'aria-pressed':selected?.has(id),'aria-label':'p'+(index+1)+' '+(label||'待标')+' '+text.slice(start,end),
+        onMouseDown:e=>{if(e.shiftKey)e.preventDefault();},onClick:e=>onLocate(id,e),onKeyDown:e=>{
+          if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(id,e);}
         }})}
       title={'p'+(index+1)+(label?' · '+label:'')+' ['+start+', '+end+')'}>{text.slice(start,end)}</mark>);
     last=end;
@@ -31,7 +32,7 @@ function Runs({text,spans,focusId,related,onLocate,guide,current,gap}) {
   return content;
 }
 
-export function MarkedText({text,spans,focusId,related,onLocate,guide}) {
+export function MarkedText({text,spans,focusId,related,selected,onLocate,guide}) {
   const prose=useRef(null);
   useReadingSource(prose);
   useLayoutEffect(()=>{
@@ -44,7 +45,7 @@ export function MarkedText({text,spans,focusId,related,onLocate,guide}) {
   },[focusId,related]);
   return <div className="marked-original">
     <h3>裁判理由原文</h3>
-    <div ref={prose} className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans} guide={guide} focusId={focusId} related={related} onLocate={onLocate}/></div>
+    <div ref={prose} className="marked-prose" tabIndex={0} role="region" aria-label="编号原文"><Runs text={text} spans={spans} guide={guide} focusId={focusId} selected={selected} related={related} onLocate={onLocate}/></div>
     {onLocate && <SourceActionsSlot/>}
   </div>;
 }
@@ -95,7 +96,7 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,
 // separator handles. Keep the third pane stable while moving the first handle.
 const layouts={
   cut:{initial:[58],minimum:[30,30]},
-  labels:{initial:[45],minimum:[30,30]},
+  labels:{initial:[56],minimum:[30,30]},
   graph:{initial:[30,48],minimum:[18,16,32]},
   practice:{initial:[32,60],minimum:[21,23,32]}
 };
@@ -138,8 +139,10 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     e.currentTarget.parentElement.children[next].focus();
   }
   function panel(i){
-    if(!compact)return {};
-    return {role:'tabpanel',id:uid+'-pane-'+i,'aria-labelledby':uid+'-tab-'+i,hidden:i!==active};
+    const remember=()=>setActive(i);
+    const actions={onPointerDownCapture:remember,onFocusCapture:remember};
+    if(!compact)return actions;
+    return {...actions,role:'tabpanel',id:uid+'-pane-'+i,'aria-labelledby':uid+'-tab-'+i,hidden:i!==active};
   }
 
   const {initial,minimum}=layouts[layout];
