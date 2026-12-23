@@ -1,5 +1,6 @@
 import React,{useRef,useState} from 'react';
 import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
+import {EditHistory,useEditHistory} from './EditHistory';
 import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
 import ReviewRecheck from './ReviewRecheck';
@@ -24,7 +25,6 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const [resumed]=useState(()=>model && resumeReview(model));
   const [result,setResult]=useState(resumed?.result);
   const [source,setSource]=useState(item.reviewSnapshot && model?'itemized':'');
-  const [draft,setDraft]=useState(null);
   const [last,setLast]=useState(null);
   const [expertOpinion,setExpertOpinion]=useState('');
   const [reason,setReason]=useState('');
@@ -42,6 +42,10 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const returning=targets.filter(id=>authors.includes(id));
   const refs=useReturnLocations(item,'annotations',returning);
   const chosen=authors.includes(source)?source:'';
+  const history=useEditHistory(()=>null,busy || returnMode || source!=='custom',()=>{
+    feedback();markDirty();
+  });
+  const draft=history.value;
   const editing=source==='custom' && !!draft;
   const itemized=source==='itemized';
   const incomplete=itemized && !!(result.pending.length||result.waiting.length);
@@ -73,7 +77,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   }
   function replace(value) {
     if(draft && !window.confirm('重新开始会覆盖当前重标稿，确定继续吗？'))return;
-    setDraft(versionFromSpans(item.unified,value));
+    history.reset(versionFromSpans(item.unified,value));
     choose('custom');
     requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
   }
@@ -103,7 +107,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       // subtree copies. It never becomes a decision for the all-author queue.
       const next=adoptReviewRow(draft,row,side,item.guide);
       if(next.error){setNotice('');setError(next.error);return;}
-      setLast({draft,source,result});setDraft(next.version);markDirty();
+      if(next.version===draft){feedback('已与重标稿一致。');return;}
+      history.change(next.version);
       feedback('已更新自由重标稿。');return;
     }
     const node=row[side];
@@ -112,7 +117,6 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     decide(key,node?{author:side==='left'?left:right}:{skip:true});
   }
   function undo() {
-    if(last.draft)setDraft(last.draft);
     setResult(last.result);setSource(last.source);setLast(null);markDirty();
     feedback('已撤销上次采纳。');
   }
@@ -183,9 +187,12 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       </div>
     </div>
     {editing && <div ref={editor} className="rv-editor">
-      <div className="rv-line"><h3>重标稿</h3><span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span></div>
-      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy}
-        setVersion={next=>{setDraft(next);setLast(null);feedback();markDirty();}}/>
+      <div className="rv-line">
+        <h3>重标稿</h3>
+        <span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span>
+        <EditHistory history={history}/>
+      </div>
+      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy} setVersion={history.change}/>
     </div>}
     </>}
     {returnMode ? <fieldset className="rv-return" disabled={busy}>
