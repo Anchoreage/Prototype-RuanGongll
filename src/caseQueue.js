@@ -41,3 +41,26 @@ export function caseQueue(cases,type='',currentId=null) {
   const rotated=at<0 ? ordered : [...ordered.slice(at+1),...ordered.slice(0,at)];
   return rotated.filter(c=>c.todo);
 }
+
+// Queues keep all seven precise states. Only the case header groups them.
+export const casePhases=[
+  {title:'切割',stages:['cut','unify'],round:'round'},
+  {title:'要素',stages:['elements','elementReview'],round:'elementRound'},
+  {title:'关系',stages:['annotate','review'],round:'annotationRound'},
+  {title:'定稿',stages:['final']}
+];
+
+export function caseProgress(item,user) {
+  const index=casePhases.findIndex(phase=>phase.stages.includes(item.stage));
+  const phase=casePhases[index];
+  const round=phase.round?'第 '+(item[phase.round]||1)+' 轮':'';
+  let status=STAGES[item.stage];
+  if(item.supersededBy)status='旧版只读';
+  else if(item.stage!=='final'){
+    const task=caseTodo(item,user);
+    if(task)status=task;
+    else if(drafts[item.stage])status=item[drafts[item.stage]]?.[user.id]?.submitted?'本人已交':'等待交齐';
+    else status='等待'+status;
+  }
+  return {index,title:phase.title,status,round};
+}

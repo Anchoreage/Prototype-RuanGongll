@@ -11,7 +11,7 @@ import SourceRevisions,{SourceArchive} from './SourceRevisions';
 import PilotCalibration from './PilotCalibration';
 import {purposeNames,resultLabel} from './casePurpose';
 import {authorName} from './CaseTeam';
-import {caseRole} from './caseQueue';
+import {caseRole,casePhases,caseProgress} from './caseQueue';
 import {GuideRules} from './GuideLibrary';
 import CaseElements,{ElementHistory} from './CaseElements';
 import CaseComparison from './CaseComparison';
@@ -193,7 +193,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
     }
   });
   const role=item && (item.annotatorIds.includes(user.id)?authorName(item.annotatorIds.indexOf(user.id)):caseRole(item,user.id));
-  const position=Object.keys(STAGES).indexOf(item?.stage);
+  const progress=item && caseProgress(item,user);
   const saved=item && draftStages.includes(item.stage) && draftFor(item,user.id,item.stage);
   function loadServerVersion() {
     setEditing(false);setMemberDirty(false);
@@ -226,9 +226,11 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         </>}
       </div>
     </header>
-    {item && <ol className="workflow-steps" aria-label="案件阶段">{Object.entries(STAGES).map(([key,label],i)=>
-      <li key={key} aria-label={label} className={i<position?'complete':''} aria-current={key===item.stage?'step':undefined}>
-        <b>{i<position?<Icon name="check"/>:i+1}</b><span>{label}</span>
+    {item && <ol className="workflow-steps" aria-label="案件阶段">{casePhases.map(({title},i)=>
+      <li key={title} className={i<progress.index?'complete':''} aria-current={i===progress.index?'step':undefined}>
+        <b>{i<progress.index?<Icon name="check"/>:i+1}</b><span>{i===progress.index?<>
+          {!progress.status.includes(title) && <small>{title} · </small>}{progress.status}{progress.round && <small> · {progress.round}</small>}
+        </>:title}</span>
       </li>)}</ol>}
     {item && theme==='classic' && <ClassicDossier item={item} user={user} sources={readingSources}/>}
     {error && <p className="case-error" role="alert">{error}</p>}
