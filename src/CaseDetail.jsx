@@ -133,6 +133,9 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
       protectDraft(latest,action);
       return;
     }
+    // A different copy of this author's draft invalidates the undo stack.
+    // A successful save from this editor and unrelated peer writes do not.
+    if(item && latest.revision!==item.revision && !sameDraftBase(item,latest,user.id))setEditorKey(n=>n+1);
     setItem(latest);
     return latest;
   }
@@ -263,9 +266,9 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
           if(item.stage!=='final' && !e.target.dataset.cleanControl && !e.target.closest('.version-editor'))markDirty();
         }}>
       {item.supersededBy && item.stage!=='final' ? <SourceArchive item={item} user={user}/>
-       : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round+'-'+(item.cuts[user.id]?.version||0)} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
+       : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
-       : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={[item.stage,item.round,item.elementRound,item.annotationRound,item.annotations[user.id]?.version||0].join('-')} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
+       : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={[item.stage,item.round,item.elementRound,item.annotationRound].join('-')} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
          {user.isTeacher && (user.id===item.creatorId || caseRole(item,user.id)==='裁定者') &&
            <a className="button" href={'#publications/'+item.id}>以教师身份核对教学标准</a>}</>}

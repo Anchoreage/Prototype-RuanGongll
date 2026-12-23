@@ -1,3 +1,4 @@
+import {EditHistory,useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useRef, useState} from 'react';
 import {HeaderActions,useMarkDirty} from './CaseControls';
@@ -171,9 +172,9 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   const isAnnotator=item.annotatorIds.includes(user.id);
   const own=item.cuts?.[user.id];
   const markDirty=useMarkDirty();
-  const [spans,update]=useState(()=>own?.spans || []);
+  const history=useEditHistory(()=>own?.spans||[],busy || (item.stage==='cut'?own?.submitted||!isAnnotator:!isReviewer||!canUnify(item)),markDirty);
+  const {value:spans,change:setSpans}=history;
   const gaps=React.useMemo(()=>spans.length?cutGaps(item.text,spans):[],[item.text,spans]);
-  function setSpans(next){markDirty();update(next);}
   const [reason,setReason]=useState('');
   React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
   const save=()=>{if(!busy)act('cuts',{spans,submit:false});};
@@ -184,7 +185,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
     {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
     : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps}/>
-      <HeaderActions><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
+      <HeaderActions><EditHistory history={history}/><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
       <button disabled={busy||!spans.length} className="button primary" onClick={()=>{
         if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true});
       }}>提交独立切割</button></HeaderActions></>}
@@ -200,7 +201,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
       {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name} 的切割</button>}</>:<p>等待提交。</p>}
     </div>)}</div>
     {ready && <><label>边界审查意见<textarea aria-label="边界审查意见" rows="2" maxLength={5000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录分歧、遗漏或需要重切的位置"/></label>
-      {eligible && <><h3>统一边界</h3><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} unifying/></>}
+      {eligible && <><div className="case-bar"><h3>统一边界</h3><EditHistory history={history}/></div><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} unifying/></>}
       <div className="case-actions"><button disabled={busy||!reason.trim()} className="button" onClick={()=>act('return-cuts',{reason})}>退回切割并反馈</button>
       {eligible && <button disabled={busy||!spans.length||!!gaps.length} className="button primary" onClick={()=>act('unify',{spans,reason})}>确认统一边界</button>}</div></>}
   </section>;
