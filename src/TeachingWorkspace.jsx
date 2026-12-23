@@ -239,14 +239,14 @@ function TeachingHome({token,onExit,initialMode,initialId,onHome,onManage,user:i
 }
 
 export default function TeachingWorkspace({user,identity,token,onExit,initialId,initialMode,onHome,onManage}) {
-  const standardId=initialId?.startsWith('assign-') ? initialId.slice('assign-'.length) : undefined;
+  const standardId=initialId?.match(/^(?:assign|progress)-(.+)$/)?.[1];
   const teacherPage=['manage','new','progress'].includes(initialMode) || !!standardId;
   const key=JSON.stringify([token,identity,initialMode,initialId]);
   if(teacherPage && (identity!=='teacher' || !user.isTeacher))return <p role="alert">需要教师身份。</p>;
   return <div className="case-ui teaching-space">
     {teacherPage
       ?<TeacherWorkspace key={key} actorId={user.id} token={token} onExit={onExit} onManage={onManage}
-        view={initialMode} standardId={standardId}/>
+        view={initialId?.startsWith('progress-')?'progress':initialMode} standardId={standardId}/>
       :<TeachingHome user={user} identity={identity} key={key} token={token} onExit={onExit}
         initialMode={initialMode} initialId={initialId} onHome={onHome} onManage={onManage}/>}
   </div>;

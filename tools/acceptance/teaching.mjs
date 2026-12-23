@@ -14,6 +14,8 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const finalized=await finalizeExample({api,teacher,annotators,example});
   const t=await pageFor(teacher,'publications/'+finalized.id);
   assert.ok(await button(t,'确认发布教学标准').isDisabled());
+  assert.ok(await t.getByRole('radio',{name:'仅限指定学生'}).isChecked());
+  await t.getByRole('radio',{name:'允许站内学生自行领取'}).check();
   await t.getByRole('checkbox',{name:/已核对定稿/}).check();
   await button(t,'确认发布教学标准').click();
   await t.getByText(/已发布《/).waitFor();

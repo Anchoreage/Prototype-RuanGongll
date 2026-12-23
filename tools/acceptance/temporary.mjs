@@ -13,7 +13,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await promoteLead(api,teacher);
   const annotators=[await account('甲'),await account('乙')];
   const c=await finalizeExample({api,teacher,annotators,example});
-  const {standard}=await api('/cases/'+c.id+'/publish-standard',teacher,{revision:c.revision,confirmed:true});
+  const {standard}=await api('/cases/'+c.id+'/publish-standard',teacher,{revision:c.revision,access:'open',confirmed:true});
   const task='/standards/'+standard.id;
   const current=async ()=>(await api(task,student)).attempt;
   const p=await pageFor(student,'teaching');

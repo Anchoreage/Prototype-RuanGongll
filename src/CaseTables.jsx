@@ -78,7 +78,7 @@ function RecentTasks({tasks,go,teacher=false}){
   const open=task=>go('teaching/'+task.id);
   return <section className="panel overview-block">
     <div className="case-bar"><h2>{title}</h2>
-      <button className="link-action" onClick={()=>go(teacher?'teaching':'teaching/pending')}>{teacher?'教学管理':'查看全部'}<Icon name="arrow"/></button>
+      <button className="link-action" onClick={()=>go(teacher?'teaching':'teaching/pending')}>{teacher?'查看全部发布':'查看全部'}<Icon name="arrow"/></button>
     </div>
     {tasks.length ? <div className="studio-table"><table aria-label={title}><thead><tr>
       <th scope="col">任务名称</th><th scope="col">任务版本</th><th scope="col">{teacher?'已交 / 定向分派':'状态'}</th><th scope="col">操作</th>
@@ -105,7 +105,7 @@ export function StudentOverview({tasks,assignments,go,practice}) {
     ['teach','公开练习',tasks.filter(s=>!s.assigned&&!s.attemptStatus&&s.canClaim).length,()=>go('teaching/open')]
   ];
   const resume=practice.recordId && !practice.state.submitted;
-  return <Overview metrics={metrics} actions={<button className="button" onClick={()=>go('work')}><Icon name="pen"/>{resume?'继续练习':'自主练习'}</button>}>
+  return <Overview metrics={metrics} actions={<button className="button" onClick={()=>go('work')}><Icon name="pen"/>{resume?'继续练习':'开始练习'}</button>}>
     <RecentTasks tasks={assignments} go={go}/>
     {practice.recordId && <section className="panel overview-block">
       <div className="case-bar"><h2>最近练习</h2><span className="case-hint">本机</span></div>

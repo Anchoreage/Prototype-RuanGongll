@@ -1,3 +1,4 @@
+import {releaseAccess,releaseInfo,selfClaims} from './publication.js';
 import {randomUUID} from 'node:crypto';
 import {annotation, fail, member, optionalString, reviewers} from './cases.js';
 import {compareWorkingCopy,workingCopy} from './temporaryFeedback.js';
@@ -21,10 +22,9 @@ function latestForCase(db,c) {
   return row ? JSON.parse(row.data) : null;
 }
 function publication(s,user) {
-  const {id,title,version,publishedAt,teacherName} = s;
   const managedByMe=Boolean(user.isTeacher && s.teacherId===user.id);
   const sourceResult=s.sourceResult || (s.sourceCaseId && s.final?.submittedVersions && caseResult(s));
-  return {id,title,version,publishedAt,teacherName,managedByMe,...(managedByMe && sourceResult?{sourceResult}:{})};
+  return {...releaseInfo(s),managedByMe,...(managedByMe && sourceResult?{sourceResult}:{})};
 }
 export function casePublication(db,c,user) {
   if (c.stage !== 'final') return null;
@@ -56,7 +56,7 @@ export function publishStandard(db,c,user,input) {
   if (previous) return {standard:summary(previous,user,null)};
   const title = optionalString(input.title,'标准名称',500) || c.title;
   const instructions = optionalString(input.instructions,'作答说明',5000);
-  const s = {id:randomUUID(),version:1,title,type:c.type,instructions,text:c.text,guide:c.guide,
+  const s = {id:randomUUID(),version:1,access:releaseAccess(input.access),title,type:c.type,instructions,text:c.text,guide:c.guide,
     teacherId:user.id,teacherName:user.displayName,publishedAt:now(),confirmed:true,
     sourceCaseId:c.id,sourceFinalVersion:c.final.version,sourceMembers:caseParticipants(db,c),
     sourceResult:caseResult(c,{stored:true}),
@@ -81,7 +81,7 @@ export function teachingRequest(db,method,path,input,user) {
     const rows=db.prepare(`SELECT s.data AS standard, a.data AS attempt, x.user_id AS recipient FROM teaching_standards s
       LEFT JOIN teaching_attempts a ON a.standard_id=s.id AND a.user_id=?
       LEFT JOIN teaching_assignments x ON x.standard_id=s.id AND x.user_id=?
-      WHERE (? AND s.case_id IS NOT NULL) OR x.user_id IS NOT NULL OR a.user_id IS NOT NULL
+      WHERE (? AND json_extract(s.data,'$.access')='open') OR x.user_id IS NOT NULL OR a.user_id IS NOT NULL
         OR json_extract(s.data,'$.teacherId')=? ORDER BY s.rowid`)
       .all(user.id,user.id,Number(isStudent(user)),user.isTeacher?user.id:null);
     const standards=rows.map(r=>summary(JSON.parse(r.standard),user,r.attempt && JSON.parse(r.attempt),Boolean(r.recipient)));
@@ -93,7 +93,11 @@ export function teachingRequest(db,method,path,input,user) {
         ON a.standard_id=x.standard_id AND a.user_id=x.user_id
         WHERE x.assigned_by=? GROUP BY x.standard_id`).all(user.id);
       const progress=new Map(counts.map(({id,...totals})=>[id,totals]));
-      for(const s of standards)if(s.managedByMe)s.progress=progress.get(s.id)||{total:0,submitted:0};
+      const claims=selfClaims(db,user.id);
+      for(const s of standards)if(s.managedByMe){
+        s.progress=progress.get(s.id)||{total:0,submitted:0};
+        s.selfClaims=claims.get(s.id)||0;
+      }
     }
     return {standards};
   }
@@ -102,7 +106,7 @@ export function teachingRequest(db,method,path,input,user) {
   const assigned=Boolean(db.prepare('SELECT 1 FROM teaching_assignments WHERE standard_id=? AND user_id=?').get(s.id,user.id));
   let attempt=ownAttempt(db,s.id,user);
   const owned=user.isTeacher && s.teacherId===user.id;
-  if (s.access==='assigned' && !assigned && !attempt && !owned) fail(404,'教学标准不存在');
+  if (s.access!=='open' && !assigned && !attempt && !owned) fail(404,'教学标准不存在');
   if (!owned && !canStudy(user,assigned,attempt)) fail(403,'仅学生可以领取新的教学作业');
   if (path.length===2 && method==='GET') return detail(s,user,attempt,assigned);
   if (method!=='POST' || path.length!==3) fail(404,'教学接口不存在');

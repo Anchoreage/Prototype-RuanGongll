@@ -262,7 +262,7 @@ test('教师冻结真实定稿，两个独立学生各自领取、保存、提�
   await request('/users/'+author.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
   await publish(author,{confirmed:true},403);
   await publish(visitor,{confirmed:true},404);
-  const {standard}=await publish(teacher,{confirmed:true,title:'独立作业',instructions:'请自行框选裁判理由'});
+  const {standard}=await publish(teacher,{confirmed:true,access:'open',title:'独立作业',instructions:'请自行框选裁判理由'});
   assert.equal(standard.managedByMe,true);
   const again=await publish(teacher,{confirmed:true});
   assert.equal(again.standard.id,standard.id);

@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {releaseLabel} from './PublicationControls';
 import {caseRequest} from './CaseApi';
 import {Completion,Drawer,Pages,Status} from './TeachingUI';
 import {containsTerm,pageOf,progressGroups,progressNames,progressRows,progressTotals} from './teachingProgress';
@@ -26,7 +27,7 @@ export function SelectMany({title,items,selected,setSelected,label}) {
 
 const views={standardId:'按作业汇总',userId:'按学生汇总',details:'分派明细'};
 const studentName=a=>(a.student?.displayName || a.student?.username || a.userId)+(a.student?.disabled?' · 已停用':a.student?.isTeacher?' · 已转教师':'');
-const standardName=a=>(a.standard?.title || a.standardId)+' · 版本 '+(a.standard?.version || '—');
+const standardName=a=>a.standard?[a.standard.title,'版本 '+a.standard.version,releaseLabel(a.standard),new Date(a.standard.publishedAt).toLocaleString('zh-CN')].join(' · '):a.standardId;
 const recorded=a=>new Date(a.latest).toLocaleString('zh-CN',{hour12:false});
 
 function ProgressSummary({rows}) {
@@ -122,7 +123,7 @@ function ProgressList({rows,actorId}) {
   </section>;
 }
 
-export default function TeacherAssignments({actorId,token,onExit,initialStandardId}) {
+export default function TeacherAssignments({actorId,token,onExit,initialStandardId,progressId}) {
   const [data,setData]=useState(null),[userIds,setUserIds]=useState([]);
   const [standardIds,setStandardIds]=useState(()=>initialStandardId?[initialStandardId]:[]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -143,7 +144,7 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
     if(signal?.aborted)return;
     const active=new Set(next.students.map(s=>s.id));
     const available=new Set(next.standards.map(s=>s.id));
-    if(initialStandardId && !available.has(initialStandardId))setError('找不到可分派的标准版本。请返回作业管理重新选择。');
+    if(initialStandardId && !available.has(initialStandardId))setError('找不到可分派的标准版本。请返回教学管理重新选择。');
     setStandardIds(previous=>previous.filter(id=>available.has(id)));
     setUserIds(previous=>previous.filter(id=>active.has(id)));
     setData(next);
@@ -177,8 +178,10 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
     const blocked=excluded(ids);
     setStandardIds(ids);setUserIds(previous=>previous.filter(id=>!blocked.has(id)));
   }
-  const rows=data?progressRows(data):[];
-  const showPicker=picking??!rows.length;
+  const focus=standards.get(progressId);
+  const rows=data?progressRows(data).filter(row=>!progressId||row.standardId===progressId):[];
+  const selfClaims=[...standards.values()].reduce((n,s)=>n+(!progressId||s.id===progressId?s.selfClaims:0),0);
+  const showPicker=picking??(!rows.length&&!progressId);
   return <div className="case-detail">
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
@@ -191,13 +194,14 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
         </div>
       </div>
       {!data && !error && <p role="status">正在读取分派进度…</p>}
+      {data && progressId && (focus?<p>{focus.title} · 版本 {focus.version} · {releaseLabel(focus)}</p>:<p role="alert">找不到该版本的分派记录。</p>)}
       {data && <><ProgressSummary rows={rows}/>
-        <p className="case-hint">统计本人发出的全部定向分派。一个作业版本分派给一名学生计一项，完成率为已提交项数除以分派总数。</p></>}
+        <p className="case-hint">完成率仅统计定向分派。另有 {selfClaims} 人次自行领取。</p></>}
       {data && showPicker && <fieldset disabled={busy} className="teaching-editor">
         <h3 ref={pickerTitle} tabIndex={-1}>批量分派</h3>
         {selectedVersion && <p className="case-hint">已选《{selectedVersion.title}》版本 {selectedVersion.version}</p>}
-        {!data.standards.length && <p>请先在“教学案例”中核校并发布作业。</p>}
-        <div className="case-columns"><SelectMany title="标准版本" items={data.standards} selected={standardIds} setSelected={chooseVersions} label={s=>s.title+' · 版本 '+s.version}/>
+        {!data.standards.length && <p>请先在“备课中”中核校并发布作业。</p>}
+        <div className="case-columns"><SelectMany title="标准版本" items={data.standards} selected={standardIds} setSelected={chooseVersions} label={s=>s.title+' · 版本 '+s.version+' · '+releaseLabel(s)+' · '+new Date(s.publishedAt).toLocaleString('zh-CN')}/>
           <SelectMany key={eligibleStudents.length} title="学生" items={eligibleStudents} selected={userIds} setSelected={setUserIds} label={u=>u.displayName+'（'+u.username+'）'}/></div>
         {eligibleStudents.length<students.length && <p className="case-hint">已参与所选源案的账号无法独立作答，已从可选学生中移除。</p>}
         <div className="case-actions"><button className="button primary" disabled={!standardIds.length || !userIds.length} onClick={()=>run(true)}>确认批量分派</button>

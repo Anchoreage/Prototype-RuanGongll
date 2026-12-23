@@ -1,3 +1,4 @@
+import {ReleaseResult,ReleaseScope,releaseLabel} from './PublicationControls';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
@@ -33,7 +34,7 @@ function History({path,versions,token,report}) {
   }
   if(!versions?.length)return null;
   return <section className="panel case-box"><h2>已发布版本</h2><ul className="case-list">{versions.map(v=><li key={v.id}>
-    <span>版本 {v.version} · {v.title} · {v.teacherName} · {new Date(v.publishedAt).toLocaleString('zh-CN')}</span>
+    <span>版本 {v.version} · {v.title} · {releaseLabel(v)} · {v.teacherName} · {new Date(v.publishedAt).toLocaleString('zh-CN')}</span>
     <button className="button" disabled={busy} onClick={()=>show(v.id)}>查看版本 {v.version}</button></li>)}</ul>
     {historical && <div className="case-subpanel"><div className="case-bar"><h3>版本 {historical.version} 快照</h3><button className="case-link" onClick={()=>setHistorical(null)}>收起快照</button></div>
       <p>{historical.title} · 指南 {historical.guide.version}</p>
@@ -56,6 +57,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   const [phase,setPhase]=useState('cut');
   const [cutHistory,setCutHistory]=useState([]);
   const [inspect,setInspect]=useState('');
+  const [access,setAccess]=useState('assigned');
   const [approved,setApproved]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -72,7 +74,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   function synchronize(c){
     setCutHistory([]);
-    setCandidate(c);setVersion({props:c.props,rels:c.rels});
+    setAccess('assigned');setCandidate(c);setVersion({props:c.props,rels:c.rels});
     setTitle(c.title);setInstructions(c.instructions || '');setApproved(false);
   }
   useEffect(()=>{
@@ -94,7 +96,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     if(pending.current)return;
     pending.current=true;setBusy(true);setMessage('');setError('');
     try{
-      const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version}:{confirmed:approved};
+      const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version}:{confirmed:approved,access};
       const result=await caseRequest(path+'/'+action,token,'POST',{...data,revision:candidate.revision});
       synchronize(result.candidate);
       setMessage(action==='save'?'已保存候选校正。':'已确认发布标准版本 '+result.standard.version+'。');
@@ -122,13 +124,12 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
         </div></fieldset>
       </section>
       {published ? <section className="panel case-box" ref={publication} tabIndex={-1} aria-label="发布结果">
-        <h2><span role="status">{message || '已发布标准版本 '+candidate.latestVersion+'。'}</span></h2>
-        <div className="case-actions">
-          <button className="button primary" onClick={()=>onAssign(candidate.latestStandardId)}>分派此版本</button>
+        <h2>发布结果</h2>
+        <ReleaseResult standard={candidate.versions.at(-1)} onAssign={onAssign}>
           <button className="button" onClick={onBack}>返回候选列表</button>
-        </div>
+        </ReleaseResult>
       </section> : <section className="panel case-box"><h2>逐案确认发布</h2>
-        <p>核对原文来源、切割、标签和关系。发布后仅分派给指定学生，后续修改会生成新版本。</p>
+        <ReleaseScope value={access} disabled={busy||dirty} onChange={v=>{setAccess(v);setApproved(false);}}/>
         <label className="teaching-confirm"><input type="checkbox" disabled={busy||dirty} checked={approved} onChange={e=>setApproved(e.target.checked)}/>我已核校此案并确认发布此版本。</label>
         <div className="case-actions"><button className="button primary" disabled={busy||dirty||!approved} onClick={()=>update('publish')}>发布当前标准版本</button></div>
         {dirty && <p className="case-hint">请先保存本次校正。</p>}

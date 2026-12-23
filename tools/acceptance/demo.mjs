@@ -103,7 +103,8 @@ await runBrowserCheck(async({data,pageFor})=>{
   await captureEvidence(page.locator('dialog.lesson'),'课程演示定稿推演');
   await button(page,'退出讲解').click();
   await selectIdentity(page,'student');
-  await button(page,'查看反馈').click();
+  await metrics.getByText('已提交').click();
+  await button(page,'查看作业反馈').click();
   const feedback=page.locator('.teach-feedback');
   await feedback.getByRole('button',{name:/只看差异/}).click();
   await feedback.getByRole('rowheader',{name:'标签差异'}).waitFor();

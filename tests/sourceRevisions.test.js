@@ -175,7 +175,7 @@ test('修订链保留旧定稿、教学答卷和回导前历史成员，未定�
   c=await finalize(c);
   const frozen=finalRecord(c);
   const publish=async source=>'/standards/'+(await request('/cases/'+source.id+'/publish-standard',
-    owner,{revision:source.revision,confirmed:true})).standard.id;
+    owner,{revision:source.revision,access:'open',confirmed:true})).standard.id;
   const path=await publish(c);
   const {attempt}=await request(path+'/claim',visitor,{});
   await request(path+'/attempt',visitor,{revision:attempt.revision,submit:true,props:frozen.final.props,rels:[]});

@@ -29,7 +29,7 @@ export default function CasePublications({id,user,token,onExit,go}){
         <TeachingPublication item={item} user={user} token={token} onExpired={onExit}/>
       </div>:<p role="alert">仅支持本人创建或负责裁定的已定稿案件。</p> :
       <section className="panel case-box">
-        <p>这里列出你创建或负责裁定的已定稿案件。发布后，未参与原案的学生可以领取作业。</p>
+        <p>这里列出你创建或负责裁定的已定稿案件。在发布时选择领取范围。</p>
         {cases.length?cases.map(row=><div className="case-bar" key={row.id}>
           <div><strong>{row.title}</strong><p className="case-hint">{resultLabel(row)}</p></div>
           <button type="button" className="button" onClick={()=>go('publications/'+row.id)}>核对定稿</button>

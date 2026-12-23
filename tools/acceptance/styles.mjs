@@ -89,7 +89,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await dashboard.waitFor();
   await rendered(p);
   const cards=p.locator('.overview-numbers strong');
-  assert.deepEqual(await cards.allTextContents(),['2','1','0','2']);
+  assert.deepEqual(await cards.allTextContents(),['2','1','0','0']);
   await selectIdentity(p,'lead');
   await button(p,'创建案件').waitFor();
   const amounts=await cards.allTextContents();

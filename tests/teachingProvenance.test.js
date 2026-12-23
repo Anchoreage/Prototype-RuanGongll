@@ -73,7 +73,7 @@ test('旧定稿多次回导时按同库版本补齐来源，公开和定向作�
   store(first);store(second);
   const again=finalize('next','editor',legacy(second));
   store(again);
-  const publicId=publishStandard(db,again,teacher,{confirmed:true,revision:again.revision}).standard.id;
+  const publicId=publishStandard(db,again,teacher,{access:'open',confirmed:true,revision:again.revision}).standard.id;
   const assignedId=publish(load(legacy(again)));
   for (const who of ['creator','author','former','next','editor']) {
     assert.throws(()=>claim(publicId,who),/已参与原案/);
@@ -169,7 +169,7 @@ test('旧库启动补齐公开、定向标准来源，保留已交答卷和反�
   const path=['standards',id];
   const {attempt}=teachingRequest(db,'POST',[...path,'attempt'],{revision:draft.revision,submit:true,props,rels},user('student'));
   store(c);
-  const publicId=publishStandard(db,c,teacher,{confirmed:true,revision:c.revision}).standard.id;
+  const publicId=publishStandard(db,c,teacher,{access:'open',confirmed:true,revision:c.revision}).standard.id;
   db.prepare("UPDATE teaching_standards SET data=json_set(data,'$.sourceMembers',json(?)) WHERE id=?")
     .run('["teacher","author"]',publicId);
   db.exec('DROP TABLE classroom_migrations');
@@ -192,7 +192,7 @@ test('试标定稿可直接发布或回导核校，教师可辨来源，学生�
   for(const id of pilot.annotatorIds)act(id,'annotations',{props,rels});
   act('teacher','finalize',{sourceUserId:'author',reason:'人工复核'});
   store(pilot);
-  const direct=publishStandard(db,pilot,teacher,{confirmed:true,revision:pilot.revision}).standard;
+  const direct=publishStandard(db,pilot,teacher,{access:'open',confirmed:true,revision:pilot.revision}).standard;
   assert.equal(direct.sourceResult.outcome,'team-pilot');
   const candidate=load(finalRecord(pilot));
   assert.deepEqual(candidate.sourceResult,direct.sourceResult);
@@ -210,4 +210,51 @@ test('试标定稿可直接发布或回导核校，教师可辨来源，学生�
   for(const key of ['outcome','submissionCount','purpose'])delete old[key];
   delete old.boundaryDecision.purpose;
   assert.equal(load(old).sourceResult.outcome,'solo-pilot');
+});
+
+test('两个来源都能独立选择领取范围，定向分派会接续自领草稿',t=>{
+  const {db,store,load,post,assign,claim}=setup(t);
+  const list=actor=>teachingRequest(db,'GET',['standards'],{},actor).standards;
+  const mine=id=>list(teacher).find(s=>s.id===id);
+  for(const origin of ['case','candidate'])for(const access of ['assigned','open']){
+    const c=finalize();
+    c.title=origin+access;
+    store(c);
+    const source=origin==='case'?c:load({...finalRecord(c),title:c.title});
+    const publish=value=>{
+      const input={confirmed:true,revision:source.revision,access:value};
+      return (origin==='case'?publishStandard(db,c,teacher,input):post('candidates/'+source.id+'/publish',input)).standard;
+    };
+    assert.throws(()=>publish('all'),/领取范围/);
+    const {id}=publish(access==='open'?access:undefined);
+    assert.equal(mine(id).access,access);
+    assert.equal(mine(id).origin,origin);
+    assert.equal(list(user('student')).some(s=>s.id===id),access==='open');
+    if(access==='assigned')assert.throws(()=>claim(id,'student'),/不存在/);
+    else {
+      assert.throws(()=>claim(id,'author'),/参与原案/);
+      const result=claim(id,'student');
+      assert.equal(result.standard.final,undefined);
+      assert.equal(mine(id).selfClaims,1);
+      assert.equal(mine(id).progress.total,0);
+    }
+    assign(id,'student');
+    assert.equal(claim(id,'student').attempt.revision,1);
+    assert.equal(mine(id).selfClaims,0);
+    assert.equal(mine(id).progress.total,1);
+    initializeClassroom(db);
+    assert.equal(mine(id).access,access);
+  }
+});
+
+test('缺少范围的旧版本按历史行为回填，重复启动不会改写新范围',t=>{
+  const {db,store,load,publish}=setup(t);
+  const c=finalize();store(c);
+  const direct=publishStandard(db,c,teacher,{confirmed:true,revision:c.revision}).standard.id;
+  const sample=publish(load(finalRecord(c)));
+  db.exec("UPDATE teaching_standards SET data=json_remove(data,'$.access')");
+  initializeClassroom(db);
+  const access=id=>JSON.parse(db.prepare('SELECT data FROM teaching_standards WHERE id=?').get(id).data).access;
+  assert.equal(access(direct),'open');
+  assert.equal(access(sample),'assigned');
 });

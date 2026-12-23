@@ -1,3 +1,4 @@
+import {releaseAccess,releaseInfo,selfClaims} from './publication.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {validateCaseReference,validCaseMetadata} from '../src/caseReference.js';
 import {annotation,fail,optionalString as optional,ranges,string} from './cases.js';
@@ -31,6 +32,11 @@ export function initializeClassroom(db) {
     CREATE INDEX IF NOT EXISTS assignments_by_recipient ON teaching_assignments(user_id,standard_id);
     CREATE INDEX IF NOT EXISTS attempts_by_recipient ON teaching_attempts(user_id,standard_id);
     CREATE TABLE IF NOT EXISTS classroom_migrations (name TEXT PRIMARY KEY);`);
+  // The original direct releases were public. Imported candidates required assignment.
+  // Backfill only missing fields so that future starts can never reopen private versions.
+  db.exec(`UPDATE teaching_standards SET data=json_set(data,'$.access',
+    CASE WHEN case_id IS NULL THEN 'assigned' ELSE 'open' END)
+    WHERE json_type(data,'$.access') IS NULL`);
   // The caller wraps initialization in a transaction, including this marker.
   if (db.prepare('INSERT OR IGNORE INTO classroom_migrations VALUES(?)').run('source-participants-v1').changes) {
     recoverParticipants(db);
@@ -219,9 +225,9 @@ function candidateAction(db,c,action,input,user) {
   const {title,type,text,guide,instructions,metadata,source,sourceUrl,provenance,approach}=c;
   const s={id,version,title,type,text,guide,instructions,metadata,source,sourceUrl,provenance,approach,final,
     sourceMembers:c.sourceMembers,sourceResult:c.sourceResult,teacherId:user.id,teacherName:user.displayName,confirmed:true,publishedAt,
-    access:'assigned',candidateId:c.id,candidateRevision:c.revision};
+    access:releaseAccess(input.access),candidateId:c.id,candidateRevision:c.revision};
   db.prepare('INSERT INTO teaching_standards(id,case_id,final_version,data) VALUES(?,NULL,?,?)').run(id,version,JSON.stringify(s));
-  const entry={id,title,version,publishedAt,teacherName:user.displayName};
+  const entry=releaseInfo(s);
   c.versions.push(entry);
   c.status='published';c.revision++;
   saveCandidate(db,c);
@@ -249,9 +255,10 @@ function assign(db,user,input) {
 }
 function progress(db,user) {
   const owned=db.prepare("SELECT data FROM teaching_standards WHERE json_extract(data,'$.teacherId')=? ORDER BY rowid").all(user.id);
+  const claims=selfClaims(db,user.id);
   const standards=owned.map(({data})=>{
-    const {id,title,version,sourceMembers}=JSON.parse(data);
-    return {id,title,version,excludedUserIds:sourceMembers};
+    const item=JSON.parse(data);
+    return {...releaseInfo(item),excludedUserIds:item.sourceMembers,selfClaims:claims.get(item.id)||0};
   });
   const assignments=db.prepare(`SELECT x.standard_id AS standardId,x.user_id AS userId,x.assigned_at AS assignedAt,
     COALESCE(json_extract(a.data,'$.status'),'assigned') AS status,

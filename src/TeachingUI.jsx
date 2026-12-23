@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import {releaseLabel} from './PublicationControls';
 import Icon from './Icon';
 import {resultLabel} from './casePurpose';
 import {Pages} from './SharedUI';
@@ -27,11 +28,12 @@ export function TaskList({title,items,onOpen,managed=false,onAssign}) {
       <tbody>{info.items.map(s=><tr key={s.id}>
         <td><div className="teach-title"><Icon name="file" size={17}/><div><b>{s.title}</b>
           <small>{s.type} · 指南 {s.guideVersion}</small>
+          {managed && <small>{releaseLabel(s)}</small>}
           {managed && s.sourceResult && <small>{resultLabel(s.sourceResult)}</small>}
           {!managed && s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div></div></td>
-        {managed?<td data-label="发布时间">{new Date(s.publishedAt).toLocaleDateString('zh-CN')}</td>:<td data-label="教师">{s.teacherName}</td>}
+        {managed?<td data-label="发布时间">{new Date(s.publishedAt).toLocaleString('zh-CN')}</td>:<td data-label="教师">{s.teacherName}</td>}
         <td data-label="标准版本">版本 {s.version}</td>
-        {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}</td>
+        {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}{s.access==='open' && <div className="case-hint">自行领取 {s.selfClaims} 人</div>}</td>
           :<td data-label="状态"><Status value={studentGroup(s)}/></td>}
         <td>{managed && onAssign && <button className="teach-link" onClick={()=>onAssign(s.id)}>分派此版本</button>}
           <button className="teach-link" onClick={()=>onOpen(s.id)}>

@@ -114,6 +114,6 @@ export default function TeacherWorkspace({actorId,token,onExit,onManage,view,sta
     <TeachingHeader view={standardId?'progress':view} onManage={onManage}/>
     {view==='manage'||view==='new'
       ? <Candidates creating={view==='new'} actorId={actorId} token={token} onExit={onExit} onAssign={id=>onManage('assign-'+id)}/>
-      : <TeacherAssignments actorId={actorId} token={token} onExit={onExit} initialStandardId={standardId}/>}
+      : <TeacherAssignments actorId={actorId} token={token} onExit={onExit} initialStandardId={view==='progress'?undefined:standardId} progressId={view==='progress'?standardId:undefined}/>}
   </div>;
 }

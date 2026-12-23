@@ -19,7 +19,7 @@ const text='甲。甲。乙。';
 const props=['a','b','c'].map((id,i)=>({id,label:i===2?'SM':'SF',start:i*2,end:i*2+2}));
 const rels=[{id:'group',type:'J',sources:['a','b'],target:null},{id:'s',type:'S',sources:['group'],target:'c'}];
 const final={props,rels};
-const standard={id:'sample',title:'测试',version:1,teacherId:'teacher',teacherName:'老师',sourceMembers:[],
+const standard={id:'sample',access:'open',title:'测试',version:1,teacherId:'teacher',teacherName:'老师',sourceMembers:[],
   text,guide:DEFAULT_GUIDE,final};
 
 test('编辑前缀并跨次保存后，可比区间投回教师原坐标，保留答卷坐标和嵌套关系',()=>{

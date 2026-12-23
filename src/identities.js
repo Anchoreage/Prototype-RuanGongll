@@ -60,7 +60,7 @@ export function resolveSpace(user,route,preferred){
     case 'overview':target=sub?'teacher':current;break;
     case 'todo':target=researchIdentity(current)?current:current==='student'?current:research;break;
     case 'teaching':
-      if(['manage','new','progress'].includes(sub)||sub?.startsWith('assign-'))target='teacher';
+      if(['manage','new','progress'].includes(sub)||sub?.startsWith('assign-')||sub?.startsWith('progress-'))target='teacher';
       else if(['submitted','draft','pending','open'].includes(sub))target=study;
       else target=current==='teacher'?'teacher':education;
       break;

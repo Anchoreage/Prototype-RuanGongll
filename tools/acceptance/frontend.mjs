@@ -48,7 +48,7 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await verify(p);
   const cards=p.locator('.overview-numbers');
-  assert.deepEqual(await cards.locator('strong').allTextContents(),['2','1','0','2']);
+  assert.deepEqual(await cards.locator('strong').allTextContents(),['2','1','0','0']);
   await selectIdentity(p,'lead');
   await button(p,'创建案件').waitFor();
   assert.deepEqual(await cards.locator('strong').allTextContents(),['5','2','5','0']);
