@@ -69,11 +69,7 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
       {conflict && <DraftConflict guide={standard.guide} title={standard.title} text={standard.text} local={conflict.local}
         remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setReload(n=>n+1);setConflict(null);}}/>}
       <section className="panel case-box teach-detail-title">{attempt?.status==='draft' && back}<div className="case-bar"><h1>{standard.title}</h1>{standard.managedByMe?<span>我发布的任务</span>:<Status value={taskStatus(standard)}/>}</div>
-        <details className="assignment-instructions" open={!attempt || attempt.revision===1}>
-          <summary>任务要求与指南</summary><p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
-        <GuideRules guide={standard.guide}/>
-        {standard.instructions && <p className="case-original">{standard.instructions}</p>}
-        </details>
+        <Instructions standard={standard} initialOpen={!attempt || attempt.revision===1}/>
         {standard.managedByMe && <>
           <details><summary>查看题面原文</summary><p className="case-original">{standard.text}</p></details>
           <div className="case-actions"><button className="button primary" onClick={()=>onAssign(id)}>分派此版本</button></div>
@@ -86,6 +82,18 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
          busy={busy||!!conflict} save={(data,auto)=>update('attempt',data,data.submit?'作业已提交并锁定。':'',auto)}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;
+}
+
+// Saving increments revision. Only the initial load should decide whether
+// to expand this disclosure, otherwise autosave shifts the editor mid-drag.
+function Instructions({standard,initialOpen}){
+  const [open,setOpen]=useState(initialOpen);
+  return <details className="assignment-instructions" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>任务要求与指南</summary>
+    <p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
+    <GuideRules guide={standard.guide}/>
+    {standard.instructions && <p className="case-original">{standard.instructions}</p>}
+  </details>;
 }
 
 const steps=[['cut','切割'],['labels','要素标注'],['relations','关系构建'],['feedback','反馈']];
@@ -236,6 +244,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
           onInspect={(relationId,spanId)=>go('relations',{relationId,spanId})} returnTo={inspect?.spanId} saveOnInspect/>
       </> : <VersionEditor key={step} initialRelationId={inspect?.relationId} initialPropId={inspect?.propId}
         actorId={actorId} item={{...standard,text}} version={version} setVersion={history.change} busy={disabled}
+        onInspectRelation={relationId=>go('relations',{relationId})}
         elementsOnly={elements} labelsLocked={!elements} student/>}
       {error && <p className="case-error" role="alert">{error}</p>}
       {!editing && <div className="case-actions attempt-actions">

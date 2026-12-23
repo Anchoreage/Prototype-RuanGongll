@@ -40,7 +40,7 @@ function reveal(element) {
   if(top<0 || top+element.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
 }
 
-export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId='',initialPropId='',focusRequest,student=false}) {
+export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId='',initialPropId='',focusRequest,student=false,onInspectRelation}) {
   const {guide}=item;
   const root=React.useRef(null);
   const props=useMemo(()=>orderedSpans(version.props),[version.props]);
@@ -100,7 +100,12 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   function label(value) {
     if(!canLabel || !choice.items.length || value && !labels.some(t=>t.code===value))return false;
     const result=previewEdit({props,rels,guide},{kind:'labels',ids:choice.selected,label:value});
-    if(result.error){setLabelError(result.error);return;}
+    if(result.error){
+      const id=result.relationId;
+      setLabelError(id && onInspectRelation?<>{result.error} <button type="button" className="case-link"
+        onClick={()=>onInspectRelation(id)}>查看 {nums[id]}</button></>:result.error);
+      return;
+    }
     setLabelError('');
     if(result.unchanged)return;
     markDirty();
@@ -122,7 +127,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
     <AdjustableWorkspace initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
-      original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} selected={canLabel?choice.selected:null} related={related} onLocate={focus}/>}
+      original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} selected={!labelsLocked && tab==='props'?choice.selected:null} related={related} onLocate={focus}/>}
       annotations={<>
         <h3 className="label-heading">{elementsOnly?'要素标签':'要素与关系'}
           {elementsOnly && <button className="label-progress" type="button" disabled={busy || !missing}
