@@ -42,6 +42,10 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
         assert.ok(box.y+box.height<=height,name+' 画布可见');
         assert.ok(parseInt(await level.innerText())>=90);
         if(mobile){
+          if(theme==='avantgarde')assert.ok(await graph.locator('.ge-overview').evaluate(map=>{
+            const canvas=map.closest('.ge-canvas').getBoundingClientRect(),bounds=map.getBoundingClientRect();
+            return canvas.right-bounds.right>=8 && canvas.bottom-bounds.bottom>=8;
+          }),name+' 小地图应为阴影留出空间');
           const touch=await controls(graph.locator('.ge-edit .ge-toolbar button,.ge-zoom button'));
           assert.ok(touch.length>=9 && touch.every(b=>b.width>=44 && b.height>=44),JSON.stringify(touch));
         }

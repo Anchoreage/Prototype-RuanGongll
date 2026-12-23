@@ -40,8 +40,16 @@ export function MarkedText({text,spans,focusId,related,selected,onLocate,guide})
     const pane=prose.current;
     const mark=pane.querySelector('mark[aria-current],mark[data-related]');
     if(!mark)return;
-    const top=mark.getBoundingClientRect().top-pane.getBoundingClientRect().top;
-    if(top<14 || top+mark.offsetHeight>pane.clientHeight)pane.scrollTop+=top-22;
+    function reveal(){
+      if(!pane.clientHeight)return;
+      const top=mark.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+      if(top<0 || top+mark.offsetHeight>pane.clientHeight)pane.scrollTop+=top-Math.min(12,pane.clientHeight/6);
+    }
+    reveal();
+    if(!pane.closest('.panes-labels'))return;
+    const observer=new ResizeObserver(reveal);
+    observer.observe(pane);
+    return ()=>observer.disconnect();
   },[focusId,related]);
   return <div className="marked-original">
     <h3>裁判理由原文</h3>

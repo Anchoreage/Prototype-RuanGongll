@@ -1,4 +1,4 @@
-import LabelBoard,{useLabelSelection} from './LabelBoard';
+import LabelBoard,{LabelHeading,useLabelSelection} from './LabelBoard';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {labelBase} from './annotationRules.js';
 import {useRelationDraft} from './useRelationDraft';
@@ -136,10 +136,10 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
       original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} selected={!labelsLocked && tab==='props'?choice.selected:null} related={related} onLocate={focus}/>}
       annotations={<>
-        <h3 className="label-heading">{elementsOnly?'要素标签':'要素与关系'}
-          {elementsOnly && <button className="label-progress" type="button" disabled={busy || !missing}
-            title="下一处未标" onClick={nextMissing}>已标 {props.length-missing}/{props.length}</button>}
-        </h3>
+        {elementsOnly?<LabelHeading choice={choice} subject={activeProp && nums[activeProp.id]}>
+          <button className="label-progress" type="button" disabled={busy || !missing}
+            title="下一处未标" onClick={nextMissing}>已标 {props.length-missing}/{props.length}</button>
+        </LabelHeading>:<h3 className="label-heading">要素与关系</h3>}
         {!elementsOnly && <div className="version-tabs" role="group" aria-label="标注列表">
           <button type="button" aria-pressed={tab==='props'} onClick={()=>setTab('props')}>要素 {props.length}</button>
           <button type="button" aria-pressed={tab==='rels'} onClick={()=>setTab('rels')}>关系 {rels.length}</button>

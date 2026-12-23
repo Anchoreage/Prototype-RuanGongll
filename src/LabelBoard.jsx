@@ -1,4 +1,5 @@
-import React,{useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
+import Icon from './Icon';
 import {labelBase} from './annotationRules.js';
 import {LABEL_KEYS} from './useAnnotationKeys';
 import {labelHint} from './labelGuidance';
@@ -32,6 +33,85 @@ export function useLabelSelection(props){
   return {selected,items,select,value,multiple,setMultiple};
 }
 
+const heights=['摘要','常规','展开'];
+const heightKey='argument-label-board-height-v1';
+function savedHeight(){
+  try{
+    const level=heights.indexOf(localStorage.getItem(heightKey));
+    if(level>=0)return level;
+  }catch{/* Storage can be disabled. */}
+  return 1;
+}
+
+// Only the stacked source/label workspace offers a sliding divider. Its
+// presentation never goes through annotation history or the autosave queue.
+export function LabelHeading({choice,subject,children}){
+  const [level,setLevel]=useState(savedHeight);
+  const heading=useRef(null),drag=useRef(null),skipClick=useRef(false),scroll=useRef(0);
+  const {items,value}=choice;
+  const selected=items.length>1?'已选 '+items.length+' 项':subject||'选择片段';
+  function change(next,previousScroll){
+    if(next<0 || next>=heights.length || next===level)return;
+    if(level)scroll.current=previousScroll??heading.current.nextElementSibling.scrollTop;
+    setLevel(next);
+    try{localStorage.setItem(heightKey,heights[next]);}catch{/* Keep the in-memory preference. */}
+  }
+  useLayoutEffect(()=>{
+    if(level)heading.current.nextElementSibling.scrollTop=scroll.current;
+  },[level]);
+  function start(e){
+    if(!e.isPrimary || e.button!==0)return;
+    const panes=heading.current.closest('.panes-labels');
+    skipClick.current=false;
+    drag.current={id:e.pointerId,y:e.clientY,panes,scroll:heading.current.nextElementSibling.scrollTop,
+      top:panes.querySelector('.original-pane').offsetHeight};
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function move(e){
+    const gesture=drag.current;
+    if(!gesture || gesture.id!==e.pointerId)return;
+    const delta=e.clientY-gesture.y;
+    if(Math.abs(delta)<5 && !skipClick.current)return;
+    skipClick.current=true;
+    gesture.panes.dataset.dragging='true';
+    gesture.panes.style.setProperty('--drag-top',gesture.top+delta+'px');
+  }
+  function finish(e){
+    const gesture=drag.current;
+    if(!gesture || gesture.id!==e.pointerId)return;
+    drag.current=null;
+    delete gesture.panes.dataset.dragging;
+    gesture.panes.style.removeProperty('--drag-top');
+    const dy=gesture.y-e.clientY;
+    if(level)heading.current.nextElementSibling.scrollTop=gesture.scroll;
+    if(e.type!=='pointerup' || Math.abs(dy)<18)return;
+    skipClick.current=true;
+    const step=Math.abs(dy)>gesture.panes.clientHeight*.55?2:1;
+    change(Math.max(0,Math.min(2,level+Math.sign(dy)*step)),gesture.scroll);
+  }
+  function keyDown(e){
+    const next={ArrowUp:level+1,ArrowDown:level-1,Home:0,End:2}[e.key];
+    if(typeof next!=='number')return;
+    e.preventDefault();e.stopPropagation();change(next);
+  }
+  return <h3 ref={heading} className="label-heading" data-level={level}>
+    <span className="label-heading-title">要素标签</span>
+    <button className="label-grip" type="button" aria-label={'标签板高度，'+heights[level]}
+      aria-description="拖动、点按或按上下方向键调整标签板高度" aria-expanded={level!==0}
+      onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
+      onClick={e=>{if(!skipClick.current || !e.detail)change(level===2?1:level+1);}} onKeyDown={keyDown}>
+      <strong>要素标签</strong><span aria-live="polite">{level?heights[level]:selected+(value?' · '+value:'')}</span>
+    </button>
+    {children}
+    <span className="label-sizes">
+      {[-1,1].map(direction=><button key={direction} type="button" aria-label={direction===1?'升高标签板':'降低标签板'}
+        aria-disabled={level+direction<0 || level+direction>2} onClick={()=>change(level+direction)}>
+        <Icon name="chevron"/>
+      </button>)}
+    </span>
+  </h3>;
+}
+
 export default function LabelBoard({guide,choice,onLabel,disabled,subject,clearable=false,onClear}){
   const {items,multiple,setMultiple,value}=choice;
   const tags=new Map(guide.tags.map(t=>[t.code,t]));
@@ -48,8 +128,9 @@ export default function LabelBoard({guide,choice,onLabel,disabled,subject,cleara
     <div className="label-board-head">
       <strong aria-live="polite">{caption}</strong>
       <button type="button" aria-pressed={multiple} onClick={()=>setMultiple(!multiple)}>多选</button>
-      {(items.length>1 || multiple) && <button type="button" onClick={onClear}>取消选择</button>}
-      {clearable && items.some(p=>p.label) && <button type="button" disabled={disabled} onClick={()=>onLabel('')}>清除标签</button>}
+      {(clearable || items.length>1 || multiple) && <button type="button" aria-label="取消选择"
+        disabled={!items.length && !multiple} onClick={onClear}>取消<span>选择</span></button>}
+      {clearable && <button type="button" aria-label="清除标签" disabled={disabled || !items.some(p=>p.label)} onClick={()=>onLabel('')}>清除<span>标签</span></button>}
     </div>
     {groups.map(([name,options])=>options.length>0 &&
       <div key={name} className="label-group" aria-label={name} role="group">

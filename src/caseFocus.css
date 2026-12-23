@@ -296,7 +296,8 @@ html[data-theme=classic] .version-editor .marked-prose mark::before { color:var(
     min-width:44px;min-height:44px;justify-content:center
   }
   .diagram-pane[role=tabpanel] .ge-zoom .ge-divider { margin-inline:1px }
-  .diagram-pane[role=tabpanel] .ge-bottom { padding:3px 6px 5px;gap:6px }
+  /* Leave the theme's shadow clearance in force. */
+  :where(.diagram-pane[role=tabpanel]) .ge-canvas .ge-bottom { padding:3px 6px 5px;gap:6px }
   .diagram-pane[role=tabpanel] .ge-overview { width:72px;height:48px }
   .diagram-pane[role=tabpanel] .ge-selection { flex:none }
 }

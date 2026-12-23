@@ -52,8 +52,6 @@
   .attempt .label-board-head { padding:3px 0;min-height:36px }
   .attempt .label-group button { min-height:34px;padding-block:5px }
 }
-@container pane-space (max-width:600px) {
-  .case-ui .assignment .version-editor .panes-labels .annotation-pane {
-    max-height:max(236px,calc(71dvh - 330px));
-  }
-}
+.case-ui .assignment .version-editor { --label-space:max(392px,calc(100dvh - 330px)) }
+.attempt-bar .attempt-status { line-height:1.4;overflow-wrap:anywhere }
+.attempt-bar .case-actions { min-height:38px }

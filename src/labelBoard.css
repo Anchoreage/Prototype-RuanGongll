@@ -49,9 +49,65 @@
 @container annotation-column (max-width:245px) {
   .label-group { grid-template-columns:minmax(0,1fr) }
 }
+.label-grip,.label-sizes { display:none }
 @container pane-space (max-width:600px) {
-  .case-ui .version-editor .panes-labels { gap:0 }
-  .case-ui .version-editor .panes-labels .marked-original { height:clamp(166px,29dvh,312px) }
-  .case-ui .version-editor .panes-labels .annotation-pane { max-height:max(250px,41dvh) }
-  .case-ui .version-editor .panes-labels .annotation-pane { border-top:1px solid var(--border) }
+  /* The editor shell and controls below it stay put. Only the divider
+     moves, and the two scrollports share the same reserved space. */
+  .case-ui .version-editor .panes-labels {
+    --reader-min:116px;
+    --reader-rest:clamp(148px,25dvh,260px);
+    --reader-max:calc(100% - 54px);
+    --reader-top:clamp(var(--reader-min),var(--drag-top,var(--reader-rest)),var(--reader-max));
+    position:relative;display:block;overflow:clip;overflow-anchor:none;
+    height:var(--label-space,max(412px,calc(100dvh - 202px)));
+  }
+  .case-ui .version-editor .panes-labels:has(.case-source-actions:not(:empty)) {
+    --reader-min:156px;--reader-rest:clamp(196px,29dvh,300px);
+  }
+  .case-ui .version-editor .panes-labels:has(.label-heading[data-level="0"]) { --reader-rest:var(--reader-max) }
+  .case-ui .version-editor .panes-labels:has(.label-heading[data-level="2"]) { --reader-rest:var(--reader-min) }
+  .panes-labels .original-pane { height:var(--reader-top);grid-template-rows:minmax(0,1fr) }
+  .case-ui .version-editor .panes-labels .marked-original { height:100%;min-height:0 }
+  .case-ui .version-editor .panes-labels .marked-original>h3 {
+    font-size:14px;min-height:34px;padding:6px 9px;
+  }
+  .case-ui .version-editor .panes-labels .marked-prose { padding-block:6px;max-height:none }
+  .case-ui .version-editor .panes-labels .annotation-pane {
+    position:absolute;inset:0;height:100%;max-height:none;
+    transform:translateY(var(--reader-top));padding-bottom:0;
+    background:var(--surface);border-top:1px solid var(--border);
+  }
+  .case-ui .version-editor .panes-labels .label-heading {
+    flex:none;height:53px;gap:2px;padding:0 4px 0 0;
+  }
+  .panes-labels .label-heading-title { display:none }
+  .panes-labels .label-heading .label-progress { font-size:12px;padding:5px;min-height:36px;flex:none }
+  .panes-labels .label-grip,.panes-labels .label-sizes button {
+    display:flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
+    padding:0;border:0;background:none;color:var(--accent);
+  }
+  .panes-labels .label-grip {
+    height:100%;flex:1;min-width:0;gap:6px;position:relative;cursor:ns-resize;touch-action:none;
+    user-select:none;font-size:14px;padding-top:7px;white-space:nowrap;
+  }
+  .label-grip::before {
+    content:'';position:absolute;top:6px;width:36px;height:4px;border-radius:4px;background:var(--accent-line);
+  }
+  .label-grip span { color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis }
+  .panes-labels .label-sizes { display:flex }
+  .label-sizes button:last-child svg { transform:rotate(180deg) }
+  .label-sizes button[aria-disabled=true] { opacity:.4;cursor:default }
+  .panes-labels .label-board {
+    flex:none;height:calc(100% - var(--reader-top) - 54px);overscroll-behavior:contain;
+    scrollbar-width:thin;overflow-anchor:none;touch-action:pan-y;
+  }
+  .panes-labels:not([data-dragging]) .label-heading[data-level="0"]+.label-board { visibility:hidden }
+  .panes-labels .label-board-head { flex-wrap:nowrap;gap:4px }
+  .label-board-head strong { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+  .panes-labels .label-board-head button { min-width:44px;flex:none;min-height:36px }
+  .panes-labels .label-group button { min-height:46px }
+}
+@container pane-space (max-width:340px) {
+  .panes-labels .label-board-head button span { display:none }
+  .panes-labels .label-heading[data-level="0"] .label-grip strong { display:none }
 }
