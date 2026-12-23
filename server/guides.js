@@ -34,6 +34,17 @@ export function adoptedGuides(db,c,user){
     WHERE a.case_id=? ORDER BY g.rowid`).all(c.id);
 }
 
+// Participants can inspect the exact published rules behind a visible note
+// without obtaining access to the whole guide library.
+export function adoptedGuide(db,c,user,version){
+  const revisions=new Set(c.calibrations?.map(note=>note.revision));
+  const visible=mayReadNotes(c,user) && db.prepare(
+    'SELECT note_revision FROM guide_adoptions WHERE case_id=? AND version=?'
+  ).all(c.id,version).some(link=>revisions.has(link.note_revision));
+  if(!visible)fail(404,'未找到该试标采纳的指南。');
+  return getGuide(db,version);
+}
+
 export function adoptionSources(db,user){
   if(!user.canCreate)fail(403,'指南管理需要研究负责人身份');
   const sources=[];
