@@ -1,3 +1,4 @@
+import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
@@ -32,12 +33,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   }
   await button(p,'完成切割，开始标注').click();
   for(const [index,label] of ['GM-L','SF','GM-L'].entries()) await field(p,'p'+(index+1)+' 标签').selectOption(label);
-  await p.getByText('表单建关系',{exact:true}).click();
-  const source=field(p,'起点'), target=field(p,'终点');
-  await source.selectOption({index:2});await target.selectOption({label:'p3 · GM-L'});
-  await button(p,'加入关系').click();
-  await source.selectOption({index:1});
-  const formValue=await source.inputValue();
+  await linkNodes(p,'p2','p3');
   await button(p,'调整布局').click();
   await button(p,'吸附对齐').click();
   const node=button(p,'图节点 p2'),other=button(p,'图节点 p3');
@@ -54,8 +50,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.locator('fieldset.teaching-lock:enabled').waitFor();
   await p.getByText('作业草稿已保存。',{exact:true}).waitFor();
   assert.equal(await button(p,'关系 1').getAttribute('aria-pressed'),'true');
-  assert.ok(await source.isVisible());
-  assert.equal(await source.inputValue(),formValue);
+  await button(p,'图节点 r1').waitFor();
   assert.equal(await button(p,'返回连线').getAttribute('aria-pressed'),'true');
   assert.ok(Math.abs((await node.boundingBox()).y-moved.y)<2,'保存草稿不应推移画布');
   await p.reload();await button(p,'继续作业').click();

@@ -1,3 +1,4 @@
+import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
@@ -150,8 +151,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
 
   for(const [p,reverse] of [[x,true],[y,false]]) {
     await button(p,'刷新案件').click();
-    await p.getByText('表单建关系',{exact:true}).click();
-  await field(p,'关系类型').selectOption('S');
+    await button(p.locator('.graph-editor'),'从列表连线').click();
     if (reverse) {
       const pane=p.locator('.panes-graph');
       assert.deepEqual(await pane.locator('.marked-prose mark').allTextContents(),[first,second]);
@@ -169,9 +169,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       const tab=name=>p.getByRole('tab',{name,exact:true});
       await tab('论证图').waitFor();
       assert.ok(await handle.isHidden());
-      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
-      await tab('要素').click();
-      assert.equal(await field(p,'关系类型').inputValue(),'S');
+      assert.equal(await tab('要素').getAttribute('aria-selected'),'true');
+      await button(p,'p1 作为起点').waitFor();
       await tab('原文').click();
       assert.ok(await pane.locator('.marked-original').isVisible());
       await tab('原文').press('ArrowLeft');
@@ -179,9 +178,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       await p.setViewportSize({width:1365,height:920});
       await handle.waitFor();
     }
-    await field(p,'起点').selectOption({index:reverse?2:1});
-    await field(p,'终点').selectOption({index:1});
-    await button(p,'加入关系').click();
+    await linkNodes(p,reverse?'p2':'p1',reverse?'p1':'p2');
     await p.locator('.case-list code').filter({hasText:reverse?'S(p2, p1)':'S(p1, p2)'}).waitFor();
     await post(p,'提交独立标注',path+'/annotations');
   }

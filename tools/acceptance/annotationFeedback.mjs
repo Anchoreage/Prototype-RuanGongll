@@ -22,7 +22,6 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(t,'查看 r1').first().click();
   await t.locator('.version-relations [aria-current] code').waitFor();
   await t.getByRole('tab',{name:'论证图'}).click();
-  await field(t,'图上关系类型').selectOption('J');
   const canvasTop=()=>t.locator('.graph-editor-scroll').evaluate(el=>
     el.getBoundingClientRect().top-el.closest('.pane-viewport').getBoundingClientRect().top);
   const top=await canvasTop();
@@ -30,17 +29,16 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await canvasTop(),top,'显示原文摘录和组合成员时不应推移画布');
   await t.keyboard.press('Escape');
   assert.equal(await canvasTop(),top);
-  await field(t,'图上关系类型').selectOption('S');
-  await button(t,'用表单建立').click();
-  await t.locator('.version-form[open] [aria-label=起点]:focus').waitFor();
-  const labels=name=>field(t,name).locator('option').evaluateAll(opts=>opts.slice(1).map(o=>o.textContent));
-  assert.equal((await labels('起点')).length,5);
-  assert.equal((await labels('终点')).length,4);
-  await field(t,'起点').selectOption({index:1});
-  assert.equal((await labels('终点')).length,3);
-  await field(t,'关系类型').selectOption('M');
-  assert.deepEqual(await labels('起点'),['p1 · SF','p2 · SM']);
-  assert.deepEqual(await labels('终点'),['p3 · GM-L','p4 · GF']);
+  await button(t.locator('.graph-editor'),'从列表连线').click();
+  const list=t.locator('.annotation-pane');
+  assert.equal(await list.locator('.relation-endpoints button').count(),5);
+  await button(list,'p1 作为起点').click();
+  await button(list,'p2 作为终点').click();
+  const match=list.locator('[data-relation-type=M]');
+  assert.equal(await match.getAttribute('aria-disabled'),'true');
+  await button(list,'p3 作为终点').click();
+  assert.equal(await match.getAttribute('aria-disabled'),'false');
+  await button(list,'取消图上操作').click();
   await captureEvidence(t.locator('.annotation-pane'),'窄屏核校关系表单');
   await t.setViewportSize({width:1440,height:900});
   await checkRelationDraft(t);

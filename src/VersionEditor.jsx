@@ -45,7 +45,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   const {rels}=version;
   const [labelError,setLabelError]=useState('');
   const [tab,setTab]=useState(initialRelationId?'rels':'props');
-  const draft=useRelationDraft(guide,props,rels,{onChange:relations,onFocus:focus,readOnly:busy||elementsOnly,record:item.id});
+  const draft=useRelationDraft(guide,props,rels,{onChange:relations,onFocus:focus,readOnly:elementsOnly,record:item.id});
   const [focusId,setFocus]=useState(initialRelationId);
   const markDirty=useMarkDirty();
   const selected=React.useRef(null);
@@ -88,6 +88,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   }
   useAnnotationKeys({onLabel:canLabel?quickLabel:null});
   function relations(next,key) {
+    if(busy)return;
     setLabelError('');markDirty();
     setVersion({...version,rels:next});
     setTab('rels');setFocus(key || '');
