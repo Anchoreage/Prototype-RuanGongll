@@ -35,7 +35,7 @@ export default function ReviewChoices({model,result,active,name,start,decide,foc
     </div>
     {active && !!disputes.length && <>
       <div className="rv-line">
-        <select data-clean-control="true" aria-label="选择争议项" value={opened||''} onChange={e=>onSelect(e.target.value)}>
+        <select aria-label="选择争议项" value={opened||''} onChange={e=>onSelect(e.target.value)}>
           {!current && <option value="" disabled>{entry?entry.title+' · 全员一致':'选择争议项'}</option>}
           {disputes.map(d=><option value={d.key} key={d.key}>{choices[d.key]?'已裁':recheck.includes(d.key)?'需复查':'待裁'} · {d.title}</option>)}
         </select>
@@ -45,7 +45,7 @@ export default function ReviewChoices({model,result,active,name,start,decide,foc
             {ids.includes(decision?.author) && <Icon name="check" size={15}/>}{label} · {ids.map(name).join('、')}</button>)}
           {current.node.sources?<button type="button" className="button" aria-pressed={!!decision?.skip}
             onClick={()=>{decide(opened,{skip:true});}}>{decision?.skip && <Icon name="check" size={15}/>}不采纳此关系</button>:
-            <select aria-label="另选标签" data-clean-control="true" value={decision?.label||''}
+            <select aria-label="另选标签" value={decision?.label||''}
               onChange={e=>{decide(opened,{label:e.target.value});}}>
               <option value="" disabled>另选标签</option>
               {[...item.guide.tags,...item.guide.subtypes].filter(tag=>!labels.has(tag.code)).map(tag=>

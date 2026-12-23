@@ -13,9 +13,16 @@ export function SourceActionsSlot(){
   const {setSourceTarget}=useContext(Controls);
   return setSourceTarget?<div ref={setSourceTarget} className="case-source-actions"/>:null;
 }
-const noop=()=>{};
-export function useMarkDirty() {
-  return useContext(Controls).markDirty || noop;
+// Each stage has one active editor. Derive its status from the actual
+// draft and opinions. Selecting, searching and undoing are not edits.
+export function useCaseChanges(dirty) {
+  const {setEditing,setMessage}=useContext(Controls);
+  useLayoutEffect(()=>{
+    if(!setEditing)return;
+    setEditing(dirty);
+    if(dirty)setMessage('');
+    return ()=>setEditing(false);
+  },[dirty,setEditing,setMessage]);
 }
 
 // Register only actual reading panes, never the selection preview or its mirror.

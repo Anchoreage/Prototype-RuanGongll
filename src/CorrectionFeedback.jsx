@@ -1,21 +1,19 @@
 import React,{useMemo,useState} from 'react';
 import {feedbackLocations,makeAnchors,returnTargets} from './reviewReturns';
 import {authorName} from './CaseTeam';
-import {useMarkDirty} from './CaseControls';
 import Icon from './Icon';
 
 export function useReturnLocations(item,kind,targets){
   const [focus,select]=useState(null);
   const [selections,setSelections]=useState([]);
-  const dirty=useMarkDirty();
   const canAttach=focus && !selections.some(row=>row.key===focus.key);
   function attach(){
     if(!canAttach)return;
-    setSelections([...selections,focus]);dirty();
+    setSelections([...selections,focus]);
   }
   const locations=useMemo(()=>returnTargets(item,kind,targets,selections),[item,kind,targets,selections]);
   const preview=useMemo(()=>makeAnchors(item,kind,targets,locations),[item,kind,targets,locations]);
-  function remove(row){setSelections(selections.filter(r=>r!==row));dirty();}
+  function remove(row){setSelections(selections.filter(r=>r!==row));}
   const chips=<div className="return-locations">
     <div className="case-actions">
       <button type="button" className="button" disabled={!canAttach} onClick={attach}>附上当前位置</button>
@@ -25,7 +23,7 @@ export function useReturnLocations(item,kind,targets){
     {targets.map(id=>preview[id]?.length?<small key={id}>{authorName(item.annotatorIds.indexOf(id))}
       { ' · v'+item[kind][id].version+' · '+preview[id].map(a=>a.number).join('、')}</small>:null)}
   </div>;
-  return {selection:{focus,select},locations,attach,chips};
+  return {selection:{focus,select},locations,attach,chips,attached:selections.length>0};
 }
 
 export function CorrectionFeedback({item,version,userId,kind,reason,onLocate}){

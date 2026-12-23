@@ -1,7 +1,7 @@
 import React,{useRef,useState} from 'react';
 import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
 import {EditHistory,useEditHistory} from './EditHistory';
-import {useMarkDirty} from './CaseControls';
+import {useCaseChanges} from './CaseControls';
 import CaseComparison from './CaseComparison';
 import ReviewRecheck from './ReviewRecheck';
 import {resumeReview,correctionRounds} from './reviewDelta';
@@ -24,7 +24,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const model=React.useMemo(()=>authors.length>1?reviewModel(item):null,[item,authors]);
   const [resumed]=useState(()=>model && resumeReview(model));
   const [result,setResult]=useState(resumed?.result);
-  const [source,setSource]=useState(item.reviewSnapshot && model?'itemized':'');
+  const initialSource=item.reviewSnapshot && model?'itemized':'';
+  const [source,setSource]=useState(initialSource);
   const [last,setLast]=useState(null);
   const [expertOpinion,setExpertOpinion]=useState('');
   const [reason,setReason]=useState('');
@@ -34,7 +35,6 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const top=useRef(null),editor=useRef(null),graph=useRef(null),opinion=useRef(null);
-  const markDirty=useMarkDirty();
   const name=id=>letter(authors.indexOf(id));
   const left=authors.includes(leftId)?leftId:authors[0];
   const right=authors.includes(rightId)&&rightId!==left?rightId:authors.find(id=>id!==left);
@@ -42,10 +42,10 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const returning=targets.filter(id=>authors.includes(id));
   const refs=useReturnLocations(item,'annotations',returning);
   const chosen=authors.includes(source)?source:'';
-  const history=useEditHistory(()=>null,busy || returnMode || source!=='custom',()=>{
-    feedback();markDirty();
-  });
+  const history=useEditHistory(()=>null,busy || returnMode || source!=='custom',feedback);
   const draft=history.value;
+  useCaseChanges(!!(draft || source!==initialSource || result!==resumed?.result ||
+    reason || expertOpinion || returnReason || returning.length || refs.attached));
   const editing=source==='custom' && !!draft;
   const itemized=source==='itemized';
   const incomplete=itemized && !!(result.pending.length||result.waiting.length);
@@ -73,7 +73,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     else {if(id===left)setLeft(right);setRight(id);}
   }
   function choose(id) {
-    setReturnMode(false);setSource(id);setLast(null);feedback();markDirty();
+    setReturnMode(false);setSource(id);setLast(null);feedback();
   }
   function replace(value) {
     if(draft && !window.confirm('重新开始会覆盖当前重标稿，确定继续吗？'))return;
@@ -98,7 +98,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     try{
       const next=decideReview(model,result,key,choice);
       setLast({result,source});setResult(next);setSource('itemized');setReturnMode(false);
-      feedback(next.pending.length?'':'已处理全部分歧。');markDirty();
+      feedback(next.pending.length?'':'已处理全部分歧。');
     }catch(e){setNotice('');setError(e.message);}
   }
   function adopt(row,side) {
@@ -117,7 +117,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     decide(key,node?{author:side==='left'?left:right}:{skip:true});
   }
   function undo() {
-    setResult(last.result);setSource(last.source);setLast(null);markDirty();
+    setResult(last.result);setSource(last.source);setLast(null);
     feedback('已撤销上次采纳。');
   }
   function submit() {
@@ -144,7 +144,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
         <span>对照版本 {name(left)} 和 {name(right)}</span>
         {visible.map((id,i)=><React.Fragment key={i}>
           {i===1 && <button type="button" className="rv-swap" aria-label="互换左右版本" onClick={()=>changeSide(right,0)}>⇄</button>}
-          <select data-clean-control="true" aria-label={i?'右侧版本':'左侧版本'} value={id} onChange={e=>changeSide(e.target.value,i)}>
+          <select aria-label={i?'右侧版本':'左侧版本'} value={id} onChange={e=>changeSide(e.target.value,i)}>
             {authors.map(uid=><option key={uid} value={uid}>版本 {name(uid)} · 第 {item.annotations[uid].version} 版</option>)}
           </select>
         </React.Fragment>)}
@@ -200,7 +200,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       <div className="case-actions">
         {authors.map(id=><label className="teaching-confirm" key={id}>
           <input type="checkbox" checked={returning.includes(id)} onChange={e=>{
-            setTargets(e.target.checked?[...returning,id]:returning.filter(x=>x!==id));feedback();markDirty();
+            setTargets(e.target.checked?[...returning,id]:returning.filter(x=>x!==id));feedback();
           }}/>退回标注员 {name(id)} 的关系稿</label>)}
       </div>
       {right && refs.chips}

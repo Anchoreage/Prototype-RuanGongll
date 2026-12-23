@@ -1,7 +1,7 @@
 import {EditHistory,useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useRef, useState} from 'react';
-import {HeaderActions,useMarkDirty} from './CaseControls';
+import {HeaderActions,useCaseChanges} from './CaseControls';
 import {authorName} from './CaseTeam';
 import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
@@ -178,13 +178,13 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   const isReviewer=item.reviewerId===user.id || item.reviewerIds?.includes(user.id);
   const isAnnotator=item.annotatorIds.includes(user.id);
   const own=item.cuts?.[user.id];
-  const markDirty=useMarkDirty();
-  const history=useEditHistory(()=>own?.spans||[],busy || (item.stage==='cut'?own?.submitted||!isAnnotator:!isReviewer||!canUnify(item)),markDirty);
+  const history=useEditHistory(()=>own?.spans||[],busy || (item.stage==='cut'?own?.submitted||!isAnnotator:!isReviewer||!canUnify(item)));
   const {value:spans,change:setSpans}=history;
   const gaps=React.useMemo(()=>spans.length?cutGaps(item.text,spans):[],[item.text,spans]);
   const [reason,setReason]=useState('');
+  useCaseChanges(history.dirty || !!reason);
   React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
-  const save=()=>{if(!busy)act('cuts',{spans,submit:false});};
+  const save=()=>{if(!busy)act('cuts',{spans,submit:false},history);};
   useAnnotationKeys({onSave:item.stage==='cut' && isAnnotator && !own?.submitted ? save:null});
   const entries=item.annotatorIds.map((id,index)=>({id,name:authorName(index),cut:item.cuts?.[id]}));
   if (item.stage==='cut' && isAnnotator) return <section className="panel case-box">
@@ -194,7 +194,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps}/>
       <HeaderActions><EditHistory history={history}/><button disabled={busy} className="button" onClick={save} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存切割草稿</button>
       <button disabled={busy||!spans.length} className="button primary" onClick={()=>{
-        if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true});
+        if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true},history);
       }}>提交独立切割</button></HeaderActions></>}
   </section>;
   if (!isReviewer) return <section className="panel case-box"><h2>{item.stage==='cut'?'等待标注员提交切割':'等待边界裁定'}</h2>

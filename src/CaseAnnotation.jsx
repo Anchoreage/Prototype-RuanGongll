@@ -4,15 +4,15 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 import React, {useState} from 'react';
 import {validateRelations} from './data';
 import {versionFromSpans,VersionEditor,VersionView,Figures} from './VersionEditor';
-import {HeaderActions,useMarkDirty} from './CaseControls';
+import {HeaderActions,useCaseChanges} from './CaseControls';
 import {CorrectionFeedback} from './CorrectionFeedback';
 import Adjudicate from './Adjudicate';
 export {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
 
 function Annotation({item,user,act,busy,draftRef}) {
   const previous=item.annotations?.[user.id];
-  const markDirty=useMarkDirty();
-  const history=useEditHistory(()=>versionFromSpans(item.unified,previous||item.elements?.[user.id]),busy||previous?.submitted,()=>{setError('');markDirty();});
+  const history=useEditHistory(()=>versionFromSpans(item.unified,previous||item.elements?.[user.id]),busy||previous?.submitted,()=>setError(''));
+  useCaseChanges(history.dirty);
   const {value:version,change:setVersion}=history;
   const editor=React.useRef(null);
   const [focusRequest,setFocusRequest]=useState(null);
@@ -25,7 +25,7 @@ function Annotation({item,user,act,busy,draftRef}) {
     const props=version.props.filter(p=>p.label);
     const problem=validateRelations(props,version.rels,{guide:item.guide});
     if(problem){setError(problem);return;}
-    act('annotations',{props,rels:version.rels,submit:final});
+    act('annotations',{props,rels:version.rels,submit:final},history);
   }
   useAnnotationKeys({onSave:previous?.submitted?null:()=>{if(!busy)submit(false);}});
   if(previous?.submitted) return <section className="panel case-box"><h2>你的标注已提交</h2><VersionView guide={item.guide} version={previous} text={item.text}/></section>;

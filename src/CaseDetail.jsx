@@ -99,7 +99,6 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
   const [readingSources,setReadingSources]=useState([]);
   const [info,setInfo]=useState(false);
   const [editorKey,setEditorKey]=useState(0);
-  const markDirty=()=>{setEditing(true);setMessage('');};
   const dirty=editing||memberDirty;
   const allowBack=useUnsavedChanges(dirty || conflict,'案件仍有未保存的修改，确认放弃这些修改并离开吗？');
   const path='/cases/'+encodeURIComponent(id);
@@ -152,7 +151,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
       report(e);
     }finally{working.current=false;setBusy(false);}
   }
-  const act=(action,payload)=>run(async()=>{
+  const act=(action,payload,history)=>run(async()=>{
     if(action==='members' ? editing : memberDirty){
       const other=action==='members'?'当前阶段的修改':'人员调整';
       if(!window.confirm('提交成功后将放弃尚未保存的'+other+'，确认继续吗？'))return;
@@ -174,6 +173,8 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         throw retryError;
       }
     }
+    // Only a successful write can advance this editor's saved position.
+    history?.confirm(history.value);
     if(action==='members' && editing)setEditorKey(n=>n+1);
     setEditing(false);
     setMemberDirty(false);
@@ -264,11 +265,8 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         memberDirty={memberDirty} onOpen={onOpen} onExpired={onExpired}
         onChange={patch=>setItem(current=>current?.id===item.id && current.revision===item.revision?
           {...current,...patch}:current)}/>}
-      <CaseControls value={{target,markDirty,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null,setReadingSources:theme==='classic'?setReadingSources:null}}>
-      <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}
-        onChangeCapture={e=>{
-          if(item.stage!=='final' && !e.target.dataset.cleanControl && !e.target.closest('.version-editor'))markDirty();
-        }}>
+      <CaseControls value={{target,setEditing,setMessage,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null,setReadingSources:theme==='classic'?setReadingSources:null}}>
+      <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}>
       {item.supersededBy && item.stage!=='final' ? <SourceArchive item={item} user={user}/>
        : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>

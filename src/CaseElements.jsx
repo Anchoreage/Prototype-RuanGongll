@@ -3,7 +3,7 @@ import {EditHistory,useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
 import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
-import {HeaderActions,useMarkDirty} from './CaseControls';
+import {HeaderActions,useCaseChanges} from './CaseControls';
 import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
@@ -69,8 +69,8 @@ export function ElementHistory({item,user}) {
 
 function ElementEditor({item,previous,busy,act,draftRef,user}) {
   const [focusRequest,setFocusRequest]=useState(null);
-  const markDirty=useMarkDirty();
-  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>{setError('');markDirty();});
+  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>setError(''));
+  useCaseChanges(history.dirty);
   const {value:version,change:setVersion}=history;
   React.useImperativeHandle(draftRef,()=>version,[version]);
   const [error,setError]=useState('');
@@ -81,7 +81,7 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
       return;
     }
     setError('');
-    act('elements',{props:labeled,submit});
+    act('elements',{props:labeled,submit},history);
   }
   useAnnotationKeys({onSave:()=>{if(!busy)save(false);}});
   return <section className="panel case-box annotation-session">
@@ -98,10 +98,10 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
 }
 
 function ElementReview({item,busy,act,draftRef}) {
-  const markDirty=useMarkDirty();
   const [targets,setTargets]=useState([]);
   const [reason,setReason]=useState('');
   const refs=useReturnLocations(item,'elements',targets);
+  useCaseChanges(!!(reason || targets.length || refs.attached));
   React.useImperativeHandle(draftRef,()=>({targets,reason,locations:refs.locations}),[targets,reason,refs.locations]);
   const submitted=item.annotatorIds.filter(id=>item.elements?.[id]?.submitted);
   const ready=item.stage==='elementReview' && submitted.length===item.annotatorIds.length;
@@ -121,7 +121,7 @@ function ElementReview({item,busy,act,draftRef}) {
         <p className="case-hint">仅退回勾选的版本，其余提交保持锁定。通过复核时请清空勾选。</p>
         <div className="case-actions">{submitted.map(id=><label key={id} className="teaching-confirm">
           <input type="checkbox" checked={targets.includes(id)}
-            onChange={e=>{markDirty();if(e.target.checked && !targets.length)refs.attach();setTargets(e.target.checked?[...targets,id]:targets.filter(x=>x!==id));}}/>退回{authorName(item,id)}
+            onChange={e=>{if(e.target.checked && !targets.length)refs.attach();setTargets(e.target.checked?[...targets,id]:targets.filter(x=>x!==id));}}/>退回{authorName(item,id)}
         </label>)}</div>
         {!!targets.length && refs.chips}
       </fieldset>

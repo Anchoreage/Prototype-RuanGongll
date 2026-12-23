@@ -25,7 +25,7 @@ export default function ReviewRecheck({item,kind,selection,children,inspecting,o
         <button type="button" aria-pressed={all} onClick={()=>{setAll(true);onAuthor?.(null);}}>全部对照</button>
       </div>
       {!all && (rounds.length===1?<strong>{description(revision)}</strong>:
-        <select data-clean-control="true" aria-label="返工版本" value={selected} onChange={e=>inspect(Number(e.target.value))}>
+        <select aria-label="返工版本" value={selected} onChange={e=>inspect(Number(e.target.value))}>
           {rounds.map((r,i)=><option key={r.id+'-'+r.entry.round} value={i}>{description(r)}</option>)}
         </select>)}
     </div>

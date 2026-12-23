@@ -10,7 +10,6 @@ import {AdjustableWorkspace,MarkedText,orderedSpans} from './MarkedText';
 import ArgumentRoles from './ArgumentRoles.jsx';
 import DiagramView,{useDiagramFigures} from './DiagramView';
 import GraphEditor from './GraphEditor';
-import {useMarkDirty} from './CaseControls';
 
 export function versionFromSpans(spans,saved) {
   return {
@@ -59,7 +58,6 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     }
   }));
   const [focusId,setFocus]=useState(initialRelationId||initialPropId);
-  const markDirty=useMarkDirty();
   const selected=React.useRef(null);
   const nums=useMemo(()=>numbering(props,rels),[props,rels]);
   const related=useMemo(()=>{
@@ -118,7 +116,6 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     }
     setLabelError('');
     if(result.unchanged)return;
-    markDirty();
     setVersion({...version,...result.after});
   }
   function nextMissing(){
@@ -129,7 +126,7 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
   useAnnotationKeys({onLabel:canLabel?label:null,onClear:canLabel?()=>focus(null):null});
   function relations(next,key) {
     if(busy)return;
-    setLabelError('');markDirty();
+    setLabelError('');
     setVersion({...version,rels:next});
     setTab('rels');setFocus(key || '');
   }

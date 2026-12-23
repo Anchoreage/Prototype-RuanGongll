@@ -57,7 +57,7 @@ export function useReviewNavigation(rows,selection) {
 export function ReviewNavigation({nav,history=false}) {
   const {changes,differences,current,filter,choose,move}=nav;
   return <div className="rv-nav">
-    <label className="teaching-confirm"><input type="checkbox" data-clean-control="true"
+    <label className="teaching-confirm"><input type="checkbox"
       aria-label={history?'历史稿只看差异':'只看差异'} checked={!!changes.length && filter!=='all'}
       disabled={!changes.length} onChange={e=>choose(e.target.checked?'diff':'all')}/>只看差异</label>
     <button type="button" aria-label="上一处差异" disabled={!differences.length} onClick={()=>move(-1)}>‹</button>
