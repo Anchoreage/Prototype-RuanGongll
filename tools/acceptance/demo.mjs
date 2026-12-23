@@ -51,14 +51,14 @@ await runBrowserCheck(async({data,pageFor})=>{
   const requests=[];
   const trackLogin=r=>{if(r.url().endsWith('/api/login'))requests.push(r.method());};
   page.on('request',trackLogin);
-  await button(card,'登录演示账号').click();
+  await button(card,'填入演示账号').click();
   assert.equal(await username.inputValue(),'admin');
   assert.equal(await password.inputValue(),'123456');
   assert.equal(await password.getAttribute('type'),'password');
   await username.fill('试填账号');
   await password.fill('可编辑密码');
   assert.deepEqual(requests,[],'演示按钮只应填充可编辑的凭据');
-  await button(card,'登录演示账号').click();
+  await button(card,'填入演示账号').click();
   assert.deepEqual(requests,[],'再次填入演示账号也不能自动登录');
   await button(card,'登录').click();
   await page.getByRole('status').filter({hasText:'欢迎回来，admin'}).waitFor();
@@ -145,7 +145,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await button(page.getByRole('dialog'),'退出登录').click();
   await page.emulateMedia({reducedMotion:'no-preference'});
   await button(page.locator('.lt-hero'),'登录').click();
-  await button(card,'登录演示账号').click();
+  await button(card,'填入演示账号').click();
   await button(card,'登录').click();
   await page.waitForURL('**/#users');
   const welcome=page.locator('.login-welcome');

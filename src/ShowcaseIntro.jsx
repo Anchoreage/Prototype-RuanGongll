@@ -19,8 +19,8 @@ export default function ShowcaseIntro({onLogin,onRegister,onExplore,busy,loginBu
         </button>
       </div>
     </div>
-    <button type="button" className="plain-action explore" aria-label="向下探索" title="向下探索" onClick={onExplore}>
-      <span className="explore-label">向下探索</span>
+    <button type="button" className="plain-action explore" aria-label="体验标注" title="体验标注" onClick={onExplore}>
+      <span className="explore-label">体验标注</span>
       <Icon name="chevron" size={20}/>
     </button>
   </section>;

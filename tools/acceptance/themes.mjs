@@ -123,11 +123,11 @@ async function checkSlide(p,title){
   assert.equal(await stage.locator('.lt-slide[inert]').count(),2);
   const caption=stage.locator('.lt-caption');
   await caption.waitFor();
-  assert.equal(await caption.innerText(),title,'窗口下只显示当前标题');
+  assert.equal(await caption.innerText(),title,'标题匹配当前窗口');
   assert.equal(await stage.locator('.lt-indicators [aria-current="true"]').getAttribute('aria-label'),'查看'+title);
-  assert.ok(await caption.evaluate(el=>el.getBoundingClientRect().top>=
-    el.closest('.lt-stage-panel').querySelector('.lt-slide:not([inert])').getBoundingClientRect().bottom-1),
-  '标题应位于当前窗口下方');
+  assert.ok(await caption.evaluate(el=>el.getBoundingClientRect().bottom<=
+    el.closest('.lt-stage-panel').querySelector('.lt-slide:not([inert])').getBoundingClientRect().top+1),
+  '标题及播放控件应位于当前窗口上方');
 }
 async function checkCarousel(p){
   const stage=p.locator('.lt-stage-panel'),summary=p.locator('.lt-metrics-card');
@@ -258,9 +258,12 @@ async function checkAutoplay(pageFor,reducedMotion){
     await after(3000,'四类命题示例');
     await button(p,'下一张').click();
     await checkSlide(p,'七步协作流程');
-    // Hovering the controls pauses the deck, even with autoplay enabled.
+    // Manual navigation stops automatic rotation, even after leaving the controls.
     assert.equal(await playing.count(),0);
     await p.mouse.move(0,0);
+    await after(6000,'七步协作流程');
+    await button(p,'开始自动播放').click();
+    await p.mouse.move(0,0,{steps:5});
     await playing.waitFor();
     await after(4999,'七步协作流程');
     await after(1,'互动试标');
@@ -681,6 +684,10 @@ await runBrowserCheck(async({api,pageFor,account})=>{
       if(width===390 || width===1280)await shot(visitor,name+'首页登录'+width);
       await closeLogin(visitor);
 
+      if(width<=1000 && await button(visitor,'展开 JSON').isVisible()){
+        await button(visitor,'展开 JSON').click();
+        await visitor.locator('.studio-body>main').evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+      }
       assert.ok(await visitor.locator('.lt-sandbox-json pre').evaluate(
         el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1 && el.clientHeight>90),
       'JSON 必须完整显示，无需在面板内滚动');

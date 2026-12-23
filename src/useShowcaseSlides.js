@@ -1,16 +1,17 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 
 const REDUCE='(prefers-reduced-motion: reduce)';
+const MANUAL=REDUCE+', (max-width: 1000px)';
 export const SLIDE_INTERVAL=5000;
 
 function usePlayback(stage,index,step,paused){
-  const [enabled,setEnabled]=useState(()=>!matchMedia(REDUCE).matches);
+  const [enabled,setEnabled]=useState(()=>!matchMedia(MANUAL).matches);
   const [visible,setVisible]=useState(false);
   const [busy,setBusy]=useState(false);
   const playing=enabled && visible && !busy && !paused;
 
   useEffect(()=>{
-    const preference=matchMedia(REDUCE);
+    const preference=matchMedia(MANUAL);
     const reduce=()=>{if(preference.matches)setEnabled(false);};
     reduce();
     let inView=false;
@@ -85,7 +86,7 @@ export function useShowcaseSlides(stage,count,paused,stacked){
   const [index,setIndex]=useState(0);
   useLayoutEffect(()=>{
     const m=motion.current;
-    const preference=matchMedia(REDUCE);
+    const preference=matchMedia(MANUAL);
     function settle(){
       cancelAnimationFrame(m.frame);
       m.position=m.target;
@@ -142,6 +143,11 @@ export function useShowcaseSlides(stage,count,paused,stacked){
     }else tick(start);
   },[stage,count,stacked]);
   const playback=usePlayback(stage,index,step,paused);
+  const {setEnabled}=playback;
+  const navigate=useCallback(delta=>{
+    setEnabled(false);
+    step(delta);
+  },[setEnabled,step]);
 
   useEffect(()=>{
     const el=area.current;
@@ -167,12 +173,12 @@ export function useShowcaseSlides(stage,count,paused,stacked){
       sum+=pixels;
       if(!turnedAt && Math.abs(sum)>=threshold){
         turnedAt=last;
-        step(Math.sign(sum));
+        navigate(Math.sign(sum));
       }
     }
     el.addEventListener('wheel',wheel,{passive:false});
     return ()=>el.removeEventListener('wheel',wheel);
-  },[step,stacked]);
+  },[navigate,stacked]);
 
   function start(e){
     if(!e.isPrimary || e.button!==0)return;
@@ -232,15 +238,15 @@ export function useShowcaseSlides(stage,count,paused,stacked){
       stage.current.style.removeProperty('--pan');
       const projected=g.dx-m.speed*g.width*.1;
       const advance=e.type==='pointerup' && Math.abs(projected)>=Math.min(64,g.width*.16);
-      step(advance?-Math.sign(projected):0);
+      navigate(advance?-Math.sign(projected):0);
       return;
     }
     const dx=e.clientX-g.x;
     const flick=Math.abs(dx)>=12 && -Math.sign(dx)*m.speed*g.width>260;
     const advance=e.type==='pointerup' && (flick || Math.abs(dx)>=Math.min(40,g.width*.1));
-    step(advance?-Math.sign(dx):0);
+    navigate(advance?-Math.sign(dx):0);
   }
-  return {index,step,track,playback,areaProps:{
+  return {index,step:navigate,track,playback,areaProps:{
     ref:area,onPointerDown:start,onPointerMove:move,onPointerUp:finish,onPointerLeave:finish,
     onPointerCancel:finish,onLostPointerCapture:finish
   }};

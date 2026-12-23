@@ -110,6 +110,7 @@ function WindowBar({title,children}){
 }
 
 function CaseSandbox(){
+  const [showJson,setShowJson]=useState(false);
   const [spans,setSpans]=useState(INITIAL_SPANS);
   const [selected,setSelected]=useState(null);
   const [syncTick,setSyncTick]=useState(0);
@@ -230,11 +231,13 @@ function CaseSandbox(){
           </div>}
         </div>
       </div>
-      <div className="lt-sandbox-json">
+      <div className="lt-sandbox-json" data-expanded={showJson}>
         <div className="lt-json-head">
           <span>结构化输出 · {outputTitle}</span>
           <span className="lt-json-sync">已同步</span>
           <code>JSON</code>
+          <button className="json-disclosure" type="button" aria-expanded={showJson} onClick={()=>setShowJson(!showJson)}>
+            {showJson?'收起 JSON':'展开 JSON'}</button>
         </div>
         <pre key={syncTick} className={syncTick?'lt-json-pulse':undefined}><code>{jsonPreview}</code></pre>
       </div>
@@ -378,14 +381,11 @@ function ShowcaseDeck({stage,paused}){
     <ShowcaseSummary/>
     <div className="lt-stage-panel" role="group" aria-roledescription="轮播" aria-label="示例窗口"
       tabIndex={0} ref={stage} onKeyDown={keyDown} data-playing={playback.playing}
-      onPointerEnter={()=>setHoverPaused(true)} onPointerLeave={()=>setHoverPaused(false)}>
-      <div className="lt-deck" ref={track} onFocus={()=>playback.setEnabled(false)}
-        onClick={e=>{if(e.target.closest('button,[role=button],.lt-statute-prose,.lt-tri-prose'))playback.setEnabled(false);}}>
-        {windows.map((card,i)=><div className="lt-slide" key={TITLES[i]} role="group" aria-label={TITLES[i]} inert={i!==index}>
-          {card}
-        </div>)}
-      </div>
-      <div className="lt-paging">
+      onPointerEnter={e=>setHoverPaused(e.pointerType==='mouse')} onPointerLeave={()=>setHoverPaused(false)}>
+      <div className="lt-paging" onFocus={e=>{
+        if(!e.target.closest('.lt-play-toggle'))playback.setEnabled(false);
+      }}>
+        <span className="lt-page-count">{index+1} / {TITLES.length}</span>
         <button type="button" className="lt-prev" aria-label="上一张" onClick={()=>step(-1)}><Icon name="chevron" size={21}/></button>
         <div aria-live={playback.playing?'off':'polite'} aria-atomic="true">
           <h2 className="lt-caption" key={index}>{TITLES[index]}</h2>
@@ -397,13 +397,19 @@ function ShowcaseDeck({stage,paused}){
               aria-current={index===i?'true':undefined} onClick={()=>step(i-index)}><span/></button>)}
           </div>
           <button className="lt-play-toggle" type="button" aria-label={playbackLabel} title={playbackLabel}
-            onClick={()=>playback.setEnabled(value=>!value)}>
+            onClick={()=>{setHoverPaused(false);playback.setEnabled(value=>!value);}}>
             <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
               {playback.enabled?<><rect x="3" y="2" width="3.5" height="12" rx="1.2"/><rect x="9.5" y="2" width="3.5" height="12" rx="1.2"/></>
                 :<path d="M3 2.5Q3 .9 4.5 1.7L14 7.2Q15.3 8 14 8.8L4.5 14.3Q3 15.1 3 13.5Z"/>}
             </svg>
           </button>
         </div>
+      </div>
+      <div className="lt-deck" ref={track} onFocus={()=>playback.setEnabled(false)}
+        onClick={e=>{if(e.target.closest('button,[role=button],.lt-statute-prose,.lt-tri-prose'))playback.setEnabled(false);}}>
+        {windows.map((card,i)=><div className="lt-slide" key={TITLES[i]} role="group" aria-label={TITLES[i]} inert={i!==index}>
+          {card}
+        </div>)}
       </div>
     </div>
   </div>;

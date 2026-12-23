@@ -171,7 +171,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
           {split && <div className="login-heading">
             <h2>{registered || teaching?title:'欢迎回来'}</h2>
             {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
-              <Icon name="projector" size={16}/>登录演示账号
+              <Icon name="projector" size={16}/>填入演示账号
             </button>}
           </div>}
           {status?.initialized===false && <p>还没有账号，请先注册。</p>}
@@ -192,7 +192,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
           </form>
           {demo && !split && <aside className="account-demo" aria-label="课堂演示">
             <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
-            <button type="button" className="button" onClick={()=>submit(DEMO)} disabled={busy}>登录演示账号</button>
+            <button type="button" className="button" onClick={fillDemo} disabled={busy}>填入演示账号</button>
           </aside>}
         </section>
         {split && <LoginLines/>}

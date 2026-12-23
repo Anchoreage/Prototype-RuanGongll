@@ -105,7 +105,7 @@ async function waitForLoginMotion(dialog){
 export async function explore(p){
   const active=p.locator('.lt-stage-panel .lt-slide:not([inert])');
   const before=await active.getAttribute('aria-label');
-  await button(p,'向下探索').click();
+  await button(p,'体验标注').click();
   await p.waitForFunction(()=>{
     const stage=document.querySelector('.lt-stage-panel');
     const r=stage.getBoundingClientRect();
@@ -114,7 +114,7 @@ export async function explore(p){
     return stage===document.activeElement && r.top>=bar.bottom-1 && r.top<innerHeight &&
       bar.top===0 && Math.abs(grid.top-bar.bottom)<=1;
   });
-  assert.equal(await active.getAttribute('aria-label'),before,'向下探索应保留当前窗口并聚焦轮播区');
+  assert.equal(await active.getAttribute('aria-label'),before,'体验标注应保留当前窗口并聚焦轮播区');
 }
 export async function checkEntry(p,mode='login'){
   await loginTrigger(p).waitFor();
@@ -134,7 +134,7 @@ export async function checkEntry(p,mode='login'){
   assert.equal(await hero.getByRole('button').count(),3,'主屏中只保留注册、登录及探索箭头');
   assert.equal(await button(hero,'注册').count(),1);
   assert.equal(await button(p,'游客').count(),0);
-  assert.equal(await button(hero,'向下探索').count(),1);
+  assert.equal(await button(hero,'体验标注').count(),1);
   assert.equal(await p.locator('.lt-metrics-card button').count(),0,'课程样例只展示信息');
   const blocked=await hero.evaluate(async el=>{
     await document.fonts.ready;
@@ -153,8 +153,8 @@ export async function checkEntry(p,mode='login'){
   const card=dialog.locator('.case-auth');
   const primary=button(card,'登录');
   await primary.waitFor();
-  if(mode==='demo')await button(card,'登录演示账号').waitFor();
-  assert.equal(await button(card,'登录演示账号').count(),mode==='demo'?1:0);
+  if(mode==='demo')await button(card,'填入演示账号').waitFor();
+  assert.equal(await button(card,'填入演示账号').count(),mode==='demo'?1:0);
   assert.equal(await card.locator('form').count(),1,'登录弹窗只能有一个账号表单');
   assert.ok(await field(card,'用户名').evaluate(el=>el===document.activeElement),'打开登录应聚焦用户名');
   assert.equal(await field(card,'密码').inputValue(),'','重开登录不应保留密码');

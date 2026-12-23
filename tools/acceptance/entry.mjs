@@ -111,7 +111,7 @@ await runBrowserCheck(async({account,pageFor})=>{
   const phone=await pageFor(null,'overview');
   await phone.emulateMedia({reducedMotion:'reduce'});
   await phone.setViewportSize({width:844,height:390});
-  await button(phone,'向下探索').click();
+  await button(phone,'体验标注').click();
   const atSecond=()=>phone.waitForFunction(()=>{
     const main=document.querySelector('.studio-body>main');
     return Math.abs(main.scrollTop-main.querySelector('.lt-hero').offsetHeight)<=1;

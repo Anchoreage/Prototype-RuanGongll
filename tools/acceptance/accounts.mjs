@@ -30,9 +30,9 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   assert.equal((await api('/status')).demo,true);
   const admin=await pageFor(null,'overview');
   const adminLogin=await openLogin(admin);
-  await button(admin,'登录演示账号').waitFor();
+  await button(admin,'填入演示账号').waitFor();
   await check(admin,'演示账号登录');
-  await button(admin,'登录演示账号').click();
+  await button(admin,'填入演示账号').click();
   await button(adminLogin,'登录').click();
   await selectIdentity(admin,'admin');
   await admin.getByText('受保护',{exact:true}).waitFor();
@@ -127,7 +127,8 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
       await field(p.locator('dialog.login-dialog'),'用户名').waitFor();
       await p.reload();
       await openLogin(p);
-      await button(p,'登录演示账号').click();
+      await button(p,'填入演示账号').click();
+      await button(p.locator('dialog.login-dialog'),'登录').click();
       assert.deepEqual(await identityOptions(p),['student','teacher','researcher','lead','admin']);
       assert.equal(new URL(p.url()).hash,'#overview');
     }
