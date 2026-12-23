@@ -10,18 +10,53 @@ async function swipe(p,handle,dy){
   const x=box.x+box.width/2,y=box.y+box.height/2;
   const send=(type,delta)=>session.send('Input.dispatchTouchEvent',{type,
     touchPoints:type==='touchEnd'?[]:[{x,y:y+delta}]});
-  await send('touchStart',0);
-  for(let i=1;i<=8;i++)await send('touchMove',i*dy/8);
-  await send('touchEnd');
-  await session.detach();
+  try{
+    await send('touchStart',0);
+    // Drag the divider to a stop. Releasing a fast swipe at peak velocity
+    // can make Chromium on Linux consume the next tap to cancel a fling.
+    const approach=dy-Math.sign(dy);
+    for(let i=1;i<=8;i++){
+      await send('touchMove',i*approach/8);
+      await p.evaluate(()=>new Promise(requestAnimationFrame));
+    }
+    // This is the held part of the gesture, before the final pixel and lift.
+    await p.waitForTimeout(140);
+    await send('touchMove',dy);
+    await send('touchEnd');
+  }finally{
+    await session.detach();
+  }
   await settled(p);
+}
+
+async function tapOnce(target,name){
+  const trace=await target.evaluateHandle(el=>{
+    const log=[],controller=new AbortController();
+    for(const type of ['touchstart','touchend','touchcancel','click']){
+      el.addEventListener(type,event=>log.push(event.isTrusted?type:'synthetic'),{signal:controller.signal,passive:true});
+    }
+    return {log,controller};
+  });
+  try{
+    await target.tap({scroll:'none'});
+    await target.page().waitForFunction(({log})=>log.includes('click') || log.includes('touchcancel'),trace);
+    assert.deepEqual(await trace.evaluate(t=>t.log),['touchstart','touchend','click'],name+' 单次触摸应产生点击');
+  }catch(error){
+    console.error(name,'触摸记录',await trace.evaluate(t=>t.log));
+    throw error;
+  }finally{
+    await trace.evaluate(t=>t.controller.abort());
+    await trace.dispose();
+  }
 }
 
 async function selectPair(p,name){
   const selected=p.locator('.marked-prose mark[aria-pressed=true]');
   const numbers=()=>selected.evaluateAll(marks=>marks.map(mark=>mark.dataset.number));
   assert.deepEqual(await numbers(),['p2'],name+' 初始只应选中 p2');
-  await button(p,'多选').tap();
+  const toggle=button(p,'多选');
+  assert.equal((await controls(toggle)).length,1);
+  await tapOnce(toggle,name+' 多选');
   await p.getByRole('button',{name:'多选',exact:true,pressed:true}).waitFor();
 
   // Expanded, the reader is shorter than p3. Separate the scroll and the tap:
@@ -38,7 +73,7 @@ async function selectPair(p,name){
     return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('mark')?.dataset.number;
   });
   assert.equal(hit,'p3',name+' 点按中心必须命中 p3');
-  await third.tap({scroll:'none'});
+  await tapOnce(third,name+' p3');
   await p.locator('.marked-prose mark[data-number="p3"][aria-pressed=true]').waitFor();
   assert.deepEqual(await numbers(),['p2','p3'],name+' 多选应保留 p2 并加入 p3');
   await p.locator('.label-board-head').getByText('已选 2 项',{exact:true}).waitFor();

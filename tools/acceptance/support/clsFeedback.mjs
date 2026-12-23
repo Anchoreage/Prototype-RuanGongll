@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {GUIDE_EXAMPLE} from '../../../src/data.js';
 import {button,field,login,openLogin,root,runBrowserCheck,themes} from '../session.mjs';
-import {checkLayout,screenshot,settled} from './layout.mjs';
+import {checkLayout,controls,screenshot,settled} from './layout.mjs';
 import {labelKey} from './labels.mjs';
 
 const demo={username:'admin',password:'123456'};
@@ -69,7 +69,14 @@ async function refresh(p,study,width){
   const endpoint=study?'**/api/standards':'**/api/quality';
   await p.route(endpoint,slow);
   const before=await readBox(content),rect=await readBox(control);
-  await control.click();
+  // The refresh control is already on screen. Playwright's automatic
+  // scrolling on a second click can move main by 11px at 320px in Chromium 151.
+  const clickRefresh=async()=>{
+    assert.equal((await controls(control)).length,1);
+    await control.click({scroll:'none'});
+    assert.deepEqual(await readBox(content),before,name+' 点击刷新不能移动正文');
+  };
+  await clickRefresh();
   await control.getByRole('status').waitFor();
   assert.deepEqual(await readBox(content),before);
   assert.deepEqual(await readBox(control),rect);
@@ -80,7 +87,7 @@ async function refresh(p,study,width){
     await p.waitForTimeout(650);
     await r.fulfill({status:503,json:{error:'服务暂不可用'}});
   },{times:1});
-  await control.click();
+  await clickRefresh();
   await p.getByRole('alert').filter({hasText:'服务暂不可用'}).waitFor();
   assert.deepEqual(await readBox(content),before);
   await button(p,'关闭刷新提示').click();

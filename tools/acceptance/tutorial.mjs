@@ -18,8 +18,14 @@ async function cutExample(p){
   const top=await offset();
   const source=field(p,'裁判理由原文');
   for(const {start,end} of lesson.final.props){
-    await source.evaluate((el,pos)=>{el.focus();el.setSelectionRange(pos,pos);},start);
-    for(let pos=start;pos<end;pos++)await source.press('Shift+ArrowRight');
+    // Chromium 151 leaves Shift+Right at [0,0] in the read-only field.
+    // Set the native range and notify React via a key that preserves it.
+    await source.evaluate((el,{start,end})=>{
+      el.focus();
+      el.setSelectionRange(start,end,'forward');
+    },{start,end});
+    await source.press('Shift');
+    assert.deepEqual(await source.evaluate(el=>[el.selectionStart,el.selectionEnd]),[start,end]);
     await p.getByText('将加入「'+lesson.text.slice(start,end)+'」',{exact:true}).waitFor();
     assert.equal(await offset(),top,'选中文字不能推移加入按钮');
     await add.click();
