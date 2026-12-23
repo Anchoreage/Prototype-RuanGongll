@@ -68,3 +68,11 @@ export function inspectsPilot(item,user){
 }
 
 export const calibrationStages={unify:'cuts',elementReview:'elements',review:'annotations',final:'annotations'};
+
+// Links are ordered by publication, independent of version names and note dates.
+// A newly published, unlinked guide is only a suggestion within this session.
+export function retryGuideVersion(item,guides,recent){
+  const available=new Set(guides.map(g=>g.version));
+  const adopted=item.adoptedGuides?.findLast(link=>available.has(link.version));
+  return adopted?.version || [recent,item.guide.version].find(version=>available.has(version)) || '';
+}

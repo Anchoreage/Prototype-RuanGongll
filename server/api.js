@@ -13,7 +13,7 @@ import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
 import { caseParticipants } from './caseParticipants.js';
 import { applySourceRevision } from './sourceRevisions.js';
 import {caseTodo} from '../src/caseQueue.js';
-import {adoptedGuides,adoptionSources,getGuide,guideSchema,guidesRequest} from './guides.js';
+import {adoptedGuide,adoptedGuides,adoptionSources,getGuide,guideSchema,guidesRequest} from './guides.js';
 import { qualityReport } from './quality.js';
 
 const defaultDirectory=()=>process.env.CASE_DATA_DIR || join(homedir(),'.argument-learning','cases');
@@ -98,7 +98,7 @@ function sessionInfo(db,result) {
   }
   return {...result,user:{...user,pending}};
 }
-function handle(db,method,p,input,header,address) {
+function handle(db,method,p,input,header,address,query) {
   const route=p.join('/');
   if (method==='GET' && route==='status') return accountStatus(db);
   if (method==='POST' && route==='register') return registerAccount(db,input);
@@ -160,6 +160,8 @@ function handle(db,method,p,input,header,address) {
       {sourceAccess:{previous:canOpen(c.sourceOrigin?.caseId),next:canOpen(c.supersededBy)}} : {}),
     ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c)} : {})}});
   if (method==='GET' && p.length===2) return detail(get());
+  if (method==='GET' && p.length===3 && p[2]==='adopted-guide')
+    return {guide:adoptedGuide(db,get(),user,query.get('version'))};
   if (method==='POST' && p.length===3) {
     const c=get();
     if (p[2]==='publish-standard') return publishStandard(db,c,user,input);
@@ -183,14 +185,15 @@ export function createCaseApi({dataDir=defaultDirectory()}={}) {
   let db;
   async function api(req,res) {
     try {
-      const path=new URL(req.url,'http://localhost').pathname.split('/').filter(Boolean);
+      const url=new URL(req.url,'http://localhost');
+      const path=url.pathname.split('/').filter(Boolean);
       if (path.shift()!=='api') fail(404,'接口不存在');
       if (!['GET','POST','PATCH'].includes(req.method)) fail(405,'不支持的 HTTP 方法');
       if (!sameOrigin(req)) fail(403,'仅接受同源请求');
       const input=req.method==='GET'||path.join('/')==='logout'?{}:await body(req);
       db ||= open(resolve(dataDir));
       // Recheck the session and permissions in the same transaction as each write.
-      const request=()=>handle(db,req.method,path,input,req.headers.authorization,req.socket?.remoteAddress);
+      const request=()=>handle(db,req.method,path,input,req.headers.authorization,req.socket?.remoteAddress,url.searchParams);
       const result=req.method==='GET'?request():transact(db,request);
       res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
       res.end(JSON.stringify(result));

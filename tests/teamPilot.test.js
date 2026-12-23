@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {strFromU8,unzipSync} from 'fflate';
 import {apply,newCase,summary,view} from '../server/cases.js';
-import {caseResult,membershipError} from '../src/casePurpose.js';
+import {caseResult,membershipError,retryGuideVersion} from '../src/casePurpose.js';
 import {finalRecord,makeWorkbook} from '../src/caseExport.js';
 import {validateCaseReference} from '../src/caseReference.js';
 
@@ -228,4 +228,16 @@ test('旧案单人轮换不算多人，曾经多人后减员即使切割前只�
     assert.equal(validateCaseReference(record),null);
     assert.equal(record.outcome,summary(c).outcome);
   }
+});
+
+test('再次试标按采纳版本的发布顺序选择，忽略缺失版本和未关联的全局版本',()=>{
+  const item={guide:{version:'original'},adoptedGuides:[
+    {revision:8,version:'z'},{revision:6,version:'a'},{revision:8,version:'a'},{revision:6,version:'missing'}]};
+  const guides=['original','unrelated','a','z'].map(version=>({version}));
+  assert.equal(retryGuideVersion(item,guides),'a');
+  assert.equal(retryGuideVersion(item,[guides[0],guides[3]]),'z');
+  delete item.adoptedGuides;
+  assert.equal(retryGuideVersion(item,guides),'original');
+  assert.equal(retryGuideVersion(item,guides,'a'),'a');
+  assert.equal(retryGuideVersion(item,[guides[1]]),'');
 });

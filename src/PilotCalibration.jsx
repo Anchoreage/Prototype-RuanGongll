@@ -1,9 +1,9 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {caseRequest,STAGES} from './CaseApi';
-import {calibrationStages,inspectsPilot} from './casePurpose';
+import {calibrationStages,inspectsPilot,retryGuideVersion} from './casePurpose';
 import {authorName} from './CaseTeam';
 import {Drawer,LeaveScope,canLeave,useUnsavedChanges} from './SharedUI';
-import {GuideLibrary,GuideSelector} from './GuideLibrary';
+import {GuideContents,GuideLibrary,GuideSelection,useGuides} from './GuideLibrary';
 import CaseComparison from './CaseComparison';
 import {spanKey} from './reviewComparison';
 import {SpanList} from './CaseCut';
@@ -51,14 +51,51 @@ function CompareDrafts({item,versions,title,authors=item.annotatorIds}){
   </details>;
 }
 
-function Notes({notes,adopted=[]}){
-  return notes.map(note=><div key={note.revision}>
-    <small>{note.authorName} · {new Date(note.at).toLocaleString('zh-CN')} · 指南 {note.guideVersion} · {STAGES[note.stage]} · 第 {note.round} 轮</small>
-    <p>{note.reason}</p>
-    {adopted.filter(a=>a.revision===note.revision).map(a=><details key={a.version}>
-      <summary>{a.version} 已采纳</summary><p className="case-original">{a.notes||'未填写版本说明'}</p>
-    </details>)}
-  </div>);
+function AdoptedRules({id,version,token,onExpired}){
+  const [guide,setGuide]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    caseRequest('/cases/'+id+'/adopted-guide?version='+encodeURIComponent(version),token,'GET',undefined,ctrl.signal)
+      .then(result=>{if(!ctrl.signal.aborted)setGuide(result.guide);})
+      .catch(e=>{if(ctrl.signal.aborted)return;if(e.status===401)onExpired();else setError(e.message);});
+    return ()=>ctrl.abort();
+  },[id,version,token]);
+  if(error)return <p role="alert" className="case-error">{error}</p>;
+  return guide?<GuideContents guide={guide}/>:<p role="status">正在读取指南…</p>;
+}
+
+function Notes({item,token,onExpired}){
+  const [version,setVersion]=useState('');
+  return <>
+    <ul className="case-list">{item.calibrations.map(note=>{
+      const adopted=item.adoptedGuides?.filter(link=>link.revision===note.revision);
+      return <li key={note.revision}>
+        <div><small>{note.authorName} · {new Date(note.at).toLocaleString('zh-CN')} · 指南 {note.guideVersion} · {STAGES[note.stage]} · 第 {note.round} 轮</small>
+          <p className="case-original">{note.reason}</p>
+        </div>
+        {adopted?.length?<div className="case-actions">{adopted.map(a=>
+          <button type="button" className="case-link" key={a.version} onClick={()=>setVersion(a.version)}>{a.version} 已采纳</button>
+        )}</div>:<small>暂无采纳记录</small>}
+      </li>;
+    })}</ul>
+    {version && <Drawer title={'采纳指南 · '+version} onClose={()=>setVersion('')}>
+      <AdoptedRules id={item.id} version={version} token={token} onExpired={onExpired}/>
+    </Drawer>}
+  </>;
+}
+
+function RetryPilot({item,token,onExpired,busy,recent,create}){
+  const {guides,ready,error}=useGuides(token,onExpired);
+  const [choice,setChoice]=useState('');
+  if(error)return <p role="alert" className="case-error">{error}</p>;
+  if(!ready)return <p role="status">正在读取可用指南…</p>;
+  const version=choice || retryGuideVersion(item,guides,recent);
+  return <>
+    <p>{item.title} · {item.annotatorIds.length} 名原标注员</p>
+    <p>另建团队试标，沿用本案原文、标注员和裁定者。从空白切割开始，原案和校准意见保留。</p>
+    <GuideSelection guides={guides} value={version} onChange={setChoice} disabled={busy}/>
+    <button type="button" className="button primary" disabled={busy||!version} onClick={()=>create(version)}>创建新一轮团队试标</button>
+  </>;
 }
 
 function RecordNote({item,save,busy}){
@@ -75,7 +112,7 @@ function RecordNote({item,save,busy}){
 
 export default function PilotCalibration({item,user,token,busy,memberDirty,onChange,onOpen,onExpired}){
   const [panel,setPanel]=useState(''),[message,setMessage]=useState(''),[error,setError]=useState('');
-  const [saving,setSaving]=useState(false),[version,setVersion]=useState(item.guide.version);
+  const [saving,setSaving]=useState(false),[recent,setRecent]=useState('');
   const drawer=useRef(null);
   const inspect=inspectsPilot(item,user),final=item.stage==='final';
   const lead=user.canCreate && item.creatorId===user.id;
@@ -85,7 +122,7 @@ export default function PilotCalibration({item,user,token,busy,memberDirty,onCha
     setPanel(mode);setError('');setMessage('');
   }
   function close(){if(!saving && canLeave(drawer.current))setPanel('');}
-  async function send(reason){
+  async function send({reason,guideVersion}){
     if(saving || busy)return;
     setSaving(true);setError('');
     try{
@@ -99,7 +136,7 @@ export default function PilotCalibration({item,user,token,busy,memberDirty,onCha
         const {finalRecord}=await import('./caseExport');
         const {text,type,metadata,purpose,annotatorIds,reviewerIds}=item;
         const {case:next}=await caseRequest('/cases',token,'POST',{
-          title:item.title,text,type,metadata,purpose,annotatorIds,reviewerIds,guideVersion:version,reference:finalRecord(item)
+          title:item.title,text,type,metadata,purpose,annotatorIds,reviewerIds,guideVersion,reference:finalRecord(item)
         });
         onOpen(next.id);
       }
@@ -132,21 +169,17 @@ export default function PilotCalibration({item,user,token,busy,memberDirty,onCha
       {(final || (!item.reviewerIds.includes(user.id) && item.stage==='review')) &&
         <CompareDrafts key={'annotations-'+item.annotationRound} item={item} versions={item.annotations} title="独立提交对照"/>}
     </>}
-    {!!notes.length && <details><summary>校准意见（{notes.length}）</summary><Notes notes={notes} adopted={item.adoptedGuides}/></details>}
+    {!!notes.length && <details><summary>校准意见（{notes.length}）</summary><Notes item={item} token={token} onExpired={onExpired}/></details>}
     {panel && <Drawer title={titles[panel]} onClose={close}><LeaveScope scopeRef={drawer}>
-      {panel==='note'?<RecordNote item={item} save={send} busy={saving}/>:panel==='guide'?<>
+      {panel==='note'?<RecordNote item={item} save={reason=>send({reason})} busy={saving}/>:panel==='guide'?<>
         <GuideLibrary token={token} pilot={item} initialGuide={item.guide} onExpired={onExpired} onBack={close} backLabel="返回试标"
           onPublished={(guide,selected)=>{
             if(selected.length)onChange({adoptedGuides:[...(item.adoptedGuides||[]),
               ...selected.map(revision=>({revision,version:guide.version,notes:guide.notes}))]});
-            setVersion(guide.version);setMessage('已发布 '+guide.version+'。本次试标仍使用 '+item.guide.version+'。');setPanel('');
+            setRecent(guide.version);setMessage('已发布 '+guide.version+'。本次试标仍使用 '+item.guide.version+'。');setPanel('');
           }}/>
-      </>:<>
-        <p>{item.title} · {item.annotatorIds.length} 名原标注员</p>
-        <p>另建团队试标，沿用本案原文、标注员和裁定者。从空白切割开始，原案和校准意见保留。</p>
-        <GuideSelector token={token} value={version} onChange={setVersion} onExpired={onExpired}/>
-        <button type="button" className="button primary" disabled={saving} onClick={()=>send()}>创建新一轮团队试标</button>
-      </>}
+      </>:<RetryPilot item={item} token={token} onExpired={onExpired} busy={saving} recent={recent}
+        create={guideVersion=>send({guideVersion})}/>}
       {error && <p className="case-error" role="alert">{error}</p>}
     </LeaveScope></Drawer>}
   </section>;

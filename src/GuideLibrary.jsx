@@ -5,8 +5,8 @@ import {DEFAULT_GUIDE,tagDescription} from './data';
 import {guideSnapshot} from './guideSchema';
 import {downloadJSON} from './downloadJSON.js';
 
-function useGuides(token,onExpired){
-  const [guides,setGuides]=useState([DEFAULT_GUIDE]);
+export function useGuides(token,onExpired){
+  const [published,setGuides]=useState(null);
   const [error,setError]=useState('');
   useEffect(()=>{
     const ctrl=new AbortController();
@@ -14,11 +14,15 @@ function useGuides(token,onExpired){
       .catch(e=>{if(ctrl.signal.aborted)return;if(e.status===401)onExpired();else setError(e.message);});
     return ()=>ctrl.abort();
   },[token]);
-  return {guides,setGuides,error,setError};
+  return {guides:published??[DEFAULT_GUIDE],ready:!!published,setGuides,error,setError};
 }
 
 export function GuideRules({guide}){
-  return <details><summary>查看标注指南 · {guide.version}</summary>
+  return <details><summary>查看标注指南 · {guide.version}</summary><GuideContents guide={guide}/></details>;
+}
+
+export function GuideContents({guide}){
+  return <>
     <h3>{guide.name}</h3>
     {guide.publishedBy && <p>{guide.publishedBy} · {new Date(guide.publishedAt).toLocaleString('zh-CN')} · 基于 {guide.basedOn}</p>}
     {guide.notes && <p className="case-original">{guide.notes}</p>}
@@ -29,23 +33,28 @@ export function GuideRules({guide}){
       </React.Fragment>)}
     </dl>
     <button className="case-link" type="button" onClick={()=>downloadJSON(guide,'指南-'+guide.version+'.json')}>下载规则快照</button>
-  </details>;
+  </>;
 }
 
-function Select({guides,value,onChange,title,placeholder}){
-  return <label>{title}<select aria-label={title} value={value} onChange={e=>onChange(e.target.value)}>
+function Select({guides,value,onChange,title,placeholder,disabled}){
+  return <label>{title}<select aria-label={title} disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}>
     {placeholder && <option value="">{placeholder}</option>}
     {guides.map(g=><option key={g.version} value={g.version}>{g.version} · {g.name}</option>)}
   </select></label>;
 }
 
-export function GuideSelector({token,value,onChange,onExpired,teaching=false}){
+export function GuideSelector({token,onExpired,...props}){
   const {guides,error}=useGuides(token,onExpired);
+  return <GuideSelection {...props} guides={guides} error={error}/>;
+}
+
+export function GuideSelection({guides,error,value,onChange,teaching=false,disabled}){
+  const selected=guides.find(g=>g.version===value);
   return <div className="case-detail">
-    <Select guides={guides} title={teaching?'导入文书的指南':'指南版本'} value={value} onChange={onChange}
-      placeholder={teaching?'自动选择 · 回导沿用原指南，新文书使用 '+DEFAULT_GUIDE.version:undefined}/>
+    <Select guides={guides} disabled={disabled} title={teaching?'导入文书的指南':'指南版本'} value={value} onChange={onChange}
+      placeholder={teaching?'自动选择 · 回导沿用原指南，新文书使用 '+DEFAULT_GUIDE.version:selected?undefined:'请选择指南版本'}/>
     {teaching && <p className="case-hint">指定版本仅适用于新文书和修改过的回导文件。完整定稿和内置样例保留各自指南。</p>}
-    {value && <GuideRules guide={guides.find(g=>g.version===value)||DEFAULT_GUIDE}/>}
+    {selected && <GuideRules guide={selected}/>}
     {error && <p role="alert" className="case-error">{error}</p>}
   </div>;
 }
@@ -153,12 +162,16 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
       </details>}
       {!!notes.length && <fieldset className="case-subpanel">
         <legend>采纳校准意见（{selected.length}/{notes.length}）</legend>
-        {notes.map(note=><label key={note.revision} className="teaching-confirm">
-          <input type="checkbox" checked={selected.includes(note.revision)} onChange={e=>setSelected(e.target.checked?
-            [...selected,note.revision]:selected.filter(n=>n!==note.revision))}/>
-          <span><small>{STAGES[note.stage]} · 第 {note.round} 轮 · {note.authorName}</small>
-            <br/><span className="case-original">{note.reason}</span></span>
-        </label>)}
+        {notes.map(note=>{
+          const adopted=pilot.adoptedGuides?.filter(link=>link.revision===note.revision).map(link=>link.version);
+          return <label key={note.revision} className="teaching-confirm">
+            <input type="checkbox" checked={selected.includes(note.revision)} onChange={e=>setSelected(e.target.checked?
+              [...selected,note.revision]:selected.filter(n=>n!==note.revision))}/>
+            <span><small>{STAGES[note.stage]} · 第 {note.round} 轮 · {note.authorName}</small>
+              <br/><span className="case-original">{note.reason}</span>
+              {!!adopted?.length && <small>　已采纳于 {adopted.join('、')}</small>}</span>
+          </label>;
+        })}
       </fieldset>}
       <label>指南名称<input maxLength={200} value={draft.name} onChange={e=>edit({name:e.target.value})}/></label>
       <label>版本说明<textarea maxLength={10000} rows={2} value={draft.notes} onChange={e=>edit({notes:e.target.value})}/></label>

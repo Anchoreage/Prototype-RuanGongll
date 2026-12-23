@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {adoptionSources,adoptedGuides,guidesRequest,getGuide,guideSchema} from '../server/guides.js';
+import {adoptionSources,adoptedGuide,adoptedGuides,guidesRequest,getGuide,guideSchema} from '../server/guides.js';
 import {guideSnapshot,labelPath} from '../src/guideSchema.js';
 import {DEFAULT_GUIDE} from '../src/data.js';
 import {annotation,newCase} from '../server/cases.js';
@@ -81,7 +81,15 @@ test('团队意见与新版双向可查，权限、修订冲突和基础版本�
   assert.equal(adoptionSources(db,actor).sources.length,3);
   assert.deepEqual(adoptionSources(db,other).sources,[]);
   assert.deepEqual(adoptedGuides(db,c,other),[]);
+  assert.throws(()=>adoptedGuide(db,c,other,'new'),{status:404},'定稿前标注员不可查看');
+  assert.deepEqual(adoptedGuide(db,c,{id:'reviewer'},'next'),getGuide(db,'next'));
+  assert.throws(()=>adoptedGuide(db,{...c,id:'elsewhere'},actor,'next'),{status:404});
+  assert.throws(()=>adoptedGuide(db,{...c,calibrations:[]},actor,'next'),{status:404});
+  guidesRequest(db,'POST',actor,custom('unlinked'));
+  assert.throws(()=>adoptedGuide(db,c,actor,'unlinked'),{status:404});
   c.stage='final';
+  assert.deepEqual(adoptedGuide(db,c,other,'new'),getGuide(db,'new'));
+  assert.throws(()=>adoptedGuide(db,c,{id:'outsider',canCreate:true},'new'),{status:404});
   assert.equal(adoptedGuides(db,c,other).length,3);
   assert.deepEqual(adoptedGuides(db,c,{id:'outsider',canCreate:true}),[]);
   assert.throws(()=>adoptionSources(db,{id:'t',isTeacher:true}),{status:403});
