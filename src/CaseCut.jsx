@@ -10,9 +10,10 @@ import {previewEdit,selectedSpan} from './editSession';
 import {fieldOffset,sourceRange} from './sourceRanges';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
+import SegmentDialog from './SegmentDialog';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
 
-export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,current,rels=[],onInspect,saveOnInspect}) {
+export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegment,current,rels=[],onInspect,saveOnInspect}) {
   if (!spans?.length) return <p className="case-hint">暂无已框选片段。</p>;
   const references=new Map();
   rels.forEach((r,i)=>{
@@ -35,6 +36,10 @@ export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,current,
           aria-label={'定位片段 '+(index+1)}>定位</button>}
         {onAdjust && <button type="button" className="button" onClick={()=>onAdjust(index)}
           aria-label={'调整片段 '+(index+1)+' 的边界'}>调整边界</button>}
+        {onSegment && start===current && <>
+          {next?.start===end && <button type="button" className="button" onClick={()=>onSegment(index,'divide')}>移动共享分界</button>}
+          <button type="button" className="button" onClick={()=>onSegment(index,'split')} disabled={!!own || end-start<2}>拆分片段</button>
+        </>}
         {onMerge && adjacent &&
           <button type="button" className="button" disabled={!!blocked} onClick={()=>onMerge(index)}
             aria-label={'合并片段 '+(index+1)+' 与 '+(index+2)}>与下段合并</button>}
@@ -82,11 +87,12 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
   const [current,setCurrent]=useState(null);
   const [target,setTarget]=useState(null);
   const [selection,setSelection]=useState(null);
+  const [segment,setSegment]=useState(null);
   const spans=version?.props??cuts;
   const session={text,guide,props:spans,rels:version?.rels};
   const gap=gaps.find(g=>g.index>0 && g.index<spans.length) || gaps[0];
   function apply(after,start){
-    setError('');setCurrent(start);setTarget(null);setSelection(null);
+    setError('');setCurrent(start);setTarget(null);setSegment(null);setSelection(null);
     onChange(version?after:after.props);
   }
   function edit(operation,start){
@@ -158,9 +164,12 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     </div>
     <SpanList spans={spans} text={text} current={current} onLocate={locate} rels={session.rels}
       onRemove={i=>edit({kind:'remove',target:spans[i]},null)}
-      onMerge={i=>edit({kind:'merge',target:spans[i],id:makeId()},spans[i].start)}
+      onSegment={(i,kind)=>setSegment({target:spans[i],kind})}
+      onMerge={i=>spans[i].label || spans[i+1].label?setSegment({target:spans[i],kind:'merge'}):
+        edit({kind:'merge',target:spans[i],id:makeId()},spans[i].start)}
       onAdjust={i=>setTarget(spans[i])} onInspect={onInspect} saveOnInspect={saveOnInspect}/>
   </div>}/>
+    {segment && <SegmentDialog session={session} {...segment} onCancel={()=>setSegment(null)} onApply={apply}/>}
     {target && <AdjustCut session={session} target={target} onCancel={()=>setTarget(null)}
       onApply={apply}/>}
     {unifying && notice}

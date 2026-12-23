@@ -16,6 +16,7 @@ import GuideLearning from './GuideLearning';
 import {previewEdit,rangeError,selectedSpan} from './editSession';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
+import SegmentDialog from './SegmentDialog';
 import './practice.css';
 
 function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
@@ -42,6 +43,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const {title,text:caseText}=caseForAttempt(state);
   const [selection,setSelection]=useState(null);
   const [adjustment,setAdjustment]=useState(null);
+  const [segment,setSegment]=useState('');
   const [removal,setRemoval]=useState(null);
   const session={text:caseText,guide,props,rels,submitted:locked};
   const labelDisabled=locked||!selection;
@@ -60,6 +62,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const current=props.find(p=>p.id===active);
   const list=useRef(null);
   const relations=useRef(null);
+  const neighbor=current && sorted[sorted.indexOf(current)+1];
   const editable=!adjustment && !locked;
   function restore(action,message) {
     resetSelection();
@@ -87,6 +90,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
 
   function resetSelection() {
     setAdjustment(null);
+    setSegment('');
     setSelection(null);
     setActive(null);
     choice.select(null);
@@ -176,6 +180,13 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(!current)choice.select(id);
     notify(finalLabel+' 要素已保存。');
   }
+  function applySegment(after,start){
+    change(s=>({...s,...after}));
+    const next=after.props.find(p=>p.start===start);
+    setSegment('');setAdjustment(null);setSelection({start:next.start,end:next.end});
+    choice.select(next.id);setActive(next.id);
+    setError('');
+  }
   function applyBoundary(after){
     const item=after.props.find(p=>p.id===active);
     change(s=>({...s,...after}));
@@ -247,6 +258,12 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
               onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onTouchEnd={pickText} onKeyUp={pickText} onClick={clickText}>
               {renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected)}
             </div>
+            {adjustment && current && <div className="practice-segments">
+              {neighbor?.start===current.end && <button type="button" className="case-link" onClick={()=>setSegment('divide')}>移动共享分界</button>}
+              {current.end-current.start>1 && <button type="button" className="case-link" onClick={()=>setSegment('split')}>拆分片段</button>}
+              {neighbor && !caseText.slice(current.end,neighbor.start).trim() &&
+                <button type="button" className="case-link" onClick={()=>setSegment('merge')}>与下段合并</button>}
+            </div>}
             {adjustment && current ? <BoundaryControls session={session} target={current} range={adjustment}
               onRange={setAdjustment} onApply={applyBoundary} onCancel={()=>setAdjustment(null)}/>
               : selection && <div className="practice-selection">
@@ -270,7 +287,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
                 <div ref={list} className="practice-props">
                   {sorted.map(p=><div key={p.id} className="practice-item" aria-current={active===p.id||undefined} data-label-base={labelBase(p.label,guide)}>
                     <button className="unit-locate" onClick={event=>selectProp(p,event)} title={caseText.slice(p.start,p.end)}>
-                      <b>{nums[p.id]}</b><span className="unit-label">{p.label}</span>
+                      <b>{nums[p.id]}</b><span className="unit-label">{p.label||'待标'}</span>
                       <span className="unit-text">{caseText.slice(p.start,p.end)}</span>
                     </button>
                     <button className="icon-button" aria-label={'删除命题 '+nums[p.id]}
@@ -295,6 +312,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         </footer>
       </div>
     </div>
+    {segment && current && <SegmentDialog session={{...session,props:sorted}} target={current} kind={segment}
+      onApply={applySegment} onCancel={()=>setSegment('')}/>}
     {removal && <Dialog title="确认删除及关联影响" onClose={()=>setRemoval(null)}>
       <p>本次将移除 {props.length-removal.after.props.length} 个要素、{removal.removedRelations} 条关系，包含依赖它们的嵌套关系。</p>
       <div className="case-actions">

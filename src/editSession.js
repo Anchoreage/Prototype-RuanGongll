@@ -65,6 +65,18 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
   }else if(kind==='label'){
     if(!target)return {error:'请选择要标注的片段。'};
     next=props.map(p=>p===target?{...p,label:edit.label}:p);
+  }else if(kind==='split'||kind==='divide'){
+    if(!target)return {error:'请选择要调整的片段。'};
+    const index=props.indexOf(target);
+    const right=kind==='divide'?props[index+1]:null;
+    if(kind==='divide' && (!right || target.end!==right.start))return {error:'两段没有共享分界，请单独调整边界。'};
+    const leftRange={start:target.start,end:edit.offset};
+    const rightRange={start:edit.offset,end:right?.end??target.end};
+    const error=rangeError(text,leftRange)||rangeError(text,rightRange);
+    if(error)return {error};
+    const pieces=right ? [{...target,...leftRange},{...right,...rightRange}]
+      : [leftRange,rightRange].map((piece,i)=>guide?{...piece,id:edit.ids?.[i],label:''}:piece);
+    next=[...props.slice(0,index),...pieces,...props.slice(index+(right?2:1))];
   }else if(kind==='add'||kind==='adjust'||kind==='merge'){
     if(kind!=='add'&&!target)return {error:'请选择要调整的片段。'};
     const neighbor=kind==='merge'?props[props.indexOf(target)+1]:null;
@@ -76,7 +88,8 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
     const collision=rest.find(p=>p.start<end && p.end>start);
     if(collision)return {error:'选区与 p'+(props.indexOf(collision)+1)+' 重叠，请调整边界或编辑已有命题。'};
     // Only an explicit adjustment carries the original identity across a move.
-    const item=kind==='adjust'?{...target,start,end}:guide?{id:edit.id,start,end,label:edit.label??''}:{start,end};
+    const label=neighbor?(neighbor.label===target.label?target.label:''):edit.label;
+    const item=kind==='adjust'?{...target,start,end}:guide?{id:edit.id,start,end,label:label??''}:{start,end};
     next=[...rest,item].sort((a,b)=>a.start-b.start);
   }else return {error:'未知的编辑操作。'};
   if(guide){
