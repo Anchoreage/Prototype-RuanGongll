@@ -19,7 +19,9 @@ export default function useIdentityRoute(user,guard,closeDialog){
     entry.route==='adjudication'?'cases/review':
     identity==='admin' && entry.route==='overview'?'users':entry.route;
   const scope=user?prefix+identity:undefined;
-  const from=entry.from;
+  const sameOwner=entry.scope===scope && route===entry.route;
+  const from=sameOwner?entry.from:undefined;
+  const view=sameOwner?entry.view:undefined;
   function go(next,options={}){
     entry.go(next,{scope,...options});
   }
@@ -37,5 +39,5 @@ export default function useIdentityRoute(user,guard,closeDialog){
     }
   },[user?.id,user?.mustChangePassword,route,scope,allowed,entry.scope,entry.route,from]);
   useEffect(()=>{if(!user)previous.current.clear();},[user?.id]);
-  return {identity,allowed,route,go,from,switchTo};
+  return {identity,allowed,route,go,from,view,switchTo};
 }

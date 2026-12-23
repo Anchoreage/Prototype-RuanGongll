@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activePage,identitiesFor,menu,resolveSpace,titleFor} from '../src/identities.js';
+import {activePage,identitiesFor,menu,resolveSpace,teachingLocation,titleFor} from '../src/identities.js';
 
 const normal={id:'u'},teacher={...normal,isTeacher:true},lead={...normal,canCreate:true};
 const demo={...teacher,...lead,isAdmin:true,demo:true};
@@ -61,4 +61,21 @@ test('合并后的侧栏仍能定位旧页面，教师新建与学生待办各�
   assert.equal(resolveSpace(demo,'teaching/pending','teacher').identity,'student');
   assert.equal(titleFor('teacher','teaching/progress'),'教学管理');
   assert.equal(titleFor('lead','manage'),'案件工作台');
+});
+
+test('同一教学路由在身份校验和页面分发中指向同一版本或列表',()=>{
+  assert.deepEqual(teachingLocation('teaching'),{kind:'list',filter:''});
+  for(const filter of ['pending','assigned','draft','submitted','open']){
+    const route='teaching/'+filter;
+    assert.deepEqual(teachingLocation(route),{kind:'list',filter});
+    assert.equal(resolveSpace(demo,route,'teacher').identity,'student');
+  }
+  for(const view of ['assign','progress']){
+    const route='teaching/'+view+'-uuid-2';
+    assert.deepEqual(teachingLocation(route),{kind:'teacher',view,standardId:'uuid-2'});
+    assert.equal(resolveSpace(normal,route,'student').allowed,false);
+  }
+  assert.deepEqual(teachingLocation('teaching/uuid-2'),{kind:'task',standardId:'uuid-2'});
+  assert.equal(resolveSpace(demo,'teaching/uuid-2','teacher').identity,'teacher');
+  assert.equal(resolveSpace(demo,'teaching/uuid-2','student').identity,'student');
 });

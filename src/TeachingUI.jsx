@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React from 'react';
 import {releaseLabel} from './PublicationControls';
 import Icon from './Icon';
 import {resultLabel} from './casePurpose';
@@ -18,9 +18,11 @@ export function Completion({totals}) {
   </div>;
 }
 
-export function TaskList({title,items,onOpen,managed=false,onAssign}) {
-  const [page,setPage]=useState(1);
-  const info=pageOf(items,page);
+export function TaskList({title,items,onOpen,managed=false,onAssign,page,onPage,anchor}) {
+  // Claiming or submitting a task can move its row, even to another group.
+  const size=10;
+  const index=anchor?items.findIndex(item=>item.id===anchor):-1;
+  const info=pageOf(items,index<0?page:Math.floor(index/size)+1,size);
   return <section className="panel case-box">
     <div className="case-bar"><h2>{title}</h2><small>共 {info.total} 项</small></div>
     <div className="teaching-table"><table aria-label={title}>
@@ -36,11 +38,11 @@ export function TaskList({title,items,onOpen,managed=false,onAssign}) {
         {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}{s.access==='open' && <div className="case-hint">自行领取 {s.selfClaims} 人</div>}</td>
           :<td data-label="状态"><Status value={studentGroup(s)}/></td>}
         <td>{managed && onAssign && <button className="teach-link" onClick={()=>onAssign(s.id)}>分派此版本</button>}
-          <button className="teach-link" onClick={()=>onOpen(s.id)}>
+          <button className="teach-link" data-open-task={s.id} onClick={()=>onOpen(s.id)}>
           {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>
         </button></td>
       </tr>)}</tbody>
     </table></div>
-    <Pages name={title} info={info} onPage={setPage}/>
+    <Pages name={title} info={info} onPage={onPage}/>
   </section>;
 }

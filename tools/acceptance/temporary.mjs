@@ -37,7 +37,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await click('应用修改并保存');
   await original.waitFor();
   assert.equal(await original.inputValue(),copy);
-  await p.reload();await click('继续作业');
+  await p.reload();await original.waitFor();
   assert.equal(await original.inputValue(),copy);
   assert.equal((await current()).props[0].start,2);
   assert.equal((await api(task,other)).attempt,null);

@@ -54,7 +54,7 @@ function App(){
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
   const guard=useNavigationGuard(notify);
-  const {route,go,from,allowed,identity,switchTo}=useIdentityRoute(user,guard,setDialog);
+  const {route,go,from,view,allowed,identity,switchTo}=useIdentityRoute(user,guard,setDialog);
   const [page,subpage]=route.split('/');
   const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
   const listRoute=openId ? from||'cases' : page==='lecture'?'overview':route;
@@ -235,7 +235,6 @@ function App(){
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
   const navigation=user && <Navigation active={active} go={go} identity={identity}/>;
-  const mode=['draft','pending','open','submitted','manage','new','progress'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
     <section className="panel">
@@ -275,7 +274,8 @@ function App(){
             <p>请核对账号身份，或联系管理员调整授权。</p>
             <button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></section>
           : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
-          : page==='teaching' ? <TeachingWorkspace user={user} identity={identity} key={identity+route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go(section?'teaching/'+section:'teaching')}/>
+          : page==='teaching' ? <TeachingWorkspace key={token+identity+route} user={user} identity={identity} token={token} onExit={exit}
+              route={route} go={go} origin={from} view={view} scrollRef={mainRef}/>
           : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} onNewPractice={restart} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {local && (page==='guide'||page==='review') && <div className="practice-bar">

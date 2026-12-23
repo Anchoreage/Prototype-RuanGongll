@@ -18,6 +18,7 @@ export function useHashRoute(titles,guard,closeDialog){
     route:routeFromLocation(titles),
     position:history.state?.position ?? 0,
     from:history.state?.from,
+    view:history.state?.view,
     scope:history.state?.scope
   }));
   const current=useRef(entry);
@@ -55,13 +56,16 @@ export function useHashRoute(titles,guard,closeDialog){
       window.removeEventListener('hashchange',sync);
     };
   },[titles,guard,closeDialog]);
-  function go(route,{replace=false,confirmed=false,from,scope}={}){
+  function go(route,{replace=false,confirmed=false,from,scope,returnView}={}){
     const prev=current.current;
     if(route===prev.route && scope===prev.scope){
       if(replace && location.hash!=='#'+route)history.replaceState(prev,'','#'+route);
       closeDialog(null);return;
     }
     if(!confirmed && !canLeave(guard))return;
+    // Keep an optional list bookmark on the entry being left. A shared URL
+    // contains only the destination, never search strings or application data.
+    if(!replace && returnView)history.replaceState({...prev,view:returnView},'');
     const next={route,position:prev.position+(replace?0:1),from,scope};
     if(replace)history.replaceState(next,'','#'+route);
     else history.pushState(next,'','#'+route);

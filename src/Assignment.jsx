@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createDraftWriter} from './draftWriter';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {GuideRules} from './GuideLibrary';
-import {useCanLeave,useUnsavedChanges} from './SharedUI';
+import {useUnsavedChanges} from './SharedUI';
 import {Status} from './TeachingUI';
 import {taskAudience,taskStatus} from './teachingProgress';
 import {caseRequest} from './CaseApi';
@@ -27,7 +27,6 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
   const lock=useRef(false);
-  const allowBack=useCanLeave();
   const path='/standards/'+encodeURIComponent(id);
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   async function load(signal){
@@ -61,7 +60,7 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
     }finally{lock.current=false;setBusy(false);}
   }
   const {standard,attempt}=record || {};
-  const back=<button className="button" disabled={busy} onClick={()=>{if(allowBack())onBack();}}>{identity==='teacher'?'返回教学管理':'返回我的作业'}</button>;
+  const back=<button className="button" disabled={busy} onClick={onBack}>{identity==='teacher'?'返回教学管理':'返回我的作业'}</button>;
   return <div className="case-detail assignment" data-draft={attempt?.status==='draft'||undefined}>
     {attempt?.status!=='draft' && <div className="case-bar">{back}
       <span className="teach-save-status" role="status">{message}</span>
