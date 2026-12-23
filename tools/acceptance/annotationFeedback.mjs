@@ -14,6 +14,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.ok(await button(t,'合并片段 1 与 2').isDisabled());
   assert.ok(await button(t,'移除片段 2').isDisabled());
   await button(t,'合并片段 3 与 4').click();
+  await button(t,'确认合并').click();
   assert.equal(await t.locator('.case-spans li').count(),3);
   await button(t,'撤销上次切割').click();
   assert.equal(await t.locator('.case-spans li').count(),4);
@@ -105,6 +106,18 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   }
   assert.equal(await a.locator('.cut-gap').count(),0);
   assert.equal(await a.locator('.case-spans li>span').first().innerText(),'甲已付款。');
+  await button(a,'定位片段 1').click();
+  await button(a,'移动共享分界').click();
+  await button(a,'左移一字').click();
+  await button(a,'确认移动').click();
+  const texts=()=>a.locator('.case-spans li>span').allTextContents();
+  assert.deepEqual(await texts(),['甲已付款','。乙已收款。']);
+  await button(a,'撤销').click();
+  assert.deepEqual(await texts(),['甲已付款。','乙已收款。']);
+  await button(a,'拆分片段').click();
+  await button(a,'确认拆分').click();
+  assert.deepEqual(await texts(),['甲已','付款。','乙已收款。']);
+  await button(a,'撤销').click();
   await button(a,'调整片段 1 的边界').click();
   await button(a,'终点左移一字').click();
   await button(a,'确认调整').click();

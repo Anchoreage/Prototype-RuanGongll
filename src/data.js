@@ -95,7 +95,8 @@ export function practiceReview(state){
   const propositions=props.filter(p=>isPropositionLabel(p.label,guide)).length;
   const pending=REVIEW_CHECKS.filter(check=>reviewChecks?.[check.code]!==true);
   // A partial exercise can cover non-argument text alone. A relation is optional.
-  const issue=submitted?'练习已提交。':!props.length?'请至少标注一个要素。':validateRelations(props,rels,{guide});
+  const issue=submitted?'练习已提交。':!props.length?'请至少标注一个要素。':
+    props.some(p=>!p.label)?'请先选择待标片段并补全标签。':validateRelations(props,rels,{guide});
   const reason=issue || (stage!=='revision'?'请先进入复核修订。':
     pending.length?'请确认'+pending.map(check=>check.name).join('、')+'。':'');
   return {propositions,nonPropositions:props.length-propositions,pending,

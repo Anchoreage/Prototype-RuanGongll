@@ -79,3 +79,34 @@ test('批量标注为一次编辑，陈旧选择、非法标签或破坏已有�
   assert.equal(revise(history,'undo').present,before);
   assert.equal(previewEdit({...before,submitted:true},{kind:'labels',ids:[a.id],label:'SM'}).after,undefined);
 });
+
+test('共享边界仅改变两段坐标，拒绝脱离的区间、空段、纯标点或不完整字符',()=>{
+  const text='甲😀。乙\r\n丙。';
+  const props=[{id:'a',start:0,end:4,label:'SF'},{id:'b',start:4,end:text.length,label:'SM'}];
+  const rels=[{id:'r',type:'S',sources:['a'],target:'b'}];
+  const session={text,props,rels,guide};
+  const divide=(offset,target=props[0])=>previewEdit(session,{kind:'divide',target,offset});
+  const result=divide(5);
+  assert.deepEqual(result.after.props,[{...props[0],end:5},{...props[1],start:5}]);
+  assert.equal(result.after.rels,rels);
+  for(const point of [0,2,6,text.length-1,text.length])assert.ok(divide(point).error);
+  assert.ok(divide(5,props[1]).error);
+  assert.ok(previewEdit({...session,props:[props[0],{...props[1],start:5}]},{kind:'divide',target:props[0],offset:3}).error);
+  assert.ok(previewEdit(session,{kind:'split',target:props[0],ids:['x','y'],offset:1}).error);
+  assert.ok(previewEdit(session,{kind:'merge',target:props[0],id:'x'}).error);
+});
+
+test('拆合生成新片段，整组可撤销；无指南稿只保存边界',()=>{
+  const text='甲乙丙丁';
+  const target={start:0,end:4,id:'a',label:'SF'};
+  const current={guide,text,props:[target]};
+  const split={kind:'split',target,ids:['b','c'],offset:2};
+  const {after}=previewEdit(current,split);
+  assert.deepEqual(after.props,[{id:'b',start:0,end:2,label:''},{id:'c',start:2,end:4,label:''}]);
+  const plain=previewEdit({...current,guide:null},split);
+  assert.deepEqual(plain.after.props,[{start:0,end:2},{start:2,end:4}]);
+  const history=revise(openSession(current),()=>after);
+  assert.equal(revise(history,'undo').present,current);
+  const paired=after.props.map(p=>({...p,label:'SF'}));
+  assert.deepEqual(previewEdit({...current,props:paired},{kind:'merge',target:paired[0],id:'d'}).after.props,[{...target,id:'d'}]);
+});

@@ -151,3 +151,4 @@ html[data-theme=legaltech] .practice-area .case-content mark {
   .practice-notice { flex:1;min-width:60% }
   .practice-notice+span { display:none }
 }
+.practice-segments { display:flex;gap:12px;flex-wrap:wrap;padding:8px 12px;font-size:14px }

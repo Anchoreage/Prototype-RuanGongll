@@ -24,7 +24,7 @@ export default function Workflow({workspace,onSubmit,notify}){
     })}
    </ol>
    {state.submitted?<h2>复核完成 · 已提交</h2>:<>
-    {!state.props.length && <p>{review.issue}</p>}
+    {(!state.props.length || state.props.some(p=>!p.label)) && <p>{review.issue}</p>}
     {stage==='annotation'?
      <button className="button primary" disabled={!review.canReview} onClick={()=>switchStage('revision')}>进入复核修订<Icon name="arrow"/></button>
     :<>
