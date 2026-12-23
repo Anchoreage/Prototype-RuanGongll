@@ -3,7 +3,8 @@ import {caseForAttempt,numbering,validateRelations} from './data';
 import Icon from './Icon';
 import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
-import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
+import LabelBoard,{useLabelSelection} from './LabelBoard';
+import {useAnnotationKeys} from './useAnnotationKeys';
 import GraphEditor from './GraphEditor';
 import {editGraphRelation} from './graphEditing';
 import {canonicalizeRelations,expressionFormatter,labelBase} from './annotationRules';
@@ -12,14 +13,13 @@ import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
 import GuideLearning from './GuideLearning';
-import {labelHint} from './labelGuidance';
 import {previewEdit,rangeError,selectedSpan} from './editSession';
 import {withoutDependents} from './textEdits';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
 import './practice.css';
 
-function renderCaseText(caseText,props,active,selection,nums,guide) {
+function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
   const draft=active?null:selection;
   const spans=draft?[...props,draft]:props;
   const boundaries=[...new Set([0,caseText.length,...spans.flatMap(p=>[p.start,p.end])])].sort((a,b)=>a-b);
@@ -30,7 +30,7 @@ function renderCaseText(caseText,props,active,selection,nums,guide) {
     const text=caseText.slice(start,end);
     if(!prop && !pending)return text;
     const base=prop&&labelBase(prop.label,guide);
-    const classes=prop?'mark-'+base+(prop.id===active?' selected':''):'';
+    const classes=prop?'mark-'+base+(selected?.has(prop.id)?' selected':''):'';
     return <mark key={start} data-proposition-id={prop?.id} data-label={prop?.label} data-label-base={base} aria-current={prop?.id===active||undefined} data-selection-preview={pending?'true':undefined}
       className={classes+(pending?' draft-selection':'')}
       title={pending?'待保存选区':nums[prop.id]+' · '+prop.label}>{text}</mark>;
@@ -98,7 +98,6 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const session={text:caseText,guide,props,rels,submitted:locked};
   const labelDisabled=locked||!selection;
   const [active,setActive]=useState(null);
-  const [label,setLabel]=useState('SF');
   const [guideOpen,setGuideOpen]=useState(false);
   const [relationFocus,setRelationFocus]=useState(null);
   const [tab,setTab]=useState('proposition');
@@ -110,10 +109,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const draft=useRelationDraft(guide,sorted,rels);
   const format=expressionFormatter(props,rels,{stored:locked,guide});
   const structureError=locked?null:validateRelations(props,rels,{guide});
-  const subtypes=guide.subtypes||[];
-  const labels=[...guide.tags,...subtypes];
+  const choice=useLabelSelection(sorted);
   const current=props.find(p=>p.id===active);
-  const base=labelBase(label,guide);
   const list=useRef(null);
   const relations=useRef(null);
   const editable=!adjustment && !locked;
@@ -127,7 +124,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const onRedo=editable && canRedo?()=>restore(redo,'已重做。'):null;
 
   useAnnotationKeys({
-    onUndo,onRedo,
+    onUndo,onRedo,onClear:editable&&tab==='proposition'?resetSelection:null,
     onSave:editable?onSave:null,
     onLabel:editable&&tab==='proposition'?quickLabel:null
   });
@@ -145,6 +142,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     setAdjustment(null);
     setSelection(null);
     setActive(null);
+    choice.select(null);
     setRelationFocus(null);
     setError('');
     window.getSelection()?.removeAllRanges();
@@ -152,8 +150,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   useEffect(()=>{
     if(!active)return;
     const current=props.find(p=>p.id===active);
-    if(current)setLabel(current.label);
-    else resetSelection();
+    if(!current)resetSelection();
   },[props,active]);
   useEffect(()=>{
     if(relationFocus&&!rels.some(r=>r.id===relationFocus))setRelationFocus(null);
@@ -163,11 +160,13 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     setTab(next);
     setError('');
   }
-  function selectProp(p) {
-    setActive(p.id);
+  function selectProp(item,event) {
+    const id=choice.select(item.id,event);
+    const p=props.find(p=>p.id===id);
+    if(!p){resetSelection();return;}
+    setActive(id);
     setSelection({start:p.start,end:p.end});
     setRelationFocus(null);
-    setLabel(p.label);
     switchTab('proposition');
   }
   function focusNode(id) {
@@ -205,7 +204,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(adjustment)return;
     const id=e.target.closest('[data-proposition-id]')?.dataset.propositionId;
     const p=props.find(p=>p.id===id);
-    if(p)selectProp(p);
+    if(p)selectProp(p,e);
   }
   function newProp() {
     resetSelection();
@@ -214,7 +213,6 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   }
   function quickLabel(code) {
     if(!selection || !guide.tags.some(t=>t.code===code))return false;
-    setLabel(code);
     saveProp(code);
   }
   function saveProp(finalLabel) {
@@ -222,12 +220,13 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(!selection){setError('请先在左侧原文中选择文字。');return;}
     if(locked)return;
     const id=active||makeId();
-    if(current?.label===finalLabel)return;
-    const result=previewEdit(session,current?{kind:'label',target:current,label:finalLabel}
+    const result=previewEdit(session,current?{kind:'labels',ids:choice.selected,label:finalLabel}
       :{kind:'add',id,range:selection,label:finalLabel});
     if(result.error){setError(result.error);return;}
+    if(result.unchanged)return;
     change(s=>({...s,...result.after}));
     setActive(id);
+    if(!current)choice.select(id);
     notify(finalLabel+' 要素已保存。');
   }
   function applyBoundary(after){
@@ -300,7 +299,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     <div className="case-ui practice-area">
       <div className="version-editor workbench" onPointerDownCapture={e=>{
         // Capture a touch selection before tapping the next pane collapses it.
-        if(e.target.closest('[role=tab],.practice-keys,.practice-field'))pickText();
+        if(e.target.closest('[role=tab],.label-board,.practice-field'))pickText();
       }}>
         <AdjustableWorkspace practice editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
           original={<section className="practice-original">
@@ -312,7 +311,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             {editable && !props.length && !selection && <p className="practice-intro">拖选原文，再选要素标签。句末标点会自动带上。</p>}
             <div ref={content} className="case-content" tabIndex={0} role="region" aria-label="标注原文"
               onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onTouchEnd={pickText} onKeyUp={pickText} onClick={clickText}>
-              {renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide)}
+              {renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected)}
             </div>
             {adjustment && current ? <BoundaryControls session={session} target={current} range={adjustment}
               onRange={setAdjustment} onApply={applyBoundary} onCancel={()=>setAdjustment(null)}/>
@@ -329,31 +328,14 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             <div className="practice-assistant">
               {error && <p className="error" role="alert">{error}</p>}
               {tab==='proposition'?<>
-                <div className="practice-fields practice-proposition">
-                  {selection?<div className="selected-text">{caseText.slice(selection.start,selection.end)}</div>
-                    :<p>{locked?'点选要素查看对应原文。':'先在原文中拖选文字，再选择标签。'}</p>}
-                  <div className="practice-keys" role="group" aria-label="四类命题快捷键">
-                    {LABEL_KEYS.map((code,i)=>{
-                      const tag=guide.tags.find(t=>t.code===code);
-                      return tag&&<button key={code} type="button" data-label-base={code} aria-pressed={base===code}
-                        disabled={labelDisabled} onClick={()=>quickLabel(code)}
-                        aria-keyshortcuts={String(i+1)} title={tag.name+' · 直接保存'}><kbd>{i+1}</kbd>{code}</button>;
-                    })}
-                  </div>
-                  <select aria-label="要素标签" value={label} disabled={labelDisabled} data-label-base={base} onChange={e=>setLabel(e.target.value)}>
-                    {labels.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
-                  </select>
-                  <button className="button primary" disabled={labelDisabled||props.some(p=>p.id===active&&p.label===label)} onClick={()=>saveProp(label)}>
-                    保存要素
-                  </button>
-                  {selection&&<p className="practice-meaning">{labelHint(label,guide)}</p>}
-                </div>
+                {!locked && <LabelBoard choice={choice} onLabel={saveProp} guide={guide} disabled={labelDisabled}
+                  subject={current?nums[current.id]:selection?'新片段':''} onClear={resetSelection}/>}
                 <div className="practice-list-head"><strong>要素列表 · {sorted.length}</strong>
                   {!locked && <button className="plain-action" onClick={newProp}><Icon name="plus" size={15}/>新建</button>}
                 </div>
                 <div ref={list} className="practice-props">
                   {sorted.map(p=><div key={p.id} className="practice-item" aria-current={active===p.id||undefined} data-label-base={labelBase(p.label,guide)}>
-                    <button className="unit-locate" onClick={()=>selectProp(p)} title={caseText.slice(p.start,p.end)}>
+                    <button className="unit-locate" onClick={event=>selectProp(p,event)} title={caseText.slice(p.start,p.end)}>
                       <b>{nums[p.id]}</b><span className="unit-label">{p.label}</span>
                       <span className="unit-text">{caseText.slice(p.start,p.end)}</span>
                     </button>

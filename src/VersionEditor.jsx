@@ -1,4 +1,5 @@
-import {LABEL_KEYS,useAnnotationKeys} from './useAnnotationKeys';
+import LabelBoard,{useLabelSelection} from './LabelBoard';
+import {useAnnotationKeys} from './useAnnotationKeys';
 import {labelBase} from './annotationRules.js';
 import {useRelationDraft} from './useRelationDraft';
 import {makeId} from './makeId.js';
@@ -67,14 +68,15 @@ function reveal(element) {
   if(top<0 || top+element.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
 }
 
-export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId=''}) {
+export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId='',initialPropId='',focusRequest,student=false}) {
   const {guide}=item;
+  const root=React.useRef(null);
   const props=useMemo(()=>orderedSpans(version.props),[version.props]);
   const {rels}=version;
   const [labelError,setLabelError]=useState('');
   const [tab,setTab]=useState(initialRelationId?'rels':'props');
   const draft=useRelationDraft(guide,props,rels);
-  const [focusId,setFocus]=useState(initialRelationId);
+  const [focusId,setFocus]=useState(initialRelationId||initialPropId);
   const markDirty=useMarkDirty();
   const selected=React.useRef(null);
   const nums=useMemo(()=>numbering(props,rels),[props,rels]);
@@ -91,6 +93,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     return ids;
   },[rels,focusId]);
   const labels=[...guide.tags,...(guide.subtypes||[])];
+  const choice=useLabelSelection(props);
   const activeProp=props.find(p=>p.id===focusId);
   const missing=props.filter(p=>!p.label).length;
   React.useLayoutEffect(()=>reveal(selected.current),[focusId,tab]);
@@ -98,23 +101,45 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(initialRelationId)selected.current?.scrollIntoView({block:'center'});
   },[initialRelationId]);
 
-  function focus(id) {
-    setFocus(id);
-    if(id)setTab(rels.some(r=>r.id===id)?'rels':'props');
-  }
-  function label(id,value) {
-    const target=props.find(p=>p.id===id);
-    const {after,error}=previewEdit({props,rels,guide},{kind:'label',target,label:value});
-    if(error){setLabelError(error);return;}
-    setLabelError('');focus(id);markDirty();
-    setVersion({...version,...after});
-  }
+  React.useLayoutEffect(()=>{
+    const id=focusRequest?.id || initialPropId;
+    if(!id)return;
+    const relation=focusRequest?.kind==='relation';
+    if(!(relation?rels:props).some(p=>p.id===id)){setLabelError('原标注已变化，请重新选择。');return;}
+    focus(id);
+    const frame=requestAnimationFrame(()=>{
+      const container=root.current;
+      const index=relation?1:0;
+      container?.querySelectorAll('[role=tab]')[index]?.click();
+      const area=container?.querySelector(relation?'.annotation-pane':'.original-pane');
+      area?.querySelector('.pane-toggle[aria-expanded=false]')?.click();
+      area?.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[focusRequest,initialPropId]);
   const canLabel=!busy && !labelsLocked && tab==='props';
-  function quickLabel(value){
-    if(!activeProp || !labels.some(t=>t.code===value))return false;
-    if(activeProp.label!==value)label(activeProp.id,value);
+  function focus(id,event) {
+    const relation=rels.some(r=>r.id===id);
+    if(id)setTab(relation?'rels':'props');
+    if(relation || labelsLocked)setFocus(id);
+    else setFocus(choice.select(id,event));
+    setLabelError('');
   }
-  useAnnotationKeys({onLabel:canLabel?quickLabel:null});
+  function label(value) {
+    if(!canLabel || !choice.items.length || value && !labels.some(t=>t.code===value))return false;
+    const result=previewEdit({props,rels,guide},{kind:'labels',ids:choice.selected,label:value});
+    if(result.error){setLabelError(result.error);return;}
+    setLabelError('');
+    if(result.unchanged)return;
+    markDirty();
+    setVersion({...version,...result.after});
+  }
+  function nextMissing(){
+    const index=props.indexOf(activeProp)+1;
+    const next=props.slice(index).concat(props.slice(0,index)).find(p=>!p.label);
+    if(next)focus(next.id);
+  }
+  useAnnotationKeys({onLabel:canLabel?label:null,onClear:canLabel?()=>focus(null):null});
   function relations(next) {
     const changed=next.find((r,i)=>r!==rels[i]);
     setLabelError('');markDirty();
@@ -126,29 +151,31 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(result.error)setLabelError(result.error);
     else relations(result.rels);
   }
-  return <div className="version-editor" data-graph={!elementsOnly}>
+  return <div className="version-editor" ref={root} data-graph={!elementsOnly}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
     <AdjustableWorkspace initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
-      original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} related={related} onLocate={focus}/>}
+      original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} selected={canLabel?choice.selected:null} related={related} onLocate={focus}/>}
       annotations={<>
-        <h3>{elementsOnly?'要素与标签':'要素与关系'}</h3>
+        <h3 className="label-heading">{elementsOnly?'要素标签':'要素与关系'}
+          {elementsOnly && <button className="label-progress" type="button" disabled={busy || !missing}
+            title="下一处未标" onClick={nextMissing}>已标 {props.length-missing}/{props.length}</button>}
+        </h3>
         {!elementsOnly && <div className="version-tabs" role="group" aria-label="标注列表">
           <button type="button" aria-pressed={tab==='props'} onClick={()=>setTab('props')}>要素 {props.length}</button>
           <button type="button" aria-pressed={tab==='rels'} onClick={()=>setTab('rels')}>关系 {rels.length}</button>
         </div>}
-        {tab==='props' ? <div className="case-unit-list">{props.map((p,i)=>{
+        {tab==='props' && !labelsLocked ? <LabelBoard guide={guide} choice={choice} clearable
+          subject={activeProp && nums[activeProp.id]} onLabel={label} disabled={!canLabel || !choice.items.length}
+          onClear={()=>focus(null)}/> : tab==='props' ? <div className="case-unit-list">{props.map((p,i)=>{
           const text=item.text.slice(p.start,p.end);
           const name='p'+(i+1);
           const labelName=labels.find(t=>t.code===p.label)?.name;
           return <div className="case-unit" key={p.id} data-label-base={labelBase(p.label,guide)} aria-current={focusId===p.id||undefined} ref={focusId===p.id?selected:null}>
             <button type="button" className="unit-locate" title={text} aria-label={name+' '+p.label+' '+text} onClick={()=>focus(p.id)}>
-              <b>{name}</b>{labelsLocked && <><span className="unit-label">{p.label}</span><span>{labelName}</span></>}
-              <span className={labelsLocked?'unit-text unit-excerpt':'unit-text'}>{text}</span>
+              <b>{name}</b><span className="unit-label">{p.label}</span><span>{labelName}</span>
+              <span className="unit-text unit-excerpt">{text}</span>
             </button>
-            {!labelsLocked && <select value={p.label} title={p.label && p.label+' · '+labelName} onChange={e=>label(p.id,e.target.value)} onFocus={()=>focus(p.id)} aria-label={name+' 标签'}>
-              <option value="">选择标签</option>{labels.map(t=><option key={t.code} value={t.code}>{t.code} · {t.name}</option>)}
-            </select>}
           </div>;
         })}</div> : <ul className="case-list version-relations">
           {rels.map(r=><li key={r.id} aria-current={focusId===r.id||undefined} ref={focusId===r.id?selected:null}>
@@ -168,14 +195,10 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
         onOpenForm={()=>{setTab('rels');showAnnotations();}}
         layoutKey={actorId && item.id ? item.id+':'+actorId+':'+(item.round||1) : null}
         onChange={relations}/>}/>
-    <div className="version-summary">
+    {!elementsOnly && <div className="version-summary">
       <span>{props.length} 个要素{!elementsOnly && ' · '+rels.length+' 条关系'}</span>
-      {!labelsLocked && tab==='props' && <span className="label-keys">
-        {activeProp?'已选 '+nums[activeProp.id]:'点选片段后按键'}
-        {LABEL_KEYS.map((code,i)=>labels.some(t=>t.code===code) && <kbd key={code} data-label-base={code}>{i+1} {code}</kbd>)}
-      </span>}
       {!elementsOnly && !!rels.length && <ArgumentRoles version={version} guide={guide}/>}
-      <span>{missing?'还有 '+missing+' 个要素待标注':labelsLocked?'要素已复核并锁定':'已完成全部标签'}</span>
-    </div>
+      <span>{missing?'还有 '+missing+' 个要素待标注':student?'已完成全部标签':labelsLocked?'要素已复核并锁定':'已完成全部标签'}</span>
+    </div>}
   </div>;
 }

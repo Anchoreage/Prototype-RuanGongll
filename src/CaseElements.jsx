@@ -1,3 +1,4 @@
+import {EditHistory,useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
 import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
@@ -65,7 +66,8 @@ export function ElementHistory({item,user}) {
 
 function ElementEditor({item,previous,busy,act,draftRef}) {
   const markDirty=useMarkDirty();
-  const [version,setVersion]=useState(()=>versionFromSpans(item.unified,previous));
+  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>{setError('');markDirty();});
+  const {value:version,change:setVersion}=history;
   React.useImperativeHandle(draftRef,()=>version,[version]);
   const [error,setError]=useState('');
   const labeled=version.props.filter(p=>p.label);
@@ -81,10 +83,10 @@ function ElementEditor({item,previous,busy,act,draftRef}) {
   return <section className="panel case-box annotation-session">
     <h2>要素标注 · 第 {item.elementRound||1} 轮</h2>
     {previous?.feedback && <p className="case-warning">裁定者反馈　{previous.feedback}</p>}
-    <p>已标注 {labeled.length} / {version.props.length}。依据统一边界选择标签，复核通过后再建立关系。</p>
-    <VersionEditor item={item} version={version} setVersion={v=>{setVersion(v);setError('');markDirty();}} elementsOnly busy={busy}/>
+    <VersionEditor item={item} version={version} setVersion={setVersion} elementsOnly busy={busy}/>
     {error && <p className="case-error" role="alert">{error}</p>}
     <HeaderActions>
+      <EditHistory history={history}/>
       <button className="button" disabled={busy} onClick={()=>save(false)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存要素草稿</button>
       <button className="button primary" disabled={busy} onClick={()=>save(true)}>提交要素标注</button>
     </HeaderActions>
@@ -133,7 +135,7 @@ export default function CaseElements({item,user,act,busy,draftRef}) {
   return <>
     {isReviewer(item,user) ? <ElementReview key={item.revision} item={item} busy={busy} act={act} draftRef={draftRef}/>
       : annotator && item.stage==='elements' && !own?.submitted ?
-        <ElementEditor key={[item.round,item.elementRound,own?.version||0].join('-')} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
+        <ElementEditor key={[item.round,item.elementRound].join('-')} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
       : <section className="panel case-box">
         <h2>{annotator && own?.submitted?'你的要素已提交':'等待要素复核'}</h2>
         <p>完成要素复核后，刷新案件查看下一步。</p>

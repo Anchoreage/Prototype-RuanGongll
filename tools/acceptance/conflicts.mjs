@@ -1,3 +1,4 @@
+import {assignLabel,propMark} from './support/labels.mjs';
 import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -93,8 +94,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   // A clean same-user window should refresh without prompting. Its first
   // unsaved version must then reset even if the next round is also version 0.
   await button(z,'刷新案件').click();
-  await field(z,'p2 标签').waitFor();
-  await field(z,'p1 标签').selectOption('SF');
+  await propMark(z,2).waitFor();
+  await assignLabel(z,1,'SF');
   await action(t,'members',{annotatorIds:[a.id,b.id,extra.id],reason:'重新统一',confirmReopen:true});
   await action(extra,'cuts',{spans:[spans[0]],submit:true});
   const unified=[{start:0,end:text.length}];
@@ -102,8 +103,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(z,'刷新案件').click();
   assert.equal((await backup(z)).props.length,2);
   await button(z,'载入服务器版本').click();
-  await field(z,'p2 标签').waitFor({state:'detached'});
-  assert.equal(await field(z,'p1 标签').inputValue(),'');
+  await propMark(z,2).waitFor({state:'detached'});
+  assert.equal(await propMark(z,1).getAttribute('data-label'),'');
 
   const version={props:[{...unified[0],id:'u',label:'SM'}],submit:true};
   for(const actor of [a,b,extra])await action(actor,'elements',version);
@@ -124,7 +125,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await field(review,'裁定理由').fill('暂存的退回意见');
   await button(review,'定稿提交').click();
   await button(review,'以此版本重标').first().click();
-  await field(review,'p1 标签').selectOption('SF');
+  await assignLabel(review,1,'SF');
   await field(review,'裁定理由').fill('确认重标');
   await field(review,'专家复核意见（选填，随定稿导出）').fill('事实判断');
   await changeReviewers(reviewerIds);
@@ -135,7 +136,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(relabeled.reason,'确认重标');
   assert.equal(relabeled.returnReason,'暂存的退回意见');
   assert.ok(await button(review,'确认定稿并锁定').isDisabled());
-  assert.equal(await field(review,'p1 标签').inputValue(),'SF');
+  assert.equal(await propMark(review,1).getAttribute('data-label'),'SF');
   assert.equal((await api(path,t)).case.stage,'review');
   await button(review,'载入服务器版本').click();
   assert.equal(await field(review,'裁定理由').inputValue(),'');

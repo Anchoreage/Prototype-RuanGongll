@@ -1,3 +1,4 @@
+import {assignLabel,propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
@@ -84,9 +85,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const spans=[{start:0,end:5},{start:5,end:item.text.length}];
   await act(a,'cuts',{spans,submit:true});await act(t,'unify',{spans});
   const q=await pageFor(a,'cases');await q.locator('[data-open-case]').click();
-  await field(q,'p1 标签').selectOption('PAID');await field(q,'p2 标签').selectOption('SM');
+  await assignLabel(q,1,'PAID');await assignLabel(q,2,'SM');
   await button(q,'提交要素标注').click();
-  await field(q,'p1 标签').waitFor({state:'detached'});
+  await propMark(q,1).waitFor({state:'detached'});
   revision=(await api(path,t)).case.revision;
   await act(t,'approve-elements',{});
   await button(q,'刷新案件').click();

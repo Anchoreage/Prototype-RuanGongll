@@ -1,3 +1,4 @@
+import {assignLabel,propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
@@ -92,11 +93,18 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await x.locator('.marked-original mark').first().click();
   for (const [key,label] of [['1','SF'],['2','SM'],['4','GM'],['3','GF']]){
     await x.keyboard.press(key);
-    assert.equal(await field(x,'p1 标签').inputValue(),label);
+    assert.equal(await propMark(x,1).getAttribute('data-label'),label);
   }
-  await field(x,'p2 标签').focus();
+  await propMark(x,2).click({modifiers:['Shift']});
   await x.keyboard.press('1');
-  assert.equal(await field(x,'p2 标签').inputValue(),'');
+  assert.equal(await propMark(x,1).getAttribute('data-label'),'SF');
+  assert.equal(await propMark(x,2).getAttribute('data-label'),'SF');
+  await button(x,'清除标签').click();
+  await propMark(x,1).click();
+  await x.keyboard.press('3');
+  await x.keyboard.press('Escape');
+  await x.keyboard.press('1');
+  assert.equal(await propMark(x,2).getAttribute('data-label'),'');
   assert.equal(await field(x,'关系类型').count(),0);
   const [saved]=await Promise.all([
     x.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api'+path+'/elements'),
@@ -108,12 +116,12 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.ok(!(await read(reviewer)).elements[a.id]);
   await x.reload();
   await x.getByRole('heading',{name:created.title,exact:true}).waitFor();
-  assert.equal(await field(x,'p1 标签').inputValue(),'GF');
-  await field(x,'p2 标签').selectOption('SM');
+  assert.equal(await propMark(x,1).getAttribute('data-label'),'GF');
+  await assignLabel(x,2,'SM');
   await post(x,'提交要素标注',path+'/elements');
   await button(y,'刷新案件').click();
-  await field(y,'p1 标签').selectOption('SF');
-  await field(y,'p2 标签').selectOption('SM');
+  await assignLabel(y,1,'SF');
+  await assignLabel(y,2,'SM');
   const submitted=await post(y,'提交要素标注',path+'/elements');
   assert.equal(submitted.stage,'elementReview');
   assert.ok(!submitted.elements[a.id]);
@@ -135,13 +143,13 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal((await read(b)).elements[b.id].submitted,true);
   await button(x,'刷新案件').click();
   await x.locator('.case-warning').filter({hasText:reason}).waitFor();
-  assert.equal(await field(x,'p1 标签').inputValue(),'GF');
+  assert.equal(await propMark(x,1).getAttribute('data-label'),'GF');
   await x.getByText('要素退回记录（1）',{exact:true}).click();
   await x.locator('summary').filter({hasText:'第 1 轮 · 要素裁定人'}).click();
   const history=(await read(a)).elementHistory[0];
   assert.deepEqual(Object.keys(history.elements),[a.id]);
   assert.equal(history.elements[a.id].props[0].label,'GF');
-  await field(x,'p1 标签').selectOption('SF');
+  await assignLabel(x,1,'SF');
   assert.equal((await post(x,'提交要素标注',path+'/elements')).stage,'elementReview');
   await button(t,'刷新案件').click();
   await t.getByText('共 2 个要素，0 处标签不同',{exact:true}).waitFor();
@@ -169,8 +177,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       const tab=name=>p.getByRole('tab',{name,exact:true});
       await tab('论证图').waitFor();
       assert.ok(await handle.isHidden());
-      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
-      await tab('要素').click();
+      assert.equal(await tab('要素').getAttribute('aria-selected'),'true','缩窄时保留直接打开的表单');
       assert.equal(await field(p,'关系类型').inputValue(),'S');
       await tab('原文').click();
       assert.ok(await pane.locator('.marked-original').isVisible());
