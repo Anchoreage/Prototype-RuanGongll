@@ -22,6 +22,7 @@ function Candidates({actorId,token,onExit,onAssign,creating}) {
   useUnsavedChanges(Boolean(docs.length||chosen.length),'尚有未导入的教学材料，确认放弃并离开吗？');
   function report(e){if(e.status===401)onExit();else setError(e.message);}
   async function load(signal) {
+    setError('');
     const [library,list]=await Promise.all(['catalog','candidates'].map(p=>caseRequest('/teaching/'+p,token,'GET',undefined,signal)));
     if(!signal?.aborted){setCatalog(library.items);setCandidates(list.candidates);setReady(true);}
   }
@@ -54,17 +55,19 @@ function Candidates({actorId,token,onExit,onAssign,creating}) {
   if(id)return <TeacherCandidate actorId={actorId} key={id} id={id} token={token} onExit={onExit} onAssign={onAssign}
     onBack={()=>{setId(null);setMessage('');setError('');load().catch(report);}}/>;
   const showPicker=importing;
+  const placeholder=!ready && (error
+    ? <p className="case-error" role="alert">{error} 请刷新候选列表重试。</p>
+    : <p className="case-hint" role="status">正在读取候选…</p>);
   const info=pageOf(candidates.filter(c=>(!status || c.status===status) && containsTerm(term,c.title,c.type,c.source)),page);
   return <div className="case-detail">
-    {error && <p className="case-error" role="alert">{error}</p>}
+    {ready && error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className="case-success" role="status">{message}</p>}
-    {!ready && !error && <p role="status">正在读取候选…</p>}
-    {showPicker && ready && <section className="panel case-box">
+    {showPicker && <section className="panel case-box teach-materials">
       <div className="case-bar"><h2>选择教学材料</h2>
         <a className="button" href="#publications">从案件定稿发布<Icon name="arrow"/></a>
       </div>
-      <fieldset className="teaching-editor" disabled={busy}>
-        <SelectMany title="内置样例" items={catalog} selected={chosen} setSelected={setChosen} label={s=>s.title}/>
+      <fieldset className="teaching-editor" disabled={busy||!ready}>
+        <SelectMany placeholder={placeholder} title="内置样例" items={catalog} selected={chosen} setSelected={setChosen} label={s=>s.title}/>
         <div className="case-actions">
           <label className="button case-file"><Icon name="upload"/>批量选择文书或定稿文件
             <input aria-label="批量选择文书或定稿文件" ref={input} type="file" multiple accept=".txt,.pdf,.docx,.json,.zip" onChange={e=>read(Array.from(e.target.files))}/>
@@ -77,6 +80,7 @@ function Candidates({actorId,token,onExit,onAssign,creating}) {
       </fieldset>
     </section>}
     <section className="panel case-box"><div className="case-bar"><h2>我的教学候选</h2>{creating&&!showPicker && <button className="button" onClick={()=>setImporting(true)}>继续导入</button>}<button className="button" disabled={busy} onClick={()=>load().catch(report)}>刷新候选列表</button></div>
+      {!showPicker && placeholder}
       {ready&&!candidates.length && <p className="teach-empty">暂无候选。请从内置样例或本地文件导入。</p>}
       {!!candidates.length && <div className="teach-controls">
         <div className="teach-switch">{[['','全部'],['draft','待核校'],['published','已发布可修订']].map(([key,label])=>

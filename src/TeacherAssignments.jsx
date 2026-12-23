@@ -4,7 +4,7 @@ import {caseRequest} from './CaseApi';
 import {Completion,Drawer,Pages,Status} from './TeachingUI';
 import {containsTerm,pageOf,progressGroups,progressNames,progressRows,progressTotals} from './teachingProgress';
 
-export function SelectMany({title,items,selected,setSelected,label}) {
+export function SelectMany({title,items,selected,setSelected,label,placeholder}) {
   const [term,setTerm]=useState('');
   const searchable=items.length>10;
   const filtered=searchable?items.filter(x=>containsTerm(term,label(x))):items;
@@ -12,14 +12,14 @@ export function SelectMany({title,items,selected,setSelected,label}) {
   const every=filtered.length>0 && filtered.every(x=>selected.includes(x.id));
   const toggleAll=()=>setSelected(every ? selected.filter(id=>!visible.has(id)) : [...new Set([...selected,...visible])]);
   return <fieldset className="teaching-picks"><legend>{title}（已选 {selected.length}）</legend>
-    {items.length ? <>
+    {placeholder||items.length ? <>
       <div className="teach-pick-bar">
         {searchable && <input type="search" aria-label={'搜索'+title} placeholder={'搜索'+title} value={term} onChange={e=>setTerm(e.target.value)}/>}
         <button type="button" className="button" disabled={!visible.size} onClick={toggleAll}>{every?'取消全选':'全选'}{searchable && term?'当前结果':title}</button>
       </div>
       <div className="teach-pick-list">{filtered.map(x=><label className="teaching-confirm" key={x.id}><input type="checkbox" checked={selected.includes(x.id)}
         onChange={e=>setSelected(e.target.checked?[...selected,x.id]:selected.filter(id=>id!==x.id))}/>{label(x)}</label>)}
-        {!visible.size && <p className="case-hint">没有匹配项。</p>}
+        {placeholder || (!visible.size && <p className="case-hint">没有匹配项。</p>)}
       </div>
     </> : <p className="case-hint">暂无条目。</p>}
   </fieldset>;

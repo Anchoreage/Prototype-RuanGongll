@@ -1,0 +1,45 @@
+/* The outer frame never resizes while a file is read or the user edits rules. */
+.dialog.guide-import[open] {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+  width:min(1100px,calc(100vw - 40px));height:min(900px,calc(100dvh - 48px));max-height:none;
+  padding:0;overflow:hidden;overflow-wrap:anywhere;
+}
+.guide-import .dialog-heading {
+  gap:14px;padding:12px 20px;border-bottom:1px solid var(--border);margin:0;
+}
+.guide-import .dialog-heading h2 { flex:none }
+.guide-import .dialog-heading span {
+  flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--muted);
+}
+.guide-import-content {
+  padding:20px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:var(--paper)
+}
+.guide-import .preview-banner { display:block;margin:0;padding:0;border:0 }
+.guide-import .preview-banner p { font-size:14px;margin:0 }
+.guide-import .guide-heading {
+  display:grid;grid-template-columns:minmax(0,2fr) minmax(105px,1fr);gap:12px;margin:16px 0;
+}
+.guide-import .guide-heading label { font-size:13px;min-width:0 }
+.guide-import .guide-heading input { width:100%;font-size:14px }
+.guide-import .relation-guide code { min-width:0;max-width:100% }
+.guide-import [role=alert] { color:var(--red) }
+.guide-import-actions {
+  display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;
+  border-top:1px solid var(--border);padding:12px 20px
+}
+.guide-import-actions>div { height:3em;font-size:13px;line-height:1.5;color:var(--muted);overflow:auto }
+@media(max-width:720px),(max-height:480px) {
+  html[data-theme] .dialog.guide-import[open] {
+    width:100%;max-width:100%;height:100dvh;border:0;border-radius:0;
+  }
+  .guide-import .dialog-heading { padding:6px 12px;gap:8px }
+  .guide-import-content { padding:12px }
+  .guide-import .guide-heading { gap:8px }
+  .guide-import-actions { padding:8px 12px max(8px,env(safe-area-inset-bottom));gap:6px }
+  .guide-import-actions .button { padding:8px 10px;min-height:42px }
+  .guide-import .relation-guide code { margin-left:0 }
+}
+@media(max-width:560px) {
+  .guide-import-actions { grid-template-columns:auto 1fr }
+  .guide-import-actions>div { grid-column:1/-1 }
+}

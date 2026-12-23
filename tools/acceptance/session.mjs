@@ -223,6 +223,9 @@ export async function runBrowserCheck(scenario,{deviceScaleFactor}={}) {
     }
     async function pageFor(actor,hash,{mobile=false,viewport={width:1365,height:920}}={}) {
       const ctx=await browser.newContext({viewport,acceptDownloads:true,deviceScaleFactor,isMobile:mobile,hasTouch:mobile});
+      // Report at the threshold: many flows reload or close a document before
+      // the scenario finishes, and pagehide callbacks can arrive too late.
+      await ctx.exposeBinding('reportLayoutFailure',(_,event)=>errors.push('CLS '+JSON.stringify(event)));
       await ctx.addInitScript(installLayoutObserver);
       const p=await ctx.newPage();
       await p.route('**/*',route=>{

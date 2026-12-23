@@ -123,6 +123,14 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .teaching-space .teach-pick-list label { cursor:pointer; align-items:flex-start; padding:6px 0; }
 .teaching-space input[type=checkbox] { accent-color:var(--accent); flex-shrink:0; width:16px; height:16px; }
 .teaching-space .teach-pick-list input[type=checkbox] { margin:3px 0; }
+/* Keep the sample picker and everything below it in place during catalog reads. */
+.teach-materials .teach-pick-list { height:16rem; align-content:start; scrollbar-gutter:stable; }
+.teach-materials .teach-pick-list>p { grid-column:1/-1 }
+.teach-materials .teach-pick-list [role=status] {
+  padding-top:8px; height:15rem;
+  background:repeating-linear-gradient(to bottom,var(--subtle) 0 16px,transparent 16px 40px) 0 44px/90% 100% no-repeat;
+}
+.studio-body>main:has(.teach-materials) { scrollbar-gutter:stable }
 .teach-pick-bar input { flex:1; }
 .teaching-space .teach-candidates li { display:grid; grid-template-columns:minmax(0,1fr) 160px auto; padding:14px 0; }
 .teach-title { display:flex; align-items:flex-start; gap:10px; min-width:0; }
