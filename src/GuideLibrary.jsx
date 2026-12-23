@@ -94,7 +94,7 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
   const selectedParent=relation||parents.some(t=>t.code===parent)?parent:'SF';
   const alertRef=useRef(null);
   const dirty=Boolean(code||name||selected.length||JSON.stringify(draft)!==JSON.stringify(blank(base)));
-  const allowDiscard=useUnsavedChanges(dirty,'新指南尚未发布，确定放弃未保存的修改吗？');
+  const allowDiscard=useUnsavedChanges(dirty,'新指南尚未发布，确定放弃未保存的修改吗？',busy&&'正在发布新指南，请稍候。');
   useEffect(()=>{
     if(error){
       alertRef.current?.focus({preventScroll:true});

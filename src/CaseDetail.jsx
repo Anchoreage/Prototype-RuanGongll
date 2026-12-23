@@ -261,7 +261,9 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
       </section>}
       {sourceTarget?createPortal(sourceActions,sourceTarget):sourceActions}
       {item.purpose==='team-pilot' && <PilotCalibration item={item} user={user} token={token} busy={busy||!!conflict}
-        dirty={dirty} onChange={setItem} onOpen={onOpen} onExpired={onExpired}/>}
+        memberDirty={memberDirty} onOpen={onOpen} onExpired={onExpired}
+        onChange={patch=>setItem(current=>current?.id===item.id && current.revision===item.revision?
+          {...current,...patch}:current)}/>}
       <CaseControls value={{target,markDirty,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null,setReadingSources:theme==='classic'?setReadingSources:null}}>
       <fieldset key={editorKey} className="case-editor-field" disabled={item.stage!=='final' && (busy||!!conflict)}
         onChangeCapture={e=>{
