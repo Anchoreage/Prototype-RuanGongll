@@ -52,9 +52,14 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const sourceLabel=itemized?'逐项裁定':editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
   // A hidden relabeling draft and the two sets of opinions are independent.
   // Keep all of them in the recoverable copy, regardless of the current tab.
-  React.useImperativeHandle(draftRef,()=>({
-    ...(itemized?result.version:draft),itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,expertOpinion,reason,returnMode,targets,returnReason,locations:refs.locations
-  }));
+  React.useImperativeHandle(draftRef,()=>{
+    const active=itemized?result.version:editing?draft:item.annotations[chosen];
+    return {
+      props:active?.props,rels:active?.rels,relabelDraft:editing?undefined:draft??undefined,
+      itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,
+      expertOpinion,reason,returnMode,targets,returnReason,locations:refs.locations
+    };
+  });
   function feedback(message='') { setError('');setNotice(message); }
   function decisionMode(sendBack){
     if(sendBack && right && !returnMode)refs.attach();

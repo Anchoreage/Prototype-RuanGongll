@@ -77,6 +77,11 @@ function sameDraftBase(item,latest,userId) {
 
 function serverDraft(item,stage,userId) {
   if(draftStages.includes(stage))return draftFor(item,userId,stage);
+  // Previous rounds are history, never the current server decision.
+  if(item.stage===stage){
+    const pending={unify:'本轮尚未统一边界',elementReview:'本轮要素尚未复核完成',review:'本轮尚未定稿'};
+    if(pending[stage])return {sourceLabel:pending[stage]};
+  }
   if(stage==='unify')return item.boundaryDecision ? {...item.boundaryDecision,spans:item.unified} : item.history?.at(-1);
   if(stage==='elementReview')return item.elementDecision||item.elementHistory?.at(-1);
   return item.final||item.annotationHistory?.at(-1);

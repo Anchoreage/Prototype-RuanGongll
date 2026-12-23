@@ -3,17 +3,28 @@ import {expressionFormatter} from './annotationRules';
 import {downloadJSON} from './downloadJSON.js';
 import {STAGES} from './caseQueue';
 
-function DraftPreview({guide,title,draft,text}) {
+function DraftEntries({guide,draft,text}) {
+  if(!draft?.props && !draft?.spans)return null;
   const spans=[...(draft?.spans || draft?.props || [])].sort((a,b)=>a.start-b.start||a.end-b.end);
   const rels=draft?.rels || [];
   const formula=expressionFormatter(spans,rels,{guide});
+  return <>
+    <p>{spans.length} 段 · {rels.length} 条关系</p>
+    <ol>{spans.map(s=><li key={s.start}><b>{s.label}</b> {text.slice(s.start,s.end)} <small>[{s.start}, {s.end})</small></li>)}</ol>
+    {!!rels.length && <ul>{rels.map(r=><li key={r.id}>{formula(r.id)}</li>)}</ul>}
+  </>;
+}
+
+function DraftPreview({guide,title,draft,text}) {
   return <section className="case-subpanel">
     <h3>{title}{draft?.stage && ' · '+STAGES[draft.stage]+' · 版本 '+draft.revision}</h3>
     <div className="case-version">
-      {(draft?.spans || draft?.props) && <p>{spans.length} 段 · {rels.length} 条关系</p>}
       {draft?.sourceLabel && <p>{draft.sourceLabel}</p>}
-      <ol>{spans.map(s=><li key={s.start}><b>{s.label}</b> {text.slice(s.start,s.end)} <small>[{s.start}, {s.end})</small></li>)}</ol>
-      {!!rels.length && <ul>{rels.map(r=><li key={r.id}>{formula(r.id)}</li>)}</ul>}
+      <DraftEntries draft={draft} guide={guide} text={text}/>
+      {draft?.relabelDraft && <details>
+        <summary>本窗口的重标稿</summary>
+        <DraftEntries draft={draft.relabelDraft} guide={guide} text={text}/>
+      </details>}
       {draft?.reason && <p>意见　{draft.reason}</p>}
       {draft?.expertOpinion && <p>专家复核意见　{draft.expertOpinion}</p>}
       {!!draft?.targets?.length && <p>退回对象　{draft.targets.join('、')}</p>}

@@ -140,6 +140,20 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal((await api(path,t)).case.stage,'review');
   await button(review,'载入服务器版本').click();
   assert.equal(await field(review,'裁定理由').inputValue(),'');
+  await button(review,'以此版本重标').first().click();
+  await assignLabel(review,1,'SF');
+  await button(review,'逐项裁定').click();
+  await field(review,'裁定理由').fill('逐项稿和重标稿分别保留');
+  await changeReviewers([t.id]);
+  await button(review,'刷新案件').click();
+  const paired=await backup(review);
+  assert.equal(paired.props[0].label,'SM');
+  assert.equal(paired.relabelDraft?.props[0].label,'SF','切到逐项裁定后，本地备份仍应保留自由重标稿');
+  await review.getByText('本窗口的重标稿',{exact:true}).click();
+  assert.match(await review.locator('.draft-conflict details').innerText(),/SF/);
+  await review.getByText('本轮尚未定稿',{exact:true}).waitFor();
+  await captureEvidence(review.locator('.draft-conflict'),'并存的裁定与重标稿');
+  await button(review,'载入服务器版本').click();
   console.log('PASS  成员、边界、要素复核、重标及两套意见冲突备份，干净刷新与跨轮次零版本重载');
 
   const props=spans.map((s,i)=>({...s,id:'p'+i,label:i?'SM':'SF'}));
