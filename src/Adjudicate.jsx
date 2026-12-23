@@ -4,6 +4,7 @@ import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
 import ReviewRecheck from './ReviewRecheck';
 import {resumeReview,correctionRounds} from './reviewDelta';
+import {reviewFocus} from './reviewFocus';
 import {reviewModel,decideReview} from './reviewConsensus';
 import ReviewChoices from './ReviewChoices';
 import {useReturnLocations} from './CorrectionFeedback';
@@ -76,7 +77,20 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     choose('custom');
     requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
   }
+  function locate(key) {
+    const entry=model.entries.get(key);
+    refs.selection.select(reviewFocus(entry));
+    setInspecting(null);
+    if(!visible.some(id=>entry.byAuthor.has(id)))setRight(entry.byAuthor.keys().next().value);
+  }
+  function startReview() {
+    const entry=model.entries.get(refs.selection.focus?.key);
+    const first=entry && !entry.agreed?entry:result.pending[0]||model.disputes[0];
+    if(first)locate(first.key);
+    choose('itemized');
+  }
   function decide(key,choice) {
+    locate(key);
     try{
       const next=decideReview(model,result,key,choice);
       setLast({result,source});setResult(next);setSource('itemized');setReturnMode(false);
@@ -120,8 +134,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       <h2>独立稿裁定</h2>
     </div>
     {right && !returnMode && <ReviewChoices model={model} result={result} active={itemized} name={name}
-      start={()=>choose('itemized')} decide={decide} recheck={resumed.recheck}/>}
-    <ReviewRecheck item={item} kind="annotations" selectionRef={refs.current} onAuthor={setInspecting}>
+      start={startReview} focus={refs.selection.focus} onSelect={locate} decide={decide} recheck={resumed.recheck}/>}
+    <ReviewRecheck item={item} kind="annotations" selection={refs.selection} inspecting={inspecting} onAuthor={setInspecting}>
       {right && <div className="rv-selectors">
         <span>对照版本 {name(left)} 和 {name(right)}</span>
         {visible.map((id,i)=><React.Fragment key={i}>
@@ -134,7 +148,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
       reference={item.annotations[left]} submitted={item.annotations[right]}
       referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
-      title="独立提交对照" selectionRef={refs.current} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
+      title="独立提交对照" selection={refs.selection} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
     </ReviewRecheck>
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>

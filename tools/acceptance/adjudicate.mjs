@@ -88,9 +88,43 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await checkVisibleLines('现代法科首屏');
   const sendBack=button(page.locator('.rv-return'),'退回关系并反馈');
   assert.equal(await sendBack.count(),0);
+  const choose=field(page,'选择争议项');
+  const selected=table.locator('tr[aria-current=true]');
+  await field(page,'右侧版本').selectOption(c.id);
+  await button(page,'逐项裁定').click();
+  await choose.selectOption({label:await choose.locator('option').filter({hasText:'待裁 · A(p4,'}).innerText()});
+  assert.equal(await field(page,'右侧版本').inputValue(),b.id,'第三人独有的对象自动切到对应稿');
+  assert.equal(await selected.locator('b').innerText(),'r4');
+  await field(page,'右侧版本').selectOption(c.id);
+  assert.equal(await selected.count(),0,'所选关系缺失时不能回落到第一行');
+  await page.getByText(/当前对照未包含/).waitFor();
+  await button(page,'退回修正').click();
+  for(const id of ['B','C'])await field(page,'退回标注员 '+id+' 的关系稿').check();
+  assert.deepEqual(await page.locator('.return-locations small').allTextContents().then(rows=>rows.map(x=>x.split(' · ').at(-1))),
+    ['r4','p4、p1、p2、p3']);
+  await page.getByRole('button',{name:/移除定位 A/}).click();
+  assert.equal(await page.locator('.return-locations small').count(),0);
+  for(const id of ['B','C'])await field(page,'退回标注员 '+id+' 的关系稿').uncheck();
+  await button(page,'定稿提交').click();
+  await field(page,'右侧版本').selectOption(b.id);
+  await field(page,'只看差异').check();
+  await choose.selectOption({label:'待裁 · p2'});
+  assert.ok(!await field(page,'只看差异').isChecked(),'两稿一致的全员争议项也应可见');
+  assert.equal(await selected.locator('b').innerText(),'p2');
+  await button(page,'互换左右版本').click();
+  assert.equal(await selected.locator('b').innerText(),'p2');
+  await button(page,'互换左右版本').click();
+  await button(page,'定位 p1 标签不同').click();
+  assert.equal(await choose.locator('option:checked').innerText(),'待裁 · p1');
+  await choose.selectOption({label:'待裁 · p2'});
+  await captureEvidence(page.locator('.review-choices'),'review-choice-desktop');
   await field(page,'裁定理由').fill('定稿理由不应发送给被退回的标注员。');
   await button(page,'退回修正').click();
   assert.ok(await sendBack.isVisible());
+  await button(page,'移除定位 p2').waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await captureEvidence(page.locator('.rv-return'),'review-location-phone');
+  await page.setViewportSize({width:1365,height:920});
   assert.ok(await sendBack.isDisabled());
   await field(page,'退回标注员 C 的关系稿').check();
   assert.equal(await field(page,'裁定理由').inputValue(),'');
@@ -105,6 +139,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await field(page,'退回标注员 C 的关系稿').check();
   assert.equal(await field(page,'裁定理由').inputValue(),'请复查没有关系的理由。');
   await post('退回关系并反馈','return-annotations');
+  assert.deepEqual(item.annotationHistory.at(-1).anchors[c.id].map(anchor=>anchor.id),['c2']);
   assert.equal(item.annotations[a.id].submitted,true);
   assert.equal(item.annotations[b.id].submitted,true);
   assert.equal(item.stage,'annotate');
@@ -112,10 +147,12 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(page,'刷新案件').click();
   await page.getByRole('table',{name:'返工前后对照'}).waitFor();
   await page.getByText('退回未改',{exact:true}).first().waitFor();
+  assert.equal(await page.locator('.rv-table tr[aria-current=true] b').innerText(),'p2');
   await captureEvidence(page.locator('body'),'review-recheck');
   await button(page,'全部对照').click();
   await table.waitFor();
 
+  assert.equal(await selected.locator('b').innerText(),'p2');
   await field(page,'右侧版本').selectOption(c.id);
   await button(page,'采纳版本 C 的 p2').click();
   await page.getByText('待裁 7',{exact:true}).waitFor();
@@ -172,6 +209,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await page.locator('.rv-footer [role="alert"]').filter({hasText:'先处理'}).waitFor();
   await button(page,'定位 p1 标签不同').click();
   await button(page,'采纳版本 A 的 p1').click();
+  await choose.selectOption({label:'待裁 · p2'});
   await button(page,'SF · A、B').click();
   await button(page,'定位 r1 方向相反').click();
   await button(page,'采纳版本 B 的 r1').click();
@@ -179,7 +217,6 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.match(decodeURIComponent(await images.last().getAttribute('src')),/>A<\/text>/);
   await button(page,'采纳版本 B 的 r4').click();
   await page.locator('.rv-footer [role="alert"]').filter({hasText:'先处理'}).waitFor();
-  const choose=field(page,'选择争议项');
   await choose.selectOption({label:'待裁 · S(p1, p2)'});
   await button(page.locator('.review-choices'),'不采纳此关系').click();
   for(const [expr,id] of [['S(p1, p3)','A'],['J(p1, p2)','B'],['S(J(p1, p2), p3)','B'],['A(p4, S(J(p1, p2), p3))','B']]){

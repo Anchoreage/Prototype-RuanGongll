@@ -50,7 +50,7 @@ export function indexVersion(version,guide) {
     const signature=target ? sources[0].key+'>'+target.key : sources.map(n=>n.key).sort().join(',');
     const key=r.type+'('+signature+')';
     const ids=group?.ids||[id];
-    const value={id,ids,key,type:r.type,sources,target,signature,
+    const value={id,ids,key,number:numbers[id],type:r.type,sources,target,signature,
       reverse:target ? target.key+'>'+sources[0].key : null,
       ranges:[...new Set(children.flatMap(n=>n.ranges))],
       related:[...new Set([...ids,...children.flatMap(n=>n.related||n.ids)])]};
