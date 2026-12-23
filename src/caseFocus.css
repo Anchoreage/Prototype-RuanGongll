@@ -153,6 +153,11 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
     grid-template-areas:'back title state info' 'commands commands commands commands';gap:4px 6px;padding:5px 10px 8px;
   }
   .case-focus-bar>.plain-action:first-child { grid-area:back;justify-self:start }
+  .case-focus .case-focus-bar:has(.focus-actions:empty) {
+    grid-template-columns:28px minmax(0,1fr) auto auto auto;
+    grid-template-areas:'back title state info commands';
+  }
+  .case-focus-bar:has(.focus-actions:empty) .focus-controls { left:auto;right:0 }
   .case-focus-bar>.plain-action:first-child span { display:none }
   .case-focus-bar .plain-action { min-height:34px;padding:4px;font-size:13px;gap:2px }
   .case-focus-bar h1 {

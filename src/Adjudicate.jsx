@@ -29,6 +29,9 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const [last,setLast]=useState(null);
   const [expertOpinion,setExpertOpinion]=useState('');
   const [reason,setReason]=useState('');
+  const [pairOnly,setPairOnly]=useState(false);
+  const [pendingOnly,setPendingOnly]=useState(false);
+  const [detail,setDetail]=useState(null);
   const [returnMode,setReturnMode]=useState(false);
   const [targets,setTargets]=useState([]);
   const [returnReason,setReturnReason]=useState('');
@@ -42,7 +45,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const returning=targets.filter(id=>authors.includes(id));
   const refs=useReturnLocations(item,'annotations',returning);
   const chosen=authors.includes(source)?source:'';
-  const history=useEditHistory(()=>null,busy || returnMode || source!=='custom',feedback);
+  const history=useEditHistory(()=>null,busy || !!detail || returnMode || source!=='custom',feedback);
   const draft=history.value;
   useCaseChanges(!!(draft || source!==initialSource || result!==resumed?.result ||
     reason || expertOpinion || returnReason || returning.length || refs.attached));
@@ -63,7 +66,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   function feedback(message='') { setError('');setNotice(message); }
   function decisionMode(sendBack){
     if(sendBack && right && !returnMode)refs.attach();
-    setReturnMode(sendBack);
+    setDetail(null);setReturnMode(sendBack);
     feedback();
     requestAnimationFrame(()=>{
       const field=opinion.current;
@@ -90,19 +93,24 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     const entry=model.entries.get(key);
     refs.selection.select(reviewFocus(entry));
     setInspecting(null);
-    if(!visible.some(id=>entry.byAuthor.has(id)))setRight(entry.byAuthor.keys().next().value);
+  }
+  function inspect(key) {
+    if(key)locate(key);
+    setDetail(key);
+    feedback();
   }
   function startReview() {
     const entry=model.entries.get(refs.selection.focus?.key);
     const first=entry && !entry.agreed?entry:result.pending[0]||model.disputes[0];
     if(first)locate(first.key);
-    choose('itemized');
+    setPairOnly(false);choose('itemized');
   }
   function decide(key,choice) {
     locate(key);
     try{
       const next=decideReview(model,result,key,choice);
-      setLast({result,source});setResult(next);setSource('itemized');setReturnMode(false);
+      if(next===result && itemized)return;
+      setLast({result,source,key});setResult(next);setSource('itemized');setReturnMode(false);
       feedback(next.pending.length?'':'已处理全部分歧。');
     }catch(e){setNotice('');setError(e.message);}
   }
@@ -122,6 +130,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     decide(key,node?{author:side==='left'?left:right}:{skip:true});
   }
   function undo() {
+    if(detail && detail!==last.key)inspect(last.key);
     setResult(last.result);setSource(last.source);setLast(null);
     feedback('已撤销上次采纳。');
   }
@@ -138,26 +147,45 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     feedback();
     act('finalize',{...(itemized?{itemReview:result.record}:editing?draft:{sourceUserId:chosen}),reason,expertOpinion});
   }
-  return <section className="panel case-box rv-panel" ref={top}>
+  const compare=pairOnly || returnMode;
+  function side(i) {
+    return <select aria-label={i?'右侧版本':'左侧版本'} title={'第 '+item.annotations[visible[i]].version+' 版'} value={visible[i]} onChange={e=>changeSide(e.target.value,i)}>
+      {authors.map(uid=><option key={uid} value={uid}>{name(uid)} 稿{compare?' · v'+item.annotations[uid].version:''}</option>)}
+    </select>;
+  }
+  const swap=<button type="button" className="rv-swap" aria-label="互换左右版本" onClick={()=>changeSide(right,0)}>⇄</button>;
+  return <section className="panel case-box rv-panel" ref={top} data-detail={detail?true:undefined}>
     <div className="rv-line">
       <h2>独立稿裁定</h2>
     </div>
-    {right && !returnMode && <ReviewChoices model={model} result={result} active={itemized} name={name}
-      start={startReview} focus={refs.selection.focus} onSelect={locate} decide={decide} recheck={resumed.recheck}/>}
     <ReviewRecheck item={item} kind="annotations" selection={refs.selection} inspecting={inspecting} onAuthor={setInspecting}>
-      {right && <div className="rv-selectors">
-        <span>对照版本 {name(left)} 和 {name(right)}</span>
-        {visible.map((id,i)=><React.Fragment key={i}>
-          {i===1 && <button type="button" className="rv-swap" aria-label="互换左右版本" onClick={()=>changeSide(right,0)}>⇄</button>}
-          <select aria-label={i?'右侧版本':'左侧版本'} value={id} onChange={e=>changeSide(e.target.value,i)}>
-            {authors.map(uid=><option key={uid} value={uid}>版本 {name(uid)} · 第 {item.annotations[uid].version} 版</option>)}
-          </select>
-        </React.Fragment>)}
-      </div>}
-    {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
-      reference={item.annotations[left]} submitted={item.annotations[right]}
-      referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
-      title="独立提交对照" selection={refs.selection} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
+      {right && <>
+        <div className="rv-line rv-scope">
+          {compare?<div className="rv-selectors">{side(0)}{swap}{side(1)}</div>:
+            <div className="case-actions">
+              <button type="button" className={'button'+(pendingOnly?' primary':'')} aria-pressed={pendingOnly}
+                onClick={()=>setPendingOnly(!pendingOnly)}>只看待裁 {result.pending.length}</button>
+              <span>{authors.length} 份独立稿 · {model.rows.length-model.disputes.length} 项一致</span>
+              {!!result.waiting.length && <span>暂缓引用 {result.waiting.length}</span>}
+            </div>}
+          {!returnMode && <div className="case-actions">
+            {!compare && swap}
+            <button type="button" className="case-link" onClick={()=>{setPairOnly(!pairOnly);feedback();}}>
+              {compare?'全员对照':'两稿细查'}</button>
+            {!itemized && (!!source || !model.disputes.length) && <button type="button" className="case-link" onClick={startReview}>
+              {Object.keys(result.choices).length?'继续逐项裁定':'逐项裁定'}</button>}
+          </div>}
+        </div>
+        {compare?<CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
+          reference={item.annotations[left]} submitted={item.annotations[right]}
+          referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
+          title="独立提交对照" selection={refs.selection} onAdopt={returnMode?undefined:adopt}
+          draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>:
+          <ReviewChoices model={model} result={result} name={name} visible={visible} side={side}
+            pendingOnly={pendingOnly} showAll={()=>setPendingOnly(false)} focus={refs.selection.focus}
+            current={model.entries.get(detail)} inspect={inspect} decide={decide} recheck={resumed.recheck}
+            undo={last?undo:null} error={error} notice={notice} onReturn={()=>decisionMode(true)}/>}
+      </>}
     </ReviewRecheck>
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
@@ -243,7 +271,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
             onClick={()=>editor.current?.scrollIntoView({block:'start'})}>查看重标稿</button>}
         </div>
         <div className="case-actions">
-          {right && <button className="button" type="button" onClick={()=>top.current.scrollIntoView({block:'start'})}>返回对照</button>}
+          {right && <button className="button" type="button" onClick={()=>top.current.scrollIntoView({block:'start'})}>回到顶部</button>}
           {returnMode
             ? <button type="button" className="button" onClick={()=>opinion.current.focus()}>填写退回意见</button>
             : <>

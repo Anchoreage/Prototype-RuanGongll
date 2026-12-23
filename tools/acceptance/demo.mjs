@@ -135,6 +135,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await selectIdentity(page,'lead');
   await metrics.getByText('其中待裁定').click();
   await button(page,'裁定标注').click();
+  await button(page,'两稿细查').click();
   const comparison=page.getByRole('table',{name:'独立提交对照'});
   await page.getByRole('checkbox',{name:'只看差异'}).check();
   assert.ok(await comparison.locator('tbody tr').count()>1);
