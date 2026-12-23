@@ -227,3 +227,6 @@ html[data-theme="avantgarde"] .rv-filters button[aria-pressed=true] { border-col
 .rv-mode button[aria-pressed=true] { color:var(--on-accent);background:var(--accent) }
 .rv-mode button[aria-pressed=false]:hover { color:var(--accent);background:var(--surface) }
 .rv-return,.rv-opinions { scroll-margin-block:140px 96px }
+
+.review-export { display:grid;gap:5px;justify-items:end;color:var(--muted);font-size:13px }
+@media(max-width:720px) { .review-export { justify-items:start } }

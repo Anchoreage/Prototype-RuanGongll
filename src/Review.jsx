@@ -7,7 +7,6 @@ import {downloadJSON} from './downloadJSON.js';
 import Icon from './Icon';
 import './adjudicate.css';
 
-const DEFAULT_ACTOR='教师 / 裁定者（演示）';
 const formatTime=value=>value?new Date(value).toLocaleString('zh-CN'):'未记录';
 
 function VersionRecord({version,current=false}){
@@ -15,7 +14,7 @@ function VersionRecord({version,current=false}){
   <div className="version-heading"><strong>v{version.version}{current?' · 当前定稿':''}</strong><span>{formatTime(version.decidedAt)}</span></div>
   <code className="final-expression">{version.result}</code>
   <p><strong>裁定理由：</strong>{version.reason}</p>
-  <p className="muted">{version.supersedesVersion?'修改人':'裁定人'}：{version.actor||DEFAULT_ACTOR} · 指南 {version.guideVersion}</p>
+  <p className="muted">{version.supersedesVersion?'修改人':'裁定人'}：{version.actor||'未记录'} · 指南 {version.guideVersion}</p>
   {version.changeReason&&<p><strong>修改原因：</strong>{version.changeReason}</p>}
   {version.supersedesVersion&&<small>基于 v{version.supersedesVersion} 修订，原记录已保留</small>}
  </article>;
@@ -27,14 +26,14 @@ function Premises({item}){
  </ol>;
 }
 
-function DecisionCase({item,record,guide,onSave,notify}){
+function DecisionCase({item,record,guide,onSave,notify,defaultActor}){
  const latest=record?.versions.at(-1);
  const draft=record?.draft;
  const [editing,setEditing]=useState(!latest||Boolean(draft));
  const [choice,setChoice]=useState(draft?.choice||latest?.choice||'');
  const [custom,setCustom]=useState(draft?.custom||latest?.result||'');
  const [reason,setReason]=useState(draft?.reason||latest?.reason||'');
- const [actor,setActor]=useState(draft?.actor||DEFAULT_ACTOR);
+ const [actor,setActor]=useState(draft?.actor??defaultActor);
  const [changeReason,setChangeReason]=useState(draft?.changeReason||'');
  const [error,setError]=useState('');
  const [dirty,setDirty]=useState(false);
@@ -51,7 +50,7 @@ function DecisionCase({item,record,guide,onSave,notify}){
   if(persist(next)){setDirty(false);notify('裁定草稿已保存，可切换案例或刷新后继续。');}
  }
  function requestRevision(){
-  const nextDraft={choice:latest.choice,custom:latest.result,reason:latest.reason,actor:DEFAULT_ACTOR,changeReason:'',baseVersion:latest.version,savedAt:new Date().toISOString()};
+  const nextDraft={choice:latest.choice,custom:latest.result,reason:latest.reason,actor:defaultActor,changeReason:'',baseVersion:latest.version,savedAt:new Date().toISOString()};
   if(!persist({...record,draft:nextDraft}))return;
   setChoice(nextDraft.choice);setCustom(nextDraft.custom);setReason(nextDraft.reason);setActor(nextDraft.actor);setChangeReason('');setError('');setDirty(false);setEditing(true);
   notify(`已创建基于 v${latest.version} 的修订草稿，原定稿继续保留。`);
@@ -104,14 +103,17 @@ function DecisionCase({item,record,guide,onSave,notify}){
  </>;
 }
 
-export default function Review({guide,notify}){
+export default function Review({guide,notify,displayName}){
  const allowSwitch=useCanLeave();
  const [index,setIndex]=useState(0);
  const [records,setRecords]=useState(()=>{
   try{return loadReviewRecords(localStorage);}catch{return {};}
  });
  const item=REVIEW_ITEMS[index];
- const finished=REVIEW_ITEMS.every(x=>records[x.id]?.versions.length);
+ const completed=REVIEW_ITEMS.filter(x=>records[x.id]?.versions.length).length;
+ const finished=completed===REVIEW_ITEMS.length;
+ const revising=finished && REVIEW_ITEMS.some(x=>records[x.id]?.draft);
+ const defaultActor=displayName?.trim()?displayName.trim()+'（本机练习）':'本机练习';
  function save(record){
   try{setRecords(saveReviewRecord(localStorage,records,item.id,record));return true;}catch{return false;}
  }
@@ -120,15 +122,17 @@ export default function Review({guide,notify}){
   downloadJSON({schemaVersion:2,decisions},'关系裁定结果.json');
  }
  return <>
-  <div className="page-heading"><div><h1>裁定练习</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><button className="button" disabled={!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div>
-  <p className="muted">六命题节选 · <span style={{whiteSpace:'nowrap'}}>共 {REVIEW_ITEMS.length} 处待复核关系</span></p>
+  <div className="page-heading"><div><h1>裁定练习</h1><p>对照原文，比较独立标注，解释最终选择。</p></div><div className="review-export">
+    <span id="review-progress" role="status">已定稿 {completed}/{REVIEW_ITEMS.length}{!finished?(completed?'，完成另一处后可导出':'，全部完成后可导出'):revising?' · 仅导出定稿历史':''}</span>
+    <button className="button" aria-describedby="review-progress" disabled={!finished} onClick={exportRecords}><Icon name="download"/>导出裁定记录与历史</button></div></div>
+  <p className="muted">六命题节选 · <span style={{whiteSpace:'nowrap'}}>共 {REVIEW_ITEMS.length} 处关系</span></p>
   <div className="review-layout">
    <aside className="panel review-index"><h2>复核清单</h2>{REVIEW_ITEMS.map((x,n)=>{
     const record=records[x.id];const latest=record?.versions.at(-1);
     const subtitle=latest?`v${latest.version} 已定稿${record.draft?' · 修订草稿':''}`:record?.draft?'草稿已保存':'待裁定';
     return <button className={index===n?'active':''} aria-current={index===n?'true':undefined} key={x.id} onClick={()=>{if(index!==n&&allowSwitch())setIndex(n);}}><span>0{n+1}</span><div><strong>{x.title}</strong><small>{subtitle}</small></div>{latest&&<Icon name="check"/>}</button>;
    })}<p>原始版本与每次定稿均保留。申请修改后创建修订草稿，填写依据再锁定新版本。</p></aside>
-   <div><DecisionCase key={item.id} item={item} record={records[item.id]} guide={guide} onSave={save} notify={notify}/></div>
+   <div><DecisionCase defaultActor={defaultActor} key={item.id} item={item} record={records[item.id]} guide={guide} onSave={save} notify={notify}/></div>
   </div>
  </>;
 }

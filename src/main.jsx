@@ -286,7 +286,7 @@ function App(){
           onSubmit={requestSubmission}
           onRestart={restart} onRecords={records} notify={notify}/>}
         {local && page==='guide' && <Guide guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
-        {local && page==='review' && <Review guide={state.guide} notify={notify}/>}
+        {local && page==='review' && <Review displayName={user?.displayName} guide={state.guide} notify={notify}/>}
         {local && page==='feedback' && <Feedback key={workspace.recordId} onTeaching={()=>go('teaching/submitted')} state={state} onWork={()=>go('work')} onRestart={restart} onRecords={records}/>}
         </React.Suspense>
         </ErrorBoundary>
