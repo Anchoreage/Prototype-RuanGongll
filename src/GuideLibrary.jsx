@@ -1,6 +1,6 @@
 import {useUnsavedChanges} from './SharedUI';
 import React,{useEffect,useRef,useState} from 'react';
-import {caseRequest} from './CaseApi';
+import {caseRequest,STAGES} from './CaseApi';
 import {DEFAULT_GUIDE,tagDescription} from './data';
 import {guideSnapshot} from './guideSchema';
 import {downloadJSON} from './downloadJSON.js';
@@ -73,9 +73,19 @@ function Definition({entry,group,guide,change,remove}){
 
 function blank(guide){return {...guideSnapshot(guide),basedOn:guide.version,version:'',notes:''};}
 
-export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpired,initialGuide=DEFAULT_GUIDE,onPublished}){
+export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',onExpired,initialGuide=DEFAULT_GUIDE,onPublished}){
   const {guides,setGuides,error,setError}=useGuides(token,onExpired);
   const [draft,setDraft]=useState(()=>blank(initialGuide));
+  const [sources,setSources]=useState([]);
+  const [selected,setSelected]=useState([]);
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    caseRequest('/guide-adoptions',token,'GET',undefined,ctrl.signal).then(result=>setSources(result.sources))
+      .catch(e=>{if(!ctrl.signal.aborted)setError(e.message);});
+    return ()=>ctrl.abort();
+  },[token]);
+  const notes=pilot?.calibrations?.filter(n=>n.guideVersion===draft.basedOn)||[];
+  const history=sources.filter(s=>s.version===draft.basedOn);
   const [code,setCode]=useState(''),[name,setName]=useState(''),[parent,setParent]=useState('SF');
   const [relation,setRelation]=useState(false);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -83,7 +93,7 @@ export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpi
   const parents=[...draft.tags,...draft.subtypes.filter(t=>draft.tags.some(p=>p.code===t.parent))];
   const selectedParent=relation||parents.some(t=>t.code===parent)?parent:'SF';
   const alertRef=useRef(null);
-  const dirty=Boolean(code||name||JSON.stringify(draft)!==JSON.stringify(blank(base)));
+  const dirty=Boolean(code||name||selected.length||JSON.stringify(draft)!==JSON.stringify(blank(base)));
   const allowDiscard=useUnsavedChanges(dirty,'新指南尚未发布，确定放弃未保存的修改吗？');
   useEffect(()=>{
     if(error){
@@ -116,10 +126,11 @@ export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpi
     if(code||name){setError('请先加入正在编辑的扩展项，或清空新增代码与名称。');return;}
     setError('');setMessage('');setBusy(true);
     try{
-      const {guide}=await caseRequest('/guides',token,'POST',{...guideSnapshot(draft),basedOn:draft.basedOn});
+      const adoption=selected.length?{caseId:pilot.id,revision:pilot.revision,revisions:selected}:undefined;
+      const {guide}=await caseRequest('/guides',token,'POST',{...guideSnapshot(draft),basedOn:draft.basedOn,adoption});
       setGuides([guides[0],guide,...guides.slice(1)]);
       setDraft(blank(guide));setMessage('已发布 '+guide.version+'，可在创建案件或批量分派时选用。');
-      onPublished?.(guide);
+      onPublished?.(guide,selected);setSelected([]);
     }catch(e){if(e.status===401)onExpired();else setError(e.message);}finally{setBusy(false);}
   }
   return <section className="panel case-box">
@@ -129,12 +140,26 @@ export function GuideLibrary({token,onBack,backLabel='返回案件列表',onExpi
       <div className="case-people">
         <Select guides={guides} title="基础版本" value={draft.basedOn} onChange={v=>{
           if(!allowDiscard())return;
-          setCode('');setName('');
+          setCode('');setName('');setSelected([]);
           edit(blank(guides.find(g=>g.version===v)));setParent(relation?'S':'SF');
         }}/>
         <label>新版本号<input aria-label="新版本号" placeholder="例如 v1.3" maxLength={60} value={draft.version} onChange={e=>edit({version:e.target.value})}/></label>
       </div>
       <GuideRules guide={base}/>
+      {!!history.length && <details className="case-subpanel"><summary>{base.version} 采纳的校准意见（{history.length}）</summary>
+        {history.map(s=><div key={s.caseId+'-'+s.revision}>
+          <small>{s.title} · {STAGES[s.stage]} · 第 {s.round} 轮</small><p className="case-original">{s.reason}</p>
+        </div>)}
+      </details>}
+      {!!notes.length && <fieldset className="case-subpanel">
+        <legend>采纳校准意见（{selected.length}/{notes.length}）</legend>
+        {notes.map(note=><label key={note.revision} className="teaching-confirm">
+          <input type="checkbox" checked={selected.includes(note.revision)} onChange={e=>setSelected(e.target.checked?
+            [...selected,note.revision]:selected.filter(n=>n!==note.revision))}/>
+          <span><small>{STAGES[note.stage]} · 第 {note.round} 轮 · {note.authorName}</small>
+            <br/><span className="case-original">{note.reason}</span></span>
+        </label>)}
+      </fieldset>}
       <label>指南名称<input maxLength={200} value={draft.name} onChange={e=>edit({name:e.target.value})}/></label>
       <label>版本说明<textarea maxLength={10000} rows={2} value={draft.notes} onChange={e=>edit({notes:e.target.value})}/></label>
       <div className="case-subpanel">

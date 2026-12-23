@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {guidesRequest,getGuide,guideSchema} from '../server/guides.js';
+import {adoptionSources,adoptedGuides,guidesRequest,getGuide,guideSchema} from '../server/guides.js';
 import {guideSnapshot,labelPath} from '../src/guideSchema.js';
 import {DEFAULT_GUIDE} from '../src/data.js';
 import {annotation,newCase} from '../server/cases.js';
@@ -59,4 +59,32 @@ test('整批使用同一份指南，切换版本不得重复使用旧回执',t=>
   const rows=db.prepare('SELECT data FROM cases').all();assert.equal(rows.length,2);
   for(const row of rows)assert.deepEqual(JSON.parse(row.data).guide,guide);
   assert.throws(()=>createCaseBatch(db,actor,{...batch,guideVersion:'v1.2'},DEFAULT_GUIDE),{status:409});
+});
+
+test('团队意见与新版双向可查，权限、修订冲突和基础版本都受校验，公共快照无意见',t=>{
+  const db=database(t),other={id:'student',canCreate:true};
+  const c={id:'pilot',creatorId:actor.id,annotatorIds:['student','third'],reviewerIds:['reviewer'],
+    purpose:'team-pilot',stage:'review',guide:DEFAULT_GUIDE,revision:8,title:'匿名案例',
+    calibrations:[6,8].map(revision=>({revision,reason:'私人意见'+revision,guideVersion:DEFAULT_GUIDE.version}))};
+  db.prepare('INSERT INTO cases VALUES (?,?)').run(c.id,JSON.stringify(c));
+  const post=(version,patch={},who=actor,basedOn=DEFAULT_GUIDE.version)=>guidesRequest(db,'POST',who,{
+    ...custom(version),basedOn,adoption:{caseId:c.id,revision:8,revisions:[6,8],...patch}
+  });
+  assert.throws(()=>post('new',{revision:7}),{status:409});
+  assert.throws(()=>post('new',{revisions:[6,6]}),{status:400});
+  assert.throws(()=>post('new',{revisions:[6,7]}),{status:400});
+  assert.throws(()=>post('new',{},other),{status:403});
+  assert.throws(()=>getGuide(db,'new'),{status:400});
+  post('new');
+  assert.throws(()=>post('next',{},actor,'new'),{status:400});
+  post('next',{revisions:[6]});
+  assert.equal(adoptionSources(db,actor).sources.length,3);
+  assert.deepEqual(adoptionSources(db,other).sources,[]);
+  assert.deepEqual(adoptedGuides(db,c,other),[]);
+  c.stage='final';
+  assert.equal(adoptedGuides(db,c,other).length,3);
+  assert.deepEqual(adoptedGuides(db,c,{id:'outsider',canCreate:true}),[]);
+  assert.throws(()=>adoptionSources(db,{id:'t',isTeacher:true}),{status:403});
+  assert.doesNotMatch(JSON.stringify(guidesRequest(db,'GET',{id:'t',isTeacher:true})),/私人意见|pilot|adoption/);
+  assert.equal(db.prepare('SELECT data FROM cases').get().data,JSON.stringify({...c,stage:'review'}));
 });

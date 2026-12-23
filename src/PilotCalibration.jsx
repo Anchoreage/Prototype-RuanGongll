@@ -51,10 +51,13 @@ function CompareDrafts({item,versions,title,authors=item.annotatorIds}){
   </details>;
 }
 
-function Notes({notes}){
+function Notes({notes,adopted=[]}){
   return notes.map(note=><div key={note.revision}>
     <small>{note.authorName} · {new Date(note.at).toLocaleString('zh-CN')} · 指南 {note.guideVersion} · {STAGES[note.stage]} · 第 {note.round} 轮</small>
     <p>{note.reason}</p>
+    {adopted.filter(a=>a.revision===note.revision).map(a=><details key={a.version}>
+      <summary>{a.version} 已采纳</summary><p className="case-original">{a.notes||'未填写版本说明'}</p>
+    </details>)}
   </div>);
 }
 
@@ -126,12 +129,13 @@ export default function PilotCalibration({item,user,token,busy,dirty,onChange,on
       {(final || (!item.reviewerIds.includes(user.id) && item.stage==='review')) &&
         <CompareDrafts key={item.revision} item={item} versions={item.annotations} title="独立提交对照"/>}
     </>}
-    {!!notes.length && <details><summary>校准意见（{notes.length}）</summary><Notes notes={notes}/></details>}
+    {!!notes.length && <details><summary>校准意见（{notes.length}）</summary><Notes notes={notes} adopted={item.adoptedGuides}/></details>}
     {panel && <Drawer title={titles[panel]} onClose={close}>
       {panel==='note'?<RecordNote item={item} save={send} busy={saving}/>:panel==='guide'?<>
-        <Notes notes={notes}/>
-        <GuideLibrary token={token} initialGuide={item.guide} onExpired={onExpired} onBack={close} backLabel="返回试标"
-          onPublished={guide=>{
+        <GuideLibrary token={token} pilot={item} initialGuide={item.guide} onExpired={onExpired} onBack={close} backLabel="返回试标"
+          onPublished={(guide,selected)=>{
+            if(selected.length)onChange({...item,adoptedGuides:[...(item.adoptedGuides||[]),
+              ...selected.map(revision=>({revision,version:guide.version,notes:guide.notes}))]});
             setVersion(guide.version);setMessage('已发布 '+guide.version+'。本次试标仍使用 '+item.guide.version+'。');setPanel('');
           }}/>
       </>:<>
