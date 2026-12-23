@@ -112,11 +112,12 @@ function loadLayout(kind) {
 }
 
 const paneNames=['原文','要素','论证图'];
-function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane}) {
+function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane,paneRef}) {
   const layout=practice?'practice':kind;
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
   const [pane,setActive]=useState(initialPane??(practice?0:2));
+  React.useImperativeHandle(paneRef,()=>({showGraph:()=>setActive(2)}),[]);
   const active=editing?0:pane;
   const uid=React.useId();
   // Observe the actual pane width: editors can also be embedded in narrower
@@ -249,7 +250,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     }}>标注所选文字</button>}
   </div>;
 }
-export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane}) {
+export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane,paneRef}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} kind={kind} editing={editing} practice={practice} initialPane={initialPane} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
+  return <Workspace key={kind} paneRef={paneRef} kind={kind} editing={editing} practice={practice} initialPane={initialPane} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

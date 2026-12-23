@@ -156,7 +156,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
   const [status,setStatus]=useState('');
   const [paused,setPaused]=useState(false);
   const text=attempt.text ?? standard.text;
-  const section=useRef(null),revision=useRef(attempt.revision),writer=useRef(null);
+  const editor=useRef(null),revision=useRef(attempt.revision),writer=useRef(null);
   const disabled=busy || waiting;
   const history=useEditHistory(()=>({props:attempt.props,rels:attempt.rels}),disabled||!!editing,()=>{
     setError('');setStatus('');setPaused(false);
@@ -218,17 +218,13 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
     setEditing('');setInspect(null);
   }
   function check(){
-    const unfinished=section.current.querySelector('[data-unfinished-relation=true]');
-    if(unfinished){
-      section.current.querySelector('[role=tab]:last-child')?.click();
-      setError('请先完成或取消正在编辑的关系。');return;
-    }
+    if(editor.current?.ready()===false)return;
     setError('');setReview(true);
   }
   useAnnotationKeys({onSave:editing?null:()=>go(step,inspect)});
   const cut=step==='cut';
   const elements=step==='labels';
-  return <section className="panel case-box attempt" ref={section}>
+  return <section className="panel case-box attempt">
     <div className="case-bar attempt-bar">
       <h2 className="case-sr">{cut?'独立切割':elements?'要素标注':'关系构建'}</h2>
       <AnswerSteps step={step} onChange={next=>go(next,next==='cut'?inspect:null)} disabled={disabled||!!editing}/>
@@ -247,7 +243,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
         </div>
         <SpanEditor text={text} guide={standard.guide} version={version} onChange={history.change} gaps={version.props.length?cutGaps(text,version.props):[]}
           onInspect={(relationId,spanId)=>go('relations',{relationId,spanId})} returnTo={inspect?.spanId} saveOnInspect/>
-      </> : <VersionEditor key={step} initialRelationId={inspect?.relationId} initialPropId={inspect?.propId}
+      </> : <VersionEditor ref={editor} key={step} initialRelationId={inspect?.relationId} initialPropId={inspect?.propId}
         actorId={actorId} item={{...standard,text}} version={version} setVersion={history.change} busy={disabled}
         onInspectRelation={relationId=>go('relations',{relationId})}
         elementsOnly={elements} labelsLocked={!elements} student/>}

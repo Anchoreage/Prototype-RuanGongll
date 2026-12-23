@@ -27,7 +27,8 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(review,'退回要素并反馈').click();
   await review.getByText(/已提交 1 \/ 2 份/).waitFor();
   await button(p,'刷新案件').click();
-  await button(p,'定位 p2').waitFor();
+  await button(p,'定位 p2').click();
+  await p.locator('mark[data-number="p2"][aria-current=true]').waitFor();
   await captureEvidence(p.locator('body'),'review-feedback');
   assert.equal((await api('/cases/'+item.id,b)).case.elementHistory.length,0);
   console.log('PASS  案件四段进度、手机宽度、退回定位及反馈隔离');

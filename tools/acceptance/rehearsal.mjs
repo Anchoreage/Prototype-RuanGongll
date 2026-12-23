@@ -13,6 +13,14 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   const p=await pageFor(teacher,'teaching/manage');
   const click=label=>button(p,label).click();
   await click('核校候选');
+  await click('校正标签与关系');
+  await p.getByRole('checkbox',{name:/我已核校此案/}).check();
+  await click('图节点 p2');await click('图节点 p1');
+  await click('发布当前标准版本');
+  await p.getByText('请先完成或取消正在编辑的关系。').waitFor();
+  await click('以学生视角试做');
+  assert.equal(await button(p,'退出试做').count(),0);
+  await click('取消图上操作');
   await field(p,'候选标题').fill('试做中的校正');
   const writes=[];
   p.on('request',r=>{if(r.method()!=='GET' && r.url().includes('/api/'))writes.push(r.url());});

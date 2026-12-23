@@ -32,7 +32,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const [returnReason,setReturnReason]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const top=useRef(null),editor=useRef(null),opinion=useRef(null);
+  const top=useRef(null),editor=useRef(null),graph=useRef(null),opinion=useRef(null);
   const markDirty=useMarkDirty();
   const name=id=>letter(authors.indexOf(id));
   const left=authors.includes(leftId)?leftId:authors[0];
@@ -107,6 +107,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     if(incomplete){setError('请处理剩余分歧。');return;}
     if(!chosen && !editing && !itemized){setError('请选择一个标注版本或重新标注。');return;}
     if(editing) {
+      if(!graph.current.ready())return;
       if(draft.props.some(p=>!p.label)){setError('重标版本须为每个片段赋予标签。');return;}
       const problem=validateRelations(draft.props,draft.rels,{guide:item.guide});
       if(problem){setError(problem);return;}
@@ -169,7 +170,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     </div>
     {editing && <div ref={editor} className="rv-editor">
       <div className="rv-line"><h3>重标稿</h3><span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span></div>
-      <VersionEditor item={item} actorId={user.id} version={draft} busy={busy}
+      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy}
         setVersion={next=>{setDraft(next);setLast(null);feedback();markDirty();}}/>
     </div>}
     </>}

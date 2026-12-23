@@ -136,6 +136,12 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   });
   const initial=await styleKey(adoptA);
   assert.notDeepEqual(initial,await styleKey(button(page,'以此版本重标').first()),'采用和重标操作需要区分');
+  await button(page,'以此版本重标').first().click();
+  await field(page,'裁定理由').fill('检查未完成的图上操作。');
+  await button(page,'图节点 p1').click();
+  await button(page,'确认定稿并锁定').click();
+  await page.getByText('请先完成或取消正在编辑的关系。').waitFor();
+  await button(page,'取消图上操作').click();
   await adoptA.click();
   assert.equal(await adoptA.getAttribute('aria-pressed'),'true');
   assert.notDeepEqual(initial,await styleKey(adoptA),'选中版本后需要显示确认状态');

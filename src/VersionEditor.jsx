@@ -40,7 +40,7 @@ function reveal(element) {
   if(top<0 || top+element.offsetHeight>pane.clientHeight)pane.scrollTop+=top-12;
 }
 
-export function VersionEditor({item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId='',initialPropId='',focusRequest,student=false,onInspectRelation}) {
+export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=false,labelsLocked=false,busy=false,initialRelationId='',initialPropId='',focusRequest,student=false,onInspectRelation}) {
   const {guide}=item;
   const root=React.useRef(null);
   const props=useMemo(()=>orderedSpans(version.props),[version.props]);
@@ -48,6 +48,16 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   const [labelError,setLabelError]=useState('');
   const [tab,setTab]=useState(initialRelationId?'rels':'props');
   const draft=useRelationDraft(guide,props,rels,{onChange:relations,onFocus:focus,readOnly:elementsOnly,record:item.id});
+  // Final actions share one check, even when the graph is on a hidden mobile tab.
+  const pane=React.useRef(null);
+  React.useImperativeHandle(ref,()=>({
+    ready(){
+      if(draft.ready())return true;
+      pane.current?.showGraph();
+      requestAnimationFrame(()=>root.current?.querySelector('.ge-selection [role=alert]')?.scrollIntoView({block:'nearest'}));
+      return false;
+    }
+  }));
   const [focusId,setFocus]=useState(initialRelationId||initialPropId);
   const markDirty=useMarkDirty();
   const selected=React.useRef(null);
@@ -125,7 +135,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   }
   return <div className="version-editor" ref={root} data-graph={!elementsOnly}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
-    <AdjustableWorkspace initialPane={initialRelationId?1:undefined}
+    <AdjustableWorkspace paneRef={pane} initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
       original={<MarkedText text={item.text} spans={props} guide={guide} focusId={focusId} selected={!labelsLocked && tab==='props'?choice.selected:null} related={related} onLocate={focus}/>}
       annotations={<>

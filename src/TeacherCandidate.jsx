@@ -66,7 +66,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
   const published=candidate?.status==='published' && !dirty;
-  const publication=useRef(null);
+  const publication=useRef(null),editor=useRef(null);
   useEffect(()=>{
     if(!published || !message)return;
     publication.current.focus({preventScroll:true});
@@ -96,7 +96,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     changed();setVersion(cutHistory.at(-1));setCutHistory(previous=>previous.slice(0,-1));
   }
   async function update(action) {
-    if(pending.current)return;
+    if(pending.current || (action==='publish' && editor.current?.ready()===false))return;
     pending.current=true;setBusy(true);setMessage('');setError('');
     try{
       const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version}:{confirmed:approved,access};
@@ -109,6 +109,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   useAnnotationKeys({onSave:candidate&&!trial?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
   if(trial)return <TeachingTrial material={trial} onBack={()=>setTrial(null)}/>;
   function preview(){
+    if(editor.current?.ready()===false)return;
     const snapshot={title,instructions,guide:candidate.guide,text:candidate.text,final:version};
     const issue=rehearsalIssue(snapshot);
     if(issue){setError(issue);return;}
@@ -130,7 +131,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
             <button className={'button'+(phase==='annotate'?' primary':'')} aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button></div>
           {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={editSpans}
             onUndo={cutHistory.length?undoCut:null} onInspect={id=>{setInspect(id);setPhase('annotate');}}/>
-            : <VersionEditor actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={editVersion} busy={busy}/>}
+            : <VersionEditor ref={editor} actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={editVersion} busy={busy}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>
       </section>

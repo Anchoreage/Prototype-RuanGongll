@@ -11,6 +11,7 @@ import './tutorial.css';
 
 function Chapter({index,initial,next,skip,retry}){
   const [removed,setRemoved]=useState(false);
+  const editor=React.useRef(null);
   const history=useEditHistory(()=>initial);
   const version=history.value;
   const {done,instruction}=lessonState(index,version,removed,!!history.redo);
@@ -26,11 +27,11 @@ function Chapter({index,initial,next,skip,retry}){
         <EditHistory history={history}/>
         <button className="case-link" type="button" onClick={retry}>重试</button>
         {!done && !last && <button className="case-link" type="button" onClick={skip}>跳过</button>}
-        <button className="button primary" disabled={!done} onClick={()=>next(version)}>{last?'模拟提交':'下一步'}</button>
+        <button className="button primary" disabled={!done} onClick={()=>{if(editor.current?.ready()!==false)next(version);}}>{last?'模拟提交':'下一步'}</button>
       </div>
     </div>
     {index===0?<SpanEditor text={lesson.text} guide={lesson.guide} version={version} onChange={change}/>:
-      <VersionEditor item={lesson} version={version} setVersion={change} elementsOnly={index===1} labelsLocked={index>1} student/>}
+      <VersionEditor ref={editor} item={lesson} version={version} setVersion={change} elementsOnly={index===1} labelsLocked={index>1} student/>}
   </section>;
 }
 

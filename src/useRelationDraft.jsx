@@ -25,6 +25,10 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
   const current=rels.find(r=>r.id===id);
   const isGroup=current && grouped(relationBase(current.type,guide));
   const pending=!['idle','view'].includes(step);
+  function ready(){
+    if(pending)setError('请先完成或取消正在编辑的关系。');
+    return !pending;
+  }
   function move(next=idle){
     setSaved(next.step==='idle'?null:{op:next,props,rels,guide,record});
     setError('');setNotice('');
@@ -137,6 +141,6 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     const unchanged=current.sources.length===op.members.length && current.sources.every(x=>op.members.includes(x));
     return {candidate,unchanged,error:result.error,changes:result.error||relationBase(current.type,guide)!=='I'?[]:changedEndpoints(props,rels,result.rels,guide)};
   },[current,op,step,guide,props,rels]);
-  return {nodes,byId,name,op,current,isGroup,tool,choices,membership,pending,readOnly,notice,error,
+  return {nodes,byId,name,op,current,isGroup,tool,choices,membership,pending,ready,readOnly,notice,error,
     reset,move,cancel,inspect,pick,connect,reconnect,choose,save,remove,confirmRemoval,locate:onFocus};
 }
