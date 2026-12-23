@@ -18,6 +18,20 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await field(p,'分歧类型').selectOption('relations');
   await p.getByText('没有符合筛选条件的案件。').waitFor();
   await button(p,'清空筛选').click();
+  for(const [width,height] of [[320,640],[390,844]]){
+    await p.setViewportSize({width,height});
+    assert.ok(await p.locator('.quality-metric-score strong').last().evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'指标应可见');
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await captureEvidence(p.locator('body'),'review-quality-'+width);
+  }
+  await button(p,'筛选（0）').click();
+  await field(p,'定稿起日').fill('2099-12-31');
+  await button(p,'筛选（1）').click();
+  await p.getByText('没有符合筛选条件的案件。').waitFor();
+  await button(p,'筛选（1）').click();
+  await button(p,'清空筛选').click();
+  await button(p,'筛选（0）').click();
+  await p.setViewportSize({width:1365,height:920});
   await p.locator('.quality-case summary').click();
   await captureEvidence(p.locator('.quality-report'),'跨案质控');
   const downloading=p.waitForEvent('download');
