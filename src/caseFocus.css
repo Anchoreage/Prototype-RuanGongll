@@ -173,7 +173,8 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
   .case-wizard .workflow-steps li { flex-direction:column;gap:4px;font-size:12px }
   .case-wizard .workflow-steps li::after { display:none }
   .version-summary { padding:5px 8px;gap:1px 6px;font-size:12px }
-  .version-summary details { flex-basis:100%;order:1 }
+  .version-summary details { order:1 }
+  .version-summary details:not([open]) summary span { display:none }
 }
 @media (max-width:410px) {
   .case-focus-bar .save-state svg,.focus-controls .focus-next svg { display:none }
@@ -222,6 +223,12 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
   .graph-editor header.ge-heading { flex-wrap:wrap;padding-inline:8px;gap:4px }
   .graph-editor .ge-heading .ge-divider { display:none }
   .graph-editor .ge-tabs .ge-button { padding-inline:7px }
+}
+@container graph-space (max-width:420px) {
+  /* The selected workspace tab already names the diagram. */
+  .diagram-pane[role=tabpanel] .graph-editor header.ge-heading h3 { display:none }
+  .diagram-pane[role=tabpanel] .graph-editor header.ge-heading .lecture-launch span { display:none }
+  .diagram-pane[role=tabpanel] .graph-editor header.ge-heading .ge-tabs { margin-inline:auto }
 }
 @container graph-space (max-width:335px) {
   .diagram-pane .graph-editor header.ge-heading h3 { display:none }

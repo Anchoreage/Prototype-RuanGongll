@@ -14,7 +14,7 @@
 .lesson-chapters button[aria-current]>span:first-child { color:var(--on-accent);background:var(--accent) }
 .lesson-objective [role=status] { display:flex;gap:8px;align-items:center;font-size:15px;line-height:1.6 }
 .lesson-objective [role=status] svg { color:var(--accent) }
-.assignment.tutorial .version-editor { --graph-editor-height:clamp(380px,calc(100dvh - 308px),800px) }
+.assignment.tutorial .attempt .version-editor { --graph-editor-height:clamp(380px,calc(100dvh - 308px),800px) }
 @media(max-width:850px){
   .case-ui .tutorial { gap:8px }
   .lesson-chapters { grid-template-columns:repeat(3,1fr) }

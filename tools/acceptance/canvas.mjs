@@ -114,10 +114,16 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
     for(const [width,height] of [[320,640],[390,844]]){
       await p.setViewportSize({width,height});
       await tab('论证图').waitFor();
+      await p.waitForFunction(()=>document.querySelector('.graph-editor-scroll')?.clientWidth<400);
+      await p.waitForFunction(()=>document.querySelector('[data-graph-node]')?.getBoundingClientRect().width>65);
+      assert.ok((await node('p4').boundingBox()).width>65,'编辑时必须能看清并点选节点');
+      await button(editor,'适应画布').click();
       await p.waitForFunction(()=>{
         const box=document.querySelector('.graph-editor-scroll');
         return box?.clientWidth>0 && box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
       });
+      await surface.press('0');
+      await button(editor,'100%').waitFor();
       assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
       const tools=editor.getByRole('group',{name:'图上关系工具'});
       assert.ok(await tools.getByText('连线',{exact:true}).isVisible());

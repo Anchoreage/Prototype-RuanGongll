@@ -16,7 +16,7 @@
 .assignment .teach-steps li[aria-current] b { background:var(--accent);color:var(--on-accent) }
 .case-ui .assignment .teaching-editor { gap:10px }
 .case-ui .assignment .attempt-actions { justify-content:end;padding-bottom:env(safe-area-inset-bottom,0px) }
-.assignment .version-editor { --graph-editor-height:clamp(408px,calc(100dvh - 300px),830px) }
+.assignment .attempt .version-editor { --graph-editor-height:clamp(408px,calc(100dvh - 326px),830px) }
 .answer-review { display:grid;gap:13px }
 .answer-review>.case-link { justify-self:start }
 .answer-review .case-actions { justify-content:flex-end }
@@ -37,7 +37,7 @@
   .assignment .teach-steps b { font-size:12px;width:18px;height:18px }
   .case-ui .assignment .attempt-actions .button { font-size:14px;padding:8px 10px;flex:1 }
   .case-ui .assignment .attempt .pane-tabs~.panes-graph :is(.marked-original,.annotation-pane,.graph-editor:not(.ge-full)) {
-    height:max(360px,calc(100dvh - 450px - var(--excerpt-space,0px)));
+    height:max(426px,calc(100dvh - 384px - var(--excerpt-space,0px)));
   }
 }
 @media (max-width:380px){

@@ -267,7 +267,7 @@
   .ge-toolbar .ge-button { padding:5px;min-width:30px }
   .ge-divider { margin-inline:2px }
   .ge-bottom { gap:14px;padding:8px 10px 10px;justify-content:space-between }
-  .ge-overview { width:91px;height:61px }
+  .ge-overview { width:76px;height:44px }
   .ge-selection { gap:2px;padding-inline:6px }
 }
 @container graph-space (max-width:335px) {
@@ -354,7 +354,7 @@ html[data-theme=avantgarde] .ge-button[aria-pressed=true]:hover {
   background:var(--green-soft);color:var(--accent);
 }
 @container graph-space (max-width:590px) {
-  .ge-selection { min-height:78px;align-content:center;gap:4px;padding:5px 8px }
+  .ge-selection { align-content:center;gap:4px;padding:5px 8px }
   .ge-selection .relation-type { padding-inline:6px }
   .ge-selection .ge-button { font-size:13px }
 }
@@ -383,7 +383,7 @@ html[data-theme=avantgarde] .ge-button[aria-pressed=true]:hover {
 
 /* Preserve the workspace on a short laptop display without putting the
    minimap over the bottom row of the argument. */
-@media (max-height:800px) {
+@media (max-height:875px) {
   @container graph-space (min-width:451px) {
     .graph-editor:not(.lesson-map) .ge-bottom { padding-block:4px 10px }
     .graph-editor:not(.lesson-map) .ge-overview { width:88px;height:50px }

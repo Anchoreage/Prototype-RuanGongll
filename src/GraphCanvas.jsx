@@ -3,6 +3,12 @@ import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes} from './graphEditorLayout';
 
+// Fit-to-screen is an explicit overview command. The editing view keeps
+// 14px node labels legible even on a short phone or in a very deep graph.
+function editingZoom(view,width,height){
+  return clamp(Math.min(view.width/width,view.height/height),.9,1);
+}
+
 function remembered(key){
   try{return key ? new Map(JSON.parse(localStorage.getItem(key))) : new Map();}
   catch{return new Map();}
@@ -123,23 +129,23 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     reset(){
       store(new Map());
       automatic.current.width=0;
-      scale(Math.min(1,view.width/base.width,view.height/base.height),true);
+      scale(editingZoom(view,base.width,base.height),true);
       setHover(null);
     },
     keyboard(e){keyboard(e,content);}
   }));
-  // Start with every node visible, also after opening a previously hidden panel.
+  // A hidden panel is measured again when the user opens it.
   useLayoutEffect(()=>{
     if(isolated || !visible || !view.width || !view.height || !viewport.current.clientWidth)return;
     if(fitOnResize){fit(width,base.height);return;}
     // A selection toolbar changes only the viewport height. Preserve both
     // zoom and pan unless the graph or its containing column changed size.
     const last=automatic.current;
+    const sameGraph=last.graphWidth===width && last.graphHeight===base.height;
     const keepPosition=selected.length || editingId || moving || viewport.current.scrollTop || viewport.current.scrollLeft;
-    if(drag.current || (last.width===view.width &&
-      (zoom!==last.level || (keepPosition && last.height===view.height && last.graphWidth===width && last.graphHeight===base.height))))return;
-    const level=Math.min(1,view.width/width,view.height/content.height);
-    automatic.current={level,width:view.width,height:view.height,graphWidth:width,graphHeight:base.height};
+    if(drag.current || (last.width===view.width && (zoom!==last.level || sameGraph || keepPosition)))return;
+    const level=editingZoom(view,width,content.height);
+    automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
     scale(level,true);
   },[fitOnResize,visible,view.width,view.height,width,base.height]);
   // The lecture's “阅读节点” zoom follows the current step. In the editor
@@ -163,7 +169,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const dx=amount(bounds.left-area.left,bounds.width,box.clientWidth);
     const dy=amount(bounds.top-area.top,bounds.height,box.clientHeight);
     if(dx||dy)box.scrollBy(dx,dy);
-  },[active,canLocate,lectureZoom]);
+  },[active,canLocate,lectureZoom,base]);
   function store(next){
     setPositions(next);
     try{if(key)localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Session-only layout */}
