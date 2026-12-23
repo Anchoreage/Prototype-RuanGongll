@@ -117,7 +117,9 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await p.locator('[data-open-case="'+draft.id+'"]').click();
   const relations=n=>button(p,'关系 '+n);
   await relations(10).click();
-  await button(p.locator('.version-relations'),'移除关系').last().click();
+  await button(p,'选择图中关系修改').click();
+  await button(p,'图节点 r10').click();
+  await button(p,'移除选中的关系').click();
   await relations(9).waitFor();
   const dirty=p.locator('.save-state.dirty');
   await dirty.waitFor();

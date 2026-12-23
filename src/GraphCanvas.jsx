@@ -59,7 +59,7 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
   </div>;
 }
 
-export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,directed,onPick,onConnect,fitOnResize=false}) {
+export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,onPick,onConnect,fitOnResize=false}) {
   const {controls,pan,viewport,view,zoom,scale,keyboard,fit}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
@@ -89,6 +89,9 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const trace=useMemo(()=>traceId?traceNodes(edges,traceId):null,[edges,traceId]);
   const direction=id=>id===traceId?'current':trace?.up.has(id)?'upstream':trace?.down.has(id)?'downstream':trace?'unrelated':'';
   useImperativeHandle(ref,()=>({
+    focus(id){
+      if(id)plane.current?.querySelector('[data-graph-node="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+    },
     reset(){
       store(new Map());
       automatic.current.width=0;
@@ -106,9 +109,9 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const last=automatic.current;
     const keepPosition=selected.length || editingId || moving || viewport.current.scrollTop || viewport.current.scrollLeft;
     if(drag.current || (last.width===view.width &&
-      (zoom!==last.level || (keepPosition && last.graphWidth===width && last.graphHeight===base.height))))return;
+      (zoom!==last.level || (keepPosition && last.height===view.height && last.graphWidth===width && last.graphHeight===base.height))))return;
     const level=Math.min(1,view.width/width,view.height/content.height);
-    automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
+    automatic.current={level,width:view.width,height:view.height,graphWidth:width,graphHeight:base.height};
     scale(level,true);
   },[fitOnResize,visible,view.width,view.height,width,base.height]);
   // The lecture's “阅读节点” zoom follows the current step. In the editor
@@ -168,16 +171,34 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     }
     if(near)plane.current.querySelector('[data-graph-node="'+CSS.escape(near)+'"]')?.focus();
   }
-  function begin(e,id){
+  const background=useRef(null);
+  const op=draft?.op || {};
+  const routing=op.step==='target'||op.step==='reconnect';
+  const originId=op.step==='reconnect'?editingId:op.from;
+  function begin(e,id,part){
     if(e.currentTarget.closest('fieldset:disabled') || !e.isPrimary || e.button!==0)return;
     suppressClick.current=false;setHover(null);
-    if(disabled)return;
-    drag.current={id,origin:points.get(id),positions,pointer:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    if(disabled || (!moving && draft?.tool!=='create' && !part))return;
+    drag.current={id,part,origin:points.get(id),positions,pointer:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
     e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function project(clientX,clientY){
+    const rect=plane.current.getBoundingClientRect();
+    const x=(clientX-rect.left)/zoom,y=(clientY-rect.top)/zoom-offset;
+    let nearest=null,best=7/zoom;
+    for(const p of points.values()){
+      const distance=Math.hypot(Math.max(0,Math.abs(p.x-x)-p.hw),Math.max(0,Math.abs(p.y-y)-p.hh));
+      if(distance<best){nearest=p;best=distance;}
+    }
+    return nearest||{x,y};
   }
   function move(e){
     const start=drag.current;
-    if(!start || start.pointer!==e.pointerId)return;
+    if(!start){
+      if(routing && !e.buttons)setLine({id:originId,clientX:e.clientX,clientY:e.clientY});
+      return;
+    }
+    if(start.pointer!==e.pointerId)return;
     if(!start.moved && Math.hypot(e.clientX-start.x,e.clientY-start.y)<5)return;
     start.moved=true;
     if(moving){
@@ -185,9 +206,27 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
       setPositions(start.next);
       return;
     }
-    const rect=plane.current.getBoundingClientRect();
-    setLine({id:start.id,x:(e.clientX-rect.left)/zoom,y:(e.clientY-rect.top)/zoom-offset});
+    setLine({id:start.id,clientX:e.clientX,clientY:e.clientY});
   }
+  // Only a held drag can scroll the canvas. A click-to-connect pointer is
+  // free to leave, zoom or use the minimap without losing its source.
+  useLayoutEffect(()=>{
+    if(!line || !drag.current?.moved)return;
+    const box=viewport.current,rect=box.getBoundingClientRect();
+    const speed=(pos,size)=>Math.max(0,30-size+pos)-Math.max(0,30-pos);
+    const x=line.clientX-rect.left,y=line.clientY-rect.top;
+    if(x<0 || y<0 || x>rect.width || y>rect.height)return;
+    const dx=speed(x,rect.width)/2,dy=speed(y,rect.height)/2;
+    if(!dx && !dy)return;
+    let frame;
+    function tick(){
+      if(!drag.current)return;
+      box.scrollBy(dx,dy);
+      frame=requestAnimationFrame(tick);
+    }
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
+  },[line,viewport]);
   function end(e){
     const start=drag.current;
     if(!start || start.pointer!==e.pointerId)return;
@@ -195,14 +234,38 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     if(!start.moved)return;
     suppressClick.current=true;
     if(start.next){store(start.next);return;}
-    const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-graph-node]');
-    if(!disabled && hit && plane.current?.contains(hit))onConnect(start.id,hit.dataset.graphNode);
+    const rect=viewport.current.getBoundingClientRect();
+    const inside=e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom;
+    const hit=inside && project(e.clientX,e.clientY).node?.id;
+    if(disabled)return;
+    if(!hit){draft.cancel();return;}
+    if(start.part)draft.reconnect(start.part,hit);
+    else onConnect(start.id,hit);
   }
   function cancel(){
     if(drag.current?.next)setPositions(drag.current.positions);
     drag.current=null;setLine(null);setGuides(null);
   }
-  const origin=line && points.get(line.id);
+  const fixed=op.step==='choose';
+  const from=points.get(fixed?op.from:line?.id);
+  const to=fixed?points.get(op.to):line && (drag.current || (routing && line.id===originId))?
+    project(line.clientX,line.clientY):null;
+  const preview=from && to && from!==to;
+  const endpoints=op.step==='view' && !draft?.isGroup?edges.filter(e=>e.owner===editingId):[];
+  function blankDown(e){
+    if(e.target.closest('[data-handle]'))return;
+    if(!e.target.closest('[data-graph-node]') && e.isPrimary && e.button===0){
+      background.current={id:e.pointerId,x:e.clientX,y:e.clientY};
+    }
+    pan.onPointerDown(e);
+  }
+  function blankUp(e){
+    const start=background.current;
+    background.current=null;
+    pan.onPointerUp(e);
+    if(start?.id===e.pointerId && Math.hypot(e.clientX-start.x,e.clientY-start.y)<5 &&
+      !['members','remove'].includes(op.step))draft?.cancel();
+  }
   return <div className="ge-canvas" onKeyDown={e=>{
     if(e.key==='Escape'){
       setHover(null);
@@ -210,9 +273,12 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     }
   }}>
     <div {...pan} className={'graph-editor-scroll'+(moving?' reposition':'')} aria-label="论证图画布"
-      onScroll={e=>{pan.onScroll(e);setHover(null);}}>
+      onScroll={e=>{pan.onScroll(e);setHover(null);}}
+      onPointerDown={blankDown} onPointerUp={blankUp}
+      onPointerMove={e=>{pan.onPointerMove(e);move(e);}}
+      onPointerLeave={()=>{if(!drag.current)setLine(null);}}>
       <div ref={plane} className="graph-editor-plane" style={{height:height*zoom,width:width*zoom,'--node-label-size':labelSize+'px'}}
-        onPointerMove={move} onPointerUp={end} onPointerCancel={cancel} onLostPointerCapture={cancel}>
+        onPointerUp={end} onPointerCancel={cancel} onLostPointerCapture={cancel}>
         <svg viewBox={'0 '+(-offset)+' '+width+' '+height} preserveAspectRatio="none" role="group" aria-label="命题与关系图节点">
           <defs><marker id={marker} markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11"
             viewBox="0 0 8 8" refX="7.5" refY="4" orient="auto">
@@ -227,7 +293,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
           {guides?.y!=null && <path className="ge-align" d={'M0 '+guides.y+'h'+width}/>}
           {Array.from(points.values(),({x,y,hw,hh,node})=><g key={node.id} role="button" data-graph-node={node.id} data-node-id={node.id}
             data-label-base={node.kind==='prop'?node.base:undefined}
-            data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')}
+            data-snap={preview && to.node?.id===node.id || undefined} data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')}
             transform={'translate('+x+' '+y+')'} aria-label={'图节点 '+node.number}
             aria-description={node.kind==='prop'?text.slice(node.start,node.end):node.label}
             tabIndex={0} aria-pressed={selected.includes(node.id)} aria-current={node.id===active||undefined}
@@ -243,15 +309,41 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
               x1={-hw+3} x2={-hw+3} y1={6-hh} y2={hh-6}/>}
             <text x="0" y="5" textAnchor="middle">{nodeCaption(node)}</text>
           </g>)}
-          {origin && <path className="graph-editor-drag" d={'M '+origin.x+' '+origin.y+' L '+line.x+' '+line.y} markerEnd={directed?'url(#'+marker+')':undefined}/>}
+          {endpoints.map(edge=>{
+            const source=edge.to===editingId;
+            const part=source?'source':'target';
+            const p=points.get(source?edge.from:edge.to),r=points.get(editingId);
+            const point=boundary(p,r,5/zoom);
+            return <g key={part} data-handle={part} className="ge-handle" transform={'translate('+point.x+' '+point.y+')'}
+              onPointerDown={e=>begin(e,editingId,part)}
+              onClick={()=>{
+                if(!suppressClick.current)draft.move({step:'reconnect',id:editingId,part});
+                suppressClick.current=false;
+              }}>
+              <circle r={12/zoom} fill="transparent"/><circle r={5/zoom} strokeWidth={2/zoom}/>
+            </g>;
+          })}
+          {preview && <TemporaryLine from={from} to={to} reverse={op.part==='source'} marker={marker}/>}
         </svg>
       </div>
     </div>
-    {points.has(hover) && !drag.current && <Preview point={points.get(hover)} {...{view,zoom,offset,bounds,text,guide}}/>}
+    {points.has(hover) && !drag.current && !draft?.pending && <Preview point={points.get(hover)} {...{view,zoom,offset,bounds,text,guide}}/>}
     <div className="ge-bottom">
       {controls(content,fitOnResize && (width>view.width || base.height>view.height) && <Tool title={zoom<1?'放大并定位当前节点':'适应画布'}
         onClick={()=>zoom<1 ? scale(1) : fit(width,base.height)}>{zoom<1?'阅读节点':'查看全图'}</Tool>)}
       <Overview {...{points,edges,bounds,offset,zoom,view,viewport,active}}/>
     </div>
   </div>;
+}
+
+function boundary(p,q,margin=0){
+  const x=q.x-p.x,y=q.y-p.y;
+  const ratio=Math.max(Math.abs(x)/(p.hw+margin),Math.abs(y)/(p.hh+margin));
+  return ratio?{x:p.x+x/ratio,y:p.y+y/ratio}:p;
+}
+
+function TemporaryLine({from,to,reverse,marker}){
+  const a=boundary(from,to),b=to.node?boundary(to,from):to;
+  return <line className="graph-editor-drag" x1={reverse?b.x:a.x} y1={reverse?b.y:a.y}
+    x2={reverse?a.x:b.x} y2={reverse?a.y:b.y} markerEnd={'url(#'+marker+')'}/>;
 }

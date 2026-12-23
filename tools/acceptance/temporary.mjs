@@ -1,4 +1,5 @@
 import {assignLabel} from './support/labels.mjs';
+import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
 
@@ -46,12 +47,10 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await click('完成切割，开始标注');
   for (const [i,label] of ['SF','SF','SF','SM'].entries()) await assignLabel(p,i+1,label);
   await button(p,'进入关系构建').click();
-  await p.getByText('表单建关系',{exact:true}).click();
-  await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({label:'p4 · SM'});
-  await click('加入关系');
   // Both links refer to p2. Only r2 refers to the newly inserted prefix.
-  await field(p,'起点').selectOption({index:2});await field(p,'终点').selectOption({label:'p1 · SF'});
-  await click('加入关系');await click('返回修改切割');
+  await linkNodes(p,'p2','p4');
+  await linkNodes(p,'p2','p1');
+  await click('返回修改切割');
   const second=p.locator('.case-spans li').nth(1);
   await second.waitFor();
   const prior=await current();

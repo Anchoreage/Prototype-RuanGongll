@@ -1,4 +1,5 @@
 import {assignLabel,propMark} from './support/labels.mjs';
+import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
@@ -91,9 +92,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   revision=(await api(path,t)).case.revision;
   await act(t,'approve-elements',{});
   await button(q,'刷新案件').click();
-  await field(q,'图上关系类型').selectOption('E');
-  await button(q,'图节点 p1').click();await button(q,'图节点 p2').click();
-  await button(q,'确认建立图上关系').click();
+  await linkNodes(q,'p1','p2','E');
   await q.locator('.case-list code').filter({hasText:'E(p1, p2)'}).waitFor();
   await button(q,'提交独立标注').click();await q.getByText(/独立标注已提交/).first().waitFor();
   revision=(await api(path,t)).case.revision;

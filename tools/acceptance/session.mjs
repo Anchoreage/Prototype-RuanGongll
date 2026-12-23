@@ -30,22 +30,21 @@ export async function identityOptions(p){
   return ids;
 }
 export async function checkRelationDraft(p) {
-  const form=field(p,'关系类型'),graph=field(p,'图上关系类型');
-  const members=p.locator('.annotation-pane input[type=checkbox]');
-  await button(p,'用表单建立').click();
-  await form.selectOption('J');
-  await members.nth(0).check();await members.nth(1).check();
-  const checked=()=>members.evaluateAll(items=>items.map(item=>item.checked));
-  const before=await checked();
-  assert.equal(await graph.inputValue(),'J');
-  await button(p,'用表单建立').click();
-  assert.equal(await form.inputValue(),'J');
-  assert.deepEqual(await checked(),before,'重新打开表单应保留已勾选成员');
-  await graph.selectOption('S');
-  assert.equal(await form.inputValue(),'S');
-  await graph.selectOption('J');
-  assert.deepEqual(await checked(),before,'切回原类型应恢复仍有效的选择');
-  await form.selectOption('S');
+  const editor=p.locator('.graph-editor');
+  await button(editor,'从列表连线').click();
+  await button(p,'p1 作为起点').click();
+  await p.locator('.version-form summary').click();
+  await p.locator('.version-form summary').click();
+  await button(p,'p2 作为终点').click();
+  await editor.locator('[data-relation-type=J]').waitFor();
+  await button(editor,'取消图上操作').click();
+  await button(p,'p1 作为起点').waitFor();
+}
+export async function linkNodes(p,a,b,type='S') {
+  await button(p,'图节点 '+a).click();await button(p,'图节点 '+b).click();
+  const choice=p.locator('.graph-editor [data-relation-type="'+type+'"]');
+  assert.equal(await choice.getAttribute('aria-disabled'),'false');
+  await choice.click();
 }
 export const themes=[['classic','经典原版'],['legaltech','现代法科'],['blueprint','法理蓝图'],['avantgarde','先锋法理']];
 // Only the floating login panel hides the menu. Exercise that transition last.

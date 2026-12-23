@@ -1,4 +1,5 @@
 import {labelKey} from './support/labels.mjs';
+import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
@@ -165,13 +166,12 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'false');
   assert.equal(await button(p,'关系构建').getAttribute('aria-pressed'),'true');
   const assistant=p.locator('.practice-assistant');
-  await field(assistant,'关系类型').selectOption('S');
-  await field(assistant,'起点').selectOption({index:1});
-  await field(assistant,'终点').selectOption({index:1});
-  await button(assistant,'建立关系').click();
-  const formula=p.locator('.practice-relations').getByText('S(p1, p2)',{exact:true});
+  await linkNodes(p,'p1','p2');
+  const formula=button(p,'图节点 r1');
   await formula.waitFor();
-  assert.ok(await field(assistant,'起点').evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{
+  assert.equal(await formula.getAttribute('aria-description'),'S(p1, p2)');
+  await assistant.locator('.version-form summary').click();
+  assert.ok(await field(assistant,'筛选端点').evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{
     key:'z',ctrlKey:true,bubbles:true,cancelable:true
   }))),'表单控件应保留浏览器原生撤销');
   const firstNode=button(p,'图节点 p1');
@@ -196,7 +196,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(p.getByRole('region',{name:'图上操作说明'}),'导航').click();
   assert.ok(await chart.evaluate(el=>el.clientHeight>=140),'窄屏已有关联时打开说明也应保留可用画布');
   assert.ok(await p.locator('.ge-edit').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
-  assert.ok(await p.locator('.practice-relations').evaluate(el=>el.clientHeight>=32));
+  await formula.waitFor();
   await captureEvidence(p.locator('.practice-graph'),'窄屏保留帮助与画布');
   await button(p,'关闭操作说明').click();
   await p.setViewportSize({width:1280,height:720});
@@ -264,10 +264,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(p,'回看原始标注').click();
   await p.getByRole('heading',{name:'复核完成 · 已提交'}).waitFor();
   assert.equal(await p.locator('.label-board').count(),0);
-  assert.ok(await button(p,'删除关系 r1').isDisabled());
+  assert.equal(await button(p,'选择图中关系修改').count(),0);
   await button(p,'图节点 p1').press('Control+z');
   assert.equal(await button(p,'撤销').count(),0);
-  assert.ok(await button(p,'删除关系 r1').isDisabled(),'撤销不能解锁已提交的练习');
+  assert.equal(await button(p,'选择图中关系修改').count(),0,'撤销不能解锁已提交的练习');
   const pending=p.waitForEvent('download');
   await button(p,'导出标注').click();
   const download=await pending;
@@ -393,7 +393,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   for(const shortcut of [false,true]){
     const box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
     await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+8,y,{steps:3});await p.mouse.up();
-    await p.locator('.ge-selection [role=alert]').waitFor();
+    assert.equal(await p.locator('.graph-editor-drag').count(),0);
     if(shortcut)await node.press('l');
     else await button(p,'调整布局').click();
     await button(p,'返回连线').waitFor();
@@ -401,34 +401,24 @@ await runBrowserCheck(async ({account,pageFor})=>{
     await button(p,'返回连线').click();
   }
   await checkRelationDraft(p);
-  await field(p,'图上关系类型').selectOption('M');
-  await button(p,'用表单建立').click();
-  await field(p,'起点').waitFor();
-  assert.equal(await field(p,'终点').locator('option').count(),1);
-  assert.ok(await button(p,'建立关系').isDisabled());
+  await node.click();await button(p,'图节点 p2').click();
+  assert.equal(await p.locator('.graph-editor [data-relation-type=M]').getAttribute('aria-disabled'),'true');
+  await button(p.locator('.graph-editor'),'取消图上操作').click();
   await button(p,'命题标注').click();
   for(const span of example.props.slice(3,11))await markFact(p,span);
   await button(p,'关系构建').click();
-  await field(p,'关系类型').selectOption('J');
-  const list=p.locator('.practice-endpoints');
-  const heights=[];
+  await button(p.locator('.graph-editor'),'从列表连线').click();
+  const list=p.locator('.relation-endpoints');
   for(const [width,height] of [[1280,720],[1440,900],[390,844]]) {
     await p.setViewportSize({width,height});
     if(width===390)await p.getByRole('tab',{name:'要素'}).click();
     await list.waitFor();
-    const visible=await list.evaluate(el=>{
-      el.scrollTop=0;
-      const bounds=el.getBoundingClientRect();
-      return [...el.children].filter(row=>row.getBoundingClientRect().bottom<=bounds.bottom+1).length;
-    });
-    assert.ok(visible>=3,width+' 应完整显示至少三个成员');
-    heights.push(await list.evaluate(el=>el.clientHeight));
-    const create=button(p,'建立关系'),pos=await create.boundingBox();
-    assert.ok(pos.y+pos.height<=height+1,'建立按钮应在首屏');
-    await list.locator('input').last().click();
-    assert.ok(Math.abs((await create.boundingBox()).y-pos.y)<1,'选择末项不应推移建立按钮');
+    assert.ok(await list.locator('button').count()>=3);
+    await list.locator('button').last().click();
+    assert.ok(await list.locator('button').last().getAttribute('aria-pressed')==='true');
+    assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await list.locator('button').last().click();
     await captureEvidence(p.locator('body'),'组合成员列表-'+width);
   }
-  assert.ok(heights[1]>heights[0]+100,'成员列表应使用剩余高度');
   console.log('PASS  分数像素下画布与悬浮框稳定、切换工具清除旧错误、关系表单筛选与组合成员列表自适应');
 },{deviceScaleFactor:1.25});

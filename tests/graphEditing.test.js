@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {editGraphRelation, graphEditorNodes, removeGraphRelation} from '../src/graphEditing.js';
+import {editGraphRelation, graphEditorNodes, removeGraphRelation, planRelationRemoval, pendingConnection, toggleMember, connectionCandidate} from '../src/graphEditing.js';
 import {expression,validateRelations} from '../src/annotationRules.js';
 import {GUIDE_EXAMPLE} from '../src/data.js';
 
@@ -97,4 +97,40 @@ test('有向边改向保留原 ID，反对关系可指向被编辑后的支持�
     rel('new','J',['first','first']),rel('new','X',['first'],'second')]) {
     assert.strictEqual(editGraphRelation(props,base,candidate).rels,base);
   }
+});
+
+test('点选或拖放只形成临时端点，类型确定后才能生成有向或成员关系',()=>{
+  const start=pendingConnection({step:'idle'},null,'first');
+  assert.deepEqual(start,{step:'target',from:'first'});
+  assert.deepEqual(pendingConnection(start,null,'first'),{step:'idle'});
+  assert.deepEqual(pendingConnection(start,null,null),{step:'idle'});
+  const pair=pendingConnection(start,null,'second');
+  assert.deepEqual(pair,pendingConnection({step:'idle'},'first','second'));
+  const guide={relations:[{code:'E',base:'S'},{code:'G',base:'J'}]};
+  assert.deepEqual(connectionCandidate('new','E',[pair.from,pair.to],guide),rel('new','E',['first'],'second'));
+  assert.deepEqual(connectionCandidate('new','G',[pair.from,pair.to],guide),rel('new','G',['first','second']));
+});
+
+test('多层依赖汇合只删除一次，成员替换不改变其余关系',()=>{
+  const group=rel('g','J',['first','second']);
+  const links=[group,rel('s','S',['g'],'third'),rel('a','A',['g'],'s'),rel('m','M',['second'],'rule')];
+  const after=planRelationRemoval(props,links,'g');
+  assert.equal(after.error,null);
+  assert.deepEqual(after.dependents,['s','a']);
+  assert.deepEqual(after.rels,[links.at(-1)]);
+  assert.deepEqual(after.changes,[]);
+  const add=id=>({...group,sources:toggleMember(group.sources,id)});
+  const edited=editGraphRelation(props,links,add('spare'));
+  assert.equal(edited.error,null);
+  assert.strictEqual(edited.rels[1],links[1]);
+  for(const id of ['third','first','a'])assert.strictEqual(editGraphRelation(props,links,add(id)).rels,links);
+});
+
+test('解散重叠同一组前仅报告实际变化的代表，预览不改存储值',()=>{
+  const links=[rel('s','S',['first'],'spare'),rel('a','A',['second'],'spare'),
+    rel('i1','I',['first','second']),rel('i2','I',['second','third'])];
+  const plan=planRelationRemoval(props,links,'i1');
+  assert.deepEqual(plan.dependents,[]);
+  assert.deepEqual(plan.changes,[{id:'s',before:rel('s','S',['third'],'spare'),after:links[0]}]);
+  assert.strictEqual(plan.rels[0],links[0]);
 });

@@ -156,7 +156,9 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   const q=await pageFor(writer,'cases');
   await q.locator('[data-open-case]').click();
   await button(q,'关系 10').click();
-  await button(q.locator('.version-relations'),'移除关系').last().click();
+  await button(q,'选择图中关系修改').click();
+  await button(q,'图节点 r10').click();
+  await button(q,'移除选中的关系').click();
   await button(q,'收起原文栏').click();
   await button(q,'收起要素与关系栏').click();
   await button(q,'演示此图').click();

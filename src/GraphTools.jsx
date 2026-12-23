@@ -25,14 +25,15 @@ export function Tool({icon,label,shortLabel,title=label,children,...props}) {
 }
 
 const helpTopics=[
-  ['连线','C 新建，E 修改。拖动起点到终点，或点选后按 Ctrl / ⌘ + 回车确认。J、I 可多选。Esc 取消。'],
+  ['连线','C 连线。先点起点再点终点，或拖线连接，选关系类型后生效。点空白或 Esc 取消。'],
+  ['编辑','E 编辑。点关系节点可换端点、改类型或编辑成员。Delete 删除，引用其他关系时先检查影响。'],
   ['布局','L 切换布局。拖动节点或用方向键移动，按住 Alt 暂停吸附。位置仅保存在本机。'],
   ['导航','矩形是命题，圆角框是关系。拖动空白处平移，悬停看原文。用 Tab 或方向键定位，回车追踪关联。'],
   ['缩放','按 +、− 或 Ctrl 加滚轮缩放。按 0 恢复原始大小，按 F 让全图适应画布。']
 ];
 
 export function GraphHelp({readOnly,moving,onClose}){
-  const topics=readOnly?helpTopics.slice(2):helpTopics;
+  const topics=readOnly?helpTopics.slice(3):helpTopics;
   const [topic,setTopic]=useState(moving?'布局':topics[0][0]);
   return <section className="ge-help" aria-label="图上操作说明">
     <div role="group" aria-label="操作分类">
@@ -56,7 +57,7 @@ export function useGraphFullscreen(ref) {
     if(!full)return;
     const previous=document.body.style.overflow;
     document.body.style.overflow='hidden';
-    function close(e){if(e.key==='Escape' && !document.fullscreenElement)setFull(false);}
+    function close(e){if(!e.defaultPrevented && e.key==='Escape' && !document.fullscreenElement)setFull(false);}
     document.addEventListener('keydown',close);
     return ()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',close);};
   },[full]);

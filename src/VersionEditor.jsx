@@ -2,11 +2,10 @@ import LabelBoard,{useLabelSelection} from './LabelBoard';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {labelBase} from './annotationRules.js';
 import {useRelationDraft} from './useRelationDraft';
-import {makeId} from './makeId.js';
+import RelationPanel from './RelationPanel';
 import React, {useMemo, useState} from 'react';
 import {expression, numbering} from './data';
 import {previewEdit} from './editSession';
-import {editGraphRelation,removeGraphRelation} from './graphEditing';
 import {AdjustableWorkspace,MarkedText,orderedSpans} from './MarkedText';
 import ArgumentRoles from './ArgumentRoles.jsx';
 import DiagramView,{useDiagramFigures} from './DiagramView';
@@ -34,33 +33,6 @@ export function VersionView({version,text,guide}) {
   </div>;
 }
 
-function RelationForm({guide,props,rels,onChange,draft}) {
-  const {type,base,grouped,options,targets,sources,target,ready,selectType,pickSource,pickTarget,error}=draft;
-  const nums=numbering(props,rels);
-  function add() {
-    const candidate={id:makeId(),type,sources,target:grouped?null:target};
-    const result=editGraphRelation(props,rels,candidate,guide);
-    if(result.error){draft.setError(result.error);return;}
-    onChange(result.rels);draft.clear();
-  }
-  function nodeName(n) {return n.type ? nums[n.id]+' · '+expression(n.id,props,rels,{guide}) : nums[n.id]+' · '+n.label;}
-  return <div>
-    <div className="case-people"><label>关系类型<select aria-label="关系类型" value={type} onChange={e=>selectType(e.target.value)}>
-      {guide.relations.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
-      {grouped ? <fieldset className="case-checks"><legend>成员（至少两个）</legend>
-        {options.map(n=><label key={n.id}><input type="checkbox" checked={sources.includes(n.id)}
-          onChange={e=>pickSource(n.id,e.target.checked)}/>{nodeName(n)}</label>)}</fieldset>
-      : <>{[[sources[0]||'',pickSource,'起点',options],[target,pickTarget,'终点',targets]].map(([value,set,label,nodes])=><label key={label}>{label}
-        <select aria-label={label} value={value} onChange={e=>set(e.target.value)}>
-          <option value="">选择端点</option>{nodes.map(n=><option key={n.id} value={n.id}>{nodeName(n)}</option>)}
-        </select></label>)}</>}
-    </div>
-    {base==='M' && (!options.length || !targets.length) && <p className="case-hint">匹配需要个别判断（SF、SM）和一般判断（GF、GM）。</p>}
-    <button className="button" type="button" disabled={!ready} onClick={add}>加入关系</button>
-    {error && <p className="case-error" role="alert">{error}</p>}
-  </div>;
-}
-
 function reveal(element) {
   if(!element)return;
   const pane=element.parentElement;
@@ -75,7 +47,7 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
   const {rels}=version;
   const [labelError,setLabelError]=useState('');
   const [tab,setTab]=useState(initialRelationId?'rels':'props');
-  const draft=useRelationDraft(guide,props,rels);
+  const draft=useRelationDraft(guide,props,rels,{onChange:relations,onFocus:focus,readOnly:elementsOnly,record:item.id});
   const [focusId,setFocus]=useState(initialRelationId||initialPropId);
   const markDirty=useMarkDirty();
   const selected=React.useRef(null);
@@ -140,16 +112,11 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
     if(next)focus(next.id);
   }
   useAnnotationKeys({onLabel:canLabel?label:null,onClear:canLabel?()=>focus(null):null});
-  function relations(next) {
-    const changed=next.find((r,i)=>r!==rels[i]);
+  function relations(next,key) {
+    if(busy)return;
     setLabelError('');markDirty();
     setVersion({...version,rels:next});
-    setTab('rels');setFocus(changed?.id || '');
-  }
-  function remove(id) {
-    const result=removeGraphRelation(props,rels,id,guide);
-    if(result.error)setLabelError(result.error);
-    else relations(result.rels);
+    setTab('rels');setFocus(key || '');
   }
   return <div className="version-editor" ref={root} data-graph={!elementsOnly}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
@@ -177,24 +144,11 @@ export function VersionEditor({item,actorId,version,setVersion,elementsOnly=fals
               <span className="unit-text unit-excerpt">{text}</span>
             </button>
           </div>;
-        })}</div> : <ul className="case-list version-relations">
-          {rels.map(r=><li key={r.id} aria-current={focusId===r.id||undefined} ref={focusId===r.id?selected:null}>
-            <button type="button" className="unit-locate" onClick={()=>focus(r.id)}>
-              <b>{nums[r.id]}</b><code>{expression(r.id,props,rels,{guide})}</code>
-            </button>
-            <button type="button" className="case-link" onClick={()=>remove(r.id)}>移除关系</button>
-          </li>)}
-          {!rels.length && <li>在图上连接要素，或展开下方表单建立关系。</li>}
-        </ul>}
-        {!elementsOnly && <details className="version-form"><summary>表单建关系</summary>
-          <RelationForm draft={draft} guide={guide} props={props} rels={rels} onChange={relations}/>
-        </details>}
+        })}</div> : <RelationPanel draft={draft} text={item.text} selected={selected} focusId={focusId}/>}
       </>}
-      graph={elementsOnly?null:showAnnotations=><GraphEditor {...version} title={item.title} text={item.text} guide={guide} focusId={focusId} onFocusNode={focus}
-        createType={draft.type} onTypeChange={draft.selectType}
+      graph={elementsOnly?null:showAnnotations=><GraphEditor {...version} title={item.title} text={item.text} guide={guide} focusId={focusId} draft={draft}
         onOpenForm={()=>{setTab('rels');showAnnotations();}}
-        layoutKey={actorId && item.id ? item.id+':'+actorId+':'+(item.round||1) : null}
-        onChange={relations}/>}/>
+        layoutKey={actorId && item.id ? item.id+':'+actorId+':'+(item.round||1) : null}/>}/>
     {!elementsOnly && <div className="version-summary">
       <span>{props.length} 个要素{!elementsOnly && ' · '+rels.length+' 条关系'}</span>
       {!elementsOnly && !!rels.length && <ArgumentRoles version={version} guide={guide}/>}

@@ -6,15 +6,14 @@ import {AdjustableWorkspace} from './MarkedText';
 import LabelBoard,{useLabelSelection} from './LabelBoard';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import GraphEditor from './GraphEditor';
-import {editGraphRelation} from './graphEditing';
-import {canonicalizeRelations,expressionFormatter,labelBase} from './annotationRules';
+import RelationPanel from './RelationPanel';
+import {canonicalizeRelations,labelBase} from './annotationRules';
 import {useRelationDraft} from './useRelationDraft';
 import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
 import GuideLearning from './GuideLearning';
 import {previewEdit,rangeError,selectedSpan} from './editSession';
-import {withoutDependents} from './textEdits';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
 import './practice.css';
@@ -37,57 +36,6 @@ function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
   });
 }
 
-function RelationFields({state,nums,caseText,format,draft,onSave}) {
-  const {guide,submitted}=state;
-  const {relation,type,base,grouped,options,targets,sources,target,pickSource,pickTarget,selectType,ready}=draft;
-  if(!relation)return <p className="error" role="alert">当前指南没有可用的关系类型，请检查标注指南。</p>;
-  const describe=p=>nums[p.id]+' · '+(p.type?format(p.id):caseText.slice(p.start,p.end));
-
-  return <div className={'practice-fields'+(grouped?' practice-group':'')}>
-    <label className="practice-field">关系类型
-      <select aria-label="关系类型" disabled={submitted} value={type}
-        onChange={e=>selectType(e.target.value)}>
-        {guide.relations.map(r=><option key={r.code} value={r.code}>{r.name} · {r.code}</option>)}
-      </select>
-    </label>
-    {!grouped && <p>{relation.description}</p>}
-    {grouped?<fieldset disabled={submitted}>
-      <legend>选择至少两个成员 · 已选 {sources.length} / {options.length}</legend>
-      <div className="practice-endpoints">
-        {options.map(p=><label key={p.id}>
-          <input type="checkbox" name="source" checked={sources.includes(p.id)}
-            onChange={e=>pickSource(p.id,e.target.checked)}/>
-          <span>{describe(p)}</span>
-        </label>)}
-      </div>
-    </fieldset>:<label className="practice-field">起点
-      <select aria-label="起点" disabled={submitted} value={sources[0]||''}
-        onChange={e=>pickSource(e.target.value)}>
-        <option value="">请选择起点</option>
-        {options.map(p=><option key={p.id} value={p.id}>{describe(p)}</option>)}
-      </select>
-    </label>}
-    {!grouped && <label className="practice-field">终点
-      <select aria-label="终点" disabled={submitted} value={target}
-        onChange={e=>pickTarget(e.target.value)}>
-        <option value="">请选择终点</option>
-        {targets.map(p=>
-          <option key={p.id} value={p.id}>{describe(p)}</option>)}
-      </select>
-    </label>}
-    {base==='M' && (!options.length || !targets.length) && <p>匹配需要个别判断（SF、SM）和一般判断（GF、GM）。</p>}
-    <button className="button primary full" disabled={submitted || !ready}
-      onClick={()=>onSave({id:makeId(),type,sources,target:grouped?null:target})}>
-      <Icon name="plus"/>建立关系
-    </button>
-    <details className="practice-tip">
-      <summary>结构提示</summary>
-      {grouped && <p>{relation.description}</p>}
-      <p>多个前提缺一不可时，先建立组合 J，再将组合节点作为匹配或支持的起点。反对关系也可指向已有支持关系。</p>
-    </details>
-  </div>;
-}
-
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onRecords,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
@@ -106,8 +54,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const dragged=useRef(false);
   const nums=numbering(props,rels);
   const sorted=React.useMemo(()=>[...props].sort((a,b)=>a.start-b.start),[props]);
-  const draft=useRelationDraft(guide,sorted,rels);
-  const format=expressionFormatter(props,rels,{stored:locked,guide});
+  const draft=useRelationDraft(guide,sorted,rels,{onChange:updateRelations,onFocus:focusNode,readOnly:locked,record:state.startedAt});
   const structureError=locked?null:validateRelations(props,rels,{guide});
   const choice=useLabelSelection(sorted);
   const current=props.find(p=>p.id===active);
@@ -116,7 +63,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const editable=!adjustment && !locked;
   function restore(action,message) {
     resetSelection();
-    draft.setError('');
+    draft.reset();
     action();
     notify(message);
   }
@@ -248,23 +195,10 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(result.removedRelations)setRemoval(result);
     else remove(result);
   }
-  function updateRelations(next) {
-    const edited=next.length>=rels.length&&next.find((r,i)=>rels[i]!==r);
+  function updateRelations(next,key) {
     change(s=>({...s,rels:next}));
-    focusNode(edited?.id??null);
+    focusNode(key);
     setError('');
-  }
-  function addRelation(candidate) {
-    const result=editGraphRelation(props,rels,candidate,guide);
-    if(result.error){draft.setError(result.error);return;}
-    draft.clear();
-    updateRelations(result.rels);
-    notify('关系已创建，论证图已更新。');
-  }
-  function deleteRelation(id) {
-    const result=previewEdit(session,{kind:'relations',rels:withoutDependents(rels,[id])});
-    if(result.removedRelations>1)setRemoval(result);
-    else remove(result);
   }
   function exportResult() {
     downloadJSON({
@@ -295,7 +229,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
       </div>
     </header>
     {structureError && <p className="error" role="alert">旧稿需复核。{structureError} 请修改关系后再提交。</p>}
-    <div className="practice-stage" inert={!!adjustment}><Workflow workspace={workspace} onSubmit={onSubmit} notify={notify}/></div>
+    <div className="practice-stage" inert={!!adjustment}><Workflow workspace={workspace} onSubmit={draft.pending?()=>notify('请先完成或取消当前关系操作。'):onSubmit} notify={notify}/></div>
     <div className="case-ui practice-area">
       <div className="version-editor workbench" onPointerDownCapture={e=>{
         // Capture a touch selection before tapping the next pane collapses it.
@@ -343,24 +277,16 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
                       disabled={locked} onClick={()=>deleteProp(p)}><Icon name="trash" size={15}/></button>
                   </div>)}
                 </div>
-              </>:<>
-                {draft.error && <p className="error" role="alert">{draft.error}</p>}
-                <RelationFields state={state} nums={nums} caseText={caseText} format={format} draft={draft} onSave={addRelation}/>
-              </>}
+              </>:<div className="practice-relation-panel" ref={relations}>
+                <RelationPanel draft={draft} text={caseText} focusId={relationFocus}/>
+              </div>}
             </div>
           </>}
           graph={showAnnotations=><div className="practice-graph">
             <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':formal'} title={title} props={props} rels={rels} text={caseText} guide={guide}
-              createType={draft.type} onTypeChange={draft.selectType}
+              draft={draft}
               onOpenForm={()=>{switchTab('relation');showAnnotations();}}
-              readOnly={locked} focusId={relationFocus||active} onFocusNode={focusNode} onChange={updateRelations}/>
-            {!!rels.length&&<div className="practice-relations" ref={relations}>
-              {rels.map(r=><div key={r.id} className="practice-item" aria-current={relationFocus===r.id||undefined}>
-                <button className="unit-locate" onClick={()=>focusNode(r.id)}><b>{nums[r.id]}</b><code>{format(r.id)}</code></button>
-                <button className="icon-button" aria-label={'删除关系 '+nums[r.id]} disabled={locked}
-                  onClick={()=>deleteRelation(r.id)}><Icon name="trash" size={15}/></button>
-              </div>)}
-            </div>}
+              focusId={relationFocus||active}/>
           </div>}/>
         <footer className="version-summary">
           <span>{props.length} 个要素 · {rels.length} 条关系</span>
