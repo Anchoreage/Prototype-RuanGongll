@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 
 const symbols={
+  search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M16 16l5 5',
   new:'M9 15l6-6 M4 15a3.5 3.5 0 1 0 5 5 3.5 3.5 0 0 0-5-5 M15 4a3.5 3.5 0 1 0 5 5 3.5 3.5 0 0 0-5-5',
   select:'M4 3l7 17 2-7 7-2L4 3 M13 13l7 7',
   move:'M12 2v20 M9 5l3-3 3 3 M9 19l3 3 3-3 M2 12h20 M5 9l-3 3 3 3 M19 9l3 3-3 3',

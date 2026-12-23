@@ -169,3 +169,28 @@ export function traceNodes(edges,focusId) {
   }
   return {up:walk('to','from'),down:walk('from','to')};
 }
+
+// A support or attack may itself be the target of another relation. Keep both
+// ends of that target and every co-premise, without following unrelated uses.
+export function reasoningContext(nodes,edges,id){
+  const {up,down}=traceNodes(edges,id);
+  const branch=new Set([...up,...down]);
+  const byId=new Map(nodes.map(node=>[node.id,node]));
+  for(const key of branch){
+    const item=byId.get(key);
+    if(item?.kind==='relation')for(const member of item.members)branch.add(member);
+  }
+  return branch;
+}
+
+export function findGraphNodes(nodes,text,query){
+  const q=query.trim().toLowerCase();
+  if(!q)return [];
+  const hits=[],exact=[];
+  for(const n of nodes){
+    if(n.number.toLowerCase()===q){exact.push(n);continue;}
+    const body=n.kind==='prop'?text.slice(n.start,n.end):n.label;
+    if((n.number+' '+(n.type||n.label)+' '+body).toLowerCase().includes(q))hits.push(n);
+  }
+  return [...exact,...hits];
+}

@@ -1,7 +1,7 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
-import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,traceNodes} from './graphEditorLayout';
+import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes} from './graphEditorLayout';
 
 function remembered(key){
   try{return key ? new Map(JSON.parse(localStorage.getItem(key))) : new Map();}
@@ -59,7 +59,7 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
   </div>;
 }
 
-export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,onPick,onConnect,fitOnResize=false}) {
+export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,matches,isolated,onPick,onConnect,fitOnResize=false}) {
   const {controls,pan,viewport,view,zoom,scale,keyboard,fit}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
@@ -87,6 +87,34 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   // A hover previews the chain without moving the viewport or replacing a pinned selection.
   const traceId=active ?? (points.has(hover)?hover:null);
   const trace=useMemo(()=>traceId?traceNodes(edges,traceId):null,[edges,traceId]);
+  const context=useMemo(()=>isolated?reasoningContext(nodes,edges,isolated):null,[nodes,edges,isolated]);
+  const beforeFocus=useRef(null),scheduled=useRef(null);
+  // Use the same plane throughout. Fit just this argument, then restore the
+  // exact previous scroll offsets after the zoomed SVG has been measured.
+  useLayoutEffect(()=>{
+    const box=viewport.current;
+    if(context){
+      if(!beforeFocus.current)beforeFocus.current={zoom,x:box.scrollLeft,y:box.scrollTop};
+      const items=[...context].map(id=>points.get(id)).filter(Boolean);
+      const x1=Math.min(...items.map(p=>p.x-p.hw)),x2=Math.max(...items.map(p=>p.x+p.hw));
+      const y1=Math.min(...items.map(p=>p.y-p.hh)),y2=Math.max(...items.map(p=>p.y+p.hh));
+      const level=Math.min(1.5,box.clientWidth/(x2-x1+42),box.clientHeight/(y2-y1+42));
+      if(!level)return;
+      scheduled.current={zoom:level,cx:(x1+x2)/2,cy:(y1+y2)/2};
+      scale(level,true);
+    }else if(beforeFocus.current){
+      scheduled.current=beforeFocus.current;
+      beforeFocus.current=null;
+      scale(scheduled.current.zoom,true);
+    }
+  },[context]);
+  useLayoutEffect(()=>{
+    const request=scheduled.current;
+    if(!request || request.zoom!==zoom)return;
+    scheduled.current=null;
+    const box=viewport.current;
+    box.scrollTo(request.x??request.cx*zoom-box.clientWidth/2,request.y??(request.cy+offset)*zoom-box.clientHeight/2);
+  },[zoom,context]);
   const direction=id=>id===traceId?'current':trace?.up.has(id)?'upstream':trace?.down.has(id)?'downstream':trace?'unrelated':'';
   useImperativeHandle(ref,()=>({
     focus(id){
@@ -102,7 +130,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   }));
   // Start with every node visible, also after opening a previously hidden panel.
   useLayoutEffect(()=>{
-    if(!visible || !view.width || !view.height || !viewport.current.clientWidth)return;
+    if(isolated || !visible || !view.width || !view.height || !viewport.current.clientWidth)return;
     if(fitOnResize){fit(width,base.height);return;}
     // A selection toolbar changes only the viewport height. Preserve both
     // zoom and pan unless the graph or its containing column changed size.
@@ -251,7 +279,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const to=fixed?points.get(op.to):line && (drag.current || (routing && line.id===originId))?
     project(line.clientX,line.clientY):null;
   const preview=from && to && from!==to;
-  const endpoints=op.step==='view' && !draft?.isGroup?edges.filter(e=>e.owner===editingId):[];
+  const endpoints=!isolated && op.step==='view' && !draft?.isGroup?edges.filter(e=>e.owner===editingId):[];
   function blankDown(e){
     if(e.target.closest('[data-handle]'))return;
     if(!e.target.closest('[data-graph-node]') && e.isPrimary && e.button===0){
@@ -285,7 +313,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             <path d="M0 0 L8 4 L0 8Z" fill="context-stroke"/>
           </marker></defs>
           {edges.map(({from,to,owner,type,arrow,path},i)=>{
-            const highlighted=owner===editingId || (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
+            const highlighted=context?context.has(owner):owner===editingId || (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
             return <path key={i} className={'ge-edge edge-'+type+(highlighted?' is-active':trace?' ge-dim':'')} d={path}
               markerEnd={arrow?'url(#'+marker+')':undefined}/>;
           })}
@@ -293,6 +321,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
           {guides?.y!=null && <path className="ge-align" d={'M0 '+guides.y+'h'+width}/>}
           {Array.from(points.values(),({x,y,hw,hh,node})=><g key={node.id} role="button" data-graph-node={node.id} data-node-id={node.id}
             data-label-base={node.kind==='prop'?node.base:undefined}
+            data-match={matches?.has(node.id)||undefined} data-muted={context && !context.has(node.id)||undefined}
             data-snap={preview && to.node?.id===node.id || undefined} data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')}
             transform={'translate('+x+' '+y+')'} aria-label={'图节点 '+node.number}
             aria-description={node.kind==='prop'?text.slice(node.start,node.end):node.label}
