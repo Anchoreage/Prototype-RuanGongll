@@ -1,11 +1,11 @@
-import React,{useState} from 'react';
+import React from 'react';
 import Icon from './Icon';
 
-export default function ReviewChoices({model,result,active,name,start,decide,recheck=[]}){
-  const [key,setKey]=useState('');
+export default function ReviewChoices({model,result,active,name,start,decide,focus,onSelect,recheck=[]}){
   const {disputes,authors,entries,item}=model;
   const {choices,pending,waiting}=result;
-  const current=entries.get(key)||pending[0]||disputes[0];
+  const entry=entries.get(focus?.key);
+  const current=entry?.agreed?null:entry;
   const opened=current?.key;
   const decision=choices[opened];
   const labels=new Map();
@@ -16,7 +16,7 @@ export default function ReviewChoices({model,result,active,name,start,decide,rec
   }
   function move(){
     const index=disputes.indexOf(current);
-    setKey((pending.find(row=>disputes.indexOf(row)>index)||pending[0]).key);
+    onSelect((pending.find(row=>disputes.indexOf(row)>index)||pending[0]).key);
   }
   const stale=pending.filter(row=>recheck.includes(row.key));
   const text=current && [...current.node.ranges].sort((a,b)=>parseInt(a)-parseInt(b)).map(range=>{
@@ -33,26 +33,27 @@ export default function ReviewChoices({model,result,active,name,start,decide,rec
           !!pending.length && <button type="button" className="button" onClick={move}>下一待裁项<Icon name="arrow" size={15}/></button>}
       </div>
     </div>
-    {active && current && <>
+    {active && !!disputes.length && <>
       <div className="rv-line">
-        <select data-clean-control="true" aria-label="选择争议项" value={opened} onChange={e=>setKey(e.target.value)}>
+        <select data-clean-control="true" aria-label="选择争议项" value={opened||''} onChange={e=>onSelect(e.target.value)}>
+          {!current && <option value="" disabled>{entry?entry.title+' · 全员一致':'选择争议项'}</option>}
           {disputes.map(d=><option value={d.key} key={d.key}>{choices[d.key]?'已裁':recheck.includes(d.key)?'需复查':'待裁'} · {d.title}</option>)}
         </select>
-        <div className="case-actions">
+        {current && <div className="case-actions">
           {[...labels].map(([label,ids])=><button key={label} type="button" className="button"
-            aria-pressed={ids.includes(decision?.author)} onClick={()=>{setKey(opened);decide(opened,{author:ids[0]});}}>
+            aria-pressed={ids.includes(decision?.author)} onClick={()=>{decide(opened,{author:ids[0]});}}>
             {ids.includes(decision?.author) && <Icon name="check" size={15}/>}{label} · {ids.map(name).join('、')}</button>)}
           {current.node.sources?<button type="button" className="button" aria-pressed={!!decision?.skip}
-            onClick={()=>{setKey(opened);decide(opened,{skip:true});}}>{decision?.skip && <Icon name="check" size={15}/>}不采纳此关系</button>:
+            onClick={()=>{decide(opened,{skip:true});}}>{decision?.skip && <Icon name="check" size={15}/>}不采纳此关系</button>:
             <select aria-label="另选标签" data-clean-control="true" value={decision?.label||''}
-              onChange={e=>{setKey(opened);decide(opened,{label:e.target.value});}}>
+              onChange={e=>{decide(opened,{label:e.target.value});}}>
               <option value="" disabled>另选标签</option>
               {[...item.guide.tags,...item.guide.subtypes].filter(tag=>!labels.has(tag.code)).map(tag=>
                 <option key={tag.code} value={tag.code}>{tag.code} · {tag.name}</option>)}
             </select>}
-        </div>
+        </div>}
       </div>
-      <p className="review-quote">{text}</p>
+      {current && <p className="review-quote">{text}</p>}
     </>}
   </section>;
 }

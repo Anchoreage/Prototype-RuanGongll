@@ -1,3 +1,4 @@
+import {reviewFocus} from './reviewFocus.js';
 import {indexVersion} from './reviewComparison.js';
 
 function quote(text,ranges){
@@ -11,14 +12,14 @@ const phase=kind=>kind==='elements'?'element':'annotation';
 // ranges in that recipient's own submission, never to another author's nodes.
 export function returnTargets(item,kind,targets,selections){
   if(!selections.length)return [];
+  const locations=selections.map(row=>reviewFocus(row));
   return targets.map(authorId=>{
     const version=item[kind][authorId];
     const {bySpan,relations}=indexVersion(version,item.guide);
     const ids=new Set();
-    for(const row of selections){
-      const key=[row.left?.key,row.right?.key].find(k=>relations.has(k));
-      if(key)ids.add(relations.get(key).id);
-      else for(const range of row.ranges){
+    for(const {key,ranges} of locations){
+      if(relations.has(key))ids.add(relations.get(key).id);
+      else for(const range of ranges){
         const p=bySpan.get(range);
         if(p)ids.add(p.id);
       }

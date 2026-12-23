@@ -1,9 +1,11 @@
 import React,{useRef,useState} from 'react';
 import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
+import {EditHistory,useEditHistory} from './EditHistory';
 import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
 import ReviewRecheck from './ReviewRecheck';
 import {resumeReview,correctionRounds} from './reviewDelta';
+import {reviewFocus} from './reviewFocus';
 import {reviewModel,decideReview} from './reviewConsensus';
 import ReviewChoices from './ReviewChoices';
 import {useReturnLocations} from './CorrectionFeedback';
@@ -23,7 +25,6 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const [resumed]=useState(()=>model && resumeReview(model));
   const [result,setResult]=useState(resumed?.result);
   const [source,setSource]=useState(item.reviewSnapshot && model?'itemized':'');
-  const [draft,setDraft]=useState(null);
   const [last,setLast]=useState(null);
   const [expertOpinion,setExpertOpinion]=useState('');
   const [reason,setReason]=useState('');
@@ -41,6 +42,10 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const returning=targets.filter(id=>authors.includes(id));
   const refs=useReturnLocations(item,'annotations',returning);
   const chosen=authors.includes(source)?source:'';
+  const history=useEditHistory(()=>null,busy || returnMode || source!=='custom',()=>{
+    feedback();markDirty();
+  });
+  const draft=history.value;
   const editing=source==='custom' && !!draft;
   const itemized=source==='itemized';
   const incomplete=itemized && !!(result.pending.length||result.waiting.length);
@@ -72,11 +77,24 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   }
   function replace(value) {
     if(draft && !window.confirm('重新开始会覆盖当前重标稿，确定继续吗？'))return;
-    setDraft(versionFromSpans(item.unified,value));
+    history.reset(versionFromSpans(item.unified,value));
     choose('custom');
     requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
   }
+  function locate(key) {
+    const entry=model.entries.get(key);
+    refs.selection.select(reviewFocus(entry));
+    setInspecting(null);
+    if(!visible.some(id=>entry.byAuthor.has(id)))setRight(entry.byAuthor.keys().next().value);
+  }
+  function startReview() {
+    const entry=model.entries.get(refs.selection.focus?.key);
+    const first=entry && !entry.agreed?entry:result.pending[0]||model.disputes[0];
+    if(first)locate(first.key);
+    choose('itemized');
+  }
   function decide(key,choice) {
+    locate(key);
     try{
       const next=decideReview(model,result,key,choice);
       setLast({result,source});setResult(next);setSource('itemized');setReturnMode(false);
@@ -89,7 +107,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       // subtree copies. It never becomes a decision for the all-author queue.
       const next=adoptReviewRow(draft,row,side,item.guide);
       if(next.error){setNotice('');setError(next.error);return;}
-      setLast({draft,source,result});setDraft(next.version);markDirty();
+      if(next.version===draft){feedback('已与重标稿一致。');return;}
+      history.change(next.version);
       feedback('已更新自由重标稿。');return;
     }
     const node=row[side];
@@ -98,7 +117,6 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     decide(key,node?{author:side==='left'?left:right}:{skip:true});
   }
   function undo() {
-    if(last.draft)setDraft(last.draft);
     setResult(last.result);setSource(last.source);setLast(null);markDirty();
     feedback('已撤销上次采纳。');
   }
@@ -120,8 +138,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       <h2>独立稿裁定</h2>
     </div>
     {right && !returnMode && <ReviewChoices model={model} result={result} active={itemized} name={name}
-      start={()=>choose('itemized')} decide={decide} recheck={resumed.recheck}/>}
-    <ReviewRecheck item={item} kind="annotations" selectionRef={refs.current} onAuthor={setInspecting}>
+      start={startReview} focus={refs.selection.focus} onSelect={locate} decide={decide} recheck={resumed.recheck}/>}
+    <ReviewRecheck item={item} kind="annotations" selection={refs.selection} inspecting={inspecting} onAuthor={setInspecting}>
       {right && <div className="rv-selectors">
         <span>对照版本 {name(left)} 和 {name(right)}</span>
         {visible.map((id,i)=><React.Fragment key={i}>
@@ -134,7 +152,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
       reference={item.annotations[left]} submitted={item.annotations[right]}
       referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
-      title="独立提交对照" selectionRef={refs.current} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
+      title="独立提交对照" selection={refs.selection} onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
     </ReviewRecheck>
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
@@ -169,9 +187,12 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       </div>
     </div>
     {editing && <div ref={editor} className="rv-editor">
-      <div className="rv-line"><h3>重标稿</h3><span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span></div>
-      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy}
-        setVersion={next=>{setDraft(next);setLast(null);feedback();markDirty();}}/>
+      <div className="rv-line">
+        <h3>重标稿</h3>
+        <span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span>
+        <EditHistory history={history}/>
+      </div>
+      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy} setVersion={history.change}/>
     </div>}
     </>}
     {returnMode ? <fieldset className="rv-return" disabled={busy}>

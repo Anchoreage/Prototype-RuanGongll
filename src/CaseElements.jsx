@@ -1,3 +1,4 @@
+import {reviewSessionKey} from './reviewFocus';
 import {EditHistory,useEditHistory} from './EditHistory';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
@@ -16,7 +17,7 @@ function authorName(item,id) {
   return authorAt(item.annotatorIds.indexOf(id));
 }
 
-function Comparison({item,versions,history=false,selectionRef}) {
+function Comparison({item,versions,history=false,selection}) {
   const authors=useMemo(()=>item.annotatorIds.filter(id=>versions[id]),[item.annotatorIds,versions]);
   // The same span may have a different node ID in each submitted version.
   // Compare by original offsets, preserving the displayed p-number even when filtered.
@@ -27,8 +28,7 @@ function Comparison({item,versions,history=false,selectionRef}) {
       return {...span,key,number:i+1,labels,kind:new Set(labels).size>1?'label':'same',ranges:[key]};
     });
   },[authors,item.unified,versions]);
-  const nav=useReviewNavigation(rows);
-  React.useImperativeHandle(selectionRef,()=>nav.active,[nav.active]);
+  const nav=useReviewNavigation(rows,selection);
   if (!authors.length) return null;
   return <div className="rv-review">
     {authors.length>1 && <div className="rv-line">
@@ -113,8 +113,8 @@ function ElementReview({item,busy,act,draftRef}) {
         <VersionView version={item.elements[id]} text={item.text} guide={item.guide}/></details>)}
     </> : <>
       <details><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
-      <ReviewRecheck item={item} kind="elements" selectionRef={refs.current}>
-        <Comparison item={item} versions={item.elements} selectionRef={refs.current}/>
+      <ReviewRecheck item={item} kind="elements" selection={refs.selection}>
+        <Comparison item={item} versions={item.elements} selection={refs.selection}/>
       </ReviewRecheck>
       <fieldset className="rv-return" disabled={busy}>
         <legend>需要修正的标注员</legend>
@@ -141,7 +141,7 @@ export default function CaseElements({item,user,act,busy,draftRef}) {
   const own=item.elements?.[user.id];
   const annotator=item.annotatorIds.includes(user.id);
   return <>
-    {isReviewer(item,user) ? <ElementReview key={item.revision} item={item} busy={busy} act={act} draftRef={draftRef}/>
+    {isReviewer(item,user) ? <ElementReview key={reviewSessionKey(item,'elements')} item={item} busy={busy} act={act} draftRef={draftRef}/>
       : annotator && item.stage==='elements' && !own?.submitted ?
         <ElementEditor user={user} key={[item.round,item.elementRound].join('-')} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
       : <section className="panel case-box">

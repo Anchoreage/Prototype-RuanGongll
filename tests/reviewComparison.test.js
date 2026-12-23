@@ -55,7 +55,7 @@ test('采纳嵌套关系时复用语义相同的组合并递归复制缺少的�
   assert.equal(next.rels[1].sources[0],'j');
   assert.equal(next.rels[2].target,next.rels[1].id);
   assert.equal(validateRelations(next.props,next.rels),null);
-  assert.deepEqual(adoptReviewRow(next,rows[2],'right').version,next);
+  assert.equal(adoptReviewRow(next,rows[2],'right').version,next,'重复采纳同一子图不应进入撤销历史');
   const blank=version('p',['','','','']);
   const copied=adoptReviewRow(blank,rows[2],'right').version;
   assert.deepEqual(copied.props.map(p=>p.label),['SF','SF','SM','GM']);

@@ -50,7 +50,7 @@ export function indexVersion(version,guide) {
     const signature=target ? sources[0].key+'>'+target.key : sources.map(n=>n.key).sort().join(',');
     const key=r.type+'('+signature+')';
     const ids=group?.ids||[id];
-    const value={id,ids,key,type:r.type,sources,target,signature,
+    const value={id,ids,key,number:numbers[id],type:r.type,sources,target,signature,
       reverse:target ? target.key+'>'+sources[0].key : null,
       ranges:[...new Set(children.flatMap(n=>n.ranges))],
       related:[...new Set([...ids,...children.flatMap(n=>n.related||n.ids)])]};
@@ -177,6 +177,8 @@ export function adoptReviewRow(draft,row,side,guide) {
   }
   const problem=validateRelations(props,rels,{guide});
   if(problem)return fail(problem+' 请先核对重标稿的标签和关联关系。');
+  if(props.every((p,i)=>p.label===draft.props[i].label) && rels.length===draft.rels.length &&
+    rels.every((r,i)=>r===draft.rels[i]))return {version:draft,error:null,dependentCount};
   const version={props,rels};
   // A different identity closure can silently redirect an imported endpoint.
   if(row.field==='relation' && chosen && !indexVersion(version,guide).relations.has(chosen.key))

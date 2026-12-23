@@ -83,6 +83,7 @@ test('多人退回以各自的语义对象为准，缺失关系退化到本人�
   const v=c.annotations.c;
   const anchors=view(c,{id:'c'}).annotationHistory[0].anchors.c;
   assert.equal(anchors[0].excerpt,'甲。 … 乙。 … 丙。');
+  assert.equal(anchors[0].number,'r2');
   assert.equal(feedbackLocations(c,v,anchors)[0].node.id,'third');
   assert.equal(feedbackLocations(c,{...v,rels:[v.rels[0],{...v.rels[1],id:'new'}]},anchors)[0].node.id,'new');
   assert.equal(feedbackLocations(c,{...v,rels:[v.rels[0]]},anchors)[0].node,undefined);
@@ -118,4 +119,29 @@ test('返工保留同一裁定者未受影响的判断，定位未改和实际�
   assert.deepEqual(resumeReview(reviewModel(reviewer)).result.choices,{});
   assert.equal(reviewDelta(before,reviewer.annotations.c,guide,anchors).rows[1].reason,'其他变更');
   assert.throws(()=>send(),/轮次/);
+});
+
+test('逐项、换边、返工对照按同一语义定位，收件人仅获得自己的对象',async()=>{
+  const {reviewFocus,containsFocus,reviewSessionKey}=await import('../src/reviewFocus.js');
+  const {returnTargets}=await import('../src/reviewReturns.js');
+  const {reviewRows}=await import('../src/reviewComparison.js');
+  const item=makeItem();
+  const {a,b,c}=item.annotations;
+  const entry=reviewModel(item).disputes.at(-1);
+  const focus=reviewFocus(entry);
+  assert.ok(!reviewRows(a,b,guide).some(row=>containsFocus(row,focus)));
+  for(const rows of [reviewRows(a,c,guide),reviewRows(c,a,guide)]){
+    const selected=rows.find(row=>containsFocus(row,focus));
+    assert.equal(reviewFocus(selected).key,entry.key);
+  }
+  assert.deepEqual(returnTargets(item,'annotations',['a','c'],[focus]).map(x=>x.ids),[['a0','a1','a2'],['third']]);
+  const session=()=>reviewSessionKey(item,'annotations');
+  const key=session();
+  item.revision++;
+  assert.equal(session(),key);
+  c.version++;
+  assert.notEqual(session(),key);
+  c.version--;
+  item.annotationRound++;
+  assert.notEqual(session(),key);
 });
