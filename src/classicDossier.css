@@ -41,10 +41,10 @@ html[data-theme=classic] .case-focus .annotation-session .version-editor[data-gr
   .classic-dossier>.plain-action { padding-inline:6px;font-size:13px }
   .classic-dossier-facts>div { grid-template-columns:6em minmax(0,1fr) }
   html[data-theme=classic] .case-focus .annotation-session .version-editor[data-graph=true] {
-    --graph-editor-height:max(330px,calc(100dvh - 400px));
+    --graph-editor-height:max(330px,calc(100dvh - 308px));
   }
   html[data-theme=classic] .case-focus .annotation-session .version-editor[data-graph=true] .pane-tabs~.panes-graph :is(.marked-original,.annotation-pane,.graph-editor:not(.ge-full)) {
-    height:max(330px,calc(100dvh - 400px - var(--excerpt-space,0px)));
+    height:max(330px,calc(100dvh - 308px - var(--excerpt-space,0px)));
   }
 }
 @media (max-width:490px) {

@@ -281,3 +281,57 @@ html[data-theme=classic] .version-editor .marked-prose mark::before { color:var(
 .label-keys { display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px }
 .label-keys kbd { color:var(--type-ink);background:var(--type-soft);padding:2px 5px;font:650 12px var(--ui-font);border-radius:min(var(--radius),4px) }
 @media(max-width:760px),(pointer:coarse){ .label-keys { display:none } }
+
+/* Keep the same three panels mounted when a short screen borrows space
+   from the introductory rows. Full screen is a separate explicit command. */
+.pane-chrome { display:none }
+@media (max-width:875px) {
+  .diagram-pane[role=tabpanel] .graph-editor:not(.ge-full) .ge-edit .ge-toolbar { padding-block:3px }
+  .diagram-pane[role=tabpanel] .ge-edit :is(.ge-toolbar,.ge-zoom) .ge-button {
+    min-width:44px;min-height:44px;justify-content:center
+  }
+  .diagram-pane[role=tabpanel] .ge-zoom .ge-divider { margin-inline:1px }
+  .diagram-pane[role=tabpanel] .ge-bottom { padding:3px 6px 5px;gap:6px }
+  .diagram-pane[role=tabpanel] .ge-overview { width:72px;height:48px }
+  .diagram-pane[role=tabpanel] .ge-selection { flex:none }
+}
+@media (max-width:875px) and (max-height:740px) {
+  .pane-viewport[data-graph-chrome] { position:relative }
+  .pane-viewport[data-graph-chrome] .pane-tabs { padding-right:84px }
+  .pane-viewport[data-graph-chrome] .pane-tabs button { min-height:44px }
+  .pane-chrome {
+    display:block;position:absolute;right:0;top:0;width:84px;height:44px;
+    font-size:13px;color:var(--accent);background:var(--subtle);border:0;border-left:1px solid var(--border);
+  }
+  [data-graph-chrome=compact]>.pane-excerpt,
+  [data-graph-chrome=compact] .graph-editor:not(.ge-full):has(.ge-edit:not([hidden])) .ge-heading,
+  .case-focus:has(.annotation-session [data-graph-chrome=compact])>:is(.workflow-steps,.classic-dossier),
+  .assignment[data-draft]:has([data-graph-chrome=compact]) :is(.teach-detail-title,.attempt-bar .teach-steps) { display:none }
+  .case-ui .case-focus:has(.annotation-session [data-graph-chrome=compact]) { gap:4px }
+  .case-ui .version-editor [data-graph-chrome=compact] .panes-graph .graph-editor:not(.ge-full) {
+    /* Also overrides the classic dossier and student workspace height rules. */
+    height:max(300px,calc(100dvh - 156px)) !important;
+  }
+  .case-ui .assignment .attempt [data-graph-chrome=compact] .graph-editor:not(.ge-full) {
+    height:max(300px,calc(100dvh - 196px)) !important;
+  }
+  [data-graph-chrome=compact] .ge-edit>.ge-selection { height:104px;order:3;border-top:1px solid var(--border) }
+}
+@media (min-width:650px) and (max-width:875px) and (max-height:500px) {
+  .case-focus:has(.annotation-session [data-graph-chrome=compact]) .case-focus-bar {
+    grid-template-columns:32px minmax(0,1fr) 56px auto auto;grid-template-areas:'back title state info commands';
+    padding-block:3px;
+  }
+  .case-focus:has(.annotation-session [data-graph-chrome=compact]) .focus-navigation { margin-left:0 }
+  .case-ui .case-focus .version-editor [data-graph-chrome=compact] .graph-editor:not(.ge-full) {
+    height:max(245px,calc(100dvh - 108px)) !important;
+  }
+  [data-graph-chrome=compact] .ge-edit>.ge-selection { height:52px;min-height:52px;padding-block:3px }
+  [data-graph-chrome=compact] .ge-selection .ge-button { min-height:44px }
+  [data-graph-chrome=compact] .ge-canvas { flex-direction:row }
+  [data-graph-chrome=compact] .ge-canvas .ge-bottom {
+    flex-direction:column-reverse;align-items:center;justify-content:center;gap:8px;
+    background:var(--surface);border-left:1px solid var(--border);
+  }
+  [data-graph-chrome=compact] .ge-bottom .ge-overview { width:164px;height:min(20dvh,80px) }
+}

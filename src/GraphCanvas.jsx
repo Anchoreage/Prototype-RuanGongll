@@ -144,6 +144,8 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const sameGraph=last.graphWidth===width && last.graphHeight===base.height;
     const keepPosition=selected.length || editingId || moving || viewport.current.scrollTop || viewport.current.scrollLeft;
     if(drag.current || (last.width===view.width && (zoom!==last.level || sameGraph || keepPosition)))return;
+    // Keep a manual zoom and a pending connection when rotating a phone.
+    if(last.width && last.width!==view.width && (zoom!==last.level || selected.length || editingId))return;
     const level=editingZoom(view,width,content.height);
     automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
     scale(level,true);

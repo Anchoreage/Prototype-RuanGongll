@@ -220,8 +220,8 @@ export async function runBrowserCheck(scenario,{deviceScaleFactor}={}) {
       const {token,user}=await api('/login',null,{username,password});
       return {...user,token,password};
     }
-    async function pageFor(actor,hash) {
-      const ctx=await browser.newContext({viewport:{width:1365,height:920},acceptDownloads:true,deviceScaleFactor});
+    async function pageFor(actor,hash,{mobile=false}={}) {
+      const ctx=await browser.newContext({viewport:{width:1365,height:920},acceptDownloads:true,deviceScaleFactor,isMobile:mobile,hasTouch:mobile});
       const p=await ctx.newPage();
       await p.route('**/*',route=>{
         const url=route.request().url();

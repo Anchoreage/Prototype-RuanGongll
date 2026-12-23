@@ -134,7 +134,9 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
       if(theme==='classic' && width===320)await captureEvidence(tools,'320宽连线工具');
       assert.equal(await p.getByRole('tabpanel').count(),1);
       assert.ok((await header.boundingBox()).height<110);
-      assert.ok((await p.locator('.case-focus .workflow-steps').boundingBox()).height<45);
+      const steps=p.locator('.case-focus .workflow-steps');
+      if(height<=740)assert.ok(await steps.isHidden());
+      else assert.ok((await steps.boundingBox()).height<45);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     }
     if(theme==='classic')await captureEvidence(p.locator('.case-focus'),'手机关系标注');

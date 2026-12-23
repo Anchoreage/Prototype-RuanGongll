@@ -116,6 +116,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
   const layout=practice?'practice':kind;
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
+  const [expanded,setExpanded]=useState(false);
   const [pane,setActive]=useState(initialPane??(practice?0:2));
   React.useImperativeHandle(paneRef,()=>({showGraph:()=>setActive(2)}),[]);
   const active=editing?0:pane;
@@ -227,13 +228,16 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     const fraction=(p-(edges[i-1]||0))/100;
     return `minmax(0,calc((100% - ${edges.length*12}px) * ${fraction})) 12px`;
   }).concat('minmax(0,1fr)').join(' ');
-  return <div className="pane-viewport">
+  const onGraph=compact && active===2;
+  return <div className="pane-viewport" data-graph-chrome={onGraph?(expanded?'full':'compact'):undefined}>
     {compact && <>
       <div className="pane-tabs" inert={editing} role="tablist" aria-label="标注工作区">
         {paneNames.map((name,i)=><button type="button" role="tab" key={name}
           id={uid+'-tab-'+i} aria-controls={uid+'-pane-'+i} aria-selected={active===i}
           tabIndex={active===i?0:-1} onKeyDown={e=>tabKey(e,i)} onClick={()=>setActive(i)}>{name}</button>)}
       </div>
+      {onGraph && <button type="button" className="pane-chrome" aria-expanded={expanded}
+        onClick={()=>setExpanded(!expanded)}>{expanded?'精简界面':'展开界面'}</button>}
       {active===2 && <button type="button" className="pane-excerpt" onClick={()=>{
         setActive(0);
         document.getElementById(uid+'-tab-0')?.focus();
