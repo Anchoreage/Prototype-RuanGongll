@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {caseQueue,caseRole} from '../src/caseQueue.js';
-import {baseView,matchingCases,scopeCases,studentTasks} from '../src/workspaceLists.js';
+import {baseView,matchingCases,scopeCases,studentTasks,pendingQueue} from '../src/workspaceLists.js';
 import {teachingTodos} from '../src/teachingProgress.js';
 
 const base={type:'参考案例',title:'合同案',creatorId:'other',annotatorIds:['a','b'],reviewerIds:['r']};
@@ -60,4 +60,10 @@ test('学生概览不显示本人管理的版本和禁止领取的公开题，�
   const tasks=studentTasks(standards);
   assert.deepEqual(ids(tasks),[6,4,3,5]);
   assert.deepEqual(ids(teachingTodos(tasks)),[6,4]);
+});
+
+test('自定义顺序的下一条跳过当前案与已办案并能回绕',()=>{
+  const rows=[{id:2,title:'b',todo:true},{id:3,title:'c',todo:true},{id:1,title:'a',todo:true},{id:4,title:'d'}];
+  assert.deepEqual(pendingQueue(rows,{key:'title'},2).map(c=>c.id),[3,1]);
+  assert.deepEqual(pendingQueue(rows,{key:'title',desc:true},2).map(c=>c.id),[1,3]);
 });

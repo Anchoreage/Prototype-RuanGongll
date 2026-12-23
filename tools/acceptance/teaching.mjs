@@ -88,7 +88,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.setViewportSize({width:390,height:844});
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await p.setViewportSize({width:1280,height:720});
-  await button(p,'学习反馈').click();
+  await p.evaluate(()=>{location.hash='feedback';});
   await button(p,'查看教学作业反馈').click();
   await p.waitForURL('**/#teaching/submitted');
   await button(p,'查看作业反馈').click();

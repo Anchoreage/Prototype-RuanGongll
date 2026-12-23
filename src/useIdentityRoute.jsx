@@ -15,7 +15,8 @@ export default function useIdentityRoute(user,guard,closeDialog){
   const prefix=user?user.id+'/':'';
   const preferred=user && (entry.scope?.startsWith(prefix)?entry.scope.slice(prefix.length):lastIdentity(user.id));
   const {identity,allowed}=resolveSpace(user,entry.route,preferred);
-  const route=entry.route==='adjudication'?'cases/review':
+  const route=entry.route==='todo' && identity==='student'?'teaching/pending':
+    entry.route==='adjudication'?'cases/review':
     identity==='admin' && entry.route==='overview'?'users':entry.route;
   const scope=user?prefix+identity:undefined;
   const from=entry.from;

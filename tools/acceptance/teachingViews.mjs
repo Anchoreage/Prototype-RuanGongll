@@ -37,8 +37,8 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await button(published,'查看任务').first().click();
   await button(t,'分派此版本').click();
   await t.getByText('已选《'+records[0].title+'》版本 1',{exact:true}).waitFor();
-  await button(t,'返回作业管理').click();
-  await button(t,'任务分派与进度').click();
+  await button(t,'已发布').click();
+  await button(t,'分派与进度').click();
   await t.getByText('1 / 12 项已提交').waitFor();
   await t.getByRole('table',{name:'按作业汇总'}).waitFor();
   assert.equal(await t.locator('.teach-progress tbody tr').count(),6);

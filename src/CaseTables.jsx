@@ -4,6 +4,7 @@ import {STAGES,caseRole,caseDuty} from './caseQueue';
 import {resultLabel,outcomeNames} from './casePurpose';
 import {progressNames,taskStatus} from './teachingProgress';
 import './overview.css';
+import {caseForAttempt} from './data';
 
 export const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && !['补派裁定者','核对原文'].includes(c.todo));
 const actions={cut:'继续切割',unify:'裁定边界',elements:'标注要素',elementReview:'复核要素',annotate:'继续标注',review:'裁定标注',final:'查看定稿'};
@@ -73,11 +74,11 @@ function Overview({metrics,actions,children}) {
 }
 
 function RecentTasks({tasks,go,teacher=false}){
-  const title=teacher?'最近发布':'近期教学任务';
+  const title=teacher?'最近发布':'待我完成';
   const open=task=>go('teaching/'+task.id);
   return <section className="panel overview-block">
     <div className="case-bar"><h2>{title}</h2>
-      <button className="link-action" onClick={()=>go('teaching')}>{teacher?'管理作业':'全部作业'}<Icon name="arrow"/></button>
+      <button className="link-action" onClick={()=>go(teacher?'teaching':'teaching/pending')}>{teacher?'教学管理':'查看全部'}<Icon name="arrow"/></button>
     </div>
     {tasks.length ? <div className="studio-table"><table aria-label={title}><thead><tr>
       <th scope="col">任务名称</th><th scope="col">任务版本</th><th scope="col">{teacher?'已交 / 定向分派':'状态'}</th><th scope="col">操作</th>
@@ -88,23 +89,30 @@ function RecentTasks({tasks,go,teacher=false}){
         :<span className={'stage-tag '+taskStatus(s)}>{progressNames[taskStatus(s)]}</span>}</td>
       <td><button className="link-action" onClick={()=>open(s)}>{teacher?'查看任务':s.attemptStatus==='submitted'?'查看反馈':'进入任务'}<Icon name="arrow" size={17}/></button></td>
     </tr>)}</tbody></table></div>
-    :<div className="table-empty practice-start">{teacher?'尚未发布作业。核校教学案例后即可发布标准答案。':'暂无可领取的教学作业。'}
-      <button className="link-action" onClick={()=>go(teacher?'teaching/manage':'work')}>
-        {teacher?'准备教学案例':'用课程示例练习'}<Icon name="arrow"/>
+    :<div className="table-empty practice-start">{teacher?'尚未发布作业。核校教学案例后即可发布标准答案。':'暂无待办作业。'}
+      <button className="link-action" onClick={()=>go(teacher?'teaching/manage':'teaching/open')}>
+        {teacher?'准备教学案例':'查看公开练习'}<Icon name="arrow"/>
       </button>
     </div>}
   </section>;
 }
 
-export function StudentOverview({tasks,assignments,go}) {
+export function StudentOverview({tasks,assignments,go,practice}) {
   const metrics=[
     ['todo','我的待办',assignments.length,()=>go('todo')],
     ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
     ['final','已提交',tasks.filter(s=>s.attemptStatus==='submitted').length,()=>go('teaching/submitted')],
-    ['teach','全部作业',tasks.length,()=>go('teaching')]
+    ['teach','公开练习',tasks.filter(s=>!s.assigned&&!s.attemptStatus&&s.canClaim).length,()=>go('teaching/open')]
   ];
-  return <Overview metrics={metrics} actions={<button className="button" onClick={()=>go('work')}><Icon name="pen"/>开始练习</button>}>
-    <RecentTasks tasks={tasks} go={go}/>
+  const resume=practice.recordId && !practice.state.submitted;
+  return <Overview metrics={metrics} actions={<button className="button" onClick={()=>go('work')}><Icon name="pen"/>{resume?'继续练习':'自主练习'}</button>}>
+    <RecentTasks tasks={assignments} go={go}/>
+    {practice.recordId && <section className="panel overview-block">
+      <div className="case-bar"><h2>最近练习</h2><span className="case-hint">本机</span></div>
+      <div className="case-bar"><strong>{caseForAttempt(practice.state).title}</strong>
+        <button className="link-action" onClick={()=>go(resume?'work':'feedback')}>{resume?'继续标注':'查看练习反馈'}<Icon name="arrow"/></button>
+      </div>
+    </section>}
   </Overview>;
 }
 

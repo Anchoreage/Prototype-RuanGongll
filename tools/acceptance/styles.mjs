@@ -107,7 +107,8 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await p.getByRole('dialog').waitFor({state:'hidden'});
   await p.setViewportSize(mobile);
   await button(p,'切换导航').click();
-  await button(p.getByRole('dialog'),'案件管理').click();
+  await button(p.getByRole('dialog'),'案件工作台').click();
+  await button(p,'我创建的').click();
   const search=field(p,'搜索案件名称');
   await search.fill('劳务');
   await rendered(p);
@@ -160,10 +161,11 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
 
   // Verify review and teaching state in separate sessions.
   const t=await classicPage(teacher,'teaching/manage');
-  await button(t,'任务分派与进度').waitFor();
+  await button(t,'分派与进度').waitFor();
   await rendered(t);
   await selectIdentity(t,'researcher');
-  await button(t,'我的案件').click();
+  await button(t,'案件工作台').click();
+  await button(t,'我参与的').click();
   await t.locator('[data-open-case="'+review.id+'"]').click();
   await button(t,'采用版本 A').click();
   await field(t,'裁定理由').fill('核对原文和论证图。');

@@ -2,11 +2,11 @@ import React,{useState} from 'react';
 import Icon from './Icon';
 import {resultLabel} from './casePurpose';
 import {Pages} from './SharedUI';
-import {pageOf,progressNames,taskStatus} from './teachingProgress';
+import {pageOf,progressNames,studentGroup} from './teachingProgress';
 export {Pages,Drawer} from './SharedUI';
 
 export function Status({value}) {
-  return <span className={'teach-status '+value}>{progressNames[value]}</span>;
+  return <span className={'teach-status '+value}>{value==='open'?'可自领':progressNames[value]}</span>;
 }
 
 export function Completion({totals}) {
@@ -32,7 +32,7 @@ export function TaskList({title,items,onOpen,managed=false,onAssign}) {
         {managed?<td data-label="发布时间">{new Date(s.publishedAt).toLocaleDateString('zh-CN')}</td>:<td data-label="教师">{s.teacherName}</td>}
         <td data-label="标准版本">版本 {s.version}</td>
         {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}</td>
-          :<td data-label="状态"><Status value={taskStatus(s)}/></td>}
+          :<td data-label="状态"><Status value={studentGroup(s)}/></td>}
         <td>{managed && onAssign && <button className="teach-link" onClick={()=>onAssign(s.id)}>分派此版本</button>}
           <button className="teach-link" onClick={()=>onOpen(s.id)}>
           {s.attemptStatus==='submitted'?'查看作业反馈':s.attemptStatus==='draft'?'继续作业':'查看任务'}<Icon name="arrow" size={16}/>

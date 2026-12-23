@@ -719,8 +719,9 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     assert.ok(await p.locator('.studio-bar').evaluate(el=>el.clientHeight<65));
     assert.ok(await p.locator('.title-suffix').evaluate(el=>el.getClientRects().length===1));
     await p.setViewportSize(desktop);
-    await button(p,'我的案件').click();
-    await p.getByRole('heading',{name:'我的案件',exact:true}).waitFor();
+    await button(p,'案件工作台').click();
+  await button(p,'我参与的').click();
+    await p.getByRole('heading',{name:'案件工作台',exact:true}).waitFor();
     await p.setViewportSize({width:375,height:812});
     const filters=await p.locator('.case-queue select').evaluateAll(items=>items.map(el=>{
       const r=el.getBoundingClientRect();
@@ -859,7 +860,7 @@ await runBrowserCheck(async({api,pageFor,account})=>{
     await button(p,'返回案件列表').click();
     await button(p,'裁定练习（本机示例）').click();
     await p.getByRole('heading',{name:'复核清单'}).waitFor();
-    assert.equal(await button(p,'我的案件').getAttribute('aria-current'),'page');
+    assert.equal(await button(p,'案件工作台').getAttribute('aria-current'),'page');
     assert.equal(await currentIdentity(p),'researcher');
     assert.equal(await field(p,'演示角色').count(),0);
     assert.equal(await p.locator('.review-premises li').count(),6);

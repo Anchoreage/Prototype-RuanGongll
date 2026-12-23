@@ -59,7 +59,8 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   await p.setViewportSize(mobile);await verify(p);
   await captureEvidence(p.locator('body'),'手机工作概览');
   await button(p,'切换导航').click();
-  await button(p.getByRole('dialog'),'我的案件').click();
+  await button(p.getByRole('dialog'),'案件工作台').click();
+  await button(p,'我参与的').click();
   await button(p,'我裁定的').click();
   await p.getByRole('table',{name:'案件列表'}).waitFor();
   assert.equal(await p.locator('[data-open-case]').count(),2);
@@ -67,7 +68,7 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   await field(p,'案件排序').selectOption('title1');
   assert.equal(await field(p,'案件排序').inputValue(),'title1');
   await p.setViewportSize(desktop);
-  await button(p,'案件管理').click();
+  await button(p,'我创建的').click();
   await button(p,'下一页').click();
   assert.equal(await p.locator('[data-open-case]').count(),2);
   await button(p,'上一页').click();
@@ -158,12 +159,15 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   assert.equal(await currentIdentity(p),'student');
   assert.equal(new URL(p.url()).hash,'#work');
   await verify(p);
-  for(const name of ['标注指南','学习反馈']){
+  for(const name of ['标注指南']){
     await button(p,'切换导航').click();
     await button(p.getByRole('dialog'),name).click();
     await p.getByRole('heading',{name,exact:true}).waitFor();
     await verify(p);
   }
+  await p.goto(base+'/#feedback');
+  await p.getByRole('heading',{name:'学习反馈',exact:true}).waitFor();
+  await verify(p);
   await button(p,other.displayName).click();
   await button(p,'退出登录').click();
   await login(p,writer.username,writer.password);

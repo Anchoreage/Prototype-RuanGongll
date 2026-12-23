@@ -19,6 +19,18 @@ export function teachingTodos(standards) {
     .sort((a,b)=>Number(b.attemptStatus==='draft')-Number(a.attemptStatus==='draft'));
 }
 
+export function studentGroup(task) {
+  if(task.attemptStatus)return task.attemptStatus;
+  if(!task.canClaim)return 'blocked';
+  return task.assigned?'assigned':'open';
+}
+
+export function filterStudentTasks(tasks,filter){
+  if(!filter)return tasks;
+  if(filter==='pending')return teachingTodos(tasks);
+  return tasks.filter(s=>studentGroup(s)===filter);
+}
+
 export function progressRows(data) {
   const standards=new Map(data.standards.map(s=>[s.id,s]));
   const students=new Map(data.students.map(s=>[s.id,s]));

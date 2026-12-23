@@ -62,7 +62,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await creator.getByRole('row').filter({hasText:'亲自标注'}).waitFor();
   assert.equal(await creator.locator('[data-open-case]').count(),4);
   const nav=creator.getByRole('navigation',{name:'主导航'});
-  await button(nav,'我的案件').click();
+  await button(nav,'案件工作台').click();
+  await button(creator,'我参与的').click();
   await button(creator,'我标注的').click();
   assert.deepEqual(await creator.locator('.table-title').allTextContents(),['亲自标注']);
   await button(creator,'我裁定的').click();

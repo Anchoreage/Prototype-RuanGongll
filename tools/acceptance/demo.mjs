@@ -69,10 +69,10 @@ await runBrowserCheck(async({data,pageFor})=>{
   page.off('request',trackLogin);
   assert.deepEqual(requests,['POST'],'点击登录才应提交一次登录请求');
   assert.equal(await currentIdentity(page),'student');
-  assert.deepEqual(await metrics.locator('strong').allTextContents(),['1','1','1','2']);
+  assert.deepEqual(await metrics.locator('strong').allTextContents(),['1','1','1','0']);
   assert.equal(await page.locator('[data-open-case]').count(),0);
   await selectIdentity(page,'researcher');
-  await button(page,'我的案件').waitFor();
+  await button(page,'案件工作台').waitFor();
   await page.locator('[data-open-case]').first().waitFor();
   assert.deepEqual(await metrics.locator('strong').allTextContents(),['3','1','4','1']);
   assert.equal(await page.locator('[data-open-case]').count(),3);
@@ -81,8 +81,8 @@ await runBrowserCheck(async({data,pageFor})=>{
   await selectIdentity(page,'teacher');
   await metrics.getByText('待核校').waitFor();
   await checkIdentityMenu(page);
-  await button(page,'教学案例').click();
-  const heading=page.getByRole('heading',{name:'教学案例',exact:true});
+  await button(page,'教学管理').click();
+  const heading=page.getByRole('heading',{name:'教学管理',exact:true});
   await heading.waitFor();
   await page.reload();
   await heading.waitFor();

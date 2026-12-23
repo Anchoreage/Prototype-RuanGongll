@@ -67,7 +67,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const {standards:[s]}=await api('/standards',teacher);
 
   const p=await pageFor(student,'overview');
-  const todo=button(p.getByRole('navigation',{name:'主导航'}),'我的待办');
+  const todo=button(p.getByRole('navigation',{name:'主导航'}),'工作概览');
   const count=p.locator('.overview-numbers strong').first();
   await button(p,'进入任务').waitFor();
   assert.equal(await count.innerText(),'1');
@@ -76,15 +76,16 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(p,'领取作业').click();
   await field(p,'裁判理由原文').waitFor();
   await todo.click();
+  await button(p,'查看全部').click();
   await button(p,'继续作业').waitFor();
-  assert.equal(await p.locator('table[aria-label=待办教学作业] tbody tr').count(),1);
+  assert.equal(await p.locator('table[aria-label=个人作业] tbody tr').count(),1);
   await captureEvidence(p.locator('body'),'学生作答中待办');
   const path='/standards/'+s.id;
   const {attempt}=await api(path,student);
   await api(path+'/attempt',student,{revision:attempt.revision,props,rels,submit:true});
   await p.reload();
   await p.getByText('暂无待办教学作业。').waitFor();
-  assert.equal(await p.locator('table[aria-label=待办教学作业]').count(),0);
+  assert.equal(await p.locator('table[aria-label=个人作业]').count(),0);
   await button(p,'工作概览').click();
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   assert.equal(await count.innerText(),'0');

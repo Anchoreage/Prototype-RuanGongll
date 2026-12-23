@@ -9,7 +9,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   await promoteTeacher(api,teacher,colleague);
   await promoteLead(api,teacher,a);
   const t=await pageFor(teacher,'teaching');
-  await button(t,'管理教学案例').click();
+  await button(t,'新建教学任务').click();
   await button(t,'全选内置样例').click();
   await button(t,'导入所选候选').click();
   await t.getByText(/新增 10 份候选/).waitFor();
@@ -32,7 +32,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
     await button(t.getByRole('region',{name:'发布结果'}),'返回候选列表').click();
   }
   assert.equal(await t.getByText(/新增 10 份候选/).count(),0);
-  await button(t,'任务分派与进度').click();
+  await button(t,'分派与进度').click();
   await button(t,'全选标准版本').click();
   assert.equal(await t.getByRole('checkbox',{name:/其他授课人/}).count(),0);
   await t.getByRole('checkbox',{name:/学生甲/}).check();
@@ -51,7 +51,7 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
     assert.equal(done.attempt.feedback.summary.relations.correct,candidate.rels.length);
   }
   const p=await pageFor(b,'teaching');
-  await p.getByRole('heading',{name:'分派给我的作业'}).waitFor();
+  await p.getByRole('heading',{name:'个人作业'}).waitFor();
   await p.getByRole('button',{name:'查看任务',exact:true}).first().click();
   await button(p,'领取作业').click();
   await p.getByRole('heading',{name:'独立切割'}).waitFor();
@@ -68,7 +68,8 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   await promoteLead(api,teacher);
   await t.reload();
   await selectIdentity(t,'lead');
-  await button(t,'案件管理').click();
+  await button(t,'案件工作台').click();
+  await button(t,'我创建的').click();
   await button(t,'批量导入与分派').click();
   await field(t,'选择多份文书').setInputFiles(['甲案','乙案'].map(name=>({name:name+'.txt',mimeType:'text/plain',buffer:Buffer.from(name+'\n本院认为，双方已经达成合意。')})));
   await button(t,'下一步，分派人员').click();

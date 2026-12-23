@@ -74,3 +74,12 @@ test('反馈按对应文本和各自编号定位，保留嵌套表达式的首�
   assert.deepEqual(feedbackLocations(null,true,elements,'expected'),[]);
   assert.deepEqual(feedbackLocations(elements[1].actual,false,elements,'actual'),[{number:'p2',start:7}]);
 });
+
+test('待领取、公开练习和作答中互斥，个人待办包括自领草稿',async()=>{
+  const {filterStudentTasks}=await import('../src/teachingProgress.js');
+  const a={assigned:true,canClaim:true},b={canClaim:true},c={attemptStatus:'draft'},d={attemptStatus:'submitted'};
+  const rows=[a,b,c,d];
+  assert.deepEqual(filterStudentTasks(rows,'assigned'),[a]);
+  assert.deepEqual(filterStudentTasks(rows,'open'),[b]);
+  assert.deepEqual(filterStudentTasks(rows,'pending'),[c,a]);
+});

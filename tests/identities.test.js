@@ -47,6 +47,18 @@ test('案件链接和教学链接选择已有身份，保持当前视角的个�
   assert.equal(resolveSpace(demo,'guide','teacher').identity,'teacher');
   assert.equal(resolveSpace(demo,'teaching/assign-uuid','researcher').identity,'teacher');
   assert.equal(resolveSpace(demo,'teaching/submitted','teacher').identity,'student');
-  assert.equal(activePage('cases/123','manage'),'manage');
-  assert.equal(activePage('publications/7'),'teaching/manage');
+  assert.equal(activePage('cases/123','manage'),'todo');
+  assert.equal(activePage('publications/7'),'teaching');
+});
+
+test('合并后的侧栏仍能定位旧页面，教师新建与学生待办各自受限',()=>{
+  for(const [identity,count] of Object.entries({student:4,teacher:4,researcher:4,lead:6,admin:1})){
+    assert.equal(menu[identity].flatMap(([, ...links])=>links).length,count);
+  }
+  assert.equal(activePage('feedback'),'work');
+  assert.equal(activePage('cases/123','cases/final'),'cases/final');
+  assert.equal(resolveSpace(normal,'teaching/new','student').allowed,false);
+  assert.equal(resolveSpace(demo,'teaching/pending','teacher').identity,'student');
+  assert.equal(titleFor('teacher','teaching/progress'),'教学管理');
+  assert.equal(titleFor('lead','manage'),'案件工作台');
 });

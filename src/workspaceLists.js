@@ -1,4 +1,4 @@
-import {caseDuty} from './caseQueue.js';
+import {caseDuty,caseQueue,compareCases} from './caseQueue.js';
 
 export const initialFilters={type:'',stage:'',search:'',onlyTodo:false,duty:''};
 
@@ -34,4 +34,11 @@ export function studentTasks(standards){
   const rank=s=>s.attemptStatus==='draft'?0:s.attemptStatus==='submitted'?3:s.assigned?1:2;
   return standards.filter(s=>!s.managedByMe && (s.assigned||s.attemptStatus||s.canClaim))
     .sort((a,b)=>rank(a)-rank(b));
+}
+
+export function pendingQueue(items,sort,currentId){
+  if(!sort.key)return caseQueue(items,'',currentId);
+  const ordered=[...items].sort((a,b)=>compareCases(a,b,sort));
+  const at=ordered.findIndex(c=>c.id===currentId);
+  return ordered.slice(at+1).concat(ordered.slice(0,at+1)).filter(c=>c.id!==currentId && c.todo);
 }

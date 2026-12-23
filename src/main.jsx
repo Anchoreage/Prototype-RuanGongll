@@ -234,7 +234,7 @@ function App(){
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
   const navigation=user && <Navigation active={active} go={go} identity={identity}/>;
-  const mode=['draft','submitted','manage','progress'].includes(subpage)?subpage:undefined;
+  const mode=['draft','pending','open','submitted','manage','new','progress'].includes(subpage)?subpage:undefined;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   if(user?.mustChangePassword)return <main className="account-gate">
     <section className="panel">
@@ -274,8 +274,8 @@ function App(){
             <p>请核对账号身份，或联系管理员调整授权。</p>
             <button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></section>
           : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
-          : page==='teaching' ? <TeachingWorkspace user={user} identity={identity} key={identity+route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go('teaching/'+section)}/>
-          : <CaseWorkspace key={token+identity} identity={identity} token={token} user={user} onUser={setUser} onExit={exit}
+          : page==='teaching' ? <TeachingWorkspace user={user} identity={identity} key={identity+route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go(section?'teaching/'+section:'teaching')}/>
+          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {local && (page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>

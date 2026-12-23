@@ -15,16 +15,13 @@ export function identitiesFor(user){
 }
 
 export const homeFor=id=>id==='admin'?'users':'overview';
-const common=['工作空间',['overview','home','工作概览'],['todo','todo','我的待办']];
-const guide=['guide','book','标注指南'];
-const lessons=['教学',['teaching/manage','book','教学案例'],['teaching','teach','作业管理'],['lecture','projector','课堂讲解']];
-const training=[['work','pen','自主练习'],['feedback','chart','学习反馈']];
-const research=['个人研究',['cases','folder','我的案件'],['cases/final','final','研究成果']];
-const resources=['资源',guide];
-const management=['研究管理',['manage','folder','案件管理'],['quality','analysis','一致性分析'],['guides','book','指南管理']];
+const common=['工作空间',['overview','home','工作概览']];
+const resources=['资源',['guide','book','标注指南']];
+const research=['研究',['todo','folder','案件工作台'],['cases/final','final','研究成果']];
+const management=['研究管理',['quality','analysis','一致性分析'],['guides','book','指南管理']];
 export const menu={
-  student:[common,['学习',['teaching','teach','我的作业'],...training],resources],
-  teacher:[['工作空间',common[1]],lessons,resources],
+  student:[common,['学习',['teaching','teach','我的作业'],['work','pen','自主练习']],resources],
+  teacher:[common,['教学',['teaching','teach','教学管理'],['lecture','projector','课堂讲解']],resources],
   researcher:[common,research,resources],
   lead:[common,research,management,resources],
   admin:[['系统管理',['users','users','用户与身份管理']]]
@@ -34,20 +31,18 @@ export const titles={overview:'工作概览',todo:'我的待办',teaching:'我�
   work:'自主练习',feedback:'学习反馈',review:'裁定练习',guide:'标注指南',guides:'指南管理'};
 
 export function activePage(route,from){
-  const [page,id]=route.split('/');
-  if(page==='publications'||route==='teaching/manage')return 'teaching/manage';
-  if(page==='review'||page==='adjudication'||route==='cases/review')return 'cases';
-  if(page==='cases' && id)return id==='final'?'cases/final':from==='manage'?'manage':'cases';
+  const [page]=route.split('/');
+  if(page==='publications')return 'teaching';
+  if(page==='feedback')return 'work';
+  if(route==='cases/final'||(page==='cases' && from==='cases/final'))return 'cases/final';
+  if(['review','adjudication','manage','cases'].includes(page))return 'todo';
   return page;
 }
 
 export function titleFor(identity,route){
-  const match=menu[identity]?.flatMap(([, ...items])=>items).find(([key])=>key===route);
-  if(match)return match[2];
-  if(route==='teaching/progress'||route.startsWith('teaching/assign-'))return '任务分派与进度';
-  if(route.startsWith('teaching/'))return identity==='teacher'?'作业管理':'我的作业';
-  if(route==='cases/review')return '我裁定的案件';
-  return titles[route.split('/')[0]];
+  const active=activePage(route);
+  const match=menu[identity]?.flatMap(([, ...items])=>items).find(([key])=>key===active);
+  return match?.[2] || titles[route.split('/')[0]];
 }
 
 // Shared routes follow the active identity. A direct link can select another
@@ -65,8 +60,8 @@ export function resolveSpace(user,route,preferred){
     case 'overview':target=sub?'teacher':current;break;
     case 'todo':target=researchIdentity(current)?current:current==='student'?current:research;break;
     case 'teaching':
-      if(sub==='manage'||sub==='progress'||sub?.startsWith('assign-'))target='teacher';
-      else if(sub==='submitted'||sub==='draft')target=study;
+      if(['manage','new','progress'].includes(sub)||sub?.startsWith('assign-'))target='teacher';
+      else if(['submitted','draft','pending','open'].includes(sub))target=study;
       else target=current==='teacher'?'teacher':education;
       break;
     case 'publications':case 'lecture':target='teacher';break;

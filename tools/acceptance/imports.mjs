@@ -53,7 +53,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await field(p,'裁判理由').inputValue(),expected);
   p.once('dialog',d=>d.accept());
   await selectIdentity(p,'teacher');
-  await button(p,'教学案例').click();
+  await button(p,'教学管理').click();
+  await button(p,'新建教学任务').click();
   await field(p,'批量选择文书或定稿文件').setInputFiles(file);
   await field(p,'导入文书的指南').selectOption('v2.0');
   await p.locator('summary').filter({hasText:'合同纠纷'}).click();

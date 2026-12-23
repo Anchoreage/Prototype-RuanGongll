@@ -4,11 +4,10 @@ import {caseQueue,compareCases,STAGES} from './caseQueue';
 import {caseRequest} from './CaseApi';
 import {ResearchOverview,StudentOverview,TeacherOverview,CaseRows,OutcomeTabs} from './CaseTables';
 import {outcomeNames} from './casePurpose';
-import {baseView,initialFilters,matchingCases,scopeCases,studentTasks} from './workspaceLists';
+import {baseView,initialFilters,matchingCases,scopeCases,studentTasks,pendingQueue} from './workspaceLists';
 import People from './People';
 import {Pages} from './SharedUI';
 import {pageOf,teachingTodos} from './teachingProgress';
-import {TaskList} from './TeachingUI';
 import Icon from './Icon';
 import './caseStyles.css';
 import './caseQueue.css';
@@ -17,7 +16,7 @@ const QualityReport=React.lazy(()=>import('./QualityReport'));
 const CaseDetail=React.lazy(()=>import('./CaseDetail'));
 const CreateCase=React.lazy(()=>import('./CreateCase'));
 
-const names={cases:'我的案件',manage:'案件管理',todo:'我的待办'};
+const caseViews=[['todo','待我处理'],['cases','我参与的'],['manage','我创建的']];
 const cacheLifetimeMs=30_000;
 const duties=[['','全部'],['annotate','我标注的'],['review','我裁定的']];
 
@@ -32,7 +31,7 @@ function emptyCases(route,{search,stage,type,duty,onlyTodo,outcome},total){
   return '暂无分派给你的案件。研究负责人分派后，标注和裁定任务会出现在这里。';
 }
 
-export default function CaseWorkspace({token,user,identity,onUser,onExit,listRoute,openId,origin,go,onBack}) {
+export default function CaseWorkspace({token,user,identity,onUser,onExit,practice,scrollRef,listRoute,openId,origin,go,onBack}) {
   const page=listRoute.split('/')[0];
   const lead=identity==='lead' && user.canCreate;
   const research=lead || identity==='researcher';
@@ -42,7 +41,6 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
   const overview=page==='overview';
   const todo=page==='todo';
   const final=listRoute==='cases/final';
-  const personal=page==='cases'&&!final;
   const manage=page==='manage';
   const [cases,setCases]=useState([]);
   const [standards,setStandards]=useState([]);
@@ -66,6 +64,16 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
   const latest=useRef(0);
   const cache=useRef(new Map());
   const previousCase=useRef(openId);
+  const positions=useRef(new Map());
+  useEffect(()=>{
+    if(openId || busy || create || !scrollRef.current)return;
+    const scroll=scrollRef.current;
+    const position=positions.current.get(listRoute);
+    if(position!==undefined){
+      scroll.scrollTop=position;
+      positions.current.delete(listRoute);
+    }
+  },[openId,busy,listRoute,create,scrollRef]);
   const tasks=student?studentTasks(standards):[];
   const assignments=teachingTodos(tasks);
   const {type,stage,search,onlyTodo,duty}=filters;
@@ -99,6 +107,7 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
     return entry.request;
   }
   function open(id,confirmed=false){
+    if(!openId && scrollRef.current)positions.current.set(listRoute,scrollRef.current.scrollTop);
     setNotice('');
     go('cases/'+encodeURIComponent(id),{from:openId?origin:listRoute,replace:Boolean(openId),confirmed});
   }
@@ -120,7 +129,7 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
       setCases(list.cases);setDirectory(people.users);setStandards(teaching.standards);setCandidates(samples.candidates);
       if(action==='next') {
         const items=scopeCases(list.cases,listRoute,user.id,lead);
-        const [next]=caseQueue(matchingCases(items,user.id,filters),'',openId);
+        const [next]=pendingQueue(matchingCases(items,user.id,filters),sort,openId);
         if(next)open(next.id,true);
         else {
           if(openId)go(listRoute,{replace:true,confirmed:true});
@@ -199,30 +208,29 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
     if(busy && !cases.length && !users.length && !standards.length)return <p role="status">正在读取工作空间…</p>;
     if(page==='users')return admin ? <People users={users} user={user} busy={busy} onUpdate={updateAccount} onRefresh={()=>load('refresh')}/> : <p>仅管理员可以查看账号权限。</p>;
     if(overview){
-      if(student)return <StudentOverview {...{tasks,assignments,go}}/>;
+      if(student)return <StudentOverview {...{tasks,assignments,go,practice}}/>;
       if(teacher)return <TeacherOverview {...{standards,candidates,go}}/>;
       if(research)return <ResearchOverview cases={scope} {...{lead,user,go,createButtons,busy,queue}} onOpen={open}/>;
     }
-    if(!(student&&todo) && (!research || (manage&&!lead)))return <p>请切换到对应身份。</p>;
+    if(!research || (manage&&!lead))return <p>请切换到对应身份。</p>;
     return <div className="dashboard">
-      <div className="case-bar"><h1>{final?'研究成果':names[page]}</h1>
+      <div className="case-bar directory-title"><h1>{final?'研究成果':'案件工作台'}</h1>
         <div className="case-actions">
-          <button className="button" disabled={busy} onClick={()=>{setNotice('');load('refresh');}}><Icon name="refresh"/>刷新列表</button>
+          <button className="button queue-refresh" title="刷新列表" aria-label="刷新列表" disabled={busy} onClick={()=>{setNotice('');load('refresh');}}><Icon name="refresh"/><span>刷新列表</span></button>
           {manage && createButtons}
           {final && <button className="button" onClick={()=>go('quality',{from:listRoute})}><Icon name="analysis"/>一致性与分歧</button>}
         </div>
       </div>
-      {student ? (assignments.length ? <div className="teaching-space">
-        <TaskList title="待办教学作业" items={assignments} onOpen={id=>go('teaching/'+id)}/>
-      </div>: <div className="panel table-empty">暂无待办教学作业。
-        <button className="link-action" onClick={()=>go('teaching')}>查看全部作业<Icon name="arrow"/></button>
-      </div>) :
+      {!final && <div className="workspace-views" role="group" aria-label="案件视角">
+        {caseViews.filter(([key])=>key!=='manage'||lead).map(([key,label])=>
+          <button key={key} aria-pressed={page===key} onClick={()=>go(key)}>{label}</button>)}
+      </div>}
       <section className="panel case-box directory">
         {final && <div className="case-bar">
           <OutcomeTabs items={scope} value={filters.outcome} onChange={outcome=>filter({outcome})}/>
           <small className="case-hint">正式成果须有至少两人独立提交。试标与单稿单独统计。</small>
         </div>}
-        {personal && <div className="case-bar">
+        {!final && <div className="case-bar">
           <div className="teach-switch" role="group" aria-label="按案件职责筛选">
             {duties.map(([key,label])=><button key={key} aria-pressed={duty===key} onClick={()=>filter({duty:key})}>{label}</button>)}
           </div>
@@ -262,7 +270,7 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,listRou
             <button className="button" onClick={()=>go('guides',{from:'manage'})}>管理案件指南</button>
           </div>}
         </div>
-      </section>}
+      </section>
     </div>;
   }
   return <div className="case-ui">
