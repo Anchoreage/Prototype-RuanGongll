@@ -17,6 +17,33 @@ async function swipe(p,handle,dy){
   await settled(p);
 }
 
+async function selectPair(p,name){
+  const selected=p.locator('.marked-prose mark[aria-pressed=true]');
+  const numbers=()=>selected.evaluateAll(marks=>marks.map(mark=>mark.dataset.number));
+  assert.deepEqual(await numbers(),['p2'],name+' 初始只应选中 p2');
+  await button(p,'多选').tap();
+  await p.getByRole('button',{name:'多选',exact:true,pressed:true}).waitFor();
+
+  // Expanded, the reader is shorter than p3. Separate the scroll and the tap:
+  // the automatic scroll inside tap() can leave only the edge of p3 exposed.
+  const third=propMark(p,3);
+  await third.evaluate(mark=>{
+    const pane=mark.closest('.marked-prose');
+    const rect=mark.getBoundingClientRect(),box=pane.getBoundingClientRect();
+    pane.scrollTop+=rect.top-box.top+(rect.height-box.height)/2;
+  });
+  await settled(p);
+  const hit=await third.evaluate(mark=>{
+    const r=mark.getBoundingClientRect();
+    return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('mark')?.dataset.number;
+  });
+  assert.equal(hit,'p3',name+' 点按中心必须命中 p3');
+  await third.tap({scroll:'none'});
+  await p.locator('.marked-prose mark[data-number="p3"][aria-pressed=true]').waitFor();
+  assert.deepEqual(await numbers(),['p2','p3'],name+' 多选应保留 p2 并加入 p3');
+  await p.locator('.label-board-head').getByText('已选 2 项',{exact:true}).waitFor();
+}
+
 await runBrowserCheck(async({account,api,pageFor,base})=>{
   const owner=await account('标签教师'),student=await account('标签学生');
   await promoteTeacher(api,owner);
@@ -41,7 +68,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
       await p.reload();
       await board.waitFor();
       await propMark(p,2).click();
-      await screenshot(p,name);
+      await screenshot(p,'标签板-'+name);
       assert.equal(await grip.isVisible(),mobile);
       assert.equal(await board.locator('.label-group button').count(),16);
       const initial=await shell.boundingBox();
@@ -59,9 +86,13 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
         }),name+' 两行选中原文应完整露出');
         assert.deepEqual(await shell.boundingBox(),initial);
         assert.ok(await button(p,'撤销').isDisabled());
-        await button(p,'多选').tap();
-        await propMark(p,3).tap();
+        try{await selectPair(p,name);}
+        catch(error){
+          await screenshot(p,'多选失败-'+name);
+          throw error;
+        }
         assert.equal(await p.locator('.marked-prose [aria-pressed=true]').count(),2);
+        await screenshot(p,'标签板多选-'+name);
         await board.evaluate(el=>el.scrollTop=100);
         const scroll=await board.evaluate(el=>el.scrollTop);
         assert.ok(scroll>0);

@@ -13,7 +13,7 @@ import Dialog from './Dialog';
 import SegmentDialog from './SegmentDialog';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
 
-export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegment,current,rels=[],onInspect,saveOnInspect}) {
+export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegment,current,rels=[],onInspect,saveOnInspect,More}) {
   if (!spans?.length) return <p className="case-hint">暂无已框选片段。</p>;
   const references=new Map();
   rels.forEach((r,i)=>{
@@ -28,23 +28,29 @@ export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegmen
     const adjacent=next && !text.slice(end,next.start).trim();
     const own=references.get(id);
     const blocked=own || (adjacent && references.get(next.id));
+    const edits=<>
+      {onSegment && (More || start===current) && <>
+        {next?.start===end && <button type="button" className="button" onClick={()=>onSegment(index,'divide')}>移动共享分界</button>}
+        <button type="button" className="button" onClick={()=>onSegment(index,'split')} disabled={!!own || end-start<2}>拆分片段</button>
+      </>}
+      {onMerge && adjacent &&
+        <button type="button" className="button" disabled={!!blocked} onClick={()=>onMerge(index)}
+          aria-label={'合并片段 '+(index+1)+' 与 '+(index+2)}>与下段合并</button>}
+      {onRemove && <button type="button" className="button span-remove" disabled={!!own} onClick={()=>onRemove(index)}
+        aria-label={'移除片段 '+(index+1)}>移除</button>}
+    </>;
+    const offsets=<small>[{start}, {end})</small>;
     return <li key={start+'-'+end} aria-current={start===current?'true':undefined}>
+      {More && <b>p{index+1}</b>}
       <span>{text.slice(start,end)}</span>
+      {More && offsets}
       <div>
-        <small>[{start}, {end})</small>
+        {!More && offsets}
         {onLocate && <button type="button" className="button" onClick={()=>onLocate(index)}
           aria-label={'定位片段 '+(index+1)}>定位</button>}
         {onAdjust && <button type="button" className="button" onClick={()=>onAdjust(index)}
           aria-label={'调整片段 '+(index+1)+' 的边界'}>调整边界</button>}
-        {onSegment && start===current && <>
-          {next?.start===end && <button type="button" className="button" onClick={()=>onSegment(index,'divide')}>移动共享分界</button>}
-          <button type="button" className="button" onClick={()=>onSegment(index,'split')} disabled={!!own || end-start<2}>拆分片段</button>
-        </>}
-        {onMerge && adjacent &&
-          <button type="button" className="button" disabled={!!blocked} onClick={()=>onMerge(index)}
-            aria-label={'合并片段 '+(index+1)+' 与 '+(index+2)}>与下段合并</button>}
-        {onRemove && <button type="button" className="button span-remove" disabled={!!own} onClick={()=>onRemove(index)}
-          aria-label={'移除片段 '+(index+1)}>移除</button>}
+        {More?<More number={index+1}>{edits}</More>:edits}
       </div>
       {blocked && <p className="case-hint">{own?'本段':'下段'}被 {blocked.map(r=>r.name).join('、')} 引用。可直接改界，合并或移除前请先调整关系。
         {onInspect && blocked.map(r=><button key={r.id} type="button" className="case-link" onClick={()=>onInspect(r.id,id)}>{saveOnInspect?'保存并查看':'查看'} {r.name}</button>)}
@@ -81,7 +87,7 @@ function AdjustCut({session,target,onApply,onCancel}){
   </Dialog>;
 }
 
-export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps=[],unifying=false,returnTo}){
+export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps=[],unifying=false,returnTo,More}){
   const ref=useRef(null),mirror=useRef(null),list=useRef(null);
   const [error,setError]=useState('');
   const [current,setCurrent]=useState(null);
@@ -160,7 +166,7 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     {!unifying && notice}
   </>} annotations={<div className="case-detail" ref={list}>
     <h3>切割片段（{spans.length}）</h3>
-    <SpanList spans={spans} text={text} current={current} onLocate={locate} rels={session.rels}
+    <SpanList spans={spans} text={text} current={current} onLocate={locate} rels={session.rels} More={More}
       onRemove={i=>edit({kind:'remove',target:spans[i]},null)}
       onSegment={(i,kind)=>setSegment({target:spans[i],kind})}
       onMerge={i=>spans[i].label || spans[i+1].label?setSegment({target:spans[i],kind:'merge'}):

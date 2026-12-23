@@ -9,6 +9,22 @@ import Icon from './Icon';
 import './assignment.css';
 import './tutorial.css';
 
+// The list scrolls independently. The native popover stays above its clip
+// and returns keyboard focus to the row when dismissed with Escape.
+function CutOptions({number,children}){
+  const id=React.useId();
+  const label='片段 '+number+' 的更多操作';
+  return <>
+    <button className="button" type="button" popoverTarget={id} aria-label={label}>
+      更多<Icon name="chevron" size={14}/>
+    </button>
+    <div popover="auto" id={id} className="lesson-cut-options" role="group" aria-label={label}
+      onClick={e=>{if(e.target.closest('button'))e.currentTarget.hidePopover();}}>
+      {children}
+    </div>
+  </>;
+}
+
 function Chapter({index,initial,next,skip,retry}){
   const [removed,setRemoved]=useState(false);
   const editor=React.useRef(null);
@@ -30,7 +46,7 @@ function Chapter({index,initial,next,skip,retry}){
         <button className="button primary" disabled={!done} onClick={()=>{if(editor.current?.ready()!==false)next(version);}}>{last?'模拟提交':'下一步'}</button>
       </div>
     </div>
-    {index===0?<SpanEditor text={lesson.text} guide={lesson.guide} version={version} onChange={change}/>:
+    {index===0?<SpanEditor text={lesson.text} guide={lesson.guide} version={version} onChange={change} More={CutOptions}/>:
       <VersionEditor ref={editor} item={lesson} version={version} setVersion={change} elementsOnly={index===1} labelsLocked={index>1} student/>}
   </section>;
 }
