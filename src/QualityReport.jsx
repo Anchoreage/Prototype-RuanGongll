@@ -47,7 +47,7 @@ function Trend({summary}) {
         <h3>{dimensions[key]}一致率</h3>
         <div className="quality-metric-score"><strong>{percentage(metric.score)}</strong><span>{metric.samples} 对有效样本</span></div>
         <ScoreBar metric={metric} field={key}/>
-        <small>匹配 {metric.matched} 项 · 左侧 {metric.left} 项 · 右侧 {metric.right} 项</small>
+        <small className="quality-wide">匹配 {metric.matched} 项 · 左侧 {metric.left} 项 · 右侧 {metric.right} 项</small>
       </div>;
     })}</div>
     <div className="quality-table quality-months"><table><caption>按定稿月份查看变化</caption>
@@ -110,6 +110,8 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
   const [data,setData]=useState(null),[refresh,setRefresh]=useState(0),[page,setPage]=useState(1);
   const [error,setError]=useState(''),[busy,setBusy]=useState(true);
   const [selection,setSelection]=useState(''),[filters,setFilters]=useState(blank);
+  const [expanded,setExpanded]=useState(false);
+  const activeCount=Object.values(filters).filter(value=>value.trim()).length;
   const [outcome,setOutcome]=useState('formal');
   useEffect(()=>{
     const ctrl=new AbortController();
@@ -140,8 +142,8 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
       <div className="case-actions">
         {onBack && <button className="button" onClick={onBack}>{backLabel}</button>}
         <button className="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>刷新统计</button>
-        <button className="button primary" onClick={download} disabled={busy || !filtered.length}>
-          <Icon name="download"/>导出筛选结果（JSON）
+        <button aria-label="导出筛选结果（JSON）" className="button primary" onClick={download} disabled={busy || !filtered.length}>
+          <Icon name="download"/>导出<span className="quality-wide">筛选结果（JSON）</span>
         </button>
       </div>
     </div>
@@ -150,17 +152,23 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
     {!busy && !error && !all.length && <section className="panel case-box"><h2>一致性与分歧</h2>
       <p>{lead?'暂无可统计的已定稿案件。案件完成裁定后，可在这里查看对照结果。':'尚无可对照的个人标注。你参与标注的案件定稿后，可以在这里查看提交稿与定稿的差异。'}</p></section>}
     {!!all.length && <>
-      <section className="panel case-box">
+      <section className="panel case-box quality-criteria">
         <div className="case-bar">
           <OutcomeTabs items={all} value={outcome} onChange={value=>{
             setOutcome(value);setPage(1);setSelection('');setFilters(blank);
           }}/>
         </div>
-        <div className="case-bar"><h2>一致性与分歧</h2>
+        <div className="case-bar"><h2 className="quality-wide">一致性与分歧</h2>
           <div className="quality-modes">{Object.keys(modes).filter(key=>team||key!=='peer').map(key=>
             <button key={key} aria-pressed={mode===key} onClick={()=>{setSelection(key);setPage(1);}}>{modes[key]}</button>)}
           </div>
         </div>
+        <div className="case-bar quality-summary">
+          <p aria-live="polite">{outcomeNames[outcome]} {summary.cases} 件 · {summary.pairs} 对比较{summary.single?' · 单稿无同伴样本':''}</p>
+          <button type="button" className="button quality-toggle" aria-controls="quality-filters" aria-expanded={expanded}
+            onClick={()=>setExpanded(v=>!v)}>筛选（{activeCount}）<Icon name="chevron" size={14}/></button>
+        </div>
+        <div id="quality-filters" className={'quality-fields'+(expanded?' expanded':'')}>
         <div className="quality-filters">
           <label>案件名称<input type="search" value={filters.title} onChange={set('title')} placeholder="搜索案件"/></label>
           <label>案例类型<select aria-label="案例类型" value={filters.type} onChange={set('type')}><option value="">全部类型</option>{options('type')}</select></label>
@@ -170,15 +178,19 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
           <label>分歧类型<select aria-label="分歧类型" value={filters.difference} onChange={set('difference')}><option value="">全部案件</option>
             {fields.map(k=><option key={k} value={k}>{dimensions[k]}有分歧</option>)}</select></label>
         </div>
-        <div className="case-bar"><p aria-live="polite">{outcomeNames[outcome]} {summary.cases} 件 · {summary.pairs} 对比较{summary.single?' · 单稿无同伴样本':''}</p>
-          <button className="button" onClick={()=>{setFilters(blank);setPage(1);}}>清空筛选</button>
+        <button className="button" onClick={()=>{setFilters(blank);setPage(1);}}>清空筛选</button>
         </div>
         {!filtered.length && <p role="status">{filters.end && filters.start>filters.end?'定稿起日不能晚于止日。':'没有符合筛选条件的案件。'}</p>}
       </section>
-      {!!filtered.length && <section className="panel case-box">
-        <div className="case-bar"><h2>一致率概览</h2><small>更新于 {new Date(data.generatedAt).toLocaleString('zh-CN',{hour12:false})}</small></div>
+      {!!filtered.length && <section className="panel case-box quality-overview">
+        <div className="case-bar quality-wide"><h2>一致率概览</h2><small>更新于 {new Date(data.generatedAt).toLocaleString('zh-CN',{hour12:false})}</small></div>
         <Trend key={JSON.stringify([mode,filters])} summary={summary}/>
-        <details><summary>统计口径与样本范围</summary>{data.methods.map(line=><p key={line}>{line}</p>)}</details>
+        <details><summary>统计口径与样本范围</summary>
+          <div className="quality-mobile">
+            <p>更新于 {new Date(data.generatedAt).toLocaleString('zh-CN',{hour12:false})}</p>
+            {fields.map(k=><p key={k}>{dimensions[k]} · 匹配 {summary.metrics[k].matched} 项 · 左侧 {summary.metrics[k].left} 项 · 右侧 {summary.metrics[k].right} 项</p>)}
+          </div>
+          {data.methods.map(line=><p key={line}>{line}</p>)}</details>
       </section>}
     </>}
     {!!filtered.length && <section className="panel case-box quality-list"><h2>逐案核对与典型分歧</h2>

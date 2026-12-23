@@ -2,6 +2,8 @@ import React,{useRef,useState} from 'react';
 import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
 import {useMarkDirty} from './CaseControls';
 import CaseComparison from './CaseComparison';
+import {reviewModel,resolveReview,decideReview} from './reviewConsensus';
+import ReviewChoices from './ReviewChoices';
 import {adoptReviewRow} from './reviewComparison';
 import {validateRelations} from './annotationRules';
 import Icon from './Icon';
@@ -13,6 +15,8 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const authors=item.annotatorIds;
   const [leftId,setLeft]=useState(authors[0]);
   const [rightId,setRight]=useState(authors[1]);
+  const model=React.useMemo(()=>authors.length>1?reviewModel(item):null,[item,authors]);
+  const [result,setResult]=useState(()=>model && resolveReview(model));
   const [source,setSource]=useState('');
   const [draft,setDraft]=useState(null);
   const [last,setLast]=useState(null);
@@ -32,12 +36,13 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const returning=targets.filter(id=>authors.includes(id));
   const chosen=authors.includes(source)?source:'';
   const editing=source==='custom' && !!draft;
-  const base=chosen||left;
-  const sourceLabel=editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
+  const itemized=source==='itemized';
+  const incomplete=itemized && !!(result.pending.length||result.waiting.length);
+  const sourceLabel=itemized?'逐项裁定':editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
   // A hidden relabeling draft and the two sets of opinions are independent.
   // Keep all of them in the recoverable copy, regardless of the current tab.
   React.useImperativeHandle(draftRef,()=>({
-    ...draft,sourceUserId:chosen||null,sourceLabel,expertOpinion,reason,returnMode,targets,returnReason
+    ...(itemized?result.version:draft),itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,expertOpinion,reason,returnMode,targets,returnReason
   }));
   function feedback(message='') { setError('');setNotice(message); }
   function decisionMode(sendBack){
@@ -64,36 +69,47 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     choose('custom');
     requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
   }
+  function decide(key,choice) {
+    try{
+      const next=decideReview(model,result,key,choice);
+      setLast({result,source});setResult(next);setSource('itemized');setReturnMode(false);
+      feedback(next.pending.length?'':'已处理全部分歧。');markDirty();
+    }catch(e){setNotice('');setError(e.message);}
+  }
   function adopt(row,side) {
-    const previous=editing?draft:item.annotations[base];
-    const result=adoptReviewRow(previous,row,side,item.guide);
-    if(result.error){ setNotice('');setError(result.error);return; }
-    if(!editing && draft && !window.confirm('将以版本 '+name(base)+' 为底稿，覆盖已有重标稿。确定继续吗？'))return;
-    const id=side==='left'?left:right;
+    if(editing){
+      // Only an explicitly started, independent relabeling draft accepts
+      // subtree copies. It never becomes a decision for the all-author queue.
+      const next=adoptReviewRow(draft,row,side,item.guide);
+      if(next.error){setNotice('');setError(next.error);return;}
+      setLast({draft,source,result});setDraft(next.version);markDirty();
+      feedback('已更新自由重标稿。');return;
+    }
     const node=row[side];
-    setReturnMode(false);setLast({draft,source});
-    setSource('custom');setDraft(result.version);markDirty();
-    const note=node?'已采纳版本 '+name(id)+' 的 '+node.number:'已按版本 '+name(id)+' 不采纳此关系';
-    feedback(note+(result.dependentCount?'，同步更新 '+result.dependentCount+' 条引用':'')+'。');
+    const key=node?.key||(row.left||row.right).key;
+    if(model.entries.get(key)?.agreed){feedback('全部提交已一致。');return;}
+    decide(key,node?{author:side==='left'?left:right}:{skip:true});
   }
   function undo() {
-    setDraft(last.draft);setSource(last.source);setLast(null);markDirty();
+    if(last.draft)setDraft(last.draft);
+    setResult(last.result);setSource(last.source);setLast(null);markDirty();
     feedback('已撤销上次采纳。');
   }
   function submit() {
     if(!reason.trim()){setError('请填写裁定理由。');return;}
-    if(!chosen && !editing){setError('请选择一个标注版本或重新标注。');return;}
+    if(incomplete){setError('请处理剩余分歧。');return;}
+    if(!chosen && !editing && !itemized){setError('请选择一个标注版本或重新标注。');return;}
     if(editing) {
       if(draft.props.some(p=>!p.label)){setError('重标版本须为每个片段赋予标签。');return;}
       const problem=validateRelations(draft.props,draft.rels,{guide:item.guide});
       if(problem){setError(problem);return;}
     }
     feedback();
-    act('finalize',{...(editing?draft:{sourceUserId:chosen}),reason,expertOpinion});
+    act('finalize',{...(itemized?{itemReview:result.record}:editing?draft:{sourceUserId:chosen}),reason,expertOpinion});
   }
   return <section className="panel case-box rv-panel" ref={top}>
     <div className="rv-line">
-      <h2>第三人裁定</h2>
+      <h2>独立稿裁定</h2>
       {right && <div className="rv-selectors">
         <span>对照版本 {name(left)} 和 {name(right)}</span>
         {visible.map((id,i)=><React.Fragment key={i}>
@@ -104,12 +120,18 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
         </React.Fragment>)}
       </div>}
     </div>
+    {right && !returnMode && <ReviewChoices model={model} result={result} active={itemized} name={name}
+      start={()=>choose('itemized')} decide={decide}/>}
     {right && <CaseComparison key={left+'-'+right} text={item.text} guide={item.guide}
       reference={item.annotations[left]} submitted={item.annotations[right]}
       referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
-      title="独立提交对照" onAdopt={adopt} draft={editing?draft:null}/>}
+      title="独立提交对照" onAdopt={returnMode?undefined:adopt} draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>}
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
+    {itemized && <details className="rv-complete"><summary>查看逐项裁定稿 · {result.version.props.filter(p=>p.label).length}/{result.version.props.length} 个标签 · {result.version.rels.length} 条关系</summary>
+      <VersionView version={result.version} text={item.text} guide={item.guide}/>
+      <button type="button" className="button" onClick={()=>replace(result.version)}>以当前裁定稿自由重标</button>
+    </details>}
     <div className="rv-versions">
       {visible.map(id=>{
         const v=item.annotations[id];
@@ -188,7 +210,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
             ? <button type="button" className="button" onClick={()=>opinion.current.focus()}>填写退回意见</button>
             : <>
               {!reason.trim() && <button type="button" className="button" onClick={()=>opinion.current.focus()}>填写裁定理由</button>}
-              <button type="button" className="button primary" disabled={busy||(!chosen&&!editing)||!reason.trim()}
+              <button type="button" className="button primary" disabled={busy||incomplete||(!chosen&&!editing&&!itemized)||!reason.trim()}
                 onClick={submit}>确认定稿并锁定</button>
             </>}
         </div>

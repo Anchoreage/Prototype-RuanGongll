@@ -1,4 +1,3 @@
-import {propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {button,field,captureEvidence,runBrowserCheck,promoteLead,login,currentIdentity} from './session.mjs';
 
@@ -115,7 +114,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
 
   await field(page,'右侧版本').selectOption(c.id);
   await button(page,'采纳版本 C 的 p2').click();
-  await page.locator('.rv-footer [role="alert"]').filter({hasText:'非命题'}).waitFor();
+  await page.getByText('待裁 7',{exact:true}).waitFor();
+  assert.ok(await button(page,'确认定稿并锁定').isDisabled());
+  await button(page,'撤销上次采纳').click();
   assert.equal(await page.locator('.rv-editor').count(),0);
   await field(page,'右侧版本').selectOption(b.id);
   await button(page,'互换左右版本').click();
@@ -135,7 +136,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await adoptA.getAttribute('aria-pressed'),'true');
   assert.notDeepEqual(initial,await styleKey(adoptA),'选中版本后需要显示确认状态');
   await button(page,'采纳版本 B 的 p1').click();
-  assert.equal(await propMark(page,1).getAttribute('data-label'),'GF');
+  assert.equal(await button(page,'采纳版本 B 的 p1').getAttribute('aria-pressed'),'true');
+  assert.equal(await field(page,'选择争议项').locator('option').filter({hasText:'待裁 · p2'}).count(),1);
   await button(page,'撤销上次采纳').click();
   await button(page,'下一处差异').click();
   assert.equal(await table.locator('tr[aria-current=true]').getAttribute('data-kind'),'direction');
@@ -157,10 +159,26 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await page.locator('.rv-review').evaluate(el=>el.scrollIntoView({block:'center'}));
   await captureEvidence(page.locator('.rv-review'),'裁定方向差异与原文图示');
   await button(page,'采纳版本 B 的 r1').click();
+  await page.locator('.rv-footer [role="alert"]').filter({hasText:'先处理'}).waitFor();
+  await button(page,'定位 p1 标签不同').click();
+  await button(page,'采纳版本 A 的 p1').click();
+  await button(page,'SF · A、B').click();
+  await button(page,'定位 r1 方向相反').click();
+  await button(page,'采纳版本 B 的 r1').click();
   await button(page,'定位 r4 单方关系').click();
   assert.match(decodeURIComponent(await images.last().getAttribute('src')),/>A<\/text>/);
   await button(page,'采纳版本 B 的 r4').click();
-  assert.equal(await propMark(page,1).getAttribute('data-label'),'SF');
+  await page.locator('.rv-footer [role="alert"]').filter({hasText:'先处理'}).waitFor();
+  const choose=field(page,'选择争议项');
+  await choose.selectOption({label:'待裁 · S(p1, p2)'});
+  await button(page.locator('.review-choices'),'不采纳此关系').click();
+  for(const [expr,id] of [['S(p1, p3)','A'],['J(p1, p2)','B'],['S(J(p1, p2), p3)','B'],['A(p4, S(J(p1, p2), p3))','B']]){
+    const option=choose.locator('option').filter({hasText:'待裁 · '+expr});
+    if(!await option.count())await choose.selectOption({label:'待裁 · '+expr.replace('J(p1, p2)','J(p2, p1)')});
+    else await choose.selectOption({label:await option.innerText()});
+    await button(page.locator('.review-choices'),'采纳 · '+id).click();
+  }
+  await captureEvidence(page.locator('body'),'review-consensus');
   await page.setViewportSize({width:390,height:840});
   assert.ok(await page.locator('.rv-review').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.setViewportSize({width:1365,height:920});
@@ -169,15 +187,16 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(item.stage,'final');
   assert.equal(item.final.choice,'relabel');
   assert.equal(item.final.sourceUserId,null);
-  assert.deepEqual(item.final.props,versions[0].props);
+  assert.deepEqual(item.final.props.map(p=>p.label),versions[0].props.map(p=>p.label));
+  const [p1,p2,p3,p4]=item.final.props.map(p=>p.id);
   const [first,second,joint,support,attack]=item.final.rels;
   assert.equal(item.final.rels.length,5);
-  assert.deepEqual(first,directed('x','S','a2','a1'));
-  assert.deepEqual(second,versions[0].rels[1]);
+  assert.deepEqual(first,directed(first.id,'S',p1,p3));
+  assert.deepEqual(second,directed(second.id,'S',p2,p1));
   assert.equal(joint.type,'J');
-  assert.deepEqual(joint.sources,['a1','a2']);
-  assert.deepEqual(support,directed(support.id,'S',joint.id,'a3'));
-  assert.deepEqual(attack,directed(attack.id,'A','a4',support.id));
+  assert.deepEqual(new Set(joint.sources),new Set([p1,p2]));
+  assert.deepEqual(support,directed(support.id,'S',joint.id,p3));
+  assert.deepEqual(attack,directed(attack.id,'A',p4,support.id));
   assert.deepEqual((await api(path,teacher)).case.final,item.final);
   const practice=await pageFor(null,'review');
   await button(practice.locator('.lt-hero'),'登录').waitFor();
@@ -188,5 +207,5 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await field(practice,'演示角色').count(),0);
   await button(practice,'采用版本 A').click();
   await button(practice,'已选择此版本').waitFor();
-  console.log('PASS  三稿互换、定向退回、差异定位、无效要素拦截、跨稿采纳与嵌套重标');
+  console.log('PASS  三稿互换、定向退回、差异定位、未决引用拦截、跨稿采纳与嵌套重标');
 });

@@ -66,10 +66,16 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(quality.teamPilot.peer.metrics.cuts.score,0);
   await captureEvidence(p.locator('section.case-box').filter({hasText:'团队试标 · 分歧与校准'}).first(),'团队试标分歧与校准');
   await button(p,'修订试标指南').click();
+  await p.getByRole('checkbox',{name:new RegExp(note)}).check();
   await field(p,'新版本号').fill('pilot-v2');
   await field(p,'版本说明').fill('补充独立判断的句间切割依据。');
+  await captureEvidence(p.locator('body'),'review-pilot');
   await button(p,'发布新版本').click();
   await p.getByText(/已发布 pilot-v2/).waitFor();
+  await p.getByText('pilot-v2 已采纳').waitFor();
+  assert.equal((await read(a)).adoptedGuides[0].version,'pilot-v2');
+  assert.equal((await api('/guide-adoptions',owner)).sources[0].reason,note);
+  assert.ok(!JSON.stringify(await api('/guides',owner)).includes(note));
   await button(p,'再次试标').click();
   await field(p,'指南版本').locator('option[value="pilot-v2"]').waitFor({state:'attached'});
   assert.equal(await field(p,'指南版本').inputValue(),'pilot-v2');

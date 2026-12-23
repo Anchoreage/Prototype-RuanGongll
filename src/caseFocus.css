@@ -42,6 +42,7 @@
 .workflow-steps li.complete { color:var(--green) }
 .workflow-steps li.complete::after { background:var(--accent-line) }
 .workflow-steps li b { width:1.75em;height:1.75em;border-radius:50%;display:grid;place-items:center;border:1px solid;font-weight:500 }
+.case-focus .workflow-steps small { font-size:.94em;font-weight:400 }
 .workflow-steps [aria-current] { font-weight:600;color:var(--green) }
 .workflow-steps [aria-current] b { background:var(--green);color:var(--on-accent);border-color:var(--green) }
 .case-ui .case-wizard { max-width:1060px;margin:auto;grid-template-columns:minmax(0,1fr) }
@@ -164,7 +165,8 @@ html:is([data-theme=classic],[data-theme=legaltech]) .version-editor .case-unit 
   .case-focus .workflow-steps { display:flex;gap:0;overflow:visible;padding:6px 12px }
   .case-focus .workflow-steps li { font-size:12px;flex-direction:row;gap:0 }
   .case-focus .workflow-steps li:not([aria-current]) span { display:none }
-  .case-focus .workflow-steps li[aria-current] span { margin-left:5px }
+  .case-focus .workflow-steps li[aria-current] span { margin-left:5px;white-space:normal;word-break:keep-all }
+  .case-focus .workflow-steps li b { flex-shrink:0 }
   .case-focus .workflow-steps li:not(:last-child) { flex-basis:auto }
   .case-focus .workflow-steps li:not(:last-child)::after { min-width:6px;margin:0 4px;display:block }
   .case-wizard .workflow-steps { display:grid;grid-template-columns:repeat(3,1fr);gap:6px 2px;white-space:normal;padding-inline:4px }

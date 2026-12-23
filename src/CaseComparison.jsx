@@ -69,21 +69,21 @@ function value(node) {
   return node.expression?<code>{node.expression}</code>:node.label||'未标';
 }
 
-function Evidence({row,side,title,version,guide,onAdopt,match}) {
+function Evidence({row,side,title,version,guide,onAdopt,match,decisions}) {
   const node=row[side];
   const other=row[side==='left'?'right':'left'];
-  const selected=match && (node?match(node):!match(other));
+  const selected=match && (node?match(node):decisions?.[other.key]?.skip);
   return <section className="rv-side">
     <div className="rv-line"><strong>{title}</strong><span>{node?.number}</span></div>
     <div className="rv-formula">{value(node)}</div>
     <ReviewFigure node={node} version={version} title={title} guide={guide}/>
     {onAdopt && <button type="button" className="button" aria-pressed={!!selected}
       aria-label={(node?'采纳':'按')+title+(node?' 的 '+node.number:' 不采纳此关系')}
-      onClick={()=>onAdopt(row,side)}>{selected?'当前重标稿已采用':node?'采纳此项':'不采纳此关系'}</button>}
+      onClick={()=>onAdopt(row,side)}>{selected?'已采纳':node?'采纳此项':'不采纳此关系'}</button>}
   </section>;
 }
 
-export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft}) {
+export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft,decisions}) {
   const rows=useMemo(()=>reviewRows(reference,submitted,guide),[reference,submitted,guide]);
   const nav=useReviewNavigation(rows);
   const {active,changes,shown,select}=nav;
@@ -130,8 +130,8 @@ export default function CaseComparison({guide,text,reference,submitted,title,ref
           <span>{active.kind==='same'?'两稿一致':reviewKind[active.kind]}</span></div>
         <ReviewOriginal text={text} spans={active.left?reference.props:submitted.props} ranges={active.ranges}/>
         <div className="rv-sides">
-          <Evidence side="left" title={referenceTitle} version={reference} row={active} guide={guide} onAdopt={onAdopt} match={match}/>
-          <Evidence side="right" title={submittedTitle} version={submitted} row={active} guide={guide} onAdopt={onAdopt} match={match}/>
+          <Evidence side="left" title={referenceTitle} version={reference} row={active} guide={guide} onAdopt={onAdopt} match={match} decisions={decisions}/>
+          <Evidence side="right" title={submittedTitle} version={submitted} row={active} guide={guide} onAdopt={onAdopt} match={match} decisions={decisions}/>
         </div>
       </div>}
     </div>

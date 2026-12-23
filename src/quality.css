@@ -113,3 +113,30 @@ html[data-theme="avantgarde"] .quality-track.relations span { background:var(--c
 html[data-theme="avantgarde"] .quality-report :is(.case-box,.quality-metrics) { border:2px solid var(--border); border-radius:0; }
 html[data-theme="avantgarde"] .quality-table thead th { background:var(--ink); color:var(--on-accent); }
 html[data-theme="avantgarde"] .quality-modes button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); border-color:var(--ink); box-shadow:var(--ag-shadow); }
+
+.quality-fields { display:grid;gap:12px }
+.quality-report .page-heading .button .quality-wide { margin-inline-start:-6px }
+.quality-fields>.button { justify-self:end }
+.quality-report .quality-toggle,.quality-mobile { display:none }
+.quality-summary p { margin:0 }
+@media(max-width:760px) {
+  .quality-report.case-detail { gap:10px }
+  .quality-report .quality-wide,.quality-fields:not(.expanded) { display:none }
+  .quality-mobile { display:block }
+  .quality-report .quality-toggle { display:inline-flex;gap:4px }
+  .quality-toggle[aria-expanded=true] svg { transform:rotate(180deg) }
+  .quality-report .page-heading { align-items:center;gap:6px }
+  .quality-report .page-heading .case-actions { gap:6px;flex-wrap:wrap }
+  .quality-report .page-heading .button { min-height:36px;padding:7px 10px;font-size:13px }
+  .quality-report :is(.quality-criteria,.quality-overview) { padding:12px;gap:10px }
+  .quality-criteria .teach-switch { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100% }
+  .quality-criteria :is(.teach-switch,.quality-modes) button { font-size:13px;padding:6px 4px;min-height:36px;min-width:0 }
+  .quality-modes { display:flex;width:100% }
+  .quality-modes button { flex:1 }
+  .quality-summary p { font-size:13px;flex:1;min-width:100px }
+  .quality-metrics { border:0;padding:0 }
+  .quality-metrics>div { gap:4px;padding:7px 0 }
+  .quality-metrics h3 { font-size:14px }
+  .quality-metric-score { gap:0 9px;flex-direction:row-reverse;align-items:baseline }
+  .quality-metrics .quality-track { height:4px }
+}

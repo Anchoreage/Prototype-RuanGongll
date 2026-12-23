@@ -13,7 +13,7 @@ import { caseBatchSchema, createCaseBatch } from './caseBatch.js';
 import { caseParticipants } from './caseParticipants.js';
 import { applySourceRevision } from './sourceRevisions.js';
 import {caseTodo} from '../src/caseQueue.js';
-import {getGuide,guideSchema,guidesRequest} from './guides.js';
+import {adoptedGuides,adoptionSources,getGuide,guideSchema,guidesRequest} from './guides.js';
 import { qualityReport } from './quality.js';
 
 const defaultDirectory=()=>process.env.CASE_DATA_DIR || join(homedir(),'.argument-learning','cases');
@@ -114,6 +114,7 @@ function handle(db,method,p,input,header,address) {
   if (p[0]==='users' && p.length===3 && p[2]==='reset-password' && method==='POST') return manageUser(db,user,p[1],input,true);
   if (method==='GET' && route==='quality') return qualityReport(db,user);
   if (method==='GET' && route==='quality/self') return qualityReport(db,{...user,canCreate:false});
+  if (method==='GET' && route==='guide-adoptions')return adoptionSources(db,user);
   if (route==='guides') return guidesRequest(db,method,user,input);
   if (method==='POST' && (route==='cases' || route==='case-batches') && !user.canCreate) fail(403,'仅研究负责人可创建案件');
   if (route==='case-batches' && method==='POST') return createCaseBatch(db,user,input,getGuide(db,input.guideVersion));
@@ -153,7 +154,8 @@ function handle(db,method,p,input,header,address) {
     const [creatorId,annotatorIds,reviewerIds,reviewerId]=JSON.parse(row.team);
     return member({creatorId,annotatorIds:annotatorIds||[],reviewerIds,reviewerId},user.id);
   };
-  const detail=c=>({case:{...view(c,user),teachingStandard:casePublication(db,c,user),
+  const detail=c=>({case:{...view(c,user),
+    ...(c.purpose==='team-pilot'?{adoptedGuides:adoptedGuides(db,c,user)}:{}),teachingStandard:casePublication(db,c,user),
     ...(c.sourceOrigin||c.supersededBy ?
       {sourceAccess:{previous:canOpen(c.sourceOrigin?.caseId),next:canOpen(c.supersededBy)}} : {}),
     ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c)} : {})}});

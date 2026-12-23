@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {compareCases,caseQueue,caseRole,caseTodo} from '../src/caseQueue.js';
+import {caseProgress,compareCases,caseQueue,caseRole,caseTodo} from '../src/caseQueue.js';
 import {caseBatchSchema,createCaseBatch} from '../server/caseBatch.js';
 import {DEFAULT_GUIDE} from '../src/data.js';
 
@@ -109,4 +109,20 @@ test('案件按工作流正序和逆序排列，名称排序保留自然数规�
     assert.deepEqual(items.map(item=>item.stage),desc?[...order].reverse():order);
   }
   assert.ok(compareCases({title:'案2'},{title:'案10'},{key:'title'})<0);
+});
+
+test('案内四段遵循当前子状态、本人提交情况和各阶段轮次',()=>{
+  const values={...item,round:3,elementRound:2,annotationRound:4};
+  for(const [i,stage] of ['cut','unify','elements','elementReview','annotate','review','final'].entries()){
+    const c={...values,stage},user={id:i%2?'r':'a'};
+    const progress=caseProgress(c,user);
+    assert.equal(progress.index,Math.floor(i/2));
+    assert.equal(progress.round,['第 3 轮','第 2 轮','第 4 轮',''][progress.index]);
+    assert.equal(progress.status,caseTodo(c,user)||'已定稿');
+    assert.equal(caseProgress({...c,supersededBy:'new'},user).status,'旧版只读');
+  }
+  const c={...values,stage:'annotate',annotations:{a:{submitted:true}}};
+  assert.equal(caseProgress(c,{id:'a'}).status,'本人已交');
+  assert.equal(caseProgress(c,{id:'r'}).status,'等待交齐');
+  assert.equal(caseProgress({...c,stage:'review'},{id:'a'}).status,'等待标注裁定');
 });
