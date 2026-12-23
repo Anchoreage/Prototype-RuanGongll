@@ -1,3 +1,4 @@
+import {verifyReview} from '../src/reviewConsensus.js';
 import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
 import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
@@ -155,7 +156,7 @@ function pilotCutRounds(c){
 
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
-  const {reference,memberArchives=[],sourceReports=[],...visible}=c;
+  const {reference,memberArchives=[],sourceReports=[],itemDecision,...visible}=c;
   Object.assign(visible,caseResult(c,{stored:true}));
   if(!c.purpose)visible.inferredPurpose=true;
   visible.sourceReports=user.canCreate && c.creatorId===user.id
@@ -171,6 +172,7 @@ export function view(c,user) {
     visible.memberArchives=memberArchives.map(h=>({...h,cuts:submitted(h.cuts),
       elements:submitted(h.elements),annotations:submitted(h.annotations)}));
     if (c.stage==='final' && reference)visible.reference=reference;
+    if(itemDecision)visible.itemDecision=itemDecision;
   }
   if (reviewer || inspect) {
     // Pilot comparisons open only after all assigned authors have handed in
@@ -364,12 +366,19 @@ export function apply(c,action,input,user,known) {
       isReviewer(c,user); atStage(c,'review');
       const reason=string(input.reason,'裁定理由');
       if (input.sourceUserId && !c.annotatorIds.includes(input.sourceUserId)) fail(400,'选定版本不存在');
-      const candidate=input.sourceUserId?c.annotations[input.sourceUserId]:input;
+      let candidate=input.sourceUserId?c.annotations[input.sourceUserId]:input;
+      let decision;
+      if(input.itemReview!==undefined){
+        if(input.sourceUserId || input.props || input.rels)fail(400,'逐项裁定请仅提交决定记录。');
+        try{decision=verifyReview(c,input.itemReview,true);}catch(error){fail(400,error.message);}
+        candidate=decision.version;
+      }
       const result=annotation(c,candidate,true);
       c.final={...result,reason,reviewerId:user.id,reviewerName:user.displayName,at:now(),version:c.revision+1,
         guideVersion:c.guide.version, choice:input.sourceUserId?'accept':'relabel',sourceUserId:input.sourceUserId||null,
         expertOpinion:optionalString(input.expertOpinion,'专家复核意见'),
         submittedVersions:versions(c,'annotations')};
+      if(decision)c.itemDecision=decision.record;
       c.stage='final'; break;
     }
     default: fail(404,'操作不存在');

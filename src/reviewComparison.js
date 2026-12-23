@@ -10,7 +10,7 @@ export const reviewKind={
 
 // Each version has a private ID namespace. Use text ranges at leaves and
 // semantic keys at internal nodes. A key never contains a local p/r number.
-function indexVersion(version,guide) {
+export function indexVersion(version,guide) {
   const {props,rels}=version;
   const numbers=numbering(props,rels);
   const elements=new Map(props.map(p=>[p.id,{id:p.id,number:numbers[p.id],label:p.label,
