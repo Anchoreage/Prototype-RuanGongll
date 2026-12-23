@@ -5,6 +5,7 @@ import {HeaderActions,useMarkDirty} from './CaseControls';
 import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
+import {CorrectionFeedback,useReturnLocations} from './CorrectionFeedback';
 import {spanKey} from './reviewComparison';
 import './adjudicate.css';
 
@@ -13,7 +14,7 @@ function authorName(item,id) {
   return authorAt(item.annotatorIds.indexOf(id));
 }
 
-function Comparison({item,versions,history=false}) {
+function Comparison({item,versions,history=false,selectionRef}) {
   const authors=useMemo(()=>item.annotatorIds.filter(id=>versions[id]),[item.annotatorIds,versions]);
   // The same span may have a different node ID in each submitted version.
   // Compare by original offsets, preserving the displayed p-number even when filtered.
@@ -25,6 +26,7 @@ function Comparison({item,versions,history=false}) {
     });
   },[authors,item.unified,versions]);
   const nav=useReviewNavigation(rows);
+  React.useImperativeHandle(selectionRef,()=>nav.active,[nav.active]);
   if (!authors.length) return null;
   return <div className="rv-review">
     {authors.length>1 && <div className="rv-line">
@@ -63,7 +65,8 @@ export function ElementHistory({item,user}) {
   </details>;
 }
 
-function ElementEditor({item,previous,busy,act,draftRef}) {
+function ElementEditor({item,previous,busy,act,draftRef,user}) {
+  const [focusRequest,setFocusRequest]=useState(null);
   const markDirty=useMarkDirty();
   const [version,setVersion]=useState(()=>versionFromSpans(item.unified,previous));
   React.useImperativeHandle(draftRef,()=>version,[version]);
@@ -80,9 +83,8 @@ function ElementEditor({item,previous,busy,act,draftRef}) {
   useAnnotationKeys({onSave:()=>{if(!busy)save(false);}});
   return <section className="panel case-box annotation-session">
     <h2>要素标注 · 第 {item.elementRound||1} 轮</h2>
-    {previous?.feedback && <p className="case-warning">裁定者反馈　{previous.feedback}</p>}
-    <p>已标注 {labeled.length} / {version.props.length}。依据统一边界选择标签，复核通过后再建立关系。</p>
-    <VersionEditor item={item} version={version} setVersion={v=>{setVersion(v);setError('');markDirty();}} elementsOnly busy={busy}/>
+    <CorrectionFeedback item={item} version={version} kind="elements" userId={user.id} reason={previous?.feedback} onLocate={setFocusRequest}/>
+    <VersionEditor item={item} focusRequest={focusRequest} version={version} setVersion={v=>{setVersion(v);setError('');markDirty();}} elementsOnly busy={busy}/>
     {error && <p className="case-error" role="alert">{error}</p>}
     <HeaderActions>
       <button className="button" disabled={busy} onClick={()=>save(false)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存要素草稿</button>
@@ -95,7 +97,8 @@ function ElementReview({item,busy,act,draftRef}) {
   const markDirty=useMarkDirty();
   const [targets,setTargets]=useState([]);
   const [reason,setReason]=useState('');
-  React.useImperativeHandle(draftRef,()=>({targets,reason}),[targets,reason]);
+  const refs=useReturnLocations(item,'elements',targets);
+  React.useImperativeHandle(draftRef,()=>({targets,reason,locations:refs.locations}),[targets,reason,refs.locations]);
   const submitted=item.annotatorIds.filter(id=>item.elements?.[id]?.submitted);
   const ready=item.stage==='elementReview' && submitted.length===item.annotatorIds.length;
   return <section className="panel case-box rv-panel">
@@ -106,20 +109,21 @@ function ElementReview({item,busy,act,draftRef}) {
         <VersionView version={item.elements[id]} text={item.text} guide={item.guide}/></details>)}
     </> : <>
       <details><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
-      <Comparison item={item} versions={item.elements}/>
+      <Comparison item={item} versions={item.elements} selectionRef={refs.current}/>
       <fieldset className="rv-return" disabled={busy}>
         <legend>需要修正的标注员</legend>
         <p className="case-hint">仅退回勾选的版本，其余提交保持锁定。通过复核时请清空勾选。</p>
         <div className="case-actions">{submitted.map(id=><label key={id} className="teaching-confirm">
           <input type="checkbox" checked={targets.includes(id)}
-            onChange={e=>{markDirty();setTargets(e.target.checked?[...targets,id]:targets.filter(x=>x!==id));}}/>退回{authorName(item,id)}
+            onChange={e=>{markDirty();if(e.target.checked && !targets.length)refs.attach();setTargets(e.target.checked?[...targets,id]:targets.filter(x=>x!==id));}}/>退回{authorName(item,id)}
         </label>)}</div>
+        {!!targets.length && refs.chips}
       </fieldset>
       <label>要素复核意见<textarea rows={3} aria-label="要素复核意见" maxLength={5000} value={reason}
         placeholder="退回时请写明要素编号和修正理由，通过时可留空" onChange={e=>setReason(e.target.value)}/></label>
       <div className="case-actions rv-footer">
         <button className="button" disabled={busy||!targets.length||!reason.trim()}
-          onClick={()=>act('return-elements',{targets,reason:reason.trim()})}>退回要素并反馈</button>
+          onClick={()=>act('return-elements',{targets,reason:reason.trim(),locations:refs.locations})}>退回要素并反馈</button>
         <button className="button primary" disabled={busy||!!targets.length}
           onClick={()=>act('approve-elements',{reason:reason.trim()})}>确认要素，进入关系标注</button>
       </div>
@@ -133,7 +137,7 @@ export default function CaseElements({item,user,act,busy,draftRef}) {
   return <>
     {isReviewer(item,user) ? <ElementReview key={item.revision} item={item} busy={busy} act={act} draftRef={draftRef}/>
       : annotator && item.stage==='elements' && !own?.submitted ?
-        <ElementEditor key={[item.round,item.elementRound,own?.version||0].join('-')} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
+        <ElementEditor user={user} key={[item.round,item.elementRound,own?.version||0].join('-')} item={item} previous={own} busy={busy} act={act} draftRef={draftRef}/>
       : <section className="panel case-box">
         <h2>{annotator && own?.submitted?'你的要素已提交':'等待要素复核'}</h2>
         <p>完成要素复核后，刷新案件查看下一步。</p>

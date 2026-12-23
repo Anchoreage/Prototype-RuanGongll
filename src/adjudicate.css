@@ -237,3 +237,8 @@ html[data-theme="avantgarde"] .rv-filters button[aria-pressed=true] { border-col
 .review-choices .case-actions { min-width:0;max-width:100% }
 .rv-panel .review-choices .button[aria-pressed=true] { background:var(--green);border-color:var(--green);color:var(--on-accent) }
 .review-quote { max-height:7em;overflow:auto;overflow-wrap:anywhere;padding-inline-start:12px;border-inline-start:3px solid var(--accent-line);line-height:1.7 }
+.return-locations { display:grid;gap:6px;overflow-wrap:anywhere }
+.correction-feedback { margin:6px 12px 10px;overflow-wrap:anywhere }
+.correction-feedback>div { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block-start:6px }
+.correction-feedback>div>span { flex:1;min-width:min(180px,100%);font-size:14px }
+.correction-feedback .button { min-height:34px;padding:5px 10px }

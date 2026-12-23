@@ -1,3 +1,4 @@
+import {makeAnchors} from '../src/reviewReturns.js';
 import {verifyReview} from '../src/reviewConsensus.js';
 import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
@@ -182,7 +183,7 @@ export function view(c,user) {
   }
   const own=map=>Object.hasOwn(map,user.id)?{[user.id]:map[user.id]}:{};
   const personalHistory=(key,list=[])=>list.filter(h=>h.targets.includes(user.id))
-    .map(h=>({...h,targets:[user.id],[key]:own(h[key])}));
+    .map(h=>({...h,targets:[user.id],[key]:own(h[key]),...(h.anchors?{anchors:own(h.anchors)}:{})}));
   return {...visible, cuts:own(c.cuts),annotations:own(c.annotations),elements:own(c.elements||{}),
     elementHistory:personalHistory('elements',c.elementHistory),
     annotationHistory:personalHistory('annotations',c.annotationHistory),
@@ -203,7 +204,9 @@ function returnForCorrection(c,input,user,kind) {
   const reason=string(input.reason,'退回意见');
   const phase=labels?'element':'annotation';
   const round=c[phase+'Round']||1;
-  (c[phase+'History']??=[]).push({round,annotatorIds:[...c.annotatorIds],reviewerId:user.id,reviewerName:user.displayName,at:now(),
+  let anchors;
+  try {anchors=makeAnchors(c,kind,targets,input.locations);}catch(e){fail(400,e.message);}
+  (c[phase+'History']??=[]).push({round,...(Object.keys(anchors).length?{anchors}:{}),annotatorIds:[...c.annotatorIds],reviewerId:user.id,reviewerName:user.displayName,at:now(),
     reason,targets:targets.slice(),[kind]:structuredClone(c[kind])});
   for(const id of targets)c[kind][id]={...c[kind][id],submitted:false,feedback:reason,version:c.revision+1};
   c[phase+'Round']=round+1;

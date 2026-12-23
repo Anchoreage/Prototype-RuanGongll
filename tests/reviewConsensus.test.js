@@ -61,3 +61,30 @@ test('拒绝缺稿、待裁、未交来源、伪造的决定或版本。明确�
   assert.equal(view(c,{id:'a'}).itemDecision,undefined);
   assert.equal(c.final.itemDecision,undefined);
 });
+
+test('多人退回以各自的语义对象为准，缺失关系退化到本人片段，私有定位只回传给本人',async()=>{
+  const {returnTargets,feedbackLocations}=await import('../src/reviewReturns.js');
+  const {reviewRows}=await import('../src/reviewComparison.js');
+  const c=makeItem(),targets=['a','c'];
+  const row=reviewRows(c.annotations.a,c.annotations.c,guide).find(r=>r.right?.id==='third');
+  const locations=returnTargets(c,'annotations',targets,[row]);
+  assert.deepEqual(locations[0].ids,['a0','a1','a2']);
+  assert.deepEqual(locations[1].ids,['third']);
+  const send=input=>apply(c,'return-annotations',{targets,reason:'请检查',revision:c.revision,locations:input},{id:'r'});
+  for(const patch of [{version:99},{ids:['third']},{authorId:'b'},{caseId:'other'},{sourceVersion:99},{round:7}]){
+    assert.throws(()=>send([{...locations[0],...patch}]),/退回定位/);
+    assert.equal(c.stage,'review');
+  }
+  send(locations);
+  assert.deepEqual(view(c,{id:'b'}).annotationHistory,[]);
+  const a=view(c,{id:'a'}).annotationHistory[0];
+  assert.deepEqual(Object.keys(a.anchors),['a']);
+  assert.deepEqual(Object.keys(a.annotations),['a']);
+  const v=c.annotations.c;
+  const anchors=view(c,{id:'c'}).annotationHistory[0].anchors.c;
+  assert.equal(anchors[0].excerpt,'甲。 … 乙。 … 丙。');
+  assert.equal(feedbackLocations(c,v,anchors)[0].node.id,'third');
+  assert.equal(feedbackLocations(c,{...v,rels:[v.rels[0],{...v.rels[1],id:'new'}]},anchors)[0].node.id,'new');
+  assert.equal(feedbackLocations(c,{...v,rels:[v.rels[0]]},anchors)[0].node,undefined);
+  assert.ok(!feedbackLocations({...c,sourceVersion:2},v,anchors)[0].node);
+});
