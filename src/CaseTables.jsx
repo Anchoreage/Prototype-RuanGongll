@@ -97,7 +97,7 @@ function RecentTasks({tasks,go,teacher=false}){
   </section>;
 }
 
-export function StudentOverview({tasks,assignments,go,practice}) {
+export function StudentOverview({tasks,assignments,go,practice,onNewPractice}) {
   const metrics=[
     ['todo','我的待办',assignments.length,()=>go('todo')],
     ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
@@ -105,7 +105,7 @@ export function StudentOverview({tasks,assignments,go,practice}) {
     ['teach','公开练习',tasks.filter(s=>!s.assigned&&!s.attemptStatus&&s.canClaim).length,()=>go('teaching/open')]
   ];
   const resume=practice.recordId && !practice.state.submitted;
-  return <Overview metrics={metrics} actions={<button className="button" onClick={()=>go('work')}><Icon name="pen"/>{resume?'继续练习':'开始练习'}</button>}>
+  return <Overview metrics={metrics} actions={<button className="button" onClick={practice.state.submitted?onNewPractice:()=>go('work')}><Icon name="pen"/>{resume?'继续练习':'开始练习'}</button>}>
     <RecentTasks tasks={assignments} go={go}/>
     {practice.recordId && <section className="panel overview-block">
       <div className="case-bar"><h2>最近练习</h2><span className="case-hint">本机</span></div>

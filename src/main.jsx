@@ -276,7 +276,7 @@ function App(){
             <button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></section>
           : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
           : page==='teaching' ? <TeachingWorkspace user={user} identity={identity} key={identity+route} token={token} onExit={exit} initialId={mode?undefined:subpage} initialMode={mode} onHome={subpage?()=>go('teaching',{confirmed:true}):null} onManage={section=>go(section?'teaching/'+section:'teaching')}/>
-          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} user={user} onUser={setUser} onExit={exit}
+          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} onNewPractice={restart} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {local && (page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>

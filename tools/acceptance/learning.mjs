@@ -307,6 +307,12 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(p,'本机练习记录').click();
   await button(records,'草稿').click();
   assert.equal(await records.getByRole('listitem').count(),2);
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({width:1280,height:800});
+  await button(p.locator('nav'),'工作概览').click();
+  await button(p,'查看练习反馈').waitFor();
+  await button(p,'开始练习').click();
+  await p.getByRole('dialog',{name:'开始独立练习'}).waitFor();
   console.log('PASS  多草稿独立恢复、切换后撤销隔离、手机打开已提交反馈');
   console.log('PASS  直接标注、可选指南、1–4 键、空稿拦截、改界保留引用、修改重置复核、保存、双侧反馈与锁定');
 });
