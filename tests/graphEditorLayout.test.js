@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../src/data.js';
 import {graphEditorNodes} from '../src/graphEditing.js';
-import {alignedPoint,editorLayout,editorPath,placedLayout,traceNodes} from '../src/graphEditorLayout.js';
+import {findGraphNodes,reasoningContext,alignedPoint,editorLayout,editorPath,placedLayout,traceNodes} from '../src/graphEditorLayout.js';
 
 const nodes=graphEditorNodes(sample.props,sample.rels);
 
@@ -65,4 +65,22 @@ test('窄屏长链转置时高连边节点的每个端口都落在节点边框�
       assert.ok(Math.abs(Math.abs(port.y-hub.y)-hub.hh)<.001);
     }
   }
+});
+
+test('局部推理带出共同前提与被反对关系的两端，不纳入无关分支',()=>{
+  const edges=[['a','s'],['s','b'],['s','j'],['c','j'],['j','r'],['r','d'],['e','x'],['x','a'],['e','y'],['y','f']]
+    .map(([from,to])=>({from,to}));
+  const nodes=[['s','a','b'],['j','s','c'],['r','j','d'],['x','e','a'],['y','e','f']]
+    .map(([id,...members])=>({id,kind:'relation',members}));
+  assert.deepEqual([...reasoningContext(nodes,edges,'r')].sort(),['a','b','c','d','e','j','r','s','x']);
+  assert.deepEqual([...reasoningContext(nodes,edges,'c')].sort(),['a','b','c','d','j','r','s']);
+});
+
+test('图上查找优先精确编号且支持原文、标签和关系表达式',()=>{
+  const entries=[{kind:'prop',number:'p10',start:0,end:3,label:'SM-C'},{kind:'relation',number:'r1',label:'J(p1, p10)'},
+    {kind:'prop',number:'p1',start:3,end:5,label:'SF'}];
+  const match=q=>findGraphNodes(entries,'原告为船长',q).map(n=>n.number);
+  assert.deepEqual(match('P1'),['p1','p10','r1']);
+  for(const q of ['船长','sf'])assert.deepEqual(match(q),['p1']);
+  for(const q of ['r1','J('])assert.deepEqual(match(q),['r1']);
 });
