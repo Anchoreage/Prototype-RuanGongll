@@ -94,7 +94,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await button(p,'图节点 r1').waitFor();
   assert.equal(await button(p,'返回连线').getAttribute('aria-pressed'),'true');
   assert.ok(Math.abs((await node.boundingBox()).y-moved.y)<2,'保存草稿不应推移画布');
-  await p.reload();await button(p,'继续作业').click();
+  await p.reload();await node.waitFor();
   assert.equal(await node.getAttribute('transform'),position,'返回作业应恢复节点布局');
   assert.equal(await propMark(p,2).getAttribute('data-label'),'SF');
   await p.locator('.teach-steps button').filter({hasText:'要素标注'}).click();

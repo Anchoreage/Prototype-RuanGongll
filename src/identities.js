@@ -46,6 +46,19 @@ export function titleFor(identity,route){
   return match?.[2] || titles[route.split('/')[0]];
 }
 
+// Both the permission check and the page use these destinations. A standard
+// identifies one frozen release, even if several releases share a title.
+export const teachingFilters=['','pending','assigned','draft','submitted','open'];
+export function teachingLocation(route){
+  const [page,section='']=route.split('/');
+  if(page!=='teaching')return null;
+  if(teachingFilters.includes(section))return {kind:'list',filter:section};
+  if(['manage','new','progress'].includes(section))return {kind:'teacher',view:section};
+  const target=section.match(/^(assign|progress)-(.+)$/);
+  if(target)return {kind:'teacher',view:target[1],standardId:target[2]};
+  return {kind:'task',standardId:section};
+}
+
 // Shared routes follow the active identity. A direct link can select another
 // granted identity. A missing grant must never render the destination component.
 export function resolveSpace(user,route,preferred){
@@ -60,11 +73,13 @@ export function resolveSpace(user,route,preferred){
   switch(page){
     case 'overview':target=sub?'teacher':current;break;
     case 'todo':target=researchIdentity(current)?current:current==='student'?current:research;break;
-    case 'teaching':
-      if(['manage','new','progress'].includes(sub)||sub?.startsWith('assign-')||sub?.startsWith('progress-'))target='teacher';
-      else if(['submitted','draft','pending','open'].includes(sub))target=study;
+    case 'teaching':{
+      const location=teachingLocation(route);
+      if(location.kind==='teacher')target='teacher';
+      else if(location.filter)target=study;
       else target=current==='teacher'?'teacher':education;
       break;
+    }
     case 'publications':case 'lecture':target='teacher';break;
     case 'work':case 'feedback':target='student';break;
     case 'users':target='admin';break;
