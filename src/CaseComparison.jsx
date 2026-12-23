@@ -11,7 +11,7 @@ export function useReviewNavigation(rows) {
   const matching=changes.filter(r=>r.kind===filter);
   const differences=matching.length?matching:changes;
   const shown=filter==='all'||!changes.length?rows:differences;
-  const active=shown.find(r=>r.key===key)||differences[0]||shown[0];
+  const active=shown.find(r=>r.key===key)||(rows[0]?.reason?shown[0]:differences[0])||shown[0];
   const current=differences.indexOf(active);
   function move(by) {
     const index=current<0?(by===1?0:differences.length-1):(current+by+differences.length)%differences.length;
@@ -83,20 +83,24 @@ function Evidence({row,side,title,version,guide,onAdopt,match,decisions}) {
   </section>;
 }
 
-export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft,decisions,selectionRef}) {
-  const rows=useMemo(()=>reviewRows(reference,submitted,guide),[reference,submitted,guide]);
+export default function CaseComparison({guide,text,reference,submitted,title,referenceTitle='定稿',submittedTitle='我的提交',onAdopt,draft,decisions,selectionRef,correctionRows}) {
+  const rows=useMemo(()=>correctionRows||reviewRows(reference,submitted,guide),[reference,submitted,guide,correctionRows]);
+  const [seen,setSeen]=useState(new Set());
   const nav=useReviewNavigation(rows);
   const {active,changes,shown,select}=nav;
   React.useImperativeHandle(selectionRef,()=>active,[active]);
+  React.useEffect(()=>{
+    if(correctionRows && active)setSeen(previous=>previous.has(active.key)?previous:new Set([...previous,active.key]));
+  },[correctionRows,active]);
   const match=useMemo(()=>draft && draftMatches(draft,guide),[draft,guide]);
   const rels=rows.filter(r=>r.field==='relation');
   return <div className="rv-review">
     <div className="rv-line">
       <h3>{title}</h3>
-      <ReviewNavigation nav={nav}/>
+      {correctionRows?<span>已浏览 {seen.size}/{rows.length}</span>:<ReviewNavigation nav={nav}/>}
     </div>
-    <MetricFilters rows={rows} nav={nav}/>
-    {!changes.length && <p className="case-success">两份提交的标签和关系一致。</p>}
+    {!correctionRows && <MetricFilters rows={rows} nav={nav}/>}
+    {!correctionRows && !changes.length && <p className="case-success">两份提交的标签和关系一致。</p>}
     <div className="rv-grid">
       <div className="rv-table" ref={nav.table}>
         <table aria-label={title}>
@@ -112,7 +116,8 @@ export default function CaseComparison({guide,text,reference,submitted,title,ref
                 <th scope="row">
                   <button type="button" aria-label={'定位 '+number+' '+reviewKind[row.kind]}
                     onClick={()=>select(row.key)}>
-                    <b>{number}</b> {different && <span className="rv-kind">{reviewKind[row.kind]}</span>}
+                    <b>{number}</b> {(row.reason||different) && <span className="rv-kind">{row.reason||reviewKind[row.kind]}</span>}
+                    {correctionRows && seen.has(row.key) && <small> · 已阅</small>}
                     {element && <span className="rv-fragment">{text.slice(row.start,row.end)}</span>}
                     {!element && !different && <span>关系一致</span>}
                   </button>
@@ -128,16 +133,16 @@ export default function CaseComparison({guide,text,reference,submitted,title,ref
       </div>
       {active && <div className="rv-evidence">
         <div className="rv-line"><strong>原文定位</strong>
-          <span>{active.kind==='same'?'两稿一致':reviewKind[active.kind]}</span></div>
+          <span>{active.reason||(active.kind==='same'?'两稿一致':reviewKind[active.kind])}</span></div>
         <ReviewOriginal text={text} spans={active.left?reference.props:submitted.props} ranges={active.ranges}/>
-        <div className="rv-sides">
+        {(!correctionRows || active.field==='relation') && <div className="rv-sides">
           <Evidence side="left" title={referenceTitle} version={reference} row={active} guide={guide} onAdopt={onAdopt} match={match} decisions={decisions}/>
           <Evidence side="right" title={submittedTitle} version={submitted} row={active} guide={guide} onAdopt={onAdopt} match={match} decisions={decisions}/>
-        </div>
+        </div>}
       </div>}
     </div>
-    <p className="rv-note">标签不同 {rows.filter(r=>r.kind==='label').length} 处，关系一致 {rels.filter(r=>r.kind==='same').length} 条，
+    {!correctionRows && <p className="rv-note">标签不同 {rows.filter(r=>r.kind==='label').length} 处，关系一致 {rels.filter(r=>r.kind==='same').length} 条，
       {referenceTitle} 独有 {rels.filter(r=>!r.right).length} 条，{submittedTitle} 独有 {rels.filter(r=>!r.left).length} 条。
-      {rels.some(r=>['direction','type','both'].includes(r.kind)) && '端点相同、方向或类型不同的关系合并为一行展示。'}</p>
+      {rels.some(r=>['direction','type','both'].includes(r.kind)) && '端点相同、方向或类型不同的关系合并为一行展示。'}</p>}
   </div>;
 }

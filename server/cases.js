@@ -157,7 +157,7 @@ function pilotCutRounds(c){
 
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
-  const {reference,memberArchives=[],sourceReports=[],itemDecision,...visible}=c;
+  const {reference,memberArchives=[],sourceReports=[],itemDecision,reviewSnapshot,...visible}=c;
   Object.assign(visible,caseResult(c,{stored:true}));
   if(!c.purpose)visible.inferredPurpose=true;
   visible.sourceReports=user.canCreate && c.creatorId===user.id
@@ -174,6 +174,7 @@ export function view(c,user) {
       elements:submitted(h.elements),annotations:submitted(h.annotations)}));
     if (c.stage==='final' && reference)visible.reference=reference;
     if(itemDecision)visible.itemDecision=itemDecision;
+    if(reviewSnapshot?.reviewerId===user.id && c.stage==='review')visible.reviewSnapshot=reviewSnapshot;
   }
   if (reviewer || inspect) {
     // Pilot comparisons open only after all assigned authors have handed in
@@ -206,6 +207,13 @@ function returnForCorrection(c,input,user,kind) {
   const round=c[phase+'Round']||1;
   let anchors;
   try {anchors=makeAnchors(c,kind,targets,input.locations);}catch(e){fail(400,e.message);}
+  if(!labels){
+    if(input.itemReview!==undefined){
+      let prior;
+      try{prior=verifyReview(c,input.itemReview,false).record;}catch(error){fail(400,error.message);}
+      c.reviewSnapshot={...prior,caseId:c.id,reviewerId:user.id,sourceVersion:c.sourceVersion||1,guideVersion:c.guide.version};
+    }else delete c.reviewSnapshot;
+  }
   (c[phase+'History']??=[]).push({round,...(Object.keys(anchors).length?{anchors}:{}),annotatorIds:[...c.annotatorIds],reviewerId:user.id,reviewerName:user.displayName,at:now(),
     reason,targets:targets.slice(),[kind]:structuredClone(c[kind])});
   for(const id of targets)c[kind][id]={...c[kind][id],submitted:false,feedback:reason,version:c.revision+1};
@@ -250,6 +258,7 @@ function updateMembers(c,input,user,known) {
   c.formerMemberIds=[...new Set([...(c.formerMemberIds||[]),...removed,
     ...before.reviewerIds.filter(id=>!after.reviewerIds.includes(id))])];
   if (c.boundaryDecision && !c.boundaryDecision.annotatorIds) c.boundaryDecision.annotatorIds=[...before.annotatorIds];
+  delete c.reviewSnapshot;
   Object.assign(c,after,{reviewerId:after.reviewerIds[0]??null});
   // Changing only the reviewers never invalidates a completed decision.
   if (!added.length && !removed.length) return;
@@ -381,6 +390,7 @@ export function apply(c,action,input,user,known) {
         guideVersion:c.guide.version, choice:input.sourceUserId?'accept':'relabel',sourceUserId:input.sourceUserId||null,
         expertOpinion:optionalString(input.expertOpinion,'专家复核意见'),
         submittedVersions:versions(c,'annotations')};
+      delete c.reviewSnapshot;
       if(decision)c.itemDecision=decision.record;
       c.stage='final'; break;
     }
