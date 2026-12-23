@@ -23,9 +23,26 @@ function canScrollInside(target,main,delta){
 export default function useEntryScroll(root,paused){
   const request=useRef(null);
   useLayoutEffect(()=>{
-    if(paused)return;
     const main=root.current.closest('main');
     const hero=root.current.querySelector('.lt-hero');
+    if(paused){
+      // A modal makes the page inert, but focus and viewport changes can
+      // still scroll its container. Don't start a page turn on dismissal.
+      const top=main.scrollTop,height=hero.offsetHeight;
+      const second=top>=height-1;
+      function keepPosition(){
+        const y=second?hero.offsetHeight+(top-height):top;
+        if(Math.abs(main.scrollTop-y)>0.5)main.scrollTop=y;
+      }
+      const resize=new ResizeObserver(keepPosition);
+      resize.observe(hero);
+      main.addEventListener('scroll',keepPosition,{passive:true});
+      return ()=>{
+        resize.disconnect();
+        main.removeEventListener('scroll',keepPosition);
+        if(main.isConnected)keepPosition();
+      };
+    }
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     let previousHeight=hero.offsetHeight;
     let frame,idle,moving=null,touching=false,touchOrigin=null;

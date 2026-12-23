@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntry,closeLogin,currentIdentity,dialogThemes,entrySizes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,dialogThemes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const bookmark=await pageFor(null,'overview/lecture');
@@ -33,11 +33,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await closeLogin(p);
   for(const [key,name] of themes){
     await selectTheme(p,key,name);
-    for(const [width,height] of entrySizes){
-      await p.setViewportSize({width,height});
-      await checkEntry(p);
-      await closeLogin(p);
-    }
+    await checkEntrySizes(p);
   }
   await p.setViewportSize({width:1365,height:920});
   await selectTheme(p,'legaltech','现代法科');

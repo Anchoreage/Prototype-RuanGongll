@@ -5,6 +5,38 @@ permissions:
   contents: read
 
 jobs:
+  layout:
+    name: Chromium layout stability
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install isolated browser tools and Chinese fonts
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cls" --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/cls/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Check routes and interactions
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/cls/node_modules/playwright
+          QA_EVIDENCE_DIR: ${{ runner.temp }}/layout-evidence
+          CLS_FULL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: npm run test:cls
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: layout-evidence
+          path: ${{ runner.temp }}/layout-evidence
+          if-no-files-found: ignore
+          retention-days: 7
+
   portable:
     name: Build and test on ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
@@ -50,7 +82,7 @@ jobs:
   release:
     name: Publish portable downloads
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: portable
+    needs: [portable, layout]
     runs-on: ubuntu-latest
     permissions:
       contents: write

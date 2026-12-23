@@ -1,8 +1,18 @@
 # 论证研习项目交接 · 2026-12-23
 
-**四项已在本地分批实施，分支为 `design/p3-review`。用户明确要求暂不推送。未改动 4180 的独立体验库，也未重新打包。**
+**`design/p3-review` 已快进合并到 `main`，推送后回读确认 [fc114da](https://github.com/Anchoreage/Prototype-RuanGongll/commit/fc114dacfccd923216fc10622be328a263e9429d)。后续 CLS 修复在 `fix/cls-stability`，只做本地提交，暂不推送。4180 体验库和交付包保持原样。**
 
-## 本轮已完成
+## 本地 CLS 修复
+
+1. 登录直接使用服务返回的已验证身份。恢复会话时先验证，再决定显示首页或工作空间。首页保持全宽至动画退场，侧栏滑入、欢迎语和减弱动效均保留。
+2. 备课选择器在加载、失败、重试和就绪时占用同一块区域。指南预览使用独立弹窗，手机全屏，取消保留阅读位置和焦点。
+3. 本地裁定和学习反馈改用不占正文空间的提示。刷新进度在原按钮中显示，登录校验信息预留空间。自主练习选中文字后保持原文和要素列表起点稳定。
+
+运行 [CLS 验收](README.md#布局稳定性验收) 复测。各批实拍与日志在仓库上一级 `output/CLS-fix/`，其中 `01`、`02`、`03` 分别对应三批修改。旧版测量在 `output/CLS-fc114da/`。修复前后 1,170 次直达和 276 次专项操作的对照见 `output/CLS-fix/comparison.csv`。这 1,446 条本机 Chromium 样本中，超标由 84 条降至 0 条，最高 CLS 从 0.34952 降至 0.01009。手机使用触屏模拟，未覆盖真机 Safari。
+
+并发验收时曾在切至法理蓝图 1280 × 720 后发现首页滚动 400px。Playwright 在入场动画期间重试点击可能将登录按钮滚到顶部，现禁止这个首屏按钮的自动滚动，保留可点击性检查。弹窗期间锁定背景位置，兼顾从第二屏打开登录的情况。关闭登录和改变视口时检查即时及随后两帧的滚动位置，避免 CLS 漏报。复测入口为 `lecture.mjs`、`demo.mjs` 和 `support/clsSession.mjs`。
+
+## 已合并至 main 的四项改动
 
 1. **P2 标注顶栏**。切割、要素、关系共用 [DraftActions](src/CaseControls.jsx)，保存状态在标题行预留空间。窄屏通过“更多”刷新或打开下一条。直接进入案件时即使用案件布局，避免账号读取完成后侧栏消失导致偏移。
 2. **手机论证图 B**。宽度不超过 875 且高度不超过 740 个 CSS 像素时，论证图页签自动精简。点“展开界面”恢复，长屏沿用常规布局。保留手动缩放、端点、列表连线、聚焦、全图和小地图。
@@ -13,9 +23,9 @@
 
 ## 分支、验收和体验入口
 
-- 仓库为工作区中的 `Prototype-RuanGongll/`。当前本地分支 `design/p3-review` 从 `main` 创建。上轮 `feature/p2-workspaces` 已快进合并并推送，已回读确认 [远端 main 的 ed97496](https://github.com/Anchoreage/Prototype-RuanGongll/commit/ed97496cd367cb46e344081969aa36812d111c7c)。当前设计分支仍留在本机。
-- [上轮 GitHub CI](https://github.com/Anchoreage/Prototype-RuanGongll/actions/runs/51272979414) 已成功，Windows、Linux、macOS Intel 和 Apple Silicon 四项均通过。`Publish portable downloads` 按[工作流](.github/workflows/ci.yml)仅在推送 `v*` 标签时执行，本次跳过符合预期。
-- 上轮实现 `5cd579b` 的本地构建、Lint、依赖检查、237 项单元与接口测试、40 组 Chromium 浏览器验收均通过。`ed97496` 仅追加文档和截图。CI 不运行这些浏览器验收。当前本地新增顶栏、短屏论证图、多人裁定、滑动标签板四组，共 44 组。最终构建通过 Lint、依赖检查、237 项单元与接口测试和全部 44 组浏览器场景。114 次 CLS 检查的最高值为 0.00108，见仓库上一级 `output/四批验收/最终验收.log`。
+- 仓库为工作区中的 `Prototype-RuanGongll/`。修复分支从 `main` 的 `fc114da` 创建。
+- [主分支 fc114da 的 CI](https://github.com/Anchoreage/Prototype-RuanGongll/actions/runs/51309342333) 首次运行中，Windows、Linux 和 Apple Silicon 成功，Intel Mac 未分配到托管运行机，任务被取消，整轮未通过。该提交尚无新增的 CLS 任务。`Publish portable downloads` 按[工作流](.github/workflows/ci.yml)仅在推送 `v*` 标签时执行。
+- 合并前四项改动已通过构建、Lint、依赖检查、237 项单元与接口测试及 44 组 Chromium 浏览器验收。修复分支另加了 CLS 采集器测试和独立的 CI 浏览器任务。
 - [本机体验入口](http://127.0.0.1:4180/) 为上轮独立快照。点“登录 → 填入演示账号 → 登录”，从学生概览进入[帆船案](http://127.0.0.1:4180/#teaching/f639dbb5-b119-4b48-ba8c-e22ce03a5044)。此案用于体验学生流程，正式案件顶栏需另用研究标注员场景复现。
 - 4180 使用仓库外的独立快照与演示库，后续代码变化不会自动同步。若服务停止，从仓库根目录进入 `../output/体验版-5cd579b`，执行 `CASE_DATA_DIR="$PWD/data" PORT=4180 node tools/serve.cjs`。测试请另用隔离库，保留用户体验进度。
 
@@ -25,7 +35,7 @@
 - [短屏论证图](tools/acceptance/mobileGraph.mjs)使用 13 个命题、10 条关系，覆盖桌面、长短屏和横屏。320 × 640 现代法科画布从 98 增至 274 像素。
 - [三稿裁定](tools/acceptance/adjudicate.mjs)核对跨稿采纳、依赖和定向退回。[十二稿裁定](tools/acceptance/teamReview.mjs)核对仅第三方有分歧的条目、分组滚动与列表位置。[标签板](tools/acceptance/labelBoard.mjs)核对触摸拖动、多选、板内滚动、撤销和自动保存。
 - [布局验收](tools/acceptance/support/layout.mjs)在导航前安装观察器，按 CLS 会话窗口统计，阈值严格小于 0.1。另核对关键控件的位置，避免浏览器排除近期输入后漏报。每批改动后复拍桌面和手机视口。
-- 本轮截图在仓库上一级 `output/四批验收/` 下，分别为 `01顶栏`、`02论证图`、`03裁定`、`04标签板`。均为本机 Chromium 实拍，手机按视口和触控模拟验收。旧版对照保留在 `output/P3现状/`。
+- 合并前四项改动截图在仓库上一级 `output/四批验收/` 下，分别为 `01顶栏`、`02论证图`、`03裁定`、`04标签板`。均为本机 Chromium 实拍，手机按视口和触控模拟验收。旧版对照保留在 `output/P3现状/`。
 
 ## 未实施事项
 

@@ -276,7 +276,6 @@ function App(){
         </button>}
       </header>
       <main ref={mainRef} inert={welcoming}><NavigationGuard value={guard}>
-        {pageNotice && notice && <div className="page-notice" role="status"><Icon name="check"/>{notice}</div>}
         <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
         {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onRegistered={registered} onLogin={openLogin}
@@ -307,7 +306,7 @@ function App(){
         </ErrorBoundary>
       </NavigationGuard></main>
     </div>
-    {notice && !pageNotice && !inlineNotice && <div role="status" className="toast"><Icon name="check"/>{notice}</div>}
+    {notice && !inlineNotice && <div role="status" className={pageNotice?'page-notice':'toast'}><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
     {lecture}
     {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin} source={loginSource} prefill={loginPrefill}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {button,captureEvidence,checkEntry,closeLogin,entrySizes,field,root,runBrowserCheck,selectTheme,themes,selectIdentity,currentIdentity,identityMenu} from './session.mjs';
+import {button,captureEvidence,checkEntry,checkEntrySizes,field,root,runBrowserCheck,selectTheme,themes,selectIdentity,currentIdentity,identityMenu} from './session.mjs';
 
 async function checkIdentityMenu(page){
   const toggle=button(page,'切换身份'),menu=identityMenu(page);
@@ -36,11 +36,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   for(const [key,name] of themes){
     await selectTheme(page,key,name);
-    for(const [width,height] of entrySizes){
-      await page.setViewportSize({width,height});
-      await checkEntry(page,'demo');
-      await closeLogin(page);
-    }
+    await checkEntrySizes(page,'demo');
   }
   await page.setViewportSize({width:1280,height:720});
   await selectTheme(page,'legaltech','现代法科');

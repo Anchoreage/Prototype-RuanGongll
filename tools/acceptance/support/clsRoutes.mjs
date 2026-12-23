@@ -143,7 +143,7 @@ await runBrowserCheck(async session=>{
       catch(error){failures.push(error);console.error(error.message);}
     }
   }
-  await Promise.all(Array.from({length:4},worker));
+  await Promise.all(Array.from({length:process.env.CI?4:6},worker));
   console.log('CLS 直达页通过 '+(count-failures.length)+'/'+count);
   if(failures.length)throw new AggregateError(failures,'直达页布局验收失败');
 },{deviceScaleFactor:1});

@@ -64,8 +64,11 @@
 .practice-area .practice-fields label { gap:3px }
 .practice-first { font-size:13px;line-height:1.7;margin:4px 12px 12px;color:var(--muted) }
 .practice-fields { display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:2px 10px 13px }
-.practice-assistant .label-board { flex:1 1 65%;min-height:118px }
-.practice-assistant .label-board:has(.label-group button:disabled) { flex:0 1 126px }
+/* Keep the list heading anchored when a text selection enables the labels.
+   Reserve four rows on projectors, then let the two panes scroll separately. */
+.practice-assistant .label-board {
+  flex:0 1 clamp(126px,100% - 224px,65%);min-height:118px;scrollbar-gutter:stable;
+}
 .practice-assistant .label-board:only-child { flex:1 }
 .practice-fields select { width:100%;font-size:14px;padding:7px;min-height:36px;box-shadow:inset 3px 0 var(--type-ink,transparent) }
 .practice-fields p,.practice-fields legend { font-size:13px;line-height:1.6;color:var(--muted) }

@@ -243,3 +243,15 @@ html[data-theme="avantgarde"] .teach-switch button[aria-pressed=true] { color:va
 
 /* Give the preview the same available space as a student's assignment. */
 .teaching-space:has(.teaching-trial) :is(.page-heading,.workspace-views) { display:none }
+
+/* Measure the resting label even while a refresh is pending. */
+.refresh-button { position:relative }
+.refresh-button>span { display:inline-flex;align-items:center;gap:inherit }
+.refresh-button[aria-busy=true]>span:first-child { visibility:hidden }
+.refresh-button [role=status] { position:absolute;inset:0;justify-content:center }
+.case-ui .refresh-error {
+  position:fixed;inset-inline:0;bottom:max(18px,env(safe-area-inset-bottom));z-index:100;
+  width:max-content;max-width:min(38rem,100vw - 24px);max-height:40dvh;overflow:auto;margin-inline:auto;
+  display:flex;align-items:center;gap:10px;box-shadow:0 4px 18px #16322824;
+}
+.refresh-error .icon-button { flex:none;color:inherit }

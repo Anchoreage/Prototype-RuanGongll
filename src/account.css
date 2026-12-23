@@ -23,6 +23,13 @@
 .login-dialog .case-auth .case-actions { margin-top:6px }
 .login-dialog .case-auth .primary { flex:1 }
 .login-dialog .case-auth p:not(.case-error) { color:var(--muted) }
+.login-footer { height:58px;overflow:auto }
+.login-footer .account-demo { flex-wrap:nowrap }
+.login-footer .account-demo>div { min-width:0;overflow-wrap:anywhere }
+.login-footer .account-demo .button { flex:none }
+.login-dialog .login-footer .case-error,.studio .login-split .login-feedback .case-error {
+  padding:0 6px;font-size:13px;line-height:18px;
+}
 .login-dialog::backdrop { backdrop-filter:blur(4px) }
 .account-editor,.account-editor form,.account-editor fieldset {
   display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;

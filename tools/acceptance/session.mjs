@@ -69,7 +69,9 @@ const loginTrigger=(p,origin='hero')=>origin==='right'
   : button(p.locator('.lt-hero'),'登录');
 const loginDialog=p=>p.locator('dialog.login-dialog[open]');
 export async function openLogin(p,origin='hero'){
-  await loginTrigger(p,origin).click();
+  // The hero button must already be on screen. When the entrance animation
+  // delays a click, Playwright's retry can otherwise align it to the top.
+  await loginTrigger(p,origin).click(origin==='hero'?{scroll:'none'}:{});
   const dialog=loginDialog(p);
   await field(dialog,'用户名').waitFor();
   assert.equal(await dialog.getAttribute('data-origin'),origin,'登录面板应使用对应入口的过渡方式');
@@ -115,6 +117,29 @@ export async function explore(p){
       bar.top===0 && Math.abs(grid.top-bar.bottom)<=1;
   });
   assert.equal(await active.getAttribute('aria-label'),before,'体验标注应保留当前窗口并聚焦轮播区');
+}
+// Scroll changes are invisible to CLS. Sample the immediate position and the
+// next two frames so focus restoration cannot race the next viewport change.
+export async function checkEntrySizes(p,mode='login',sizes=entrySizes){
+  async function atTop(step){
+    const state=await p.locator('.studio-body>main').evaluate(async main=>{
+      const offsets=[main.scrollTop];
+      for(let i=0;i<2;i++){
+        await new Promise(requestAnimationFrame);
+        offsets.push(main.scrollTop);
+      }
+      return {offsets,theme:document.documentElement.dataset.theme,width:innerWidth,height:innerHeight,
+        focus:document.activeElement?.className};
+    });
+    assert.deepEqual(state.offsets,[0,0,0],step+' 应保持首屏位置 '+JSON.stringify(state));
+  }
+  for(const [width,height] of sizes){
+    await p.setViewportSize({width,height});
+    await atTop('切换窗口尺寸后');
+    await checkEntry(p,mode);
+    await closeLogin(p);
+    await atTop('关闭登录后');
+  }
 }
 export async function checkEntry(p,mode='login'){
   await loginTrigger(p).waitFor();

@@ -253,11 +253,11 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
                 setAdjustment({start:current.start,end:current.end});setError('');
               }}>调整边界</button>}
             </header>
-            {editable && !props.length && !selection && <p className="practice-intro">拖选原文，再选要素标签。句末标点会自动带上。</p>}
             <div ref={content} className="case-content" tabIndex={0} role="region" aria-label="标注原文"
               onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onTouchEnd={pickText} onKeyUp={pickText} onClick={clickText}>
               {renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected)}
             </div>
+            {editable && !props.length && !selection && <p className="practice-intro">拖选原文，再选要素标签。句末标点会自动带上。</p>}
             {adjustment && current && <div className="practice-segments">
               {neighbor?.start===current.end && <button type="button" className="case-link" onClick={()=>setSegment('divide')}>移动共享分界</button>}
               {current.end-current.start>1 && <button type="button" className="case-link" onClick={()=>setSegment('split')}>拆分片段</button>}

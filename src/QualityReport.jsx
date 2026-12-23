@@ -4,7 +4,7 @@ import {dimensions,qualitySummary} from './qualityMetrics';
 import {resultLabel,outcomeNames} from './casePurpose';
 import {OutcomeTabs} from './CaseTables';
 import {downloadJSON} from './downloadJSON.js';
-import {Pages} from './SharedUI';
+import {Pages,RefreshButton,RefreshError} from './SharedUI';
 import {pageOf} from './teachingProgress';
 import Icon from './Icon';
 import './quality.css';
@@ -141,15 +141,15 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
       <h1>一致性分析</h1>
       <div className="case-actions">
         {onBack && <button className="button" onClick={onBack}>{backLabel}</button>}
-        <button className="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>刷新统计</button>
+        <RefreshButton busy={busy} onClick={()=>setRefresh(n=>n+1)} label="刷新统计"/>
         <button aria-label="导出筛选结果（JSON）" className="button primary" onClick={download} disabled={busy || !filtered.length}>
           <Icon name="download"/>导出<span className="quality-wide">筛选结果（JSON）</span>
         </button>
       </div>
     </div>
-    {error&&<p role="alert" className="case-error">{error}</p>}
-    {busy&&<p role="status">正在核对已提交版本…</p>}
-    {!busy && !error && !all.length && <section className="panel case-box"><h2>一致性与分歧</h2>
+    <RefreshError message={error} hasData={!!data} onDismiss={()=>setError('')}/>
+    {busy&&!data&&<p role="status">正在核对已提交版本…</p>}
+    {data && !all.length && <section className="panel case-box"><h2>一致性与分歧</h2>
       <p>{lead?'暂无可统计的已定稿案件。案件完成裁定后，可在这里查看对照结果。':'尚无可对照的个人标注。你参与标注的案件定稿后，可以在这里查看提交稿与定稿的差异。'}</p></section>}
     {!!all.length && <>
       <section className="panel case-box quality-criteria">

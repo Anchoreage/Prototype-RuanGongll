@@ -160,6 +160,8 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
     onClosing();
   }
   const demo=status?.demo && !registered;
+  const feedback=error ? <p role="alert" className="case-error">{error}</p>
+    : status?.initialized===false ? <p>还没有账号，请先注册。</p> : null;
   return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} data-origin={fromHero?'hero':'right'} title={title} showHeading={!split} tools={<ThemeToggle/>}
     onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     <div className="login-panel" ref={panel}>
@@ -174,7 +176,6 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
               <Icon name="projector" size={16}/>填入演示账号
             </button>}
           </div>}
-          {status?.initialized===false && <p>还没有账号，请先注册。</p>}
           <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
             <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
             <div className="login-password">
@@ -183,17 +184,19 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
                 <Icon name={reveal?'eyeOff':'eye'} size={19}/>
               </button>}
             </div>
-            {error && <p className="case-error" role="alert">{error}</p>}
+            {split && <div className="login-feedback">{feedback}</div>}
             <div className="case-actions">
               <button ref={submitButton} className="button primary" disabled={busy}>登录</button>
               <button className="button" type="button" disabled={busy} onClick={()=>{registering.current=true;dismiss();}}>注册新账号</button>
               {split && <button type="button" className="button" onClick={dismiss}>取消登录</button>}
             </div>
           </form>
-          {demo && !split && <aside className="account-demo" aria-label="课堂演示">
-            <div><strong>{DEMO.username} / {DEMO.password}</strong></div>
-            <button type="button" className="button" onClick={fillDemo} disabled={busy}>填入演示账号</button>
-          </aside>}
+          {!split && <div className="login-footer">
+            {demo ? <aside className="account-demo" aria-label="课堂演示">
+              <div>{feedback || <strong>{DEMO.username} / {DEMO.password}</strong>}</div>
+              <button type="button" className="button" onClick={fillDemo} disabled={busy}>填入演示账号</button>
+            </aside> : feedback}
+          </div>}
         </section>
         {split && <LoginLines/>}
       </div>

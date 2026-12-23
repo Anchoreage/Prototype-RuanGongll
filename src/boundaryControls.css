@@ -12,7 +12,7 @@
 .practice-original:has(.boundary-editor) .case-content { min-height:9em }
 .practice-original:has(.boundary-editor) { overflow:auto }
 .practice-original header .case-link { min-height:30px;font-size:14px }
-.practice-original .practice-intro { padding:8px 13px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--border);line-height:1.5 }
+.practice-original .practice-intro { padding:8px 13px;font-size:13px;color:var(--muted);border-top:1px solid var(--border);line-height:1.5 }
 .practice-shell [inert] { opacity:.55 }
 .cut-preview { display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 .cut-boundary .case-source { display:block;width:100%;max-height:30vh;resize:vertical }

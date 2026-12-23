@@ -1,5 +1,6 @@
 import Assignment from './Assignment';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {RefreshButton,RefreshError} from './SharedUI';
 import {TaskList} from './TeachingUI';
 import {containsTerm,filterStudentTasks,studentGroup,progressNames,taskAudience} from './teachingProgress';
 import {studentTasks} from './workspaceLists';
@@ -112,10 +113,10 @@ function TaskDirectory({token,onExit,initialFilter,view,scrollRef,go,route,onMan
   return <div className="case-detail">
     {managed ? <TeachingHeader view="" onManage={onManage}/> :
       <div className="page-heading"><h1>我的作业</h1>
-        <button className="button" disabled={busy} onClick={refresh}><Icon name="refresh"/>刷新教学任务</button>
+        <RefreshButton busy={busy} onClick={refresh} label="刷新教学任务" icon/>
       </div>}
-    {error && <p className="case-error" role="alert">{error}</p>}
-    {busy && <p role="status">正在读取教学任务…</p>}
+    <RefreshError message={error} hasData={!!standards} onDismiss={()=>setError('')}/>
+    {busy && !standards && <p role="status">正在读取教学任务…</p>}
     {standards && (managed
       ? <TeacherTasks tasks={tasksFor('managed')} history={tasksFor('history')} list={list} onAssign={id=>open(id,true)}
           term={term} setTerm={setTerm} expanded={expanded} onExpand={value=>update({expanded:value})}/>

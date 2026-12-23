@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {button,login,openLogin,runBrowserCheck} from '../session.mjs';
-import {checkLayout,screenshot} from './layout.mjs';
+import {button,checkEntrySizes,closeLogin,login,openLogin,runBrowserCheck,selectTheme} from '../session.mjs';
+import {checkLayout,screenshot,settled} from './layout.mjs';
 
 await runBrowserCheck(async({pageFor,account})=>{
   const actor=await account('登录验收');
@@ -66,4 +66,24 @@ await runBrowserCheck(async({pageFor,account})=>{
   // The same account can have multiple simultaneous sessions.
   await Promise.all([check(1024,768),check(390,844)]);
   await Promise.all([check(1365,920),check(320,640)]);
+  const entry=await pageFor(null,'overview',{viewport:{width:320,height:700}});
+  await checkEntrySizes(entry,'login',[[320,700]]);
+  await selectTheme(entry,'blueprint','法理蓝图');
+  await checkEntrySizes(entry,'login',[[1440,900],[1280,720],[320,700]]);
+  const main=entry.locator('.studio-body>main');
+  for(const origin of ['hero','right']){
+    if(origin==='right')await button(entry.getByRole('form',{name:'注册账号'}),'立即登录').scrollIntoViewIfNeeded();
+    const top=await main.evaluate(el=>el.scrollTop);
+    assert.ok(origin==='hero'?top===0:top>0);
+    await openLogin(entry,origin);
+    // Reproduce a focus-driven background scroll while the modal is active.
+    await main.evaluate(el=>el.scrollTop=el.clientHeight/2);
+    await settled(entry);
+    assert.equal(await main.evaluate(el=>el.scrollTop),top,'登录期间背景应停留在打开位置');
+    await closeLogin(entry,true);
+    await settled(entry);
+    assert.equal(await main.evaluate(el=>el.scrollTop),top,'关闭时不能触发背景翻页');
+  }
+  await checkLayout(entry,'关闭登录与窗口切换');
+  await entry.context().close();
 },{deviceScaleFactor:1});

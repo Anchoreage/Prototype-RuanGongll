@@ -15,6 +15,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test",
     "test:browser": "node tools/acceptance/run.mjs",
+    "pretest:cls": "npm run build",
+    "test:cls": "node --test --test-concurrency=2 tools/acceptance/support/clsRoutes.mjs tools/acceptance/support/clsSession.mjs tools/acceptance/support/clsMaterials.mjs tools/acceptance/support/clsFeedback.mjs tools/acceptance/topBar.mjs tools/acceptance/mobileGraph.mjs tools/acceptance/teamReview.mjs tools/acceptance/labelBoard.mjs",
     "check:deps": "node tools/analyze_dependencies.mjs --check",
     "lint": "eslint src",
     "package": "npm run build && python3 tools/package_release.py",

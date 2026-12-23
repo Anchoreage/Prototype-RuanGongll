@@ -53,11 +53,19 @@ await runBrowserCheck(async({api,account,pageFor})=>{
     assert.deepEqual(await heading.boundingBox(),before);
     assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll('div,section')].every(x=>x.scrollWidth<=x.clientWidth+1 || getComputedStyle(x).overflowX==='auto')),'导入预览横向溢出');
     const submit=button(dialog,'确认规则并新建练习');
-    const initial=await submit.boundingBox();
+    async function restingBox(){
+      // Compare both states outside the theme's 1px hover lift.
+      await p.mouse.move(1,1);
+      await settled(p);
+      await submit.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+      return submit.boundingBox();
+    }
+    const initial=await restingBox();
+    assert.ok(initial);
     await screenshot(p,'指南预览-'+name);
     await submit.click();
     await dialog.getByRole('alert').waitFor();
-    assert.deepEqual(await submit.boundingBox(),initial);
+    assert.deepEqual(await restingBox(),initial);
     await p.keyboard.press('Escape');
     await dialog.waitFor({state:'detached'});
     assert.deepEqual(await heading.boundingBox(),before);

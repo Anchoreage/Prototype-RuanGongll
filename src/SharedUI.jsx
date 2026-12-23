@@ -3,6 +3,22 @@ import React,{useId,useLayoutEffect,useRef} from 'react';
 import Icon from './Icon';
 import './teaching.css';
 
+export function RefreshButton({busy,onClick,label,icon=false}){
+  return <button type="button" className="button refresh-button" disabled={busy} aria-busy={busy} aria-label={label} onClick={onClick}>
+    <span>{icon && <Icon name="refresh"/>}{label}</span>
+    {busy && <span role="status">刷新中…</span>}
+  </button>;
+}
+
+export function RefreshError({message,hasData,onDismiss}){
+  if(!message)return null;
+  if(!hasData)return <p className="case-error" role="alert">{message}</p>;
+  return <div className="case-error refresh-error" role="alert">
+    <span>刷新失败，仍显示上次的结果。{message}</span>
+    <button type="button" className="icon-button" aria-label="关闭刷新提示" onClick={onDismiss}><Icon name="close"/></button>
+  </div>;
+}
+
 export function Pages({name,info,onPage}) {
   const {total,page,pages}=info;
   if(pages<=1)return null;

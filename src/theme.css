@@ -216,10 +216,13 @@ html[data-theme] .button:disabled,html[data-theme] .button.primary:disabled {
   text-decoration:underline double;text-decoration-thickness:1px;text-underline-offset:3px;
 }
 .page-notice {
-  display:flex;align-items:center;gap:8px;margin-bottom:14px;
+  position:fixed;z-index:100;inset-inline:0;margin-inline:auto;bottom:max(18px,env(safe-area-inset-bottom));
+  width:max-content;max-width:calc(100vw - 24px);pointer-events:none;
+  display:flex;align-items:center;gap:8px;box-shadow:0 4px 18px #16322824;
   color:var(--success);background:var(--success-bg);
   border-left:3px solid currentColor;padding:10px 14px;
 }
+.page-notice svg { flex:none }
 .review-premises {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));
   list-style:none;margin:12px 0 0;padding:0;gap:9px 24px;
