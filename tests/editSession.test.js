@@ -69,7 +69,8 @@ test('批量标注为一次编辑，陈旧选择、非法标签或破坏已有�
   const [a,b]=GUIDE_EXAMPLE.props;
   const before={props:[a,b],rels:[{id:'r1',type:'S',sources:[a.id],target:b.id}],guide};
   const apply=(label,ids=[a.id,b.id])=>previewEdit(before,{kind:'labels',ids,label});
-  assert.ok(apply('IS').error);
+  assert.match(apply('IS').error,/关系 r1/);
+  assert.equal(apply('IS').relationId,'r1');
   assert.ok(apply('SF',[b.id,'missing']).error);
   assert.ok(apply('invalid').error);
   const {after}=apply('SM');

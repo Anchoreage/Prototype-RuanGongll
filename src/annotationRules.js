@@ -190,7 +190,7 @@ export function checkRelation(r, props, rels=[], guide) {
   return validateRelations(props,[...rels,candidate],{guide});
 }
 
-export function validateRelations(props, rels, {legacy=false,stored=false,guide}={}) {
+export function validateRelations(props, rels, {legacy=false,stored=false,guide,onInvalidEndpoint}={}) {
   if (!Array.isArray(props) || !Array.isArray(rels)) return '要素与关系列表须为数组。';
   const ids = new Set();
   for (const item of [...props,...rels]) {
@@ -214,7 +214,7 @@ export function validateRelations(props, rels, {legacy=false,stored=false,guide}
   if (rels.some(r => cyclic(r.id,new Set()))) return '关系包含循环引用。';
   for (const r of rels) {
     const error = checkEndpoints(r,prop,byId,guide,legacy);
-    if (error) return error;
+    if (error) {onInvalidEndpoint?.(r.id);return error;}
   }
   if (legacy) return null;
 
@@ -238,7 +238,7 @@ export function validateRelations(props, rels, {legacy=false,stored=false,guide}
   let seen = new Set();
   for (const [index,r] of normalized.entries()) {
     const error = checkEndpoints(r,prop,resolved,guide);
-    if (error) return error;
+    if (error) {onInvalidEndpoint?.(r.id);return error;}
     if (!stored && prop.has(r.target) && containsPremise(r.sources[0],r.target,new Set())) {
       return '关系终点不能同时是其组合或匹配前提中的命题。';
     }

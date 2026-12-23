@@ -33,6 +33,10 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   }
   await button(p,'完成切割，开始标注').click();
   assert.equal(await p.locator('.teach-steps li').count(),4);
+  const instructions=p.locator('.assignment-instructions');
+  assert.ok(await instructions.evaluate(node=>node.open),'切换到要素步骤不能自动收起任务说明');
+  await instructions.locator(':scope > summary').click();
+  const opened=await instructions.evaluate(node=>node.open);
   await p.locator('.label-board').waitFor();
   assert.equal(await p.locator('.label-group button').count(),16);
   const delayed=Promise.withResolvers();
@@ -53,6 +57,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   const pending=(await secondWrite).postDataJSON();
   assert.deepEqual(pending.props.map(prop=>prop.label),['GM-L','SF','GM-L'],'慢请求期间应保留最新草稿');
   await p.locator('.attempt-status').getByText('已保存',{exact:true}).waitFor();
+  assert.equal(await instructions.evaluate(node=>node.open),opened,'自动保存时保持任务说明展开状态');
   await button(p,'撤销').click();
   await button(p,'撤销').click();
   assert.deepEqual(await p.locator('.marked-original mark').evaluateAll(nodes=>nodes.map(n=>n.dataset.label)),['','',''],'一笔批量赋值应整组撤销');
@@ -88,6 +93,11 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.reload();await button(p,'继续作业').click();
   assert.equal(await node.getAttribute('transform'),position,'返回作业应恢复节点布局');
   assert.equal(await propMark(p,2).getAttribute('data-label'),'SF');
+  await p.locator('.teach-steps button').filter({hasText:'要素标注'}).click();
+  await assignLabel(p,2,'IS');
+  assert.equal(await propMark(p,2).getAttribute('data-label'),'SF');
+  await button(p,'查看 r1').click();
+  await p.locator('.version-relations [aria-current]').waitFor();
   await button(p,'复核并提交').click();
   await button(p,'提交作业并查看反馈').click();
   await p.getByRole('heading',{name:'逐项反馈'}).waitFor();

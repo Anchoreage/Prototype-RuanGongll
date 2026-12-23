@@ -93,8 +93,13 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
     next=[...rest,item].sort((a,b)=>a.start-b.start);
   }else return {error:'未知的编辑操作。'};
   if(guide){
-    const error=validateRelations(next,links,{guide});
-    if(error)return {error:'请先调整已有关系。'+error};
+    let relationId;
+    const error=validateRelations(next,links,{guide,onInvalidEndpoint:id=>{relationId=id;}});
+    if(error){
+      const index=links.findIndex(r=>r.id===relationId);
+      const subject=index===-1?'已有关系':'关系 r'+(index+1);
+      return {error:'请先调整'+subject+'。'+error,relationId};
+    }
   }
   return {after:{props:next,rels:links},removedRelations:rels.length-links.length};
 }
