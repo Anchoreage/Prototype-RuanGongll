@@ -1,3 +1,4 @@
+import {withoutDependents} from './textEdits.js';
 import {canonicalizeRelation, canonicalizeRelations, expressionFormatter, isPropositionLabel, labelBase, numbering, relationBase, validateRelations} from './annotationRules.js';
 import {validCaseNodeId} from './caseReference.js';
 
@@ -43,4 +44,45 @@ export function removeGraphRelation(props,rels,id,guide) {
   const next=rels.filter(r=>r.id!==id);
   const error=validateRelations(props,next,{guide});
   return error ? {error,rels} : {error:null,rels:next};
+}
+
+// A candidate has two ordered endpoints until a concrete guide code is chosen.
+// With a group we can preserve the entire set, but never silently drop members.
+export function connectionCandidate(id,type,endpoints,guide){
+  const group=['J','I'].includes(relationBase(type,guide));
+  return {id,type,sources:group?endpoints:endpoints.slice(0,-1),target:group?null:endpoints.at(-1)};
+}
+
+export function pendingConnection(current,from,to){
+  const start=from ?? current.from;
+  if(!start)return {step:'target',from:to};
+  return !to || start===to?{step:'idle'}:{step:'choose',from:start,to};
+}
+
+export function toggleMember(members,id){
+  return members.includes(id)?members.filter(x=>x!==id):[...members,id];
+}
+
+// Include changes to effective endpoints even if no row directly references I.
+// A display number can change after deletion, so compare and report stable IDs.
+export function changedEndpoints(props,before,after,guide){
+  const old=new Map(canonicalizeRelations(props,before,guide).map(r=>[r.id,r]));
+  const changes=[];
+  for(const row of canonicalizeRelations(props,after,guide)){
+    const prior=old.get(row.id);
+    if(!prior || relationBase(row.type,guide)==='I')continue;
+    if(prior.target!==row.target || prior.sources.some((s,i)=>s!==row.sources[i])){
+      changes.push({id:row.id,before:prior,after:row});
+    }
+  }
+  return changes;
+}
+
+export function planRelationRemoval(props,rels,id,guide){
+  if(!rels.some(r=>r.id===id))return {error:'要删除的关系不存在。'};
+  const remaining=withoutDependents(rels,[id]);
+  const kept=new Set(remaining.map(r=>r.id));
+  const dependents=rels.filter(r=>r.id!==id && !kept.has(r.id)).map(r=>r.id);
+  const changes=changedEndpoints(props,rels,remaining,guide);
+  return {rels:remaining,dependents,changes,error:validateRelations(props,remaining,{guide})};
 }
