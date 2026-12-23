@@ -134,3 +134,16 @@ test('解散重叠同一组前仅报告实际变化的代表，预览不改存�
   assert.deepEqual(plan.changes,[{id:'s',before:rel('s','S',['third'],'spare'),after:links[0]}]);
   assert.strictEqual(plan.rels[0],links[0]);
 });
+
+test('重连另一端或给组合加成员时保留原始同一组引用，解散后重新可见',()=>{
+  const links=[rel('s','S',['first'],'third'),rel('j','J',['first','third']),rel('i','I',['first','second'])];
+  const changed=editGraphRelation(props,links,rel('s','S',['second'],'spare'));
+  assert.equal(changed.error,null);
+  assert.deepEqual(changed.rels[0].sources,['first']);
+  const added=editGraphRelation(props,changed.rels,rel('j','J',['first','third','spare']));
+  assert.equal(added.error,null);
+  assert.deepEqual(added.rels[1].sources,['first','third','spare']);
+  assert.equal(expression('s',props,added.rels),'S(p3, p7)');
+  const split=planRelationRemoval(props,added.rels,'i');
+  assert.equal(expression('s',props,split.rels),'S(p1, p7)');
+});

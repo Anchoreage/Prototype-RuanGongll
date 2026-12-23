@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {checkRelation,relationBase} from './annotationRules.js';
+import {checkRelation,identityIndex,relationBase} from './annotationRules.js';
 import {changedEndpoints,connectionCandidate,editGraphRelation,graphEditorNodes,pendingConnection,planRelationRemoval,toggleMember} from './graphEditing.js';
 import {makeId} from './makeId.js';
 
@@ -16,6 +16,7 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
   const nodes=useMemo(()=>graphEditorNodes(props,rels,guide,{stored:readOnly}),[props,rels,guide,readOnly]);
   const byId=useMemo(()=>new Map(nodes.map(n=>[n.id,n])),[nodes]);
   const name=id=>byId.get(id)?.number;
+  const identities=useMemo(()=>identityIndex(props,rels,guide),[props,rels,guide]);
   // Never allow an old confirmation to delete newly added dependents.
   const stale=saved && (saved.rels!==rels || saved.props!==props || saved.guide!==guide || saved.record!==record || readOnly);
   if(stale){setSaved(null);setError('');}
@@ -25,7 +26,7 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
   const isGroup=current && grouped(relationBase(current.type,guide));
   const pending=!['idle','view'].includes(step);
   function move(next=idle){
-    setSaved(next===idle?null:{op:next,props,rels,guide,record});
+    setSaved(next.step==='idle'?null:{op:next,props,rels,guide,record});
     setError('');setNotice('');
   }
   function reset(next='create'){
@@ -46,6 +47,7 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     if(readOnly)return;
     if(result.error){setError(result.error);return;}
     move();
+    if(!result.rels.length)setTool('create');
     setNotice(message);
     onChange(result.rels,key);
   }
@@ -67,15 +69,17 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     if(step!=='choose' && step!=='type')return [];
     const endpoints=step==='choose'?[from,to]:isGroup?current.sources:[current.sources[0],current.target];
     return guide.relations.map(r=>{
-      const group=grouped(relationBase(r.code,guide));
+      const base=relationBase(r.code,guide);
+      const group=grouped(base);
       const candidate=connectionCandidate(id,r.code,endpoints,guide);
       const pickDirection=isGroup&&!group && endpoints.length===2;
       const validate=row=>current?editGraphRelation(props,rels,row,guide).error:checkRelation(row,props,rels,guide);
       let reason=validate(candidate);
       if(pickDirection && reason)reason=validate(connectionCandidate(id,r.code,[...endpoints].reverse(),guide));
-      return {...r,reason,pickDirection,candidate};
+      const endpointsShown=base==='I'?endpoints:endpoints.map(key=>identities.root(key));
+      return {...r,group,reason,pickDirection,candidate,endpointsShown};
     });
-  },[step,from,to,id,current,isGroup,props,rels,guide]);
+  },[step,from,to,id,current,isGroup,props,rels,guide,identities]);
   function choose(item){
     if(item.reason || readOnly)return;
     if(item.pickDirection){move({step:'direction',id,type:item.code});return;}
@@ -83,6 +87,8 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
   }
   function reconnect(part,key){
     if(!current || (part!=='source' && part!=='target'))return;
+    const displayed=byId.get(id);
+    if(key===(part==='source'?displayed.sources[0]:displayed.target)){inspect(id);return;}
     const candidate=part==='source'?{...current,sources:[key]}:{...current,target:key};
     move({step:'view',id});
     save(candidate);

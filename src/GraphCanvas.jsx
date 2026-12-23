@@ -59,7 +59,7 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
   </div>;
 }
 
-export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,matches,isolated,onPick,onConnect,fitOnResize=false}) {
+export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false}) {
   const {controls,pan,viewport,view,zoom,scale,keyboard,fit}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
@@ -266,7 +266,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const inside=e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom;
     const hit=inside && project(e.clientX,e.clientY).node?.id;
     if(disabled)return;
-    if(!hit){draft.cancel();return;}
+    if(!hit){if(!start.part)draft.cancel();return;}
     if(start.part)draft.reconnect(start.part,hit);
     else onConnect(start.id,hit);
   }
@@ -275,10 +275,13 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     drag.current=null;setLine(null);setGuides(null);
   }
   const fixed=op.step==='choose';
-  const from=points.get(fixed?op.from:line?.id);
-  const to=fixed?points.get(op.to):line && (drag.current || (routing && line.id===originId))?
+  const from=points.get(fixed?(choice?.endpointsShown[0]??op.from):line?.id);
+  const to=fixed?points.get(choice?.endpointsShown[1]??op.to):line && (drag.current || (routing && line.id===originId))?
     project(line.clientX,line.clientY):null;
   const preview=from && to && from!==to;
+  const group=op.step==='members'?points.get(editingId):null;
+  const added=group?selected.filter(id=>!group.node.sources.includes(id)):[];
+  const part=drag.current?.part || op.part;
   const endpoints=!isolated && op.step==='view' && !draft?.isGroup?edges.filter(e=>e.owner===editingId):[];
   function blankDown(e){
     if(e.target.closest('[data-handle]'))return;
@@ -314,11 +317,15 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
           </marker></defs>
           {edges.map(({from,to,owner,type,arrow,path},i)=>{
             const highlighted=context?context.has(owner):owner===editingId || (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
+            if(owner===editingId && ((group && !selected.includes(from)) ||
+              (preview && (part==='source'?to===editingId:part==='target' && from===editingId))))return null;
             return <path key={i} className={'ge-edge edge-'+type+(highlighted?' is-active':trace?' ge-dim':'')} d={path}
               markerEnd={arrow?'url(#'+marker+')':undefined}/>;
           })}
           {guides?.x!=null && <path className="ge-align" d={'M'+guides.x+' '+(-offset)+'v'+height}/>}
           {guides?.y!=null && <path className="ge-align" d={'M0 '+guides.y+'h'+width}/>}
+          {preview && <TemporaryLine from={from} to={to} reverse={part==='source'} marker={choice?.group?null:marker}/>}
+          {added.map(id=><TemporaryLine key={id} from={points.get(id)} to={group} member/>)}
           {Array.from(points.values(),({x,y,hw,hh,node})=><g key={node.id} role="button" data-graph-node={node.id} data-node-id={node.id}
             data-label-base={node.kind==='prop'?node.base:undefined}
             data-match={matches?.has(node.id)||undefined} data-muted={context && !context.has(node.id)||undefined}
@@ -352,7 +359,6 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
               <circle r={12/zoom} fill="transparent"/><circle r={5/zoom} strokeWidth={2/zoom}/>
             </g>;
           })}
-          {preview && <TemporaryLine from={from} to={to} reverse={op.part==='source'} marker={marker}/>}
         </svg>
       </div>
     </div>
@@ -371,8 +377,16 @@ function boundary(p,q,margin=0){
   return ratio?{x:p.x+x/ratio,y:p.y+y/ratio}:p;
 }
 
-function TemporaryLine({from,to,reverse,marker}){
+function TemporaryLine({from,to,reverse,marker,member}){
+  // Route a distant proposed member alongside the chain. All previews sit
+  // behind the nodes so even crossing edges leave the text legible.
+  if(member && Math.abs(from.y-to.y)>120 && Math.abs(from.x-to.x)<from.hw+to.hw){
+    const side=from.x>=to.x?1:-1;
+    const start=from.x+side*from.hw,end=to.x+side*to.hw;
+    const outer=(side>0?Math.max(start,end):Math.min(start,end))+side*50;
+    return <path className="graph-editor-drag" d={'M'+start+' '+from.y+' C'+outer+' '+from.y+' '+outer+' '+to.y+' '+end+' '+to.y}/>;
+  }
   const a=boundary(from,to),b=to.node?boundary(to,from):to;
   return <line className="graph-editor-drag" x1={reverse?b.x:a.x} y1={reverse?b.y:a.y}
-    x2={reverse?a.x:b.x} y2={reverse?a.y:b.y} markerEnd={'url(#'+marker+')'}/>;
+    x2={reverse?a.x:b.x} y2={reverse?a.y:b.y} markerEnd={marker?'url(#'+marker+')':undefined}/>;
 }

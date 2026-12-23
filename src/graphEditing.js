@@ -1,5 +1,5 @@
 import {withoutDependents} from './textEdits.js';
-import {canonicalizeRelation, canonicalizeRelations, expressionFormatter, isPropositionLabel, labelBase, numbering, relationBase, validateRelations} from './annotationRules.js';
+import {canonicalizeRelation, canonicalizeRelations, identityIndex, expressionFormatter, isPropositionLabel, labelBase, numbering, relationBase, validateRelations} from './annotationRules.js';
 import {validCaseNodeId} from './caseReference.js';
 
 // The edit projection exposes every semantic object, even if the publication
@@ -30,7 +30,17 @@ export function editGraphRelation(props,rels,candidate,guide) {
   if (error) return {error,rels};
   // Resolve a newly chosen endpoint against the current identity groups. Keep
   // older draft references intact so splitting a group restores their meaning.
-  next[index===-1 ? next.length-1 : index]=canonicalizeRelation(edited,props,next,guide);
+  const normalized=canonicalizeRelation(edited,props,next,guide);
+  const previous=rels[index];
+  if(previous && relationBase(edited.type,guide)!=='I' && relationBase(previous.type,guide)!=='I'){
+    // A reconnect must not silently rebind the untouched end to today's
+    // representative. Keep original references for unchanged group members too.
+    const {root}=identityIndex(props,next,guide);
+    const retained=new Map(previous.sources.map(key=>[root(key),key]));
+    normalized.sources=normalized.sources.map(key=>retained.get(key)??key);
+    if(previous.target && root(previous.target)===normalized.target)normalized.target=previous.target;
+  }
+  next[index===-1 ? next.length-1 : index]=normalized;
   return {error:null,rels:next};
 }
 
@@ -55,8 +65,9 @@ export function connectionCandidate(id,type,endpoints,guide){
 
 export function pendingConnection(current,from,to){
   const start=from ?? current.from;
+  if(!to)return {step:'idle'};
   if(!start)return {step:'target',from:to};
-  return !to || start===to?{step:'idle'}:{step:'choose',from:start,to};
+  return start===to?{step:'idle'}:{step:'choose',from:start,to};
 }
 
 export function toggleMember(members,id){
