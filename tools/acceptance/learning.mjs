@@ -61,6 +61,57 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
 }
 
 await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('补标编号'),'work',{mobile:true,viewport:{width:1280,height:720}});
+  const node=number=>button(p,'图节点 '+number);
+  const sentence=span=>example.text.slice(span.start,span.end);
+  const [fact,claim]=example.props.slice(7,9);
+  await markFact(p,fact);
+  await markFact(p,claim,false,'mouse','SM');
+  assert.doesNotMatch(await p.locator('.practice-notice').innerText(),/重新编号/);
+  await linkNodes(p,'p1','p2');
+  const ids=keys=>Promise.all(keys.map(key=>node(key).getAttribute('data-graph-node')));
+  const original=await ids(['p1','p2','r1']);
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
+  await button(p,'命题标注').click();
+  await markFact(p,example.props[0],false,'mouse','GM');
+  assert.deepEqual(await ids(['p2','p3','r1']),original);
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p2, p3)');
+  await screenshot(p,'补标后重新编号');
+  assert.match(await p.locator('.practice-notice').innerText(),/重新编号.*原有关系已保留/);
+  const excerpts=p.locator('.practice-graph .practice-excerpts');
+  async function endpoints(){
+    await excerpts.waitFor();
+    assert.deepEqual(await excerpts.locator('p').allTextContents(),['p2'+sentence(fact),'→ p3'+sentence(claim)]);
+    assert.ok(await excerpts.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.getBoundingClientRect().bottom<=innerHeight),
+      '短句的起点和终点应同时可见');
+  }
+  await node('r1').press('Enter');
+  await endpoints();
+  assert.equal(await p.locator('.version-relations [aria-current] code').innerText(),'S(p2, p3)');
+  await screenshot(p,'键盘核对关系原句');
+  await p.keyboard.press('Escape');
+  await node('p2').press('Enter');
+  assert.ok((await excerpts.innerText()).includes(sentence(fact)));
+  assert.equal(await p.locator('.practice-props [aria-current] .unit-text').innerText(),sentence(fact));
+  assert.equal(await p.locator('.practice-original mark[aria-current]').textContent(),sentence(fact));
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({width:390,height:844});
+  await p.getByRole('tab',{name:'论证图'}).tap();
+  await node('r1').tap();
+  await endpoints();
+  await checkLayout(p,'触控核对关系原句');
+  await screenshot(p,'触控核对关系原句');
+  await p.setViewportSize({width:320,height:640});
+  await checkLayout(p,'小屏核对关系原句');
+  await endpoints();
+  await screenshot(p,'小屏核对关系原句');
+  await button(p,'取消图上操作').tap();
+  await node('p3').tap();
+  assert.ok((await excerpts.innerText()).includes(sentence(claim)));
+  console.log('PASS  文首补标后编号顺延，关系和原句对应不变，支持键盘、触控核对与原文定位');
+});
+
+await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('复核往返'),'work',{viewport:{width:1280,height:720}});
   await markFact(p,example.props[0],false,'mouse','GM');
   await button(p,'进入复核修订').click();

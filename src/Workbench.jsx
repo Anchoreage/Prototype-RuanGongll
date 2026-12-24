@@ -38,6 +38,20 @@ function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
   });
 }
 
+function NodeExcerpts({node,byId,text}){
+  // Members are the same stable endpoints the graph draws, in source/target order.
+  return <div className="practice-excerpts" role="status" aria-label={node.number+' 原句'} tabIndex={0}>
+    {node.members.map(id=>{
+      const item=byId.get(id);
+      if(!item)return null;
+      return <p key={id}>
+        <b>{id===node.target?'→ ':''}{item.number}</b>
+        {item.kind==='prop'?text.slice(item.start,item.end):item.label}
+      </p>;
+    })}
+  </div>;
+}
+
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onRecords,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
@@ -61,6 +75,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const structureError=locked?null:validateRelations(props,rels,{guide});
   const choice=useLabelSelection(sorted);
   const current=props.find(p=>p.id===active);
+  const focused=draft.byId.get(relationFocus||active);
   const assistant=useRef(null);
   const list=useRef(null);
   const relations=useRef(null);
@@ -199,7 +214,10 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     change(s=>({...s,...result.after}));
     setActive(id);
     if(!current)choice.select(id);
-    notify(finalLabel+' 要素已保存。');
+    const renumbered=!current && sorted.some(p=>p.start>selection.start);
+    notify(renumbered
+      ? (rels.length?'已按原文顺序重新编号，原有关系已保留。':'已按原文顺序重新编号。')
+      : finalLabel+' 要素已保存。');
   }
   function applySegment(after,start){
     change(s=>({...s,...after}));
@@ -329,6 +347,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
           graph={showAnnotations=><div className="practice-graph">
             <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':formal'} title={title} props={props} rels={rels} text={caseText} guide={guide}
               draft={draft} reviewing={state.stage==='revision'}
+              excerpt={focused && <NodeExcerpts key={focused.id} node={focused} byId={draft.byId} text={caseText}/>}
               onOpenForm={()=>{switchTab('relation');showAnnotations();}}
               focusId={relationFocus||active}/>
           </div>}/>

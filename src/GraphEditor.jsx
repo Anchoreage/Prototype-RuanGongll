@@ -23,7 +23,7 @@ function GuidePreview({props,rels,guide}) {
   </>;
 }
 
-export default function GraphEditor({title,layoutKey,props,rels,text='',guide,draft,focusId,onOpenForm,reviewing=false}) {
+export default function GraphEditor({title,layoutKey,props,rels,text='',guide,draft,focusId,onOpenForm,reviewing=false,excerpt}) {
   const root=useRef(null),canvas=useRef(null);
   const {full,button}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false),[snap,setSnap]=useState(true);
@@ -134,6 +134,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
         <Tool icon="help" label="图上操作说明" aria-expanded={help} onClick={()=>setHelp(!help)}/>
         </>}
       </div>
+      {['idle','target','view'].includes(op.step) && excerpt}
       {!readOnly && <RelationControls draft={draft} preview={choice}
         onPreview={code=>setIntent(code?{op,code}:null)} traceControl={
         <Tool icon="fit" label={isolated?'退出聚焦':'只看这条推理'} aria-pressed={!!isolated}

@@ -156,6 +156,15 @@ html[data-theme=legaltech] .practice-area .case-content mark {
   padding-inline:0;margin-inline:0;
 }
 .practice-notice { color:var(--accent);font-weight:600 }
+.practice-excerpts {
+  flex:none;max-height:3.4em;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  background:var(--green-soft);font-size:13px;line-height:1.7;padding-inline:10px;
+}
+.practice-excerpts p { margin:0;line-height:inherit;overflow-wrap:anywhere }
+.practice-excerpts b { color:var(--accent);margin-right:8px }
+@container graph-space (max-width:450px) {
+  .practice-excerpts + .ge-selection:is([data-step=idle],[data-step=target]) { min-height:55px }
+}
 @media(max-width:900px){
   .practice-notice { flex:1;min-width:60% }
   .practice-notice+span { display:none }
