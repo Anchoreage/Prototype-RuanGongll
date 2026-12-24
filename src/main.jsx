@@ -305,7 +305,7 @@ function App(){
           : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
           : page==='teaching' ? <TeachingWorkspace key={token+identity+route} user={user} identity={identity} token={token} onExit={exit}
               route={route} go={go} origin={from} view={view} scrollRef={mainRef}/>
-          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} onNewPractice={restart} user={user} onUser={setUser} onExit={exit}
+          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} onNewPractice={restart} onPracticeRecords={records} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {local && (page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>

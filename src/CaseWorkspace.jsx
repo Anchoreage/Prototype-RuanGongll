@@ -31,7 +31,7 @@ function emptyCases(route,{search,stage,type,duty,onlyTodo,outcome},total){
   return '暂无分派给你的案件。研究负责人分派后，标注和裁定任务会出现在这里。';
 }
 
-export default function CaseWorkspace({token,user,identity,onUser,onExit,practice,onNewPractice,scrollRef,listRoute,openId,origin,go,onBack}) {
+export default function CaseWorkspace({token,user,identity,onUser,onExit,practice,onNewPractice,onPracticeRecords,scrollRef,listRoute,openId,origin,go,onBack}) {
   const page=listRoute.split('/')[0];
   const lead=identity==='lead' && user.canCreate;
   const research=lead || identity==='researcher';
@@ -208,7 +208,7 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,practic
     if(busy && !cases.length && !users.length && !standards.length)return <p role="status">正在读取工作空间…</p>;
     if(page==='users')return admin ? <People users={users} user={user} busy={busy} onUpdate={updateAccount} onRefresh={()=>load('refresh')}/> : <p>仅管理员可以查看账号权限。</p>;
     if(overview){
-      if(student)return <StudentOverview {...{tasks,assignments,go,practice,onNewPractice}}/>;
+      if(student)return <StudentOverview {...{tasks,assignments,go,practice,onNewPractice,onPracticeRecords}}/>;
       if(teacher)return <TeacherOverview {...{standards,candidates,go}}/>;
       if(research)return <ResearchOverview cases={scope} {...{lead,user,go,createButtons,busy,queue}} onOpen={open}/>;
     }

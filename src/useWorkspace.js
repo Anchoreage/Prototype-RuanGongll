@@ -82,7 +82,8 @@ export function useWorkspace(ownerId) {
   const unsaved=!!storageError && record?.attempt!==history.present && !!(record || history.present.props.length);
 
   return {
-    state:history.present,recordId:record?.id,storageError,unsaved,save:persist,switchPractice,
+    state:history.present,recordId:record?.id,recordName:record?.name,savedAt:record?.updatedAt,
+    storageError,unsaved,save:persist,switchPractice,
     change,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
   };
 }

@@ -5,6 +5,14 @@ import {pageOf} from './teachingProgress';
 import {practiceStore} from './practiceStore';
 import './practiceRecords.css';
 
+export function PracticeTime({value,compact=false}){
+  const date=new Date(value);
+  const full=date.toLocaleString('zh-CN',{hour12:false});
+  return <time dateTime={date.toISOString()} title={full}>
+    {compact && date.toDateString()===new Date().toDateString()?date.toLocaleTimeString('zh-CN',{hour12:false}):full}
+  </time>;
+}
+
 function loadRecords(ownerId){
   try{
     const store=practiceStore(localStorage,ownerId);
@@ -38,7 +46,7 @@ export default function PracticeRecords({ownerId,currentId,onClose,onOpen,onNew,
           {name && <p>{caseForAttempt(attempt).title}</p>}
           <p>{id===currentId && <b>当前 · </b>}{submitted?'已提交':'草稿 · '+phase} · 指南 {guide.version}</p>
           <p>{props.length} 个要素 · {rels.length} 条关系</p>
-          <time dateTime={new Date(updatedAt).toISOString()}>{new Date(updatedAt).toLocaleString('zh-CN',{hour12:false})}</time>
+          <PracticeTime value={updatedAt}/>
         </div>
         <div className="record-options">
           <button className="button" onClick={()=>onOpen(id)}>{submitted?'查看反馈':'继续练习'}</button>

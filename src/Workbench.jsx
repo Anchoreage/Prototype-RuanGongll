@@ -12,6 +12,7 @@ import {useRelationDraft} from './useRelationDraft';
 import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
+import {PracticeTime} from './PracticeRecords';
 import GuideLearning from './GuideLearning';
 import {previewEdit,rangeError,selectedSpan} from './editSession';
 import BoundaryControls from './BoundaryControls';
@@ -242,8 +243,11 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   return <div className="practice-shell">
     <header className="practice-head">
       <div className="practice-title">
-        <h1 title={title}>{title}</h1>
-        <span>仅存当前浏览器 · 按账号区分</span>
+        <h1 title={workspace.recordName||title}>{workspace.recordName||title}</h1>
+        {workspace.recordName && <span className="practice-case" title={title}>{title}</span>}
+        {workspace.savedAt && !workspace.unsaved
+          ? <span>此浏览器 · 当前账号 · 已存 <PracticeTime value={workspace.savedAt} compact/></span>
+          : <span>仅存当前浏览器 · 按账号区分</span>}
       </div>
       {!locked && <div className="practice-history" role="group" aria-label="练习编辑历史">
         <button type="button" className="icon-button" aria-label="撤销" title="撤销 (Ctrl / ⌘ + Z)"

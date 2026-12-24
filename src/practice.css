@@ -13,6 +13,8 @@
 .practice-head { justify-content:space-between;gap:8px }
 .practice-title { flex:1;min-width:0 }
 .practice-title span { display:block;font-size:12px;line-height:1.5;color:var(--muted) }
+.practice-title .practice-case,.practice-title:has(.practice-case) h1 { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.practice-title time { font-variant-numeric:tabular-nums }
 .practice-head h1 { font-size:var(--editor-title);text-wrap:balance;overflow-wrap:anywhere }
 .practice-history { display:flex;flex:none;gap:2px }
 .practice-history .icon-button { width:36px;height:36px;color:var(--accent) }
