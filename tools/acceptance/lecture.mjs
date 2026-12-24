@@ -3,6 +3,50 @@ import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,dialogThemes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
+async function checkReadingZoom(page,lesson){
+  const canvas=lesson.locator('.graph-editor-scroll');
+  const level=()=>lesson.locator('.ge-zoom button').nth(1).innerText();
+  async function resize(height){
+    await page.setViewportSize({width:390,height});
+    // Let ResizeObserver and the following layout effects settle before sampling.
+    await canvas.evaluate(async()=>{
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+  }
+  await button(lesson,'第 8 步').click();
+  await button(lesson,'完整论证图').click();
+  await button(lesson,'阅读节点').waitFor();
+  const full=await level();
+  await button(lesson,'阅读节点').click();
+  for(const height of [760,844]){
+    await resize(height);
+    assert.equal(await level(),'100%','仅改变高度应保留节点阅读比例');
+    assert.equal(await button(lesson,'第 8 步').getAttribute('aria-current'),'step');
+    assert.ok(await canvas.evaluate(box=>{
+      const node=box.querySelector('[data-graph-node][aria-current]');
+      const rect=node.getBoundingClientRect(),{left,top}=box.getBoundingClientRect();
+      return node.getAttribute('aria-label')==='图节点 r8' && rect.left>=left && rect.top>=top &&
+        rect.right<=left+box.clientWidth && rect.bottom<=top+box.clientHeight;
+    }),'缩短画布后当前节点应保持高亮并完整可见');
+    await captureEvidence(lesson,'阅读节点-390x'+height);
+  }
+  await button(lesson,'查看全图').click();
+  assert.equal(await level(),full);
+  await resize(760);
+  const short=await level();
+  assert.ok(parseInt(short)<parseInt(full),'查看全图后应继续随高度适配');
+  await canvas.press('0');
+  await canvas.press('=');
+  await resize(844);
+  assert.equal(await level(),'125%','手动缩放也应保留');
+  await canvas.press('f');
+  assert.equal(await level(),full);
+  await resize(760);
+  assert.equal(await level(),short,'快捷键 F 应恢复自动适配');
+  await button(lesson,'逐步讲解').click();
+}
+
 await runBrowserCheck(async({account,api,pageFor})=>{
   const bookmark=await pageFor(null,'overview/lecture');
   await button(bookmark,'退出讲解').click();
@@ -38,6 +82,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
     await pick('讲解此步');
     assert.equal(await button(lesson,'第 10 步').getAttribute('aria-current'),'step');
   }
+  await checkReadingZoom(bookmark,lesson);
   for(const [key,route,width,height] of [['printing','overview/lecture',390,844],['course','overview/course',1280,720]]){
     await bookmark.setViewportSize({width,height});
     await pick('放映');

@@ -66,7 +66,7 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
 }
 
 export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false}) {
-  const {controls,pan,viewport,view,zoom,scale,keyboard,fit}=usePanZoom();
+  const {controls,pan,viewport,view,zoom,scale,keyboard,fit,fitted}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
   const [line,setLine]=useState(null),[guides,setGuides]=useState(null),[hover,setHover]=useState(null);
@@ -137,7 +137,15 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   // A hidden panel is measured again when the user opens it.
   useLayoutEffect(()=>{
     if(isolated || !visible || !view.width || !view.height || !viewport.current.clientWidth)return;
-    if(fitOnResize){fit(width,base.height);return;}
+    const last=automatic.current;
+    const sameGraph=last.graphWidth===width && last.graphHeight===base.height;
+    if(fitOnResize){
+      // A phone's browser bars can change height while reading a node.
+      // Only refit the overview or a graph whose layout has changed.
+      if(fitted.current || last.width!==view.width || !sameGraph)fit(width,base.height);
+      automatic.current={width:view.width,graphWidth:width,graphHeight:base.height};
+      return;
+    }
     // The review checklist takes height from the editor. Show the whole
     // drawing, including detached and manually positioned nodes, on entry
     // and resize. A manual zoom alone must not retrigger this effect.
@@ -148,8 +156,6 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     }
     // A selection toolbar changes only the viewport height. Preserve both
     // zoom and pan unless the graph or its containing column changed size.
-    const last=automatic.current;
-    const sameGraph=last.graphWidth===width && last.graphHeight===base.height;
     const keepPosition=selected.length || editingId || moving || viewport.current.scrollTop || viewport.current.scrollLeft;
     if(drag.current || (last.width===view.width && (zoom!==last.level || sameGraph || keepPosition)))return;
     // Keep a manual zoom and a pending connection when rotating a phone.
@@ -161,6 +167,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   // The lecture's “阅读节点” zoom follows the current step. In the editor
   // keep the user's pan/zoom anchor until they choose another node.
   const lectureZoom=fitOnResize ? zoom : null;
+  const lectureHeight=fitOnResize ? view.height : null;
   const canLocate=visible && view.width>0 && view.height>0;
   useLayoutEffect(()=>{
     if(!canLocate || !active)return;
@@ -179,7 +186,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const dx=amount(bounds.left-area.left,bounds.width,box.clientWidth);
     const dy=amount(bounds.top-area.top,bounds.height,box.clientHeight);
     if(dx||dy)box.scrollBy(dx,dy);
-  },[active,canLocate,lectureZoom,base]);
+  },[active,canLocate,lectureZoom,lectureHeight,base]);
   function store(next){
     setPositions(next);
     try{if(key)localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Session-only layout */}
