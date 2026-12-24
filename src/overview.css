@@ -14,6 +14,20 @@
   padding:6px 10px;border:1px solid var(--accent-line);border-radius:var(--radius);
 }
 .account-overview .practice-start .link-action:hover { background:var(--ink);color:var(--paper) }
+.overview-metrics h2 { margin:0 2px 10px }
+.local-practice {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border-top:1px solid var(--border);padding:14px 2px 0;overflow-wrap:anywhere
+}
+.local-practice h3 { font-size:16px;margin:0;line-height:1.5 }
+.local-practice h3 span { margin-right:10px;font-size:13px;color:var(--accent) }
+.local-practice p { margin:0;color:var(--muted);line-height:1.65 }
+.local-practice h3+p { margin-top:5px }
+.local-practice .case-actions { flex:none }
+@media(max-width:720px) {
+  .local-practice { flex-direction:column;align-items:stretch }
+  .local-practice .case-actions { justify-content:flex-end;flex-wrap:wrap }
+}
 
 @media(max-width:370px) {
   .account-overview .overview-numbers button { gap:6px;padding-inline:9px;font-size:13px }

@@ -11,7 +11,7 @@ import {AccountEditor,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
 import useIdentityRoute from './useIdentityRoute';
-import {activePage,homeFor,titleFor} from './identities';
+import {activePage,homeFor,loginTarget,titleFor} from './identities';
 import Navigation,{IdentitySwitch} from './WorkspaceNavigation';
 import './styles.css';
 import './caseFocus.css';
@@ -39,11 +39,12 @@ const CasePublications=React.lazy(()=>import('./CasePublications'));
 const localPages=['tutorial','work','guide','review','feedback'];
 
 function App(){
-  const workspace=useWorkspace();
-  const {state,change,storageError}=workspace;
   const [token,session,isCurrentSession]=useCaseSession();
   const [arrival,setArrival]=useState(null);
   const [user,setUser]=useState(null);
+  const practiceOwner=user && !user.mustChangePassword?user.id:null;
+  const workspace=useWorkspace(practiceOwner);
+  const {state,change,storageError}=workspace;
   const [accountBusy,setAccountBusy]=useState(false);
   const [accountError,setAccountError]=useState('');
   const [retry,setRetry]=useState(0);
@@ -54,7 +55,7 @@ function App(){
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
   const guard=useNavigationGuard(notify);
-  const {route,go,from,view,allowed,identity,switchTo}=useIdentityRoute(user,guard,setDialog);
+  const {route,go,from,view,allowed,identity,switchTo,position}=useIdentityRoute(user,guard,setDialog);
   const [page,subpage]=route.split('/');
   const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
   const listRoute=openId ? from||'cases' : page==='lecture'?'overview':route;
@@ -107,10 +108,12 @@ function App(){
     return ()=>{ctrl.abort();window.removeEventListener('focus',refresh);};
   },[token,user?.id,user?.mustChangePassword,identity]);
   function exit(){
-    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);
+    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);setToast(null);
   }
   async function logout(){
     if(!canLeave(guard))return;
+    if(workspace.unsaved && !workspace.save() &&
+      !window.confirm('自主练习尚未保存。退出会丢失本次修改，建议取消后先导出标注。仍要退出登录吗？'))return;
     setAccountBusy(true);
     try {await caseRequest('/logout',token,'POST',{});}
     catch(e){if(e.status!==401)throw e;}
@@ -151,7 +154,7 @@ function App(){
     notify('新练习已开始。拖选原文即可标注，随时可以查看指南。');
   }
   function save(){
-    if(workspace.save())notify('草稿已保存到当前浏览器。');
+    if(workspace.save())notify('草稿已保存在当前浏览器，请用此账号续做。');
   }
   function activateGuide(guide){
     if(!workspace.switchPractice({guide}))return false;
@@ -181,6 +184,11 @@ function App(){
   const local=Boolean(user && allowed && !departing && localPages.includes(page));
   const showRail=Boolean(token);
   const entry=!showRail || departing;
+  const target=loginTarget(route);
+  const loginHint=entry && target && <>
+    <span>登录后进入<strong>「{target.name}」</strong>{target.role?'，':'。'}</span>
+    {target.role && <span>需{target.role}身份。</span>}
+  </>;
   // Reserve the case layout while /me resolves a direct link. Rendering
   // authorization and the account error recovery path remain independent.
   const caseLayout=openId && !entry && (user?allowed:!accountError);
@@ -205,8 +213,16 @@ function App(){
   const closing=dialog==='closingLogin';
   const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(departing||welcoming?' login-arriving':'');
   const lectureRoute=page==='lecture'||(page==='overview' && (subpage==='lecture'||subpage==='course'));
+  function changeLecture(key){
+    // Only the two public examples have shareable addresses. Never put
+    // a teacher's private case ID in a public lesson link.
+    const next=key==='course'?'overview/course':key==='printing'?'overview/lecture':'lecture';
+    go(next,{replace:true});
+  }
+  // Replacing the case keeps the same presentation and fullscreen session.
+  // Navigating to a different history entry starts from its own URL.
   const lecture=lectureRoute && (user?allowed && identity==='teacher':!token && page==='overview') &&
-    <LectureLaunch key={route} startOpen showTrigger={false} course={subpage==='course'} token={user?token:null}
+    <LectureLaunch key={position} startOpen showTrigger={false} course={subpage==='course'} token={user?token:null} onLessonChange={changeLecture}
       onLeave={()=>go('overview',{replace:true})}/>;
   function switchAccount(){
     exit();
@@ -278,17 +294,18 @@ function App(){
       <main ref={mainRef} inert={welcoming}><NavigationGuard value={guard}>
         <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onRegistered={registered} onLogin={openLogin}
+        {!local && (entry ? <LegalTechShowcase loginHint={loginHint} registerRequested={dialog==='register'} onRegistered={registered} onLogin={openLogin}
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
-          : !allowed ? <section className="panel case-box"><h1>当前账号没有此入口</h1>
-            <p>请核对账号身份，或联系管理员调整授权。</p>
-            <button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></section>
+          : !allowed ? <div className="case-ui"><section className="panel case-box"><h1>当前账号没有此入口</h1>
+            <p>{target?.role?`进入「${target.name}」需要${target.role}身份。`:'请核对账号身份。'}如需授权，请联系管理员。</p>
+            <div className="case-actions"><button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></div>
+          </section></div>
           : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
           : page==='teaching' ? <TeachingWorkspace key={token+identity+route} user={user} identity={identity} token={token} onExit={exit}
               route={route} go={go} origin={from} view={view} scrollRef={mainRef}/>
-          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} onNewPractice={restart} user={user} onUser={setUser} onExit={exit}
+          : <CaseWorkspace key={token+identity} identity={identity} token={token} scrollRef={mainRef} practice={workspace} onNewPractice={restart} onPracticeRecords={records} user={user} onUser={setUser} onExit={exit}
               listRoute={listRoute} openId={openId} origin={from} go={go} onBack={backToList}/>)}
         {local && (page==='guide'||page==='review') && <div className="practice-bar">
           <span>浏览器内练习　·　指南 {state.guide.version}</span>
@@ -309,14 +326,14 @@ function App(){
     {notice && !inlineNotice && <div role="status" className={pageNotice?'page-notice':'toast'}><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
     {lecture}
-    {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin} source={loginSource} prefill={loginPrefill}
+    {loginOpen && <LoginDialog loginHint={loginHint} onSession={loggedIn} onClose={dismissLogin} source={loginSource} prefill={loginPrefill}
       split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
-    {dialog==='records' && <PracticeRecords currentId={workspace.recordId} onClose={()=>setDialog(null)}
+    {dialog==='records' && practiceOwner && <PracticeRecords key={practiceOwner} ownerId={practiceOwner} currentId={workspace.recordId} onClose={()=>setDialog(null)}
       onOpen={openPractice} onNew={restart} error={storageError}/>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>
-      <p>将使用当前指南新建练习。已有草稿和提交结果可在“练习记录”中打开。</p>
+      <p>将使用当前指南新建练习。练习仅保存在当前浏览器，按账号分别显示。可从“练习记录”继续或回看。</p>
       {storageError && <p className="error" role="alert">{storageError}</p>}
       <form className="practice-new" onSubmit={doRestart}>
         <label>练习名称（选填）<input name="name" maxLength={60} placeholder="例如，第二次关系练习"/></label>

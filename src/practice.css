@@ -11,7 +11,11 @@
   display:flex;align-items:center;gap:10px;
 }
 .practice-head { justify-content:space-between;gap:8px }
-.practice-head h1 { font-size:var(--editor-title);text-wrap:balance;flex:1;min-width:0;overflow-wrap:anywhere }
+.practice-title { flex:1;min-width:0 }
+.practice-title span { display:block;font-size:12px;line-height:1.5;color:var(--muted) }
+.practice-title .practice-case,.practice-title:has(.practice-case) h1 { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.practice-title time { font-variant-numeric:tabular-nums }
+.practice-head h1 { font-size:var(--editor-title);text-wrap:balance;overflow-wrap:anywhere }
 .practice-history { display:flex;flex:none;gap:2px }
 .practice-history .icon-button { width:36px;height:36px;color:var(--accent) }
 .practice-history .icon-button:disabled { color:var(--muted);opacity:.5 }
@@ -64,12 +68,13 @@
 .practice-area .practice-fields label { gap:3px }
 .practice-first { font-size:13px;line-height:1.7;margin:4px 12px 12px;color:var(--muted) }
 .practice-fields { display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:2px 10px 13px }
-/* Keep the list heading anchored when a text selection enables the labels.
-   Reserve four rows on projectors, then let the two panes scroll separately. */
+/* Fit the sticky heading and both primary rows while keeping the list anchored. */
 .practice-assistant .label-board {
-  flex:0 1 clamp(126px,100% - 224px,65%);min-height:118px;scrollbar-gutter:stable;
+  flex:0 1 min(100% - 214px,65%);min-height:140px;scrollbar-gutter:stable;gap:5px;
 }
-.practice-assistant .label-board:only-child { flex:1 }
+.practice-assistant .label-board-head { padding-block:2px;min-height:38px }
+.practice-assistant .label-group { gap:5px }
+.practice-assistant .label-group button { padding-block:3px;row-gap:1px }
 .practice-fields select { width:100%;font-size:14px;padding:7px;min-height:36px;box-shadow:inset 3px 0 var(--type-ink,transparent) }
 .practice-fields p,.practice-fields legend { font-size:13px;line-height:1.6;color:var(--muted) }
 .practice-fields fieldset { min-width:0;border:0;padding:0;margin:0 }
@@ -136,6 +141,7 @@ html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border
   .practice-area .version-summary { gap:2px 8px;font-size:12px }
 }
 @media (max-height:780px) {
+  .practice-area .annotation-pane[role=tabpanel]>h3 { display:none }
   .practice-relations { max-height:81px }
   .practice-assistant .practice-props:not(:empty) { min-height:42px }
 }
@@ -150,6 +156,15 @@ html[data-theme=legaltech] .practice-area .case-content mark {
   padding-inline:0;margin-inline:0;
 }
 .practice-notice { color:var(--accent);font-weight:600 }
+.practice-excerpts {
+  flex:none;max-height:3.4em;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  background:var(--green-soft);font-size:13px;line-height:1.7;padding-inline:10px;
+}
+.practice-excerpts p { margin:0;line-height:inherit;overflow-wrap:anywhere }
+.practice-excerpts b { color:var(--accent);margin-right:8px }
+@container graph-space (max-width:450px) {
+  .practice-excerpts + .ge-selection:is([data-step=idle],[data-step=target]) { min-height:55px }
+}
 @media(max-width:900px){
   .practice-notice { flex:1;min-width:60% }
   .practice-notice+span { display:none }

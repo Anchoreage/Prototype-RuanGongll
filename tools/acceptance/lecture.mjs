@@ -3,6 +3,50 @@ import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,dialogThemes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
 
+async function checkReadingZoom(page,lesson){
+  const canvas=lesson.locator('.graph-editor-scroll');
+  const level=()=>lesson.locator('.ge-zoom button').nth(1).innerText();
+  async function resize(height){
+    await page.setViewportSize({width:390,height});
+    // Let ResizeObserver and the following layout effects settle before sampling.
+    await canvas.evaluate(async()=>{
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+  }
+  await button(lesson,'第 8 步').click();
+  await button(lesson,'完整论证图').click();
+  await button(lesson,'阅读节点').waitFor();
+  const full=await level();
+  await button(lesson,'阅读节点').click();
+  for(const height of [760,844]){
+    await resize(height);
+    assert.equal(await level(),'100%','仅改变高度应保留节点阅读比例');
+    assert.equal(await button(lesson,'第 8 步').getAttribute('aria-current'),'step');
+    assert.ok(await canvas.evaluate(box=>{
+      const node=box.querySelector('[data-graph-node][aria-current]');
+      const rect=node.getBoundingClientRect(),{left,top}=box.getBoundingClientRect();
+      return node.getAttribute('aria-label')==='图节点 r8' && rect.left>=left && rect.top>=top &&
+        rect.right<=left+box.clientWidth && rect.bottom<=top+box.clientHeight;
+    }),'缩短画布后当前节点应保持高亮并完整可见');
+    await captureEvidence(lesson,'阅读节点-390x'+height);
+  }
+  await button(lesson,'查看全图').click();
+  assert.equal(await level(),full);
+  await resize(760);
+  const short=await level();
+  assert.ok(parseInt(short)<parseInt(full),'查看全图后应继续随高度适配');
+  await canvas.press('0');
+  await canvas.press('=');
+  await resize(844);
+  assert.equal(await level(),'125%','手动缩放也应保留');
+  await canvas.press('f');
+  assert.equal(await level(),full);
+  await resize(760);
+  assert.equal(await level(),short,'快捷键 F 应恢复自动适配');
+  await button(lesson,'逐步讲解').click();
+}
+
 await runBrowserCheck(async({account,api,pageFor})=>{
   const bookmark=await pageFor(null,'overview/lecture');
   await button(bookmark,'退出讲解').click();
@@ -17,8 +61,55 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await bookmark.locator('dialog.lesson').waitFor();
   assert.equal(await field(bookmark,'讲解案例').inputValue(),'course');
   await bookmark.locator('.lesson-leaves').getByText('原告已依约提供劳务，',{exact:true}).waitFor();
-  await field(bookmark,'讲解案例').selectOption('printing');
-  await bookmark.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
+  const lesson=bookmark.locator('dialog.lesson');
+  const pick=name=>button(lesson,name).click();
+  for(const [start,width,height] of [[7,1280,720],[2,390,844]]){
+    await bookmark.setViewportSize({width,height});
+    await pick('第 '+start+' 步');
+    await pick('完整论证图');
+    await pick('图节点 p1');
+    await captureEvidence(lesson,'独立命题-'+width);
+    assert.ok(await button(lesson,'讲解此步').isDisabled(),'独立命题不能误讲前一步');
+    assert.ok(await button(lesson,'逐步讲解').isDisabled());
+    assert.match(await lesson.locator('.lesson-map-info').innerText(),/无对应讲解步骤.*依法成立的合同/s);
+    assert.equal(await lesson.locator('.lesson-track [aria-current]').count(),0);
+    await lesson.locator('.lesson-surface').focus();
+    for(const key of ['g','Space']){
+      await bookmark.keyboard.press(key);
+      assert.equal(await button(lesson,'完整论证图').getAttribute('aria-pressed'),'true');
+    }
+    await pick('图节点 p13');
+    await pick('讲解此步');
+    assert.equal(await button(lesson,'第 10 步').getAttribute('aria-current'),'step');
+  }
+  await checkReadingZoom(bookmark,lesson);
+  for(const [key,route,width,height] of [['printing','overview/lecture',390,844],['course','overview/course',1280,720]]){
+    await bookmark.setViewportSize({width,height});
+    await pick('放映');
+    await field(bookmark,'讲解案例').selectOption(key);
+    await button(lesson,'结束放映').waitFor();
+    assert.equal(new URL(bookmark.url()).hash,'#'+route);
+    await pick('结束放映');
+    const first=key==='printing'?/签收了编号/:/原告已依约提供劳务/;
+    async function checkLesson(tab){
+      await tab.locator('.lesson-leaves').getByText(first).waitFor();
+      assert.equal(await field(tab,'讲解案例').inputValue(),key);
+      assert.equal(await button(tab,'第 1 步').getAttribute('aria-current'),'step');
+      assert.equal(new URL(tab.url()).hash,'#'+route);
+    }
+    await checkLesson(bookmark);
+    await bookmark.goBack();
+    await lesson.waitFor({state:'hidden'});
+    await bookmark.goForward();
+    await checkLesson(bookmark);
+    await pick('第 6 步');
+    const shared=await pageFor(null,new URL(bookmark.url()).hash.slice(1));
+    await checkLesson(shared);
+    await shared.close();
+    await bookmark.reload();
+    await checkLesson(bookmark);
+    await captureEvidence(lesson,'换案刷新-'+width);
+  }
   await button(bookmark,'退出讲解').click();
   await bookmark.close();
   const p=await pageFor(null,'overview');
@@ -165,6 +256,10 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(stage,'讲解此步').click();
   await button(stage,'揭晓匹配依据').click();
   await stage.getByText('当事人应当按照约定全面履行自己的义务。',{exact:true}).waitFor();
+  const editorUrl=q.url();
+  await field(stage,'讲解案例').selectOption('printing');
+  await stage.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
+  assert.equal(q.url(),editorUrl,'稿件内演示不能覆盖编辑器地址');
   await button(stage,'退出讲解').click();
   await button(q,'展开原文栏').click();
   await button(q,'展开要素与关系栏').click();

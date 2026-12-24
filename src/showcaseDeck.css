@@ -173,6 +173,7 @@ html[data-theme=classic] .lt-caption { font-family:var(--serif);font-weight:700 
 .entry-registration .account-password input { padding-right:44px }
 .entry-registration .account-eye { bottom:6px;right:6px }
 .entry-registration .case-error { margin:0;overflow-wrap:anywhere }
+.entry-registration #trial-retention { font-size:13px;line-height:1.6;color:var(--muted);text-wrap:pretty }
 .entry-registration .register-submit { justify-content:center;gap:9px;min-height:46px;font-size:15px;margin-top:4px }
 .registration-login { text-align:center }
 .registration-login button { background:transparent;border:0;padding:2px 4px;color:var(--brand);font-weight:600 }
@@ -205,9 +206,10 @@ html[data-theme=avantgarde] .entry-registration { border-radius:0;border:2px sol
   .lt-sandbox-grid { grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto }
   .lt-sandbox-left { border-right:0 }
   .lt-sandbox-json .json-disclosure { display:block;color:inherit;border:0;font-size:13px;padding:6px;background:transparent }
-  .lt-sandbox-json .lt-json-head code,.lt-sandbox-json[data-expanded=false] pre { display:none }
-  .lt-sandbox-json .lt-json-head { border-bottom:0 }
-  .lt-sandbox-json .lt-json-sync { margin-left:0 }
+  .lt-sandbox-json[data-expanded=false] pre { display:none }
+  .lt-sandbox-json .lt-json-head { display:grid;grid-template-columns:1fr auto;border-bottom:0 }
+  .lt-sandbox-json .lt-json-sync { grid-row:2;margin-left:0 }
+  .lt-sandbox-json .json-disclosure { grid-column:2;grid-row:1/3 }
   .lt-trial-grid { grid-template-columns:minmax(0,850px);padding-inline:4vw;row-gap:28px }
   .lt-registration-panel { margin:0;justify-self:center;width:min(100%,480px) }
   .entry-registration input { font-size:16px }
@@ -235,5 +237,5 @@ html[data-theme=avantgarde] .entry-registration { border-radius:0;border:2px sol
   html[data-theme="legaltech"] .lt-slide { border-radius:13px }
   html[data-theme="legaltech"] .lt-window-title { text-wrap:balance }
   .lt-app { border-radius:13px }
-  .case-ui .entry-registration { padding:20px 16px;gap:14px }
+  .case-ui .entry-registration { padding:20px 16px;gap:11px }
 }

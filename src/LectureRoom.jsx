@@ -110,7 +110,7 @@ function LessonPicker({current,token,value,onChange}){
   </span>;
 }
 
-export default function LectureRoom({lesson:current,course,token,focusId,showMap,close}){
+export default function LectureRoom({lesson:current,course,token,focusId,showMap,close,onLessonChange}){
   const [choice,setChoice]=useState(()=>current?{key:'current'}:
     course?{key:'course',lesson:GUIDE_EXAMPLE}:{key:'printing',lesson:classroomExample});
   const lesson=choice.key==='current'?current:choice.lesson;
@@ -130,6 +130,7 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
   const step=steps[index];
   const shown=!!step && revealedId===step.id;
   const focused=byId.get(focus);
+  const noStep=map && !!focused && !indices.has(focus);
   useLayoutEffect(()=>{
     const dialog=room.current;
     dialog.showModal();
@@ -158,6 +159,7 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
   },[]);
   function changeLesson(next){
     setChoice(next);
+    onLessonChange?.(next.key);
     setStepId(null);setRevealedId(null);setFocus(null);setSpot(false);setMap(false);
     surface.current.focus({preventScroll:true});
   }
@@ -170,10 +172,12 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
     if(!byId.has(id))return;
     setFocus(id);
     const picked=steps[indices.get(id)];
-    if(picked){setStepId(picked.id);setRevealedId(null);}
+    if(picked)setStepId(picked.id);
+    setRevealedId(null);
   }
   function toggleReveal(){setRevealedId(shown?null:step.id);}
   function switchView(){
+    if(noStep)return;
     setMap(!map);
     surface.current.focus({preventScroll:true});
     setSpot(false);
@@ -246,11 +250,11 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
     </header>
     {step && <div className="lesson-tools">
       <div role="group" aria-label="讲解视图">
-        <button aria-pressed={!map} title="逐步讲解 (G)" onClick={()=>map&&switchView()}>逐步讲解</button>
+        <button aria-pressed={!map} disabled={noStep} title={noStep?'请先选择其他节点或步骤':'逐步讲解 (G)'} onClick={()=>map&&switchView()}>逐步讲解</button>
         <button aria-keyshortcuts="G" aria-pressed={map} title="完整论证图 (G)" onClick={()=>!map&&switchView()}>完整论证图</button>
       </div>
       {map && <span className="lesson-map-info" aria-live="polite">{focused?
-        <>{focused.number} · {focused.name}　{focused.content}</>:'点选节点查看原文或关系，切换到逐步讲解可展开对应推理。'}</span>}
+        <>{noStep && <strong>无对应讲解步骤，请另选节点或步骤。 </strong>}{focused.number} · {focused.name}　{focused.content}</>:'点选节点查看原文或关系，切换到逐步讲解可展开对应推理。'}</span>}
       <button aria-keyshortcuts="P" aria-pressed={spot} onClick={()=>setSpot(!spot)} title="开关聚光笔 (P)"><Icon name="pen" size={20}/>聚光笔</button>
     </div>}
     <div className="lesson-surface" tabIndex={-1} ref={surface} data-spot={!!step && spot} onPointerMove={moveSpot} onPointerDown={moveSpot}>
@@ -263,9 +267,10 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
     </div>
     {step && <footer className="lesson-footer">
       <button aria-keyshortcuts="ArrowLeft PageUp" title="上一步 (←)" disabled={!index} onClick={()=>select(index-1)}><Icon name="arrow"/>上一步</button>
-      <Timeline steps={steps} index={index} choose={select}/>
+      <Timeline steps={steps} index={noStep?null:index} choose={select}/>
       <button aria-keyshortcuts="ArrowRight PageDown" title="下一步 (→)" disabled={index===steps.length-1} onClick={()=>select(index+1)}>下一步<Icon name="arrow"/></button>
-      <button aria-keyshortcuts="Space" className="lesson-action" title={map?'讲解此步 (G)':reveal+' (空格)'} onClick={map?switchView:toggleReveal}>
+      <button aria-keyshortcuts="Space" className="lesson-action" disabled={noStep}
+        title={noStep?'请先选择其他节点或步骤':map?'讲解此步 (G)':reveal+' (空格)'} onClick={map?switchView:toggleReveal}>
         {map?'讲解此步':reveal}
       </button>
     </footer>}

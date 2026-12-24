@@ -174,7 +174,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     if(kind!=='graph')return;
     // A selection made on the map while a pane was folded could not scroll
     // the hidden list. Bring that item back without scrolling the document.
-    for(const pane of grid.current.querySelectorAll('.marked-prose,.case-unit-list,.version-relations')){
+    for(const pane of grid.current.querySelectorAll('.marked-prose,.case-unit-list,.version-relations,.practice-props')){
       if(!pane.clientHeight)continue;
       const item=pane.querySelector('[aria-current],[data-related]');
       if(!item)continue;

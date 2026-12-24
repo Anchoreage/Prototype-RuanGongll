@@ -59,6 +59,36 @@ export function teachingLocation(route){
   return {kind:'task',standardId:section};
 }
 
+// Only describe the type of destination before sign-in. Never look up a
+// private title or echo the case / assignment identifier from a shared URL.
+export function loginTarget(route){
+  const [page,section]=route.split('/');
+  if(page==='overview')return null;
+  const research='研究员或研究负责人';
+  switch(page){
+    case 'cases': {
+      const name=!section?'案件工作台':section==='final'?'研究成果':section==='review'?'我裁定的案件':'案件详情';
+      return {name,role:research};
+    }
+    case 'manage':return {name:'我创建的案件',role:identityNames.lead};
+    case 'teaching': {
+      const {kind,view,filter}=teachingLocation(route);
+      if(kind==='teacher'){
+        const names={manage:'教学管理',new:'新建教学任务',assign:'分派教学任务',progress:'分派与进度'};
+        return {name:names[view],role:identityNames.teacher};
+      }
+      const filters={pending:'待办作业',assigned:'待领取的作业',draft:'作答中的作业',submitted:'已提交的作业',open:'公开练习'};
+      return {name:kind==='task'?'教学任务详情':filters[filter]||'教学作业',role:'学生或教师'};
+    }
+    case 'quality':case 'review':case 'adjudication':return {name:titles[page],role:research};
+    case 'work':case 'feedback':return {name:titles[page],role:identityNames.student};
+    case 'publications':case 'lecture':return {name:titles[page],role:identityNames.teacher};
+    case 'guides':return {name:titles[page],role:identityNames.lead};
+    case 'users':return {name:titles[page],role:identityNames.admin};
+    default:return {name:titles[page]};
+  }
+}
+
 // Shared routes follow the active identity. A direct link can select another
 // granted identity. A missing grant must never render the destination component.
 export function resolveSpace(user,route,preferred){

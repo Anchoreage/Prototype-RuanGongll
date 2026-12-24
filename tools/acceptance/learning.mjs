@@ -1,9 +1,10 @@
 import {labelKey} from './support/labels.mjs';
+import {checkLayout,screenshot} from './support/layout.mjs';
 import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,runBrowserCheck,selectTheme,themes,checkRelationDraft} from './session.mjs';
+import {button,captureEvidence,field,login,runBrowserCheck,selectTheme,themes,checkRelationDraft} from './session.mjs';
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
@@ -58,6 +59,198 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
   }
   await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
 }
+
+await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('补标编号'),'work',{mobile:true,viewport:{width:1280,height:720}});
+  const node=number=>button(p,'图节点 '+number);
+  const sentence=span=>example.text.slice(span.start,span.end);
+  const [fact,claim]=example.props.slice(7,9);
+  await markFact(p,fact);
+  await markFact(p,claim,false,'mouse','SM');
+  assert.doesNotMatch(await p.locator('.practice-notice').innerText(),/重新编号/);
+  await linkNodes(p,'p1','p2');
+  const ids=keys=>Promise.all(keys.map(key=>node(key).getAttribute('data-graph-node')));
+  const original=await ids(['p1','p2','r1']);
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
+  await button(p,'命题标注').click();
+  await markFact(p,example.props[0],false,'mouse','GM');
+  assert.deepEqual(await ids(['p2','p3','r1']),original);
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p2, p3)');
+  await screenshot(p,'补标后重新编号');
+  assert.match(await p.locator('.practice-notice').innerText(),/重新编号.*原有关系已保留/);
+  const excerpts=p.locator('.practice-graph .practice-excerpts');
+  async function endpoints(){
+    await excerpts.waitFor();
+    assert.deepEqual(await excerpts.locator('p').allTextContents(),['p2'+sentence(fact),'→ p3'+sentence(claim)]);
+    assert.ok(await excerpts.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.getBoundingClientRect().bottom<=innerHeight),
+      '短句的起点和终点应同时可见');
+  }
+  await node('r1').press('Enter');
+  await endpoints();
+  assert.equal(await p.locator('.version-relations [aria-current] code').innerText(),'S(p2, p3)');
+  await screenshot(p,'键盘核对关系原句');
+  await p.keyboard.press('Escape');
+  await node('p2').press('Enter');
+  assert.ok((await excerpts.innerText()).includes(sentence(fact)));
+  assert.equal(await p.locator('.practice-props [aria-current] .unit-text').innerText(),sentence(fact));
+  assert.equal(await p.locator('.practice-original mark[aria-current]').textContent(),sentence(fact));
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({width:390,height:844});
+  await p.getByRole('tab',{name:'论证图'}).tap();
+  await node('r1').tap();
+  await endpoints();
+  await checkLayout(p,'触控核对关系原句');
+  await screenshot(p,'触控核对关系原句');
+  await p.setViewportSize({width:320,height:640});
+  await checkLayout(p,'小屏核对关系原句');
+  await endpoints();
+  await screenshot(p,'小屏核对关系原句');
+  await button(p,'取消图上操作').tap();
+  await node('p3').tap();
+  assert.ok((await excerpts.innerText()).includes(sentence(claim)));
+  console.log('PASS  文首补标后编号顺延，关系和原句对应不变，支持键盘、触控核对与原文定位');
+});
+
+await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('复核往返'),'work',{viewport:{width:1280,height:720}});
+  await markFact(p,example.props[0],false,'mouse','GM');
+  await button(p,'进入复核修订').click();
+  const checks=p.locator('.review-checks input');
+  await checks.first().check();
+  await button(p,'返回标注').click();
+  await p.locator('.practice-props .unit-locate').first().click();
+  await button(p,'进入复核修订').click();
+  assert.ok(await checks.first().isChecked(),'只返回核对原文应保留复核勾选');
+  assert.equal(await p.locator('.review-checks input:checked').count(),1);
+  await button(p,'返回标注').click();
+  await p.reload();
+  await button(p,'进入复核修订').click();
+  assert.ok(await checks.first().isChecked(),'返回标注后刷新也应保留勾选');
+  await screenshot(p,'复核往返-1280');
+  await button(p,'返回标注').click();
+  await p.locator('.practice-props .unit-locate').first().click();
+  await labelKey(p,'GF').click();
+  await button(p,'进入复核修订').click();
+  assert.equal(await p.locator('.review-checks input:checked').count(),0,'返回后真正改标应重新复核');
+  await checks.nth(1).check();
+  await p.setViewportSize({width:390,height:844});
+  await button(p,'返回标注').click();
+  await button(p,'进入复核修订').click();
+  assert.ok(await checks.nth(1).isChecked());
+  await screenshot(p,'复核往返-390');
+  console.log('PASS  返回核对原文及刷新保留复核勾选，真正改标后重新复核');
+});
+
+await runBrowserCheck(async ({account,pageFor})=>{
+  const a=await account('同机甲'),b=await account('同机乙');
+  // Keep a single tab and browser profile throughout the account switches.
+  const p=await pageFor(a,'work',{viewport:{width:1280,height:720}});
+  await p.getByText('仅存当前浏览器 · 按账号区分').waitFor();
+  await p.locator('.login-welcome').waitFor({state:'hidden'});
+  await screenshot(p,'首次练习保存范围');
+  const records=p.getByRole('dialog',{name:'练习记录'});
+  async function switchAccount(actor){
+    await p.locator('.studio-person').click();
+    await button(p,'退出登录').click();
+    await login(p,actor.username,actor.password);
+    await p.getByRole('heading',{name:'工作概览',exact:true}).waitFor();
+  }
+  await button(p,'开始新的独立练习').click();
+  await p.getByRole('dialog').getByText(/仅保存在当前浏览器，按账号分别显示/).waitFor();
+  await field(p,'练习名称（选填）').fill('甲的命题练习');
+  await button(p,'确认开始').click();
+  await markFact(p,example.props[0]);
+  await button(p,'保存标注草稿').click();
+  await switchAccount(b);
+  assert.equal(await p.getByRole('heading',{name:'最近练习'}).count(),0,'切换账号后概览不能显示上一人的练习');
+  await button(p,'自主练习').click();
+  await button(p,'进入复核修订').waitFor();
+  assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
+  assert.ok(await button(p,'撤销').isDisabled());
+  await button(p,'练习记录').click();
+  await records.getByText('暂无符合条件的记录。').waitFor();
+  await screenshot(p,'换号后记录为空');
+  await p.keyboard.press('Escape');
+  await markFact(p,example.props[1]);
+  await p.keyboard.press('Control+s');
+  await p.getByText(/草稿已保存在当前浏览器/).waitFor();
+  await button(p,'练习记录').click();
+  assert.equal(await records.getByRole('listitem').count(),1,'自动保存后立即手动保存不能重复建稿');
+  await p.keyboard.press('Escape');
+  await p.reload();
+  await p.locator('.practice-props').getByText(example.text.slice(example.props[1].start,example.props[1].end),{exact:true}).waitFor();
+  await p.evaluate(()=>localStorage.setItem('argument-learning-v2:attempt:old',JSON.stringify({name:'未归属旧稿'})));
+  await switchAccount(a);
+  await button(p,'继续标注').click();
+  await p.locator('.practice-props').getByText(example.text.slice(example.props[0].start,example.props[0].end),{exact:true}).waitFor();
+  await button(p,'练习记录').click();
+  await records.getByText('甲的命题练习').waitFor();
+  await records.getByText(/旧版练习没有账号归属/).waitFor();
+  assert.doesNotMatch(await records.innerText(),/未归属旧稿/);
+  assert.equal(await records.getByRole('listitem').count(),1);
+  await screenshot(p,'原账号重登');
+  await p.keyboard.press('Escape');
+  // If the local write fails, signing out discards the only in-memory copy.
+  await p.evaluate(()=>{
+    const write=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key.startsWith('argument-learning-'))throw new DOMException('full','QuotaExceededError');
+      return write.call(this,key,value);
+    };
+  });
+  await markFact(p,example.props[1]);
+  await p.getByText(/本机存储不可用/).waitFor();
+  await p.locator('.studio-person').click();
+  let warning;
+  p.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
+  await button(p,'退出登录').click();
+  assert.match(warning,/自主练习尚未保存/);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.practice-props .unit-locate').count(),2);
+  console.log('PASS  同浏览器双账号练习隔离、旧稿保护、快速保存及存储异常时取消退出');
+});
+
+await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('复核画布'),'work',{viewport:{width:1280,height:720}});
+  await markFact(p,example.props[0],false,'mouse','GM');
+  for(const span of example.props.slice(6,8))await markFact(p,span);
+  await linkNodes(p,'p2','p3');
+  await button(p,'进入复核修订').click();
+  const graph=p.locator('.practice-graph');
+  async function checkGraph(name){
+    await button(graph,'图节点 r1').waitFor();
+    await checkLayout(p,name);
+    await screenshot(p,name);
+    const nodes=await graph.locator('.graph-editor-scroll').evaluate(box=>{
+      const {left,top}=box.getBoundingClientRect();
+      return [...box.querySelectorAll('[data-graph-node]')].map(node=>{
+        const r=node.getBoundingClientRect();
+        return [node.getAttribute('aria-label'),Math.min(r.left-left,r.top-top,
+          left+box.clientWidth-r.right,top+box.clientHeight-r.bottom)];
+      });
+    });
+    assert.equal(nodes.length,4);
+    assert.ok(nodes.every(([,gap])=>gap>=0),name+' 节点裁切 '+JSON.stringify(nodes));
+  }
+  await checkGraph('进入复核-1280x720');
+  await p.setViewportSize({width:1280,height:680});
+  await checkGraph('缩短画布-1280x680');
+  await p.setViewportSize({width:390,height:844});
+  const graphTab=p.getByRole('tab',{name:'论证图'});
+  await graphTab.click();
+  await checkGraph('切到图页-390x844');
+  await p.setViewportSize({width:375,height:667});
+  await checkGraph('小屏复核-375x667');
+  await p.reload();
+  await graphTab.click();
+  await checkGraph('刷新复核-375x667');
+  const level=graph.locator('.ge-zoom button').nth(1);
+  const fit=parseInt(await level.innerText());
+  await button(graph,'放大').click();
+  assert.ok(parseInt(await level.innerText())>fit,'仍可放大阅读');
+  await button(graph,'适应画布').click();
+  await checkGraph('手动适配-375x667');
+});
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('学习练习验收'),'overview');
@@ -203,7 +396,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.ok(await submit.isDisabled());
   assert.equal(await p.locator('.review-checks input:checked').count(),0);
   await p.keyboard.press('Control+s');
-  await p.getByText('草稿已保存到当前浏览器。',{exact:true}).waitFor();
+  await p.getByText('草稿已保存在当前浏览器，请用此账号续做。',{exact:true}).waitFor();
   assert.ok(await p.evaluate(()=>!document.body.dispatchEvent(new KeyboardEvent('keydown',{
     key:'s',metaKey:true,bubbles:true,cancelable:true
   }))),'⌘ S 由编辑器接管');

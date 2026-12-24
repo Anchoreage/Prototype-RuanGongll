@@ -1,4 +1,4 @@
-import React,{useState,useRef,useEffect} from 'react';
+import React,{useState,useRef,useEffect,useLayoutEffect} from 'react';
 import {caseForAttempt,numbering,validateRelations} from './data';
 import Icon from './Icon';
 import {Drawer} from './SharedUI';
@@ -12,6 +12,7 @@ import {useRelationDraft} from './useRelationDraft';
 import {downloadJSON} from './downloadJSON.js';
 import {makeId} from './makeId.js';
 import Workflow from './Workflow';
+import {PracticeTime} from './PracticeRecords';
 import GuideLearning from './GuideLearning';
 import {previewEdit,rangeError,selectedSpan} from './editSession';
 import BoundaryControls from './BoundaryControls';
@@ -37,6 +38,20 @@ function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
   });
 }
 
+function NodeExcerpts({node,byId,text}){
+  // Members are the same stable endpoints the graph draws, in source/target order.
+  return <div className="practice-excerpts" role="status" aria-label={node.number+' 原句'} tabIndex={0}>
+    {node.members.map(id=>{
+      const item=byId.get(id);
+      if(!item)return null;
+      return <p key={id}>
+        <b>{id===node.target?'→ ':''}{item.number}</b>
+        {item.kind==='prop'?text.slice(item.start,item.end):item.label}
+      </p>;
+    })}
+  </div>;
+}
+
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onRecords,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
@@ -60,6 +75,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const structureError=locked?null:validateRelations(props,rels,{guide});
   const choice=useLabelSelection(sorted);
   const current=props.find(p=>p.id===active);
+  const focused=draft.byId.get(relationFocus||active);
+  const assistant=useRef(null);
   const list=useRef(null);
   const relations=useRef(null);
   const neighbor=current && sorted[sorted.indexOf(current)+1];
@@ -78,6 +95,25 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     onSave:editable?onSave:null,
     onLabel:editable&&tab==='proposition'?quickLabel:null
   });
+  useLayoutEffect(()=>{
+    const board=assistant.current.querySelector('.label-board');
+    if(!board)return;
+    function reveal(){
+      if(!board.clientHeight)return;
+      const selected=board.querySelector('.label-group [aria-pressed=true]');
+      if(!selected || selected.hasAttribute('aria-keyshortcuts'))board.scrollTop=0;
+      if(!selected)return;
+      const top=board.querySelector('.label-board-head').getBoundingClientRect().bottom;
+      const rect=selected.getBoundingClientRect();
+      // Move only the palette, leaving the list and the document in place.
+      if(rect.top<top || rect.bottom>board.getBoundingClientRect().bottom)board.scrollTop+=rect.top-top-5;
+    }
+    reveal();
+    // A selection made in a mobile source tab has no layout until the labels reopen.
+    const observer=new ResizeObserver(reveal);
+    observer.observe(board);
+    return ()=>observer.disconnect();
+  },[selection,choice.value,tab,locked]);
   useEffect(()=>{
     const item=relationFocus?relations.current?.querySelector('[aria-current]'):list.current?.querySelector('[aria-current]');
     item?.scrollIntoView({block:'nearest'});
@@ -178,7 +214,10 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     change(s=>({...s,...result.after}));
     setActive(id);
     if(!current)choice.select(id);
-    notify(finalLabel+' 要素已保存。');
+    const renumbered=!current && sorted.some(p=>p.start>selection.start);
+    notify(renumbered
+      ? (rels.length?'已按原文顺序重新编号，原有关系已保留。':'已按原文顺序重新编号。')
+      : finalLabel+' 要素已保存。');
   }
   function applySegment(after,start){
     change(s=>({...s,...after}));
@@ -221,7 +260,13 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
 
   return <div className="practice-shell">
     <header className="practice-head">
-      <h1 title={title}>{title}</h1>
+      <div className="practice-title">
+        <h1 title={workspace.recordName||title}>{workspace.recordName||title}</h1>
+        {workspace.recordName && <span className="practice-case" title={title}>{title}</span>}
+        {workspace.savedAt && !workspace.unsaved
+          ? <span>此浏览器 · 当前账号 · 已存 <PracticeTime value={workspace.savedAt} compact/></span>
+          : <span>仅存当前浏览器 · 按账号区分</span>}
+      </div>
       {!locked && <div className="practice-history" role="group" aria-label="练习编辑历史">
         <button type="button" className="icon-button" aria-label="撤销" title="撤销 (Ctrl / ⌘ + Z)"
           aria-keyshortcuts="Control+z Meta+z" disabled={!onUndo} onClick={onUndo}><Icon name="undo"/></button>
@@ -235,7 +280,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         <button className="button" aria-label="练习记录" aria-haspopup="dialog" onClick={onRecords}><Icon name="folder"/>记录</button>
         <button className="button" aria-label="开始新的独立练习" onClick={onRestart}>新建</button>
         <button className="button" aria-label="导出标注" disabled={!props.length} onClick={exportResult}><Icon name="download"/>导出</button>
-        {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器 (Ctrl / ⌘ + S)"
+        {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器，按账号区分 (Ctrl / ⌘ + S)"
           aria-keyshortcuts="Control+s Meta+s" onClick={onSave}><Icon name="save"/>保存草稿</button>}
       </div>
     </header>
@@ -276,7 +321,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
               <button aria-pressed={tab==='proposition'} onClick={()=>switchTab('proposition')}>命题标注</button>
               <button aria-pressed={tab==='relation'} onClick={()=>switchTab('relation')}>关系构建</button>
             </div>
-            <div className="practice-assistant">
+            <div className="practice-assistant" ref={assistant}>
               {error && <p className="error" role="alert">{error}</p>}
               {tab==='proposition'?<>
                 {!locked && <LabelBoard choice={choice} onLabel={saveProp} guide={guide} disabled={labelDisabled}
@@ -301,7 +346,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
           </>}
           graph={showAnnotations=><div className="practice-graph">
             <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':formal'} title={title} props={props} rels={rels} text={caseText} guide={guide}
-              draft={draft}
+              draft={draft} reviewing={state.stage==='revision'}
+              excerpt={focused && <NodeExcerpts key={focused.id} node={focused} byId={draft.byId} text={caseText}/>}
               onOpenForm={()=>{switchTab('relation');showAnnotations();}}
               focusId={relationFocus||active}/>
           </div>}/>

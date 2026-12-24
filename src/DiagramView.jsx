@@ -15,6 +15,7 @@ export function useDiagramFigures(props,rels,guide){
 // unscaled diagram coordinates, also when a pane is resized or maximized.
 export function usePanZoom() {
   const viewport=useRef(null),pointer=useRef(null),anchor=useRef(null);
+  const fitted=useRef(false);
   const [zoom,setZoom]=useState(1);
   const [view,setView]=useState({width:0,height:0,x:0,y:0});
   const measure=()=>{
@@ -30,6 +31,7 @@ export function usePanZoom() {
     return ()=>observer.disconnect();
   },[]);
   function scale(next,reset=false,at) {
+    fitted.current=false;
     const box=viewport.current;
     const value=clamp(next,.001,3);
     if (value===zoom) {if(reset)box.scrollTo(0,0);return;}
@@ -65,6 +67,7 @@ export function usePanZoom() {
     const box=viewport.current;
     if(!box || box.clientWidth<=4 || box.clientHeight<=4 || !width || !height)return;
     scale(Math.min((box.clientWidth-4)/width,(box.clientHeight-4)/height,1.5),true);
+    fitted.current=true;
   }
   function keyboard(e,bounds) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('select,input,textarea')) return;
@@ -102,7 +105,7 @@ export function usePanZoom() {
     },
     onPointerUp:release,onPointerCancel:release,onLostPointerCapture:release
   };
-  return {viewport,view,controls,pan,zoom,scale,fit,keyboard};
+  return {viewport,view,controls,pan,zoom,scale,fit,fitted,keyboard};
 }
 
 export default function DiagramView({figure,index,embedded=false}) {

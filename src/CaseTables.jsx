@@ -5,6 +5,7 @@ import {resultLabel,outcomeNames} from './casePurpose';
 import {progressNames,taskStatus} from './teachingProgress';
 import './overview.css';
 import {caseForAttempt} from './data';
+import {PracticeTime} from './PracticeRecords';
 
 export const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && !['补派裁定者','核对原文'].includes(c.todo));
 const actions={cut:'继续切割',unify:'裁定边界',elements:'标注要素',elementReview:'复核要素',annotate:'继续标注',review:'裁定标注',final:'查看定稿'};
@@ -60,15 +61,16 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
   </table></div>;
 }
 
-function Overview({metrics,actions,children}) {
+function Overview({metrics,metricsTitle,actions,children}) {
+  const stats=<div className="panel overview-numbers">
+    {metrics.map(([icon,label,n,open])=><button key={label} onClick={open}>
+      <span><Icon name={icon} size={32}/></span>
+      <div>{label}<strong>{n}</strong></div>
+    </button>)}
+  </div>;
   return <div className="dashboard account-overview">
     <div className="case-bar overview-masthead"><h1>工作概览</h1>{actions}</div>
-    <div className="panel overview-numbers">
-      {metrics.map(([icon,label,n,open])=><button key={label} onClick={open}>
-        <span><Icon name={icon} size={32}/></span>
-        <div>{label}<strong>{n}</strong></div>
-      </button>)}
-    </div>
+    {metricsTitle?<section className="overview-metrics"><h2>{metricsTitle}</h2>{stats}</section>:stats}
     {children}
   </div>;
 }
@@ -97,22 +99,37 @@ function RecentTasks({tasks,go,teacher=false}){
   </section>;
 }
 
-export function StudentOverview({tasks,assignments,go,practice,onNewPractice}) {
+export function StudentOverview({tasks,assignments,go,practice,onNewPractice,onPracticeRecords}) {
   const metrics=[
     ['todo','我的待办',assignments.length,()=>go('todo')],
     ['pen','作答中',tasks.filter(s=>s.attemptStatus==='draft').length,()=>go('teaching/draft')],
     ['final','已提交',tasks.filter(s=>s.attemptStatus==='submitted').length,()=>go('teaching/submitted')],
     ['teach','公开练习',tasks.filter(s=>!s.assigned&&!s.attemptStatus&&s.canClaim).length,()=>go('teaching/open')]
   ];
-  const resume=practice.recordId && !practice.state.submitted;
-  return <Overview metrics={metrics} actions={<button className="button" onClick={practice.state.submitted?onNewPractice:()=>go('work')}><Icon name="pen"/>{resume?'继续练习':'开始练习'}</button>}>
+  const {recordId,recordName,savedAt,state,unsaved}=practice;
+  const title=caseForAttempt(state).title;
+  return <Overview metrics={metrics} metricsTitle="教师发布的作业">
     <RecentTasks tasks={assignments} go={go}/>
-    {practice.recordId && <section className="panel overview-block">
-      <div className="case-bar"><h2>最近练习</h2><span className="case-hint">本机</span></div>
-      <div className="case-bar"><strong>{caseForAttempt(practice.state).title}</strong>
-        <button className="link-action" onClick={()=>go(resume?'work':'feedback')}>{resume?'继续标注':'查看练习反馈'}<Icon name="arrow"/></button>
+    <section className="panel overview-block overview-practice" aria-label="自主练习">
+      <div className="case-bar">
+        <h2>自主练习</h2>
+        <button className="link-action" aria-haspopup="dialog" onClick={onPracticeRecords}><Icon name="folder"/>练习记录</button>
       </div>
-    </section>}
+      <div className="local-practice">
+        {recordId?<div>
+          <h3><span>最近练习</span>{recordName||title}</h3>
+          {recordName && <p>{title}</p>}
+          <p>{state.submitted?'已提交':state.stage==='revision'?'复核修订':'标注中'} · {state.props.length} 个要素 · {state.rels.length} 条关系</p>
+          <p>{unsaved?'有未保存的修改':<>当前浏览器保存于 <PracticeTime value={savedAt}/></>}</p>
+        </div>:<p>练习进度仅保存在当前浏览器，不计入作业统计。</p>}
+        <div className="case-actions">
+          {state.submitted && <button className="link-action" onClick={()=>go('feedback')}>查看练习反馈</button>}
+          <button className="button" onClick={state.submitted?onNewPractice:()=>go('work')}>
+            <Icon name="pen"/>{recordId&&!state.submitted?'继续标注':'开始练习'}
+          </button>
+        </div>
+      </div>
+    </section>
   </Overview>;
 }
 

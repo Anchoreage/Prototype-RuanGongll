@@ -234,8 +234,7 @@ function CaseSandbox(){
       <div className="lt-sandbox-json" data-expanded={showJson}>
         <div className="lt-json-head">
           <span>结构化输出 · {outputTitle}</span>
-          <span className="lt-json-sync">已同步</span>
-          <code>JSON</code>
+          <span className="lt-json-sync"><span>原文标注与示例 <code>JSON</code> 已同步</span></span>
           <button className="json-disclosure" type="button" aria-expanded={showJson} onClick={()=>setShowJson(!showJson)}>
             {showJson?'收起 JSON':'展开 JSON'}</button>
         </div>
@@ -415,7 +414,7 @@ function ShowcaseDeck({stage,paused}){
   </div>;
 }
 
-export default function LegalTechShowcase({registerRequested,onRegistered,onLogin,loginButton,paused,gathering,departing}){
+export default function LegalTechShowcase({registerRequested,onRegistered,onLogin,loginButton,loginHint,paused,gathering,departing}){
   const root=useRef(null);
   const stage=useRef(null);
   const form=useRef(null);
@@ -431,7 +430,7 @@ export default function LegalTechShowcase({registerRequested,onRegistered,onLogi
   // The dialog has released focus and useEntryScroll has reattached.
   useLayoutEffect(()=>{if(registerRequested)register();},[registerRequested,register]);
   return <div className="case-ui lt-showcase" ref={root}>
-    <ShowcaseIntro {...{onLogin,loginButton,gathering,departing,busy}} onExplore={explore} onRegister={register}/>
+    <ShowcaseIntro {...{onLogin,loginButton,loginHint,gathering,departing,busy}} onExplore={explore} onRegister={register}/>
     <section className="lt-trial-grid" aria-label="交互体验与注册">
       <ShowcaseDeck stage={stage} paused={paused||editing||busy}/>
       <div className="lt-registration-panel" onFocus={()=>setEditing(true)} onBlur={e=>{

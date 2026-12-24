@@ -83,7 +83,7 @@ function ImportPreview({file,onClose,onActivate,notify}){
       </> : error ? <p role="alert">{error}</p> : <p role="status">正在读取指南…</p>}
     </div>
     <div className="guide-import-actions">
-      <div>{candidate && (error ? <span role="alert">{error}</span> : '启用后将锁定指南版本，原草稿保留在练习记录中。')}</div>
+      <div>{candidate && (error ? <span role="alert">{error}</span> : '启用后锁定指南版本，保留原草稿。练习仅存当前浏览器，按账号分别显示。')}</div>
       <button className="button" onClick={onClose}>取消导入</button>
       <button className="button primary" disabled={!candidate} onClick={activate}>确认规则并新建练习</button>
     </div>

@@ -23,6 +23,9 @@
 .login-dialog .case-auth .case-actions { margin-top:6px }
 .login-dialog .case-auth .primary { flex:1 }
 .login-dialog .case-auth p:not(.case-error) { color:var(--muted) }
+.login-dialog .login-target { line-height:1.55 }
+.lt-hero-sub.login-target { margin-bottom:14px }
+.login-target span { display:inline-block }
 .login-footer { height:58px;overflow:auto }
 .login-footer .account-demo { flex-wrap:nowrap }
 .login-footer .account-demo>div { min-width:0;overflow-wrap:anywhere }
@@ -120,6 +123,11 @@ html[data-theme=avantgarde] .account-demo strong { color:var(--accent) }
   .account-actions { padding-top:10px }
   .account-identity { padding-block:9px }
   .account-editor textarea { min-height:65px;height:68px }
+}
+@media(max-height:480px) {
+  .login-dialog:not(.login-split):has(.login-target) { padding-block:14px }
+  .login-dialog:not(.login-split):has(.login-target) :is(form,.case-auth) { gap:10px }
+  .login-dialog:not(.login-split):has(.login-target) label { grid-template-columns:56px minmax(0,1fr);align-items:center }
 }
 @media(prefers-reduced-motion:no-preference) {
   .account-modes button { transition:background-color .16s,color .16s,border-color .16s }

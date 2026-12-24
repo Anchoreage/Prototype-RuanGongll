@@ -4,7 +4,7 @@ import ErrorBoundary from './ErrorBoundary';
 import Icon from './Icon';
 
 const LectureRoom=lazy(()=>import('./LectureRoom'));
-export default function LectureLaunch({lesson,token,course,focusId,showMap=false,startOpen=false,showTrigger=true,label,onOpen,onLeave}){
+export default function LectureLaunch({lesson,token,course,focusId,showMap=false,startOpen=false,showTrigger=true,label,onOpen,onLeave,onLessonChange}){
   const [open,setOpen]=useState(startOpen);
   useEffect(()=>setOpen(startOpen),[startOpen]);
   const triggerLabel=label || (lesson?'演示此图':'课堂讲解');
@@ -19,7 +19,7 @@ export default function LectureLaunch({lesson,token,course,focusId,showMap=false
     </button>}
     {open && createPortal(<ErrorBoundary onClose={close}>
       <Suspense fallback={<div className="toast" role="status">正在准备讲解…</div>}>
-        <LectureRoom {...{lesson,token,course,focusId,showMap,close}}/>
+        <LectureRoom {...{lesson,token,course,focusId,showMap,close,onLessonChange}}/>
       </Suspense>
     </ErrorBoundary>,document.body)}
   </>;

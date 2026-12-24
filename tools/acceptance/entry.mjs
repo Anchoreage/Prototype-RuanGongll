@@ -1,6 +1,54 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {button,currentIdentity,field,identityOptions,runBrowserCheck} from './session.mjs';
+import {button,currentIdentity,explore,field,identityOptions,runBrowserCheck} from './session.mjs';
+import {checkLayout,screenshot} from './support/layout.mjs';
+
+await runBrowserCheck(async({pageFor})=>{
+  const p=await pageFor(null,'overview',{viewport:{width:1280,height:720}});
+  await p.emulateMedia({reducedMotion:'reduce'});
+  const trial=p.getByRole('group',{name:'裁判理由试标'});
+  const json=p.locator('.lt-sandbox-json pre');
+  const form=p.getByRole('form',{name:'注册账号'});
+  await explore(p);
+  const initial=await json.textContent();
+  async function tryLabel(){
+    await trial.locator('mark').nth(1).click();
+    await p.keyboard.press('2');
+    const draft=await json.textContent();
+    assert.notEqual(draft,initial);
+    assert.equal(JSON.parse(draft).props[1].label,'SM');
+    return draft;
+  }
+  const draft=await tryLabel();
+  await checkLayout(p,'访客试标与注册');
+  await screenshot(p,'试标说明与注册');
+  assert.match(await trial.locator('.lt-json-sync').innerText(),/原文标注与示例 JSON 已同步/);
+  const message=await form.innerText();
+  assert.match(message,/切换示例.*保留试标/);
+  assert.match(message,/刷新.*登录.*清空.*不会带入账号/);
+  await button(p,'下一张').click();
+  await p.getByRole('heading',{name:'四类命题示例'}).waitFor();
+  await button(p,'上一张').click();
+  await trial.waitFor();
+  assert.equal(await json.textContent(),draft,'切换示例保留访客试标');
+  await p.reload();
+  await explore(p);
+  assert.equal(await json.textContent(),initial,'刷新后恢复示例');
+  await tryLabel();
+  await field(form,'用户名').fill('试标体验');
+  await field(form,'密码').fill(randomBytes(14).toString('hex'));
+  await button(form,'注册账号').click();
+  const dialog=p.getByRole('dialog',{name:'注册成功，请登录'});
+  await dialog.waitFor();
+  assert.equal(await json.textContent(),draft,'注册成功等待登录时仍保留试标');
+  await button(dialog,'登录').click();
+  await button(p,'开始练习').click();
+  await p.getByRole('region',{name:'标注原文'}).waitFor();
+  assert.equal(await p.locator('.practice-item').count(),0,'新账号从空白自主练习开始');
+  await button(p,'练习记录').click();
+  await p.getByText('暂无符合条件的记录。').waitFor();
+  console.log('PASS  试标同步对象、切卡保留、刷新恢复示例，注册后登录不带入自主练习');
+});
 
 await runBrowserCheck(async({account,pageFor})=>{
   const person=await account('已注册用户');
@@ -122,13 +170,14 @@ await runBrowserCheck(async({account,pageFor})=>{
   await phone.locator('.studio-body>main').evaluate(m=>m.scrollTop=0);
   await phone.setViewportSize({width:320,height:640});
   await button(phone,'注册').click();
-  const controls=phone.locator('.entry-registration input,.entry-registration button');
+  const controls=phone.locator('.entry-registration input,.entry-registration button,.entry-registration #trial-retention');
   await phone.waitForFunction(()=>document.activeElement===document.querySelector('.entry-registration input'));
-  assert.ok(await controls.evaluateAll(items=>items.length>=5 && items.every(el=>{
+  assert.ok(await controls.evaluateAll(items=>items.length>=6 && items.every(el=>{
     const rect=el.getBoundingClientRect();
     return rect.top>=document.querySelector('.studio-bar').getBoundingClientRect().bottom &&
       rect.bottom<=innerHeight && rect.left>=0 && rect.right<=innerWidth;
   })),'手机点击注册直接看见完整表单');
+  await screenshot(phone,'窄屏注册前告知');
   const mobileForm=phone.getByRole('form',{name:'注册账号'});
   await field(mobileForm,'用户名').fill('phoneUser');
   await field(mobileForm,'密码').fill(randomBytes(14).toString('hex'));
