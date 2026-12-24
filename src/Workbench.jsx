@@ -39,6 +39,24 @@ function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
   });
 }
 
+function SelectionSummary({text,selection}){
+  const {start,end,autoStop}=selection;
+  const selected=text.slice(start,end);
+  const chars=Array.from(selected);
+  // Keep both boundaries in view, including punctuation at the very end.
+  const excerpt=chars.length>20?chars.slice(0,9).join('')+'…'+chars.slice(-9).join(''):selected;
+  const stop=selected.match(/\p{P}+$/u)?.[0];
+  const hint=autoStop?'自动补上“'+autoStop+'”':stop?'已含“'+stop+'”':'末尾无标点';
+  return <details key={start+':'+end} className="practice-selection">
+    <summary>
+      <strong title={selected}>{excerpt}</strong>
+      <span>已选 {chars.length} 字 · {hint}</span>
+      <span>精确位置 <Icon name="chevron" size={14}/></span>
+    </summary>
+    <div>UTF-16 区间 [{start}, {end})，不含终点</div>
+  </details>;
+}
+
 function NodeExcerpts({node,byId,text}){
   // Members are the same stable endpoints the graph draws, in source/target order.
   return <div className="practice-excerpts" role="status" aria-label={node.number+' 原句'} tabIndex={0}>
@@ -183,7 +201,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     switchTab('proposition');
     const problem=rangeError(caseText,picked);
     if(problem){setError(problem);notify(problem);return;}
-    setSelection(picked);
+    setSelection({...picked,autoStop:caseText.slice(end,picked.end)});
   }
   function clickText(e) {
     if(dragged.current){dragged.current=false;return;}
@@ -311,9 +329,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             </div>}
             {adjustment && current ? <BoundaryControls session={session} target={current} range={adjustment}
               onRange={setAdjustment} onApply={applyBoundary} onCancel={()=>setAdjustment(null)}/>
-              : selection && <div className="practice-selection">
-              {`已选 ${selection.end-selection.start} 字 · [${selection.start}, ${selection.end})`}
-            </div>}
+              : selection && <SelectionSummary text={caseText} selection={selection}/>}
           </section>}
           annotations={<>
             <h3>要素与关系</h3>

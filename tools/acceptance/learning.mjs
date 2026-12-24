@@ -113,6 +113,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(records.locator('li:not([aria-current])'),'继续练习').click();
   assert.equal(await p.locator('.practice-item[aria-current] b').textContent(),'p2');
   assert.equal(await labelKey(p,'SM').getAttribute('aria-pressed'),'true');
+  const excerpt=p.locator('.practice-selection');
+  assert.equal(await excerpt.locator('strong').textContent(),example.text.slice(example.props[8].start,example.props[8].end));
+  assert.match(await excerpt.innerText(),/已含“。”/);
+  await screenshot(p,'续做核对选区');
   await labelKey(p,'GM').click();
   assert.equal(await p.locator('.practice-item[aria-current] .unit-label').textContent(),'GM');
   console.log('PASS  按练习恢复编辑页签、原文位置和选中对象，刷新与重登不跨稿恢复撤销历史');
