@@ -234,8 +234,7 @@ function CaseSandbox(){
       <div className="lt-sandbox-json" data-expanded={showJson}>
         <div className="lt-json-head">
           <span>结构化输出 · {outputTitle}</span>
-          <span className="lt-json-sync">已同步</span>
-          <code>JSON</code>
+          <span className="lt-json-sync"><span>原文标注与示例 <code>JSON</code> 已同步</span></span>
           <button className="json-disclosure" type="button" aria-expanded={showJson} onClick={()=>setShowJson(!showJson)}>
             {showJson?'收起 JSON':'展开 JSON'}</button>
         </div>

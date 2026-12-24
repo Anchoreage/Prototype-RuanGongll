@@ -55,7 +55,8 @@ export default function EntryRegistration({formRef,onRegistered,onLogin,busy,set
     <label>显示名称<input name="displayName" autoComplete="nickname" maxLength={100} placeholder="选填，用于课堂和协作"/></label>
     <AccountPasswordField key={created} label="密码" name="password" placeholder="至少 8 个字符" autoComplete="new-password"/>
     {error && <p className="case-error" role="alert">{error}</p>}
-    <button className="button primary register-submit" type="submit" disabled={busy} aria-haspopup="dialog">
+    <p id="trial-retention">切换示例时保留试标。刷新页面或登录后清空，试标不会带入账号。</p>
+    <button className="button primary register-submit" type="submit" disabled={busy} aria-haspopup="dialog" aria-describedby="trial-retention">
       {busy?'正在注册…':'注册账号'}<Icon name="arrow" size={18}/>
     </button>
     <p className="registration-login">已有账号？<button type="button" disabled={busy} aria-haspopup="dialog" onClick={()=>onLogin()}>立即登录</button></p>
