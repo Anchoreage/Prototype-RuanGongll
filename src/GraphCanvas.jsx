@@ -65,7 +65,7 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
   </div>;
 }
 
-export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false}) {
+export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false}) {
   const {controls,pan,viewport,view,zoom,scale,keyboard,fit}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
@@ -138,6 +138,14 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   useLayoutEffect(()=>{
     if(isolated || !visible || !view.width || !view.height || !viewport.current.clientWidth)return;
     if(fitOnResize){fit(width,base.height);return;}
+    // The review checklist takes height from the editor. Show the whole
+    // drawing, including detached and manually positioned nodes, on entry
+    // and resize. A manual zoom alone must not retrigger this effect.
+    if(reviewing){
+      automatic.current.width=0;
+      fit(content.width,content.height);
+      return;
+    }
     // A selection toolbar changes only the viewport height. Preserve both
     // zoom and pan unless the graph or its containing column changed size.
     const last=automatic.current;
@@ -149,7 +157,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const level=editingZoom(view,width,content.height);
     automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
     scale(level,true);
-  },[fitOnResize,visible,view.width,view.height,width,base.height]);
+  },[fitOnResize,reviewing,visible,view.width,view.height,width,base.height]);
   // The lecture's “阅读节点” zoom follows the current step. In the editor
   // keep the user's pan/zoom anchor until they choose another node.
   const lectureZoom=fitOnResize ? zoom : null;

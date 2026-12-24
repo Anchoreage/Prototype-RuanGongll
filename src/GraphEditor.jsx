@@ -23,7 +23,7 @@ function GuidePreview({props,rels,guide}) {
   </>;
 }
 
-export default function GraphEditor({title,layoutKey,props,rels,text='',guide,draft,focusId,onOpenForm}) {
+export default function GraphEditor({title,layoutKey,props,rels,text='',guide,draft,focusId,onOpenForm,reviewing=false}) {
   const root=useRef(null),canvas=useRef(null);
   const {full,button}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false),[snap,setSnap]=useState(true);
@@ -146,7 +146,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
       </RelationControls>}
       {help && <GraphHelp readOnly={readOnly} moving={moving} onClose={closeHelp}/>}
       {nodes.length ? <GraphCanvas ref={canvas} key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide} visible={!preview}
-        selected={selected} editingId={op.id} focusId={focusId} moving={moving} snap={snap} disabled={readOnly}
+        selected={selected} editingId={op.id} focusId={focusId} moving={moving} snap={snap} disabled={readOnly} reviewing={reviewing}
         draft={draft} choice={choice} matches={matches} isolated={isolated} onPick={pick} onConnect={draft.connect}/> : <p className="ge-empty">先给原文片段标注命题标签，即可在图中建立关系。</p>}
     </div>
     {preview && <GuidePreview props={props} rels={rels} guide={guide}/>}

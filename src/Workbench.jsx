@@ -301,7 +301,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
           </>}
           graph={showAnnotations=><div className="practice-graph">
             <GraphEditor layoutKey={'practice:'+actorId+':'+state.startedAt+':formal'} title={title} props={props} rels={rels} text={caseText} guide={guide}
-              draft={draft}
+              draft={draft} reviewing={state.stage==='revision'}
               onOpenForm={()=>{switchTab('relation');showAnnotations();}}
               focusId={relationFocus||active}/>
           </div>}/>

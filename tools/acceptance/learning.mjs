@@ -1,4 +1,5 @@
 import {labelKey} from './support/labels.mjs';
+import {checkLayout,screenshot} from './support/layout.mjs';
 import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -58,6 +59,48 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
   }
   await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
 }
+
+await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('复核画布'),'work',{viewport:{width:1280,height:720}});
+  await markFact(p,example.props[0],false,'mouse','GM');
+  for(const span of example.props.slice(6,8))await markFact(p,span);
+  await linkNodes(p,'p2','p3');
+  await button(p,'进入复核修订').click();
+  const graph=p.locator('.practice-graph');
+  async function checkGraph(name){
+    await button(graph,'图节点 r1').waitFor();
+    await checkLayout(p,name);
+    await screenshot(p,name);
+    const nodes=await graph.locator('.graph-editor-scroll').evaluate(box=>{
+      const {left,top}=box.getBoundingClientRect();
+      return [...box.querySelectorAll('[data-graph-node]')].map(node=>{
+        const r=node.getBoundingClientRect();
+        return [node.getAttribute('aria-label'),Math.min(r.left-left,r.top-top,
+          left+box.clientWidth-r.right,top+box.clientHeight-r.bottom)];
+      });
+    });
+    assert.equal(nodes.length,4);
+    assert.ok(nodes.every(([,gap])=>gap>=0),name+' 节点裁切 '+JSON.stringify(nodes));
+  }
+  await checkGraph('进入复核-1280x720');
+  await p.setViewportSize({width:1280,height:680});
+  await checkGraph('缩短画布-1280x680');
+  await p.setViewportSize({width:390,height:844});
+  const graphTab=p.getByRole('tab',{name:'论证图'});
+  await graphTab.click();
+  await checkGraph('切到图页-390x844');
+  await p.setViewportSize({width:375,height:667});
+  await checkGraph('小屏复核-375x667');
+  await p.reload();
+  await graphTab.click();
+  await checkGraph('刷新复核-375x667');
+  const level=graph.locator('.ge-zoom button').nth(1);
+  const fit=parseInt(await level.innerText());
+  await button(graph,'放大').click();
+  assert.ok(parseInt(await level.innerText())>fit,'仍可放大阅读');
+  await button(graph,'适应画布').click();
+  await checkGraph('手动适配-375x667');
+});
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('学习练习验收'),'overview');
