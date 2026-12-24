@@ -11,7 +11,7 @@ import {AccountEditor,LoginDialog,useCaseSession} from './CaseAccount';
 import {caseRequest} from './CaseApi';
 import ErrorBoundary from './ErrorBoundary';
 import useIdentityRoute from './useIdentityRoute';
-import {activePage,homeFor,titleFor} from './identities';
+import {activePage,homeFor,loginTarget,titleFor} from './identities';
 import Navigation,{IdentitySwitch} from './WorkspaceNavigation';
 import './styles.css';
 import './caseFocus.css';
@@ -184,6 +184,11 @@ function App(){
   const local=Boolean(user && allowed && !departing && localPages.includes(page));
   const showRail=Boolean(token);
   const entry=!showRail || departing;
+  const target=loginTarget(route);
+  const loginHint=entry && target && <>
+    <span>登录后进入<strong>「{target.name}」</strong>{target.role?'，':'。'}</span>
+    {target.role && <span>需{target.role}身份。</span>}
+  </>;
   // Reserve the case layout while /me resolves a direct link. Rendering
   // authorization and the account error recovery path remain independent.
   const caseLayout=openId && !entry && (user?allowed:!accountError);
@@ -289,13 +294,14 @@ function App(){
       <main ref={mainRef} inert={welcoming}><NavigationGuard value={guard}>
         <ErrorBoundary resetKey={identity+route} onBack={openId?backToList:undefined}>
         <React.Suspense fallback={<p role="status">正在加载页面…</p>}>
-        {!local && (entry ? <LegalTechShowcase registerRequested={dialog==='register'} onRegistered={registered} onLogin={openLogin}
+        {!local && (entry ? <LegalTechShowcase loginHint={loginHint} registerRequested={dialog==='register'} onRegistered={registered} onLogin={openLogin}
             loginButton={loginButton} paused={loginOpen} gathering={split && !closing} departing={departing}/>
           : !user ? accountError ? <div role="alert">{accountError} <button className="button" onClick={()=>setRetry(n=>n+1)}>重试</button> <button className="button" onClick={switchAccount}>切换账号</button></div>
           : <p role="status">正在读取账号…</p>
-          : !allowed ? <section className="panel case-box"><h1>当前账号没有此入口</h1>
-            <p>请核对账号身份，或联系管理员调整授权。</p>
-            <button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></section>
+          : !allowed ? <div className="case-ui"><section className="panel case-box"><h1>当前账号没有此入口</h1>
+            <p>{target?.role?`进入「${target.name}」需要${target.role}身份。`:'请核对账号身份。'}如需授权，请联系管理员。</p>
+            <div className="case-actions"><button className="button" onClick={()=>go(homeFor(identity),{replace:true})}>返回工作空间</button></div>
+          </section></div>
           : page==='publications' ? <CasePublications key={route} id={subpage} user={user} token={token} onExit={exit} go={go}/>
           : page==='teaching' ? <TeachingWorkspace key={token+identity+route} user={user} identity={identity} token={token} onExit={exit}
               route={route} go={go} origin={from} view={view} scrollRef={mainRef}/>
@@ -320,7 +326,7 @@ function App(){
     {notice && !inlineNotice && <div role="status" className={pageNotice?'page-notice':'toast'}><Icon name="check"/>{notice}</div>}
     {dialog==='menu' && <Dialog title="研习空间" drawer onClose={()=>setDialog(null)}>{navigation}</Dialog>}
     {lecture}
-    {loginOpen && <LoginDialog teaching={page==='teaching'} onSession={loggedIn} onClose={dismissLogin} source={loginSource} prefill={loginPrefill}
+    {loginOpen && <LoginDialog loginHint={loginHint} onSession={loggedIn} onClose={dismissLogin} source={loginSource} prefill={loginPrefill}
       split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}

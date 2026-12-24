@@ -26,7 +26,7 @@ function LoginLines({ceiling=false}){
   </div>;
 }
 
-export function LoginDialog({onSession,onClose,teaching=false,split,closing,departing,trigger,source,prefill,onClosing}) {
+export function LoginDialog({onSession,onClose,loginHint,split,closing,departing,trigger,source,prefill,onClosing}) {
   const fromHero=source==='hero';
   const registered=source==='registered';
   const registering=useRef(false);
@@ -147,7 +147,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
       setError(e.message);
     } finally {setBusy(false);}
   }
-  const title=registered?'注册成功，请登录':teaching?'登录教学任务':'登录案件工作台';
+  const title=registered?'注册成功，请登录':loginHint?'登录账号':'登录案件工作台';
   function dismiss(){
     if(closing || departing)return;
     authRequest.current?.abort();
@@ -163,7 +163,7 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
   const feedback=error ? <p role="alert" className="case-error">{error}</p>
     : status?.initialized===false ? <p>还没有账号，请先注册。</p> : null;
   return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} data-origin={fromHero?'hero':'right'} title={title} showHeading={!split} tools={<ThemeToggle/>}
-    onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
+    aria-describedby={loginHint?'login-target':undefined} onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     <div className="login-panel" ref={panel}>
       {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}
       <div className="login-pane" ref={pane} inert={departing}>
@@ -171,11 +171,12 @@ export function LoginDialog({onSession,onClose,teaching=false,split,closing,depa
         <section className="case-auth" aria-busy={busy}>
           {split && <div className="login-mobile-brand" aria-hidden="true"><Icon name="scale" size={22}/><span>法律论证标注系统</span></div>}
           {split && <div className="login-heading">
-            <h2>{registered || teaching?title:'欢迎回来'}</h2>
+            <h2>{registered?title:'欢迎回来'}</h2>
             {demo && <button type="button" className="button login-demo" onClick={fillDemo} disabled={busy}>
               <Icon name="projector" size={16}/>填入演示账号
             </button>}
           </div>}
+          {loginHint && <p className="login-target" id="login-target">{loginHint}</p>}
           <form noValidate onInput={()=>{if(error)setError('');}} onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)));}}>
             <label>用户名<input ref={username} name="username" aria-label="用户名" maxLength={80} placeholder="请输入用户名" autoComplete="username" required /></label>
             <div className="login-password">

@@ -415,7 +415,7 @@ function ShowcaseDeck({stage,paused}){
   </div>;
 }
 
-export default function LegalTechShowcase({registerRequested,onRegistered,onLogin,loginButton,paused,gathering,departing}){
+export default function LegalTechShowcase({registerRequested,onRegistered,onLogin,loginButton,loginHint,paused,gathering,departing}){
   const root=useRef(null);
   const stage=useRef(null);
   const form=useRef(null);
@@ -431,7 +431,7 @@ export default function LegalTechShowcase({registerRequested,onRegistered,onLogi
   // The dialog has released focus and useEntryScroll has reattached.
   useLayoutEffect(()=>{if(registerRequested)register();},[registerRequested,register]);
   return <div className="case-ui lt-showcase" ref={root}>
-    <ShowcaseIntro {...{onLogin,loginButton,gathering,departing,busy}} onExplore={explore} onRegister={register}/>
+    <ShowcaseIntro {...{onLogin,loginButton,loginHint,gathering,departing,busy}} onExplore={explore} onRegister={register}/>
     <section className="lt-trial-grid" aria-label="交互体验与注册">
       <ShowcaseDeck stage={stage} paused={paused||editing||busy}/>
       <div className="lt-registration-panel" onFocus={()=>setEditing(true)} onBlur={e=>{
