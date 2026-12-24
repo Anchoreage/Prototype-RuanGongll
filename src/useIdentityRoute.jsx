@@ -39,5 +39,5 @@ export default function useIdentityRoute(user,guard,closeDialog){
     }
   },[user?.id,user?.mustChangePassword,route,scope,allowed,entry.scope,entry.route,from]);
   useEffect(()=>{if(!user)previous.current.clear();},[user?.id]);
-  return {identity,allowed,route,go,from,view,switchTo};
+  return {identity,allowed,route,go,from,view,switchTo,position:entry.position};
 }

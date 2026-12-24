@@ -38,8 +38,33 @@ await runBrowserCheck(async({account,api,pageFor})=>{
     await pick('讲解此步');
     assert.equal(await button(lesson,'第 10 步').getAttribute('aria-current'),'step');
   }
-  await field(bookmark,'讲解案例').selectOption('printing');
-  await bookmark.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
+  for(const [key,route,width,height] of [['printing','overview/lecture',390,844],['course','overview/course',1280,720]]){
+    await bookmark.setViewportSize({width,height});
+    await pick('放映');
+    await field(bookmark,'讲解案例').selectOption(key);
+    await button(lesson,'结束放映').waitFor();
+    assert.equal(new URL(bookmark.url()).hash,'#'+route);
+    await pick('结束放映');
+    const first=key==='printing'?/签收了编号/:/原告已依约提供劳务/;
+    async function checkLesson(tab){
+      await tab.locator('.lesson-leaves').getByText(first).waitFor();
+      assert.equal(await field(tab,'讲解案例').inputValue(),key);
+      assert.equal(await button(tab,'第 1 步').getAttribute('aria-current'),'step');
+      assert.equal(new URL(tab.url()).hash,'#'+route);
+    }
+    await checkLesson(bookmark);
+    await bookmark.goBack();
+    await lesson.waitFor({state:'hidden'});
+    await bookmark.goForward();
+    await checkLesson(bookmark);
+    await pick('第 6 步');
+    const shared=await pageFor(null,new URL(bookmark.url()).hash.slice(1));
+    await checkLesson(shared);
+    await shared.close();
+    await bookmark.reload();
+    await checkLesson(bookmark);
+    await captureEvidence(lesson,'换案刷新-'+width);
+  }
   await button(bookmark,'退出讲解').click();
   await bookmark.close();
   const p=await pageFor(null,'overview');
@@ -186,6 +211,10 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(stage,'讲解此步').click();
   await button(stage,'揭晓匹配依据').click();
   await stage.getByText('当事人应当按照约定全面履行自己的义务。',{exact:true}).waitFor();
+  const editorUrl=q.url();
+  await field(stage,'讲解案例').selectOption('printing');
+  await stage.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
+  assert.equal(q.url(),editorUrl,'稿件内演示不能覆盖编辑器地址');
   await button(stage,'退出讲解').click();
   await button(q,'展开原文栏').click();
   await button(q,'展开要素与关系栏').click();

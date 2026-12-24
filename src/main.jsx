@@ -54,7 +54,7 @@ function App(){
   const [dialog,setDialog]=useState(null);
   const timer=useRef(null);
   const guard=useNavigationGuard(notify);
-  const {route,go,from,view,allowed,identity,switchTo}=useIdentityRoute(user,guard,setDialog);
+  const {route,go,from,view,allowed,identity,switchTo,position}=useIdentityRoute(user,guard,setDialog);
   const [page,subpage]=route.split('/');
   const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
   const listRoute=openId ? from||'cases' : page==='lecture'?'overview':route;
@@ -205,8 +205,16 @@ function App(){
   const closing=dialog==='closingLogin';
   const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(departing||welcoming?' login-arriving':'');
   const lectureRoute=page==='lecture'||(page==='overview' && (subpage==='lecture'||subpage==='course'));
+  function changeLecture(key){
+    // Only the two public examples have shareable addresses. Never put
+    // a teacher's private case ID in a public lesson link.
+    const next=key==='course'?'overview/course':key==='printing'?'overview/lecture':'lecture';
+    go(next,{replace:true});
+  }
+  // Replacing the case keeps the same presentation and fullscreen session.
+  // Navigating to a different history entry starts from its own URL.
   const lecture=lectureRoute && (user?allowed && identity==='teacher':!token && page==='overview') &&
-    <LectureLaunch key={route} startOpen showTrigger={false} course={subpage==='course'} token={user?token:null}
+    <LectureLaunch key={position} startOpen showTrigger={false} course={subpage==='course'} token={user?token:null} onLessonChange={changeLecture}
       onLeave={()=>go('overview',{replace:true})}/>;
   function switchAccount(){
     exit();

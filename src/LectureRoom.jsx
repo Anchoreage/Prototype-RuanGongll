@@ -110,7 +110,7 @@ function LessonPicker({current,token,value,onChange}){
   </span>;
 }
 
-export default function LectureRoom({lesson:current,course,token,focusId,showMap,close}){
+export default function LectureRoom({lesson:current,course,token,focusId,showMap,close,onLessonChange}){
   const [choice,setChoice]=useState(()=>current?{key:'current'}:
     course?{key:'course',lesson:GUIDE_EXAMPLE}:{key:'printing',lesson:classroomExample});
   const lesson=choice.key==='current'?current:choice.lesson;
@@ -159,6 +159,7 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
   },[]);
   function changeLesson(next){
     setChoice(next);
+    onLessonChange?.(next.key);
     setStepId(null);setRevealedId(null);setFocus(null);setSpot(false);setMap(false);
     surface.current.focus({preventScroll:true});
   }
