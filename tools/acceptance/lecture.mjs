@@ -17,6 +17,27 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await bookmark.locator('dialog.lesson').waitFor();
   assert.equal(await field(bookmark,'讲解案例').inputValue(),'course');
   await bookmark.locator('.lesson-leaves').getByText('原告已依约提供劳务，',{exact:true}).waitFor();
+  const lesson=bookmark.locator('dialog.lesson');
+  const pick=name=>button(lesson,name).click();
+  for(const [start,width,height] of [[7,1280,720],[2,390,844]]){
+    await bookmark.setViewportSize({width,height});
+    await pick('第 '+start+' 步');
+    await pick('完整论证图');
+    await pick('图节点 p1');
+    await captureEvidence(lesson,'独立命题-'+width);
+    assert.ok(await button(lesson,'讲解此步').isDisabled(),'独立命题不能误讲前一步');
+    assert.ok(await button(lesson,'逐步讲解').isDisabled());
+    assert.match(await lesson.locator('.lesson-map-info').innerText(),/无对应讲解步骤.*依法成立的合同/s);
+    assert.equal(await lesson.locator('.lesson-track [aria-current]').count(),0);
+    await lesson.locator('.lesson-surface').focus();
+    for(const key of ['g','Space']){
+      await bookmark.keyboard.press(key);
+      assert.equal(await button(lesson,'完整论证图').getAttribute('aria-pressed'),'true');
+    }
+    await pick('图节点 p13');
+    await pick('讲解此步');
+    assert.equal(await button(lesson,'第 10 步').getAttribute('aria-current'),'step');
+  }
   await field(bookmark,'讲解案例').selectOption('printing');
   await bookmark.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
   await button(bookmark,'退出讲解').click();

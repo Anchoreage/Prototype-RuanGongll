@@ -52,10 +52,10 @@ dialog.lesson {
 .lesson-tools { padding-block:12px;padding-block:clamp(10px,2.35dvh,28px) }
 .lesson-tools>div { border:1px solid var(--edge);border-radius:var(--radius);flex:none }
 .lesson-tools>button { margin-left:auto }
-.lesson .lesson-tools button[aria-pressed=true],.lesson .lesson-footer .lesson-action {
+.lesson .lesson-tools button[aria-pressed=true],.lesson .lesson-footer .lesson-action:not(:disabled) {
   background:var(--strong);color:var(--inverse);border-color:var(--strong)
 }
-.lesson .lesson-footer .lesson-action:hover { background:var(--strong);border-color:var(--strong);color:var(--inverse);filter:brightness(.93) }
+.lesson .lesson-footer .lesson-action:hover:not(:disabled) { background:var(--strong);border-color:var(--strong);color:var(--inverse);filter:brightness(.93) }
 .lesson-map-info { font-size:clamp(14px,1.2vw,21px);min-width:0;overflow:auto;max-height:4.5em;overflow-wrap:anywhere }
 .lesson-surface { position:relative;min-height:0;min-width:0;isolation:isolate;
   background:radial-gradient(circle,var(--dot) .85px,transparent 1px) center / 24px 24px }
