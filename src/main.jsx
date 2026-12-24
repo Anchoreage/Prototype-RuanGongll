@@ -39,11 +39,12 @@ const CasePublications=React.lazy(()=>import('./CasePublications'));
 const localPages=['tutorial','work','guide','review','feedback'];
 
 function App(){
-  const workspace=useWorkspace();
-  const {state,change,storageError}=workspace;
   const [token,session,isCurrentSession]=useCaseSession();
   const [arrival,setArrival]=useState(null);
   const [user,setUser]=useState(null);
+  const practiceOwner=user && !user.mustChangePassword?user.id:null;
+  const workspace=useWorkspace(practiceOwner);
+  const {state,change,storageError}=workspace;
   const [accountBusy,setAccountBusy]=useState(false);
   const [accountError,setAccountError]=useState('');
   const [retry,setRetry]=useState(0);
@@ -107,10 +108,12 @@ function App(){
     return ()=>{ctrl.abort();window.removeEventListener('focus',refresh);};
   },[token,user?.id,user?.mustChangePassword,identity]);
   function exit(){
-    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);
+    session('');setUser(null);setDialog(null);setAccountError('');setArrival(null);setToast(null);
   }
   async function logout(){
     if(!canLeave(guard))return;
+    if(workspace.unsaved && !workspace.save() &&
+      !window.confirm('自主练习尚未保存。退出会丢失本次修改，建议取消后先导出标注。仍要退出登录吗？'))return;
     setAccountBusy(true);
     try {await caseRequest('/logout',token,'POST',{});}
     catch(e){if(e.status!==401)throw e;}
@@ -151,7 +154,7 @@ function App(){
     notify('新练习已开始。拖选原文即可标注，随时可以查看指南。');
   }
   function save(){
-    if(workspace.save())notify('草稿已保存到当前浏览器。');
+    if(workspace.save())notify('草稿已保存在当前浏览器，请用此账号续做。');
   }
   function activateGuide(guide){
     if(!workspace.switchPractice({guide}))return false;
@@ -321,10 +324,10 @@ function App(){
       split={split} closing={closing} departing={departing} trigger={loginButton} onClosing={()=>setDialog('closingLogin')}/>}
     {dialog==='profile' && user && <Dialog className="account-dialog" title="账号信息" busy={accountBusy}
       onClose={()=>setDialog(null)}>{editor}</Dialog>}
-    {dialog==='records' && <PracticeRecords currentId={workspace.recordId} onClose={()=>setDialog(null)}
+    {dialog==='records' && practiceOwner && <PracticeRecords key={practiceOwner} ownerId={practiceOwner} currentId={workspace.recordId} onClose={()=>setDialog(null)}
       onOpen={openPractice} onNew={restart} error={storageError}/>}
     {dialog==='restart' && <Dialog title="开始独立练习" onClose={()=>setDialog(null)}>
-      <p>将使用当前指南新建练习。已有草稿和提交结果可在“练习记录”中打开。</p>
+      <p>将使用当前指南新建练习。练习仅保存在当前浏览器，按账号分别显示。可从“练习记录”继续或回看。</p>
       {storageError && <p className="error" role="alert">{storageError}</p>}
       <form className="practice-new" onSubmit={doRestart}>
         <label>练习名称（选填）<input name="name" maxLength={60} placeholder="例如，第二次关系练习"/></label>

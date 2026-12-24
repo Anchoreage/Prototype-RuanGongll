@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {freshAttempt,emptyReviewChecks} from '../src/data.js';
 import {restoreAttempt} from '../src/useWorkspace.js';
-import {copyPractice,listPractices,loadPractice,readPractice,savePractice,selectPractice} from '../src/practiceStore.js';
+import {practiceStore} from '../src/practiceStore.js';
 
 function practiceStorage(){
   const data=new Map();
@@ -13,32 +13,69 @@ function practiceStorage(){
   };
 }
 
-test('旧进度导入一次，独立编号跨阶段保存，切换不会改写其他记录',()=>{
+test('无归属的旧练习保留原值，不能自动归给下一位登录者',()=>{
   const storage=practiceStorage(),old=freshAttempt();
-  storage.setItem('argument-learning-v1',JSON.stringify(old));
-  const legacy=loadPractice(storage);
-  const first=savePractice(storage,legacy.attempt,legacy);
-  const second=savePractice(storage,freshAttempt(false));
-  const trial=savePractice(storage,{...second.attempt,stage:'trial'},second);
+  const legacy={
+    'argument-learning-v1':JSON.stringify(old),
+    'argument-learning-v2:current':'shared',
+    'argument-learning-v2:attempt:shared':JSON.stringify({id:'shared',revision:1,updatedAt:1,attempt:old})
+  };
+  for(const [key,value] of Object.entries(legacy))storage.setItem(key,value);
+  for(const ownerId of [null,undefined,'',' '])assert.throws(()=>practiceStore(storage,ownerId));
+  for(const ownerId of ['甲','乙']){
+    const store=practiceStore(storage,ownerId);
+    assert.ok(store.hasLegacy());
+    assert.equal(store.load(),null);
+    assert.deepEqual(store.list(),[]);
+    assert.equal(store.read('shared'),null);
+    store.save(freshAttempt());
+  }
+  for(const [key,value] of Object.entries(legacy))assert.equal(storage.getItem(key),value);
+});
+
+test('同浏览器的当前练习、列表、复制和指针回退按账号隔离',()=>{
+  const storage=practiceStorage(),a=practiceStore(storage,'a'),b=practiceStore(storage,'a:b');
+  const one=a.save(freshAttempt(),null,'甲的记录');
+  assert.equal(a.hasLegacy(),false);
+  assert.equal(b.load(),null);
+  assert.equal(b.read(one.id),null);
+  assert.throws(()=>b.select(one.id));
+  assert.throws(()=>b.copy(one.id));
+  assert.throws(()=>b.save(one.attempt,one));
+  const two=b.save(freshAttempt(),null,'乙的记录');
+  assert.deepEqual(a.list(),[one]);
+  assert.deepEqual(b.list(),[two]);
+  assert.deepEqual(a.load(),one);
+  storage.setItem('argument-learning-v3:a:current',two.id);
+  storage.setItem('argument-learning-v3:a:attempt:'+two.id,JSON.stringify(two));
+  assert.deepEqual(a.load(),one);
+  assert.equal(a.read(two.id),null);
+  assert.deepEqual(b.load(),two);
+});
+
+test('独立编号跨阶段保存，切换不会改写其他记录',()=>{
+  const storage=practiceStorage(),store=practiceStore(storage,'a'),old=freshAttempt();
+  const first=store.save(old);
+  const second=store.save(freshAttempt(false));
+  const trial=store.save({...second.attempt,stage:'trial'},second);
   assert.equal(second.id,trial.id);
-  assert.equal(loadPractice(storage).id,second.id);
-  assert.deepEqual(selectPractice(storage,first.id).attempt,old);
-  assert.equal(loadPractice(storage).id,first.id);
-  assert.equal(storage.getItem('argument-learning-v1'),JSON.stringify(old));
-  storage.setItem('argument-learning-v2:attempt:bad','{');
-  assert.equal(listPractices(storage).length,2);
-  assert.equal(readPractice(storage,trial.id).attempt.stage,'annotation');
+  assert.equal(store.load().id,second.id);
+  assert.deepEqual(store.select(first.id).attempt,old);
+  assert.equal(store.load().id,first.id);
+  storage.setItem('argument-learning-v3:a:attempt:bad','{');
+  assert.equal(store.list().length,2);
+  assert.equal(store.read(trial.id).attempt.stage,'annotation');
 });
 
 test('过期草稿和已提交记录不能被覆盖，写入失败保留原进度',()=>{
-  const storage=practiceStorage();
-  const draft=savePractice(storage,freshAttempt(false));
-  const submitted=savePractice(storage,{...draft.attempt,stage:'revision',submitted:true},draft);
-  assert.throws(()=>savePractice(storage,draft.attempt,draft));
-  assert.throws(()=>savePractice(storage,draft.attempt,submitted));
+  const storage=practiceStorage(),store=practiceStore(storage,'a');
+  const draft=store.save(freshAttempt(false));
+  const submitted=store.save({...draft.attempt,stage:'revision',submitted:true},draft);
+  assert.throws(()=>store.save(draft.attempt,draft));
+  assert.throws(()=>store.save(draft.attempt,submitted));
   storage.setItem=()=>{throw new Error('full');};
-  assert.throws(()=>savePractice(storage,freshAttempt()),/full/);
-  assert.deepEqual(loadPractice(storage),submitted);
+  assert.throws(()=>store.save(freshAttempt()),/full/);
+  assert.deepEqual(store.load(),submitted);
 });
 
 test('重复初始化草稿不会改写原数据，旧稿缺少阶段与复核记录时按原模式恢复',()=>{
@@ -66,20 +103,20 @@ test('恢复练习拒绝无效要素、悬空关系与不完整的指南',()=>{
 });
 
 test('旧试标可以接续，另存完整副本不解除原提交的只读状态',()=>{
-  const storage=practiceStorage();
+  const storage=practiceStorage(),store=practiceStore(storage,'a');
   const draft={...freshAttempt(true),stage:'trial',mode:'trial'};
-  const old=savePractice(storage,draft);
-  const restored=loadPractice(storage).attempt;
+  const old=store.save(draft);
+  const restored=store.load().attempt;
   assert.equal(restored.stage,'annotation');
   assert.deepEqual(restored.props,draft.props);
   assert.deepEqual(restored.rels,draft.rels);
-  const locked=savePractice(storage,{...restored,stage:'revision',submitted:true},old);
-  const copy=copyPractice(storage,old.id);
+  const locked=store.save({...restored,stage:'revision',submitted:true},old);
+  const copy=store.copy(old.id);
   assert.notEqual(copy.id,old.id);
   assert.equal(copy.attempt.submitted,false);
   assert.equal(copy.attempt.stage,'annotation');
   assert.deepEqual(copy.attempt.source,{id:old.id,revision:locked.revision});
   assert.deepEqual(copy.attempt.rels,draft.rels);
-  assert.deepEqual(loadPractice(storage),copy);
-  assert.deepEqual(readPractice(storage,old.id),locked);
+  assert.deepEqual(store.load(),copy);
+  assert.deepEqual(store.read(old.id),locked);
 });

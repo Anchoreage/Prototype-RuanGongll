@@ -221,7 +221,10 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
 
   return <div className="practice-shell">
     <header className="practice-head">
-      <h1 title={title}>{title}</h1>
+      <div className="practice-title">
+        <h1 title={title}>{title}</h1>
+        <span>仅存当前浏览器 · 按账号区分</span>
+      </div>
       {!locked && <div className="practice-history" role="group" aria-label="练习编辑历史">
         <button type="button" className="icon-button" aria-label="撤销" title="撤销 (Ctrl / ⌘ + Z)"
           aria-keyshortcuts="Control+z Meta+z" disabled={!onUndo} onClick={onUndo}><Icon name="undo"/></button>
@@ -235,7 +238,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         <button className="button" aria-label="练习记录" aria-haspopup="dialog" onClick={onRecords}><Icon name="folder"/>记录</button>
         <button className="button" aria-label="开始新的独立练习" onClick={onRestart}>新建</button>
         <button className="button" aria-label="导出标注" disabled={!props.length} onClick={exportResult}><Icon name="download"/>导出</button>
-        {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器 (Ctrl / ⌘ + S)"
+        {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器，按账号区分 (Ctrl / ⌘ + S)"
           aria-keyshortcuts="Control+s Meta+s" onClick={onSave}><Icon name="save"/>保存草稿</button>}
       </div>
     </header>

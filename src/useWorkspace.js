@@ -1,16 +1,18 @@
-import {useState,useEffect,useRef} from 'react';
+import {useState,useLayoutEffect} from 'react';
 import {freshAttempt,emptyReviewChecks} from './data.js';
 import {canonicalizeRelations} from './annotationRules.js';
-import {loadPractice,savePractice,selectPractice,copyPractice} from './practiceStore.js';
+import {practiceStore} from './practiceStore.js';
 import {openSession,revise} from './editSession.js';
 export {restoreAttempt} from './practiceStore.js';
 
 const unavailable='本机存储不可用或空间不足，请先导出标注备份。';
 
-function initialHistory() {
+function initialWorkspace(ownerId) {
   let record;
-  try{record=loadPractice(localStorage);}catch{/* Work in memory if storage is blocked. */}
-  return {record,...openSession(record?.attempt||freshAttempt())};
+  if(ownerId){
+    try{record=practiceStore(localStorage,ownerId).load();}catch{/* Work in memory if storage is blocked. */}
+  }
+  return {ownerId,record,history:openSession(record?.attempt||freshAttempt()),storageError:''};
 }
 
 function invalidateReview(previous,next) {
@@ -24,49 +26,59 @@ function invalidateReview(previous,next) {
   return next;
 }
 
-export function useWorkspace() {
-  const [history,setHistory]=useState(initialHistory);
-  const saved=useRef(history.record);
-  const [recordId,setRecordId]=useState(history.record?.id);
-  const [storageError,setStorageError]=useState('');
+export function useWorkspace(ownerId) {
+  // The app stays mounted across sign-ins. Reset before the next render can
+  // expose the old draft, its edit history or its autosave target.
+  const [session,setSession]=useState(()=>initialWorkspace(ownerId));
+  if(session.ownerId!==ownerId)setSession(initialWorkspace(ownerId));
+  const {history,record,storageError}=session;
+
+  function update(patch){
+    setSession(prev=>prev.ownerId===ownerId?{...prev,...patch}:prev);
+  }
+  function failed(error){
+    update({storageError:error instanceof DOMException?unavailable:error.message});
+  }
   function persist(){
-    if(saved.current?.revision && saved.current.attempt===history.present)return true;
+    if(!ownerId)return false;
+    if(record?.attempt===history.present)return true;
     try{
-      saved.current=savePractice(localStorage,history.present,saved.current);
-      setRecordId(saved.current.id);
-      setStorageError('');
+      const saved=practiceStore(localStorage,ownerId).save(history.present,record);
+      update({record:saved,storageError:''});
       return true;
     }catch(error){
-      setStorageError(error instanceof DOMException?unavailable:error.message);
+      failed(error);
       return false;
     }
   }
-  useEffect(()=>{
-    if(saved.current || history.present.props.length)persist();
+  // Commit the saved ID and revision before another input (e.g. Ctrl+S)
+  // can try to create the same draft or write an outdated revision.
+  useLayoutEffect(()=>{
+    if(record || history.present.props.length)persist();
   },[history.present]);
 
   function switchPractice({id,guide,name,copy}){
-    if((saved.current || history.present.props.length) && !persist())return null;
+    if(!ownerId || ((record || history.present.props.length) && !persist()))return null;
     try{
-      const record=id?(copy?copyPractice:selectPractice)(localStorage,id)
-        :savePractice(localStorage,freshAttempt(false,guide),null,name);
-      saved.current=record;
-      setRecordId(record.id);
-      setHistory(openSession(record.attempt));
-      setStorageError('');
-      return record.attempt;
+      const store=practiceStore(localStorage,ownerId);
+      const next=id?(copy?store.copy(id):store.select(id))
+        :store.save(freshAttempt(false,guide),null,name);
+      update({record:next,history:openSession(next.attempt),storageError:''});
+      return next.attempt;
     }catch(error){
-      setStorageError(error instanceof DOMException?unavailable:error.message);
+      failed(error);
       return null;
     }
   }
 
-  const change=action=>setHistory(h=>revise(h,action,invalidateReview));
+  const change=action=>setSession(prev=>prev.ownerId===ownerId?
+    {...prev,history:revise(prev.history,action,invalidateReview)}:prev);
   const undo=()=>change('undo');
   const redo=()=>change('redo');
+  const unsaved=!!storageError && record?.attempt!==history.present && !!(record || history.present.props.length);
 
   return {
-    state:history.present,recordId,storageError,save:persist,switchPractice,
+    state:history.present,recordId:record?.id,storageError,unsaved,save:persist,switchPractice,
     change,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
   };
 }
