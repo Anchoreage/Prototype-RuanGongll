@@ -52,6 +52,8 @@ dialog.lesson {
 .lesson-tools { padding-block:12px;padding-block:clamp(10px,2.35dvh,28px) }
 .lesson-tools>div { border:1px solid var(--edge);border-radius:var(--radius);flex:none }
 .lesson-tools>button { margin-left:auto }
+.lesson .lesson-tools .lesson-back { margin-left:0;color:var(--green);border-color:var(--edge) }
+.lesson-context { font-size:clamp(15px,1.4vw,24px);text-wrap:balance }
 .lesson .lesson-tools button[aria-pressed=true],.lesson .lesson-footer .lesson-action:not(:disabled) {
   background:var(--strong);color:var(--inverse);border-color:var(--strong)
 }
@@ -176,7 +178,7 @@ dialog.lesson {
 @media(max-width:720px) {
   .lesson .lesson-head strong svg,.lesson-head button:last-child span,.lesson-guess kbd,.lesson .lesson-tools button>svg {display:none}
   .lesson .lesson-tools {flex-wrap:wrap}
-  .lesson-map-info {order:3;width:100%}
+  .lesson-map-info,.lesson-context {order:3;width:100%}
   .lesson .lesson-head {flex-wrap:wrap;padding-block:6px;gap:4px}
   .lesson .lesson-head>span {order:5;border:0;padding:0;flex-basis:100%;font-size:13px;color:var(--muted)}
   .lesson .lesson-head strong {margin-right:auto;font-size:16px}
@@ -200,6 +202,10 @@ dialog.lesson {
   .lesson .lesson-track button {flex-basis:26px;min-height:32px;padding-top:18px}
   .lesson .lesson-tools button {padding-inline:9px}
   .lesson-surface[data-spot=true] {touch-action:none}
+}
+@media(max-width:370px) {
+  .lesson .lesson-tools:has(.lesson-back) {gap:4px}
+  .lesson .lesson-tools:has(.lesson-back) button {padding-inline:3px;font-size:13px}
 }
 
 
