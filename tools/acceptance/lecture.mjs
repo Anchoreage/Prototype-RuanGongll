@@ -2,6 +2,50 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,dialogThemes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {checkLayout,controls} from './support/layout.mjs';
+
+await runBrowserCheck(async({pageFor})=>{
+  for(const [width,height] of [[1280,720],[390,844],[320,640]]){
+    const p=await pageFor(null,'overview/course',{mobile:width<720,viewport:{width,height}});
+    const room=p.locator('dialog.lesson'),pick=name=>button(room,name).click();
+    const output=room.locator('.lesson-output');
+    await pick('第 10 步');
+    await checkLayout(p,'请求金额 '+width);
+    await captureEvidence(room,'第10步-'+width);
+    assert.match(await room.locator('.lesson-tools').innerText(),/原告主张另有劳务报酬600元/);
+    assert.equal(await room.locator('.lesson-leaves .lesson-statement').count(),1,'请求不应增加推理前提');
+    assert.doesNotMatch(await room.innerText(),/本院不予支持/);
+    await pick('揭晓结论');
+    assert.match(await output.innerText(),/本院不予支持/);
+    await pick('第 7 步');
+    await pick('揭晓结论');
+    await room.locator('.lesson-cite').click();
+    await checkLayout(p,'回看第6步 '+width);
+    const tools=await controls(room.locator('.lesson-tools button'));
+    assert.ok(tools.every(b=>Math.abs(b.y-tools[0].y)<2),'回看时工具栏应保持一行');
+    await captureEvidence(room,'回看第6步-'+width);
+    await pick('返回第 7 步');
+    assert.match(await output.innerText(),/被告应向原告支付该11000元/);
+    await captureEvidence(room,'回到第7步-'+width);
+    await pick('收起结论');
+    await p.keyboard.press('ArrowLeft');
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await button(room,'第 7 步').getAttribute('aria-current'),'step');
+    assert.ok(await button(room,'揭晓结论').isVisible(),'主动收起后不再自动揭晓');
+    await pick('完整论证图');
+    await pick('图节点 r10');
+    await pick('讲解此步');
+    assert.match(await output.innerText(),/本院不予支持/);
+    for(const key of ['printing','course']){
+      await field(room,'讲解案例').selectOption(key);
+      await pick('第 10 步');
+      assert.ok(await button(room,'揭晓结论').isVisible(),'换案重置揭晓状态');
+      assert.equal((await room.innerText()).includes('劳务报酬600元'),key==='course');
+    }
+    await p.context().close();
+  }
+  console.log('PASS  讲解第 10 步请求摘要与答案分离，回看后可返回，收起或换案不泄露答案');
+});
 
 async function checkReadingZoom(page,lesson){
   const canvas=lesson.locator('.graph-editor-scroll');

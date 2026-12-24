@@ -28,6 +28,7 @@ export default function PracticeRecords({ownerId,currentId,onClose,onOpen,onNew,
   const info=pageOf(rows,page,6);
   return <Drawer title="练习记录" onClose={onClose}>
     <p>这里只显示当前账号在此浏览器保存的练习。记录不会跨设备同步，清理浏览器数据前请导出标注。</p>
+    <p>续做时可回到上次的页签和选中项。刷新页面、切换练习或退出登录后，撤销和重做历史会清空。</p>
     {legacy && <p className="muted">旧版练习没有账号归属，仍保留在浏览器中，此处不显示。</p>}
     <div className="practice-record-actions">
       <div className="teach-switch" role="group" aria-label="按练习状态筛选">

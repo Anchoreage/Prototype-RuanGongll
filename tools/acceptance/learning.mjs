@@ -61,6 +61,68 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
 }
 
 await runBrowserCheck(async ({account,pageFor})=>{
+  const actor=await account('续做定位');
+  const p=await pageFor(actor,'work',{mobile:true,viewport:{width:1280,height:720}});
+  const graph=p.getByRole('tab',{name:'论证图'});
+  const selected=p.locator('.practice-relation-panel .version-relations [aria-current] code');
+  const source=p.getByRole('region',{name:'标注原文'});
+  const relation=button(p,'图节点 r1');
+  await markFact(p,example.props[7]);
+  await markFact(p,example.props[8],false,'mouse','SM');
+  await linkNodes(p,'p1','p2');
+  await selected.waitFor();
+  await button(p,'保存标注草稿').click();
+  const saved=await p.locator('.practice-title time').getAttribute('datetime');
+  const scroll=await source.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+  assert.ok(scroll>0);
+  await p.reload();
+  await p.locator('main:not([inert]) .practice-assistant').waitFor();
+  await screenshot(p,'重开关系构建');
+  assert.equal(await button(p,'关系构建').getAttribute('aria-pressed'),'true','重开保留上次的编辑页签');
+  assert.equal(await selected.textContent(),'S(p1, p2)');
+  assert.equal(await relation.getAttribute('aria-current'),'true');
+  assert.ok(await button(p,'撤销').isDisabled());
+  assert.equal(await source.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-2),true);
+  await p.setViewportSize({width:390,height:844});
+  await graph.tap();
+  await p.reload();
+  await graph.waitFor();
+  assert.equal(await graph.getAttribute('aria-selected'),'true');
+  assert.equal(await relation.getAttribute('aria-current'),'true');
+  await checkLayout(p,'手机续做关系');
+  await screenshot(p,'手机续做关系');
+  await p.setViewportSize({width:1280,height:720});
+  await button(p,'练习记录').click();
+  const records=p.getByRole('dialog',{name:'练习记录'});
+  assert.match(await records.innerText(),/刷新.*切换练习.*退出登录.*撤销/);
+  await button(records,'另存副本').click();
+  await records.waitFor({state:'hidden'});
+  assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('.practice-item[aria-current]').count(),0);
+  await p.locator('.practice-item .unit-locate').last().click();
+  await button(p,'练习记录').click();
+  await button(records.locator('li:not([aria-current])'),'继续练习').click();
+  await selected.waitFor();
+  assert.equal(await p.locator('.practice-title time').getAttribute('datetime'),saved,'浏览位置不改变内容保存时间');
+  await p.locator('.studio-person').click();
+  await button(p,'退出登录').click();
+  await login(p,actor.username,actor.password);
+  await button(p,'继续标注').click();
+  await selected.waitFor();
+  await button(p,'练习记录').click();
+  await button(records.locator('li:not([aria-current])'),'继续练习').click();
+  assert.equal(await p.locator('.practice-item[aria-current] b').textContent(),'p2');
+  assert.equal(await labelKey(p,'SM').getAttribute('aria-pressed'),'true');
+  const excerpt=p.locator('.practice-selection');
+  assert.equal(await excerpt.locator('strong').textContent(),example.text.slice(example.props[8].start,example.props[8].end));
+  assert.match(await excerpt.innerText(),/已含“。”/);
+  await screenshot(p,'续做核对选区');
+  await labelKey(p,'GM').click();
+  assert.equal(await p.locator('.practice-item[aria-current] .unit-label').textContent(),'GM');
+  console.log('PASS  按练习恢复编辑页签、原文位置和选中对象，刷新与重登不跨稿恢复撤销历史');
+});
+
+await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('补标编号'),'work',{mobile:true,viewport:{width:1280,height:720}});
   const node=number=>button(p,'图节点 '+number);
   const sentence=span=>example.text.slice(span.start,span.end);

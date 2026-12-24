@@ -120,12 +120,13 @@ function loadLayout(kind) {
 }
 
 const paneNames=['原文','要素','论证图'];
-function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane,paneRef}) {
+function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane,onPaneChange,paneRef}) {
   const layout=practice?'practice':kind;
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
   const [expanded,setExpanded]=useState(false);
   const [pane,setActive]=useState(initialPane??(practice?0:2));
+  useLayoutEffect(()=>{if(compact)onPaneChange?.(pane);},[compact,pane,onPaneChange]);
   React.useImperativeHandle(paneRef,()=>({showGraph:()=>setActive(2)}),[]);
   const active=editing?0:pane;
   const uid=React.useId();
@@ -263,7 +264,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     }}>标注所选文字</button>}
   </div>;
 }
-export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane,paneRef}) {
+export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane,onPaneChange,paneRef}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} paneRef={paneRef} kind={kind} editing={editing} practice={practice} initialPane={initialPane} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
+  return <Workspace key={kind} paneRef={paneRef} kind={kind} editing={editing} practice={practice} initialPane={initialPane} onPaneChange={onPaneChange} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

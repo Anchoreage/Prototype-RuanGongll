@@ -3,6 +3,29 @@ import assert from 'node:assert/strict';
 import {freshAttempt,emptyReviewChecks} from '../src/data.js';
 import {restoreAttempt} from '../src/useWorkspace.js';
 import {practiceStore} from '../src/practiceStore.js';
+import {initialPosition} from '../src/usePracticePosition.js';
+
+test('续做时按当前练习里仍存在的 ID 定位命题或关系',()=>{
+  const attempt=freshAttempt(true);
+  const prop=attempt.props[1],relation=attempt.rels[0];
+  const saved={tab:'relation',pane:2,top:126,focusId:relation.id};
+  assert.deepEqual(initialPosition(saved,attempt),{
+    tab:'relation',pane:2,top:126,prop:undefined,relationId:relation.id
+  });
+  assert.equal(initialPosition({focusId:prop.id},attempt).prop,prop);
+  assert.deepEqual(initialPosition(saved,freshAttempt()),{
+    tab:'relation',pane:2,top:126,prop:undefined,relationId:null
+  });
+});
+
+test('缺失或异常的练习位置回退到原文和命题标注',()=>{
+  const attempt=freshAttempt();
+  for(const saved of [null,{},'旧记录',{tab:'other',pane:3,top:-1},{pane:'1',top:Infinity}]){
+    assert.deepEqual(initialPosition(saved,attempt),{
+      tab:'proposition',pane:0,top:0,prop:undefined,relationId:null
+    });
+  }
+});
 
 function practiceStorage(){
   const data=new Map();

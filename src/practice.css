@@ -7,7 +7,7 @@
   height:calc(100dvh - 54px - 2 * var(--gutter));
 }
 .practice-head,.practice-actions,.practice-progress,.practice-original header,.practice-item,
-.practice-selection,.practice-list-head {
+.practice-list-head {
   display:flex;align-items:center;gap:10px;
 }
 .practice-head { justify-content:space-between;gap:8px }
@@ -59,7 +59,16 @@
 .practice-original .case-content mark.draft-selection { background:var(--green-soft);outline:1px solid var(--accent-line) }
 .practice-original .case-content::selection { background:var(--green-soft);color:var(--ink) }
 .practice-selection,.practice-list-head { justify-content:space-between;font-size:13px;border-top:1px solid var(--border) }
-.practice-selection { padding:10px 13px;flex-wrap:wrap;color:var(--muted) }
+.practice-selection { flex:none;line-height:1.5;color:var(--muted);padding:0 12px;overflow-wrap:anywhere }
+.practice-selection summary {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;
+  color:inherit;padding:8px 0;list-style:none
+}
+.practice-selection summary::-webkit-details-marker { display:none }
+.practice-selection strong { grid-column:1/-1;font-size:14px;color:var(--ink) }
+.practice-selection summary span:last-child { display:flex;align-items:center;gap:2px;color:var(--accent) }
+.practice-selection[open] summary svg { transform:rotate(180deg) }
+.practice-selection[open] { padding-bottom:8px }
 .practice-list-head { padding:6px 12px }
 .practice-assistant { display:flex;flex-direction:column;flex:1;overflow:auto;min-height:0 }
 .practice-assistant>* { flex:none }

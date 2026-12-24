@@ -122,13 +122,18 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
   const index=indices.get(stepId)??0;
   const [focus,setFocus]=useState(focusId||null);
   const [map,setMap]=useState(showMap);
-  const [revealedId,setRevealedId]=useState(null);
+  const [revealed,setRevealed]=useState(()=>new Set());
+  const [trail,setTrail]=useState([]);
   const [spot,setSpot]=useState(false);
   const [projecting,setProjecting]=useState(false);
   const room=useRef(null),surface=useRef(null),graph=useRef(null);
   const ownsFullscreen=useRef(false);
   const step=steps[index];
-  const shown=!!step && revealedId===step.id;
+  const shown=!!step && step.id===stepId && revealed.has(step.id);
+  const back=indices.get(trail.at(-1));
+  // The request is context for this course example, not an additional
+  // premise of S(p11,p13). Other cases can reuse the same relation IDs.
+  const request=choice.key==='course' && step?.id==='R10'?byId.get('P10'):null;
   const focused=byId.get(focus);
   const noStep=map && !!focused && !indices.has(focus);
   useLayoutEffect(()=>{
@@ -160,12 +165,12 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
   function changeLesson(next){
     setChoice(next);
     onLessonChange?.(next.key);
-    setStepId(null);setRevealedId(null);setFocus(null);setSpot(false);setMap(false);
+    setStepId(null);setRevealed(new Set());setTrail([]);setFocus(null);setSpot(false);setMap(false);
     surface.current.focus({preventScroll:true});
   }
-  function select(i){
+  function select(i,history=[]){
     if(!Number.isInteger(i) || i<0 || i>=steps.length)return;
-    setStepId(steps[i].id);setFocus(steps[i].id);setRevealedId(null);
+    setStepId(steps[i].id);setFocus(steps[i].id);setTrail(history);
     surface.current.focus({preventScroll:true});
   }
   function pick(id){
@@ -173,9 +178,14 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
     setFocus(id);
     const picked=steps[indices.get(id)];
     if(picked)setStepId(picked.id);
-    setRevealedId(null);
+    setTrail([]);
   }
-  function toggleReveal(){setRevealedId(shown?null:step.id);}
+  function toggleReveal(){
+    const next=new Set(revealed);
+    if(shown)next.delete(step.id);else next.add(step.id);
+    setStepId(step.id);
+    setRevealed(next);
+  }
   function switchView(){
     if(noStep)return;
     setMap(!map);
@@ -255,6 +265,12 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
       </div>
       {map && <span className="lesson-map-info" aria-live="polite">{focused?
         <>{noStep && <strong>无对应讲解步骤，请另选节点或步骤。 </strong>}{focused.number} · {focused.name}　{focused.content}</>:'点选节点查看原文或关系，切换到逐步讲解可展开对应推理。'}</span>}
+      {!map && request && <span className="lesson-context" aria-live="polite">
+        <strong>相关请求</strong>　{request.content.replace(/[，。]$/u,'')}
+      </span>}
+      {!map && back!=null && <button className="lesson-back" onClick={()=>select(back,trail.slice(0,-1))}>
+        返回第 {back+1} 步
+      </button>}
       <button aria-keyshortcuts="P" aria-pressed={spot} onClick={()=>setSpot(!spot)} title="开关聚光笔 (P)"><Icon name="pen" size={20}/>聚光笔</button>
     </div>}
     <div className="lesson-surface" tabIndex={-1} ref={surface} data-spot={!!step && spot} onPointerMove={moveSpot} onPointerDown={moveSpot}>
@@ -263,7 +279,7 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
         <GraphCanvas key={choice.key} ref={graph} nodes={model.nodes} text={model.text} guide={model.guide} visible disabled
           selected={[]} focusId={focus} onPick={pick} fitOnResize/>
       </div>:<ReasoningStep step={step} model={model} shown={shown} key={step.id}
-        onReveal={()=>{surface.current.focus({preventScroll:true});toggleReveal();}} visit={id=>select(indices.get(id))}/>}
+        onReveal={()=>{surface.current.focus({preventScroll:true});toggleReveal();}} visit={id=>select(indices.get(id),[...trail,step.id])}/>}
     </div>
     {step && <footer className="lesson-footer">
       <button aria-keyshortcuts="ArrowLeft PageUp" title="上一步 (←)" disabled={!index} onClick={()=>select(index-1)}><Icon name="arrow"/>上一步</button>

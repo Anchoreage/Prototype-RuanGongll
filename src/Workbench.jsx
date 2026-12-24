@@ -5,6 +5,7 @@ import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
 import LabelBoard,{useLabelSelection} from './LabelBoard';
 import {useAnnotationKeys} from './useAnnotationKeys';
+import usePracticePosition from './usePracticePosition';
 import GraphEditor from './GraphEditor';
 import RelationPanel from './RelationPanel';
 import {canonicalizeRelations,labelBase} from './annotationRules';
@@ -38,6 +39,24 @@ function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
   });
 }
 
+function SelectionSummary({text,selection}){
+  const {start,end,autoStop}=selection;
+  const selected=text.slice(start,end);
+  const chars=Array.from(selected);
+  // Keep both boundaries in view, including punctuation at the very end.
+  const excerpt=chars.length>20?chars.slice(0,9).join('')+'…'+chars.slice(-9).join(''):selected;
+  const stop=selected.match(/\p{P}+$/u)?.[0];
+  const hint=autoStop?'自动补上“'+autoStop+'”':stop?'已含“'+stop+'”':'末尾无标点';
+  return <details key={start+':'+end} className="practice-selection">
+    <summary>
+      <strong title={selected}>{excerpt}</strong>
+      <span>已选 {chars.length} 字 · {hint}</span>
+      <span>精确位置 <Icon name="chevron" size={14}/></span>
+    </summary>
+    <div>UTF-16 区间 [{start}, {end})，不含终点</div>
+  </details>;
+}
+
 function NodeExcerpts({node,byId,text}){
   // Members are the same stable endpoints the graph draws, in source/target order.
   return <div className="practice-excerpts" role="status" aria-label={node.number+' 原句'} tabIndex={0}>
@@ -56,24 +75,22 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
   const {title,text:caseText}=caseForAttempt(state);
-  const [selection,setSelection]=useState(null);
+  const {start,content,tab,setTab,setPane,active,setActive,relationFocus,setRelationFocus}=
+    usePracticePosition(actorId,workspace.recordId,state);
+  const [selection,setSelection]=useState(()=>start.prop?{start:start.prop.start,end:start.prop.end}:null);
   const [adjustment,setAdjustment]=useState(null);
   const [segment,setSegment]=useState('');
   const [removal,setRemoval]=useState(null);
   const session={text:caseText,guide,props,rels,submitted:locked};
   const labelDisabled=locked||!selection;
-  const [active,setActive]=useState(null);
   const [guideOpen,setGuideOpen]=useState(false);
-  const [relationFocus,setRelationFocus]=useState(null);
-  const [tab,setTab]=useState('proposition');
   const [error,setError]=useState('');
-  const content=useRef(null);
   const dragged=useRef(false);
   const nums=numbering(props,rels);
   const sorted=React.useMemo(()=>[...props].sort((a,b)=>a.start-b.start),[props]);
   const draft=useRelationDraft(guide,sorted,rels,{onChange:updateRelations,onFocus:focusNode,readOnly:locked,record:state.startedAt});
   const structureError=locked?null:validateRelations(props,rels,{guide});
-  const choice=useLabelSelection(sorted);
+  const choice=useLabelSelection(sorted,start.prop?.id);
   const current=props.find(p=>p.id===active);
   const focused=draft.byId.get(relationFocus||active);
   const assistant=useRef(null);
@@ -122,7 +139,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
       const offset=mark.getBoundingClientRect().top-content.current.getBoundingClientRect().top;
       if(offset<0 || offset+mark.offsetHeight>content.current.clientHeight)content.current.scrollTop+=offset-12;
     }
-  },[active,relationFocus]);
+  },[active,relationFocus,tab]);
 
   function resetSelection() {
     setAdjustment(null);
@@ -184,7 +201,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     switchTab('proposition');
     const problem=rangeError(caseText,picked);
     if(problem){setError(problem);notify(problem);return;}
-    setSelection(picked);
+    setSelection({...picked,autoStop:caseText.slice(end,picked.end)});
   }
   function clickText(e) {
     if(dragged.current){dragged.current=false;return;}
@@ -291,7 +308,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         // Capture a touch selection before tapping the next pane collapses it.
         if(e.target.closest('[role=tab],.label-board,.practice-field'))pickText();
       }}>
-        <AdjustableWorkspace practice editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
+        <AdjustableWorkspace practice initialPane={start.pane} onPaneChange={setPane}
+          editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
           original={<section className="practice-original">
             <header><h3>裁判理由原文</h3>
               {editable && current && <button type="button" className="case-link" onClick={()=>{
@@ -311,9 +329,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             </div>}
             {adjustment && current ? <BoundaryControls session={session} target={current} range={adjustment}
               onRange={setAdjustment} onApply={applyBoundary} onCancel={()=>setAdjustment(null)}/>
-              : selection && <div className="practice-selection">
-              {`已选 ${selection.end-selection.start} 字 · [${selection.start}, ${selection.end})`}
-            </div>}
+              : selection && <SelectionSummary text={caseText} selection={selection}/>}
           </section>}
           annotations={<>
             <h3>要素与关系</h3>

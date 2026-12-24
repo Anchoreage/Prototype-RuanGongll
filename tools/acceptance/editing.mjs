@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {button,captureEvidence,runBrowserCheck} from './session.mjs';
+import {checkLayout,screenshot} from './support/layout.mjs';
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('编辑工作稿'),'work');
@@ -9,15 +10,42 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const first='依法成立的合同，自成立时生效';
   const start=await original.evaluate((el,text)=>el.textContent.indexOf(text),first);
   assert.ok(start>=0);
-  await original.evaluate((el,[start,end])=>{
-    const selection=getSelection(),range=document.createRange();
-    range.setStart(el.firstChild,start);
-    range.setEnd(el.firstChild,end);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  },[start,start+first.length]);
-  await original.dispatchEvent('mouseup');
+  const selection=p.locator('.practice-selection');
+  const toggle=selection.locator('summary');
+  async function select(length){
+    await original.evaluate((el,[start,end])=>{
+      getSelection().setBaseAndExtent(el.firstChild,start,el.firstChild,end);
+    },[start,start+length]);
+    await original.dispatchEvent('mouseup');
+  }
+  await select(first.length);
   assert.equal(await original.locator('mark[data-selection-preview]').innerText(),first+'。');
+  await screenshot(p,'选区自动带上标点');
+  assert.match(await selection.innerText(),/依法成立的合同，自成立时生效。/);
+  assert.match(await selection.innerText(),/已选 15 字.*自动补上“。”/);
+  assert.doesNotMatch(await selection.innerText(),/UTF-16/);
+  await toggle.press('Enter');
+  assert.match(await selection.innerText(),/UTF-16.*\[0, 15\)/);
+  await p.keyboard.press('Escape');
+  await select(first.length+1);
+  assert.match(await selection.innerText(),/已含“。”/);
+  await p.keyboard.press('Escape');
+  await select(4);
+  assert.match(await selection.innerText(),/末尾无标点/);
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({width:320,height:640});
+  const all=await original.textContent();
+  await select(all.length);
+  assert.equal(await selection.locator('strong').innerText(),all.slice(0,9)+'…'+all.slice(-9));
+  await toggle.click();
+  assert.ok((await selection.innerText()).includes('[0, '+all.length+')'));
+  assert.equal(await original.locator('mark[data-selection-preview]').textContent(),all);
+  assert.ok(await original.evaluate(el=>el.clientHeight>2*parseFloat(getComputedStyle(el).lineHeight)),'展开精确位置后仍有空间查看原文');
+  await checkLayout(p,'窄屏长选区');
+  await screenshot(p,'窄屏长选区');
+  await p.keyboard.press('Escape');
+  await p.setViewportSize({width:1365,height:920});
+  await select(first.length);
   await original.focus();
   await p.keyboard.press('4');
   await click('调整边界');
