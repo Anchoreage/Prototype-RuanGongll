@@ -20,7 +20,11 @@ function invalidateReview(previous,next) {
     const rels=canonicalizeRelations(next.props,next.rels,next.guide);
     return {...next,identityPolicy:'closure-v1',rels};
   }
-  if(next.stage==='revision' && (previous.props!==next.props || previous.rels!==next.rels)){
+  // Review checks belong to the content, even when editing from the
+  // annotation stage. Navigating between stages is not an edit.
+  const changed=(a,b)=>a!==b && JSON.stringify(a)!==JSON.stringify(b);
+  if((next.reviewConfirmedAt || Object.values(next.reviewChecks).some(Boolean)) &&
+    (changed(previous.props,next.props) || changed(previous.rels,next.rels))){
     return {...next,reviewChecks:emptyReviewChecks(),reviewConfirmedAt:null};
   }
   return next;

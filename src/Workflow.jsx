@@ -1,5 +1,5 @@
 import React from 'react';
-import {FLOW_STAGES,REVIEW_CHECKS,emptyReviewChecks,practiceReview} from './data';
+import {FLOW_STAGES,REVIEW_CHECKS,practiceReview} from './data';
 import Icon from './Icon';
 
 export default function Workflow({workspace,onSubmit,notify}){
@@ -10,8 +10,10 @@ export default function Workflow({workspace,onSubmit,notify}){
 
  function switchStage(next){
   if(next==='revision'&&!review.canReview)return;
-  change(s=>({...s,stage:next,reviewChecks:emptyReviewChecks(),reviewConfirmedAt:null}));
-  if(next==='revision')notify('修改要素或关系后，需重新确认复核项。');
+  change(s=>({...s,stage:next}));
+  if(review.pending.length<REVIEW_CHECKS.length){
+   notify(next==='revision'?'已保留上次的复核勾选。':'只查看会保留勾选，修改要素或关系后需重新复核。');
+  }
  }
 
  return <section className="practice-progress" aria-label="当前阶段">

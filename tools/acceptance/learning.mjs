@@ -61,6 +61,36 @@ async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') 
 }
 
 await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('复核往返'),'work',{viewport:{width:1280,height:720}});
+  await markFact(p,example.props[0],false,'mouse','GM');
+  await button(p,'进入复核修订').click();
+  const checks=p.locator('.review-checks input');
+  await checks.first().check();
+  await button(p,'返回标注').click();
+  await p.locator('.practice-props .unit-locate').first().click();
+  await button(p,'进入复核修订').click();
+  assert.ok(await checks.first().isChecked(),'只返回核对原文应保留复核勾选');
+  assert.equal(await p.locator('.review-checks input:checked').count(),1);
+  await button(p,'返回标注').click();
+  await p.reload();
+  await button(p,'进入复核修订').click();
+  assert.ok(await checks.first().isChecked(),'返回标注后刷新也应保留勾选');
+  await screenshot(p,'复核往返-1280');
+  await button(p,'返回标注').click();
+  await p.locator('.practice-props .unit-locate').first().click();
+  await labelKey(p,'GF').click();
+  await button(p,'进入复核修订').click();
+  assert.equal(await p.locator('.review-checks input:checked').count(),0,'返回后真正改标应重新复核');
+  await checks.nth(1).check();
+  await p.setViewportSize({width:390,height:844});
+  await button(p,'返回标注').click();
+  await button(p,'进入复核修订').click();
+  assert.ok(await checks.nth(1).isChecked());
+  await screenshot(p,'复核往返-390');
+  console.log('PASS  返回核对原文及刷新保留复核勾选，真正改标后重新复核');
+});
+
+await runBrowserCheck(async ({account,pageFor})=>{
   const a=await account('同机甲'),b=await account('同机乙');
   // Keep a single tab and browser profile throughout the account switches.
   const p=await pageFor(a,'work',{viewport:{width:1280,height:720}});
