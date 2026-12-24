@@ -1,4 +1,4 @@
-import React,{useState,useRef,useEffect} from 'react';
+import React,{useState,useRef,useEffect,useLayoutEffect} from 'react';
 import {caseForAttempt,numbering,validateRelations} from './data';
 import Icon from './Icon';
 import {Drawer} from './SharedUI';
@@ -60,6 +60,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const structureError=locked?null:validateRelations(props,rels,{guide});
   const choice=useLabelSelection(sorted);
   const current=props.find(p=>p.id===active);
+  const assistant=useRef(null);
   const list=useRef(null);
   const relations=useRef(null);
   const neighbor=current && sorted[sorted.indexOf(current)+1];
@@ -78,6 +79,25 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     onSave:editable?onSave:null,
     onLabel:editable&&tab==='proposition'?quickLabel:null
   });
+  useLayoutEffect(()=>{
+    const board=assistant.current.querySelector('.label-board');
+    if(!board)return;
+    function reveal(){
+      if(!board.clientHeight)return;
+      const selected=board.querySelector('.label-group [aria-pressed=true]');
+      if(!selected || selected.hasAttribute('aria-keyshortcuts'))board.scrollTop=0;
+      if(!selected)return;
+      const top=board.querySelector('.label-board-head').getBoundingClientRect().bottom;
+      const rect=selected.getBoundingClientRect();
+      // Move only the palette, leaving the list and the document in place.
+      if(rect.top<top || rect.bottom>board.getBoundingClientRect().bottom)board.scrollTop+=rect.top-top-5;
+    }
+    reveal();
+    // A selection made in a mobile source tab has no layout until the labels reopen.
+    const observer=new ResizeObserver(reveal);
+    observer.observe(board);
+    return ()=>observer.disconnect();
+  },[selection,choice.value,tab,locked]);
   useEffect(()=>{
     const item=relationFocus?relations.current?.querySelector('[aria-current]'):list.current?.querySelector('[aria-current]');
     item?.scrollIntoView({block:'nearest'});
@@ -279,7 +299,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
               <button aria-pressed={tab==='proposition'} onClick={()=>switchTab('proposition')}>命题标注</button>
               <button aria-pressed={tab==='relation'} onClick={()=>switchTab('relation')}>关系构建</button>
             </div>
-            <div className="practice-assistant">
+            <div className="practice-assistant" ref={assistant}>
               {error && <p className="error" role="alert">{error}</p>}
               {tab==='proposition'?<>
                 {!locked && <LabelBoard choice={choice} onLabel={saveProp} guide={guide} disabled={labelDisabled}
