@@ -7,9 +7,9 @@ import './labelBoard.css';
 
 // Selection follows stable object IDs. Keep the anchor separate from the
 // most recently focused item so Shift can extend or shrink a contiguous range.
-export function useLabelSelection(props){
-  const [ids,setIds]=useState([]);
-  const [anchor,setAnchor]=useState(null);
+export function useLabelSelection(props,initialId=null){
+  const [ids,setIds]=useState(()=>initialId?[initialId]:[]);
+  const [anchor,setAnchor]=useState(initialId);
   const [multiple,setMultiple]=useState(false);
   const selected=new Set(ids);
   const items=props.filter(p=>selected.has(p.id));

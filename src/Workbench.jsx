@@ -5,6 +5,7 @@ import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
 import LabelBoard,{useLabelSelection} from './LabelBoard';
 import {useAnnotationKeys} from './useAnnotationKeys';
+import usePracticePosition from './usePracticePosition';
 import GraphEditor from './GraphEditor';
 import RelationPanel from './RelationPanel';
 import {canonicalizeRelations,labelBase} from './annotationRules';
@@ -56,24 +57,22 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
   const {title,text:caseText}=caseForAttempt(state);
-  const [selection,setSelection]=useState(null);
+  const {start,content,tab,setTab,setPane,active,setActive,relationFocus,setRelationFocus}=
+    usePracticePosition(actorId,workspace.recordId,state);
+  const [selection,setSelection]=useState(()=>start.prop?{start:start.prop.start,end:start.prop.end}:null);
   const [adjustment,setAdjustment]=useState(null);
   const [segment,setSegment]=useState('');
   const [removal,setRemoval]=useState(null);
   const session={text:caseText,guide,props,rels,submitted:locked};
   const labelDisabled=locked||!selection;
-  const [active,setActive]=useState(null);
   const [guideOpen,setGuideOpen]=useState(false);
-  const [relationFocus,setRelationFocus]=useState(null);
-  const [tab,setTab]=useState('proposition');
   const [error,setError]=useState('');
-  const content=useRef(null);
   const dragged=useRef(false);
   const nums=numbering(props,rels);
   const sorted=React.useMemo(()=>[...props].sort((a,b)=>a.start-b.start),[props]);
   const draft=useRelationDraft(guide,sorted,rels,{onChange:updateRelations,onFocus:focusNode,readOnly:locked,record:state.startedAt});
   const structureError=locked?null:validateRelations(props,rels,{guide});
-  const choice=useLabelSelection(sorted);
+  const choice=useLabelSelection(sorted,start.prop?.id);
   const current=props.find(p=>p.id===active);
   const focused=draft.byId.get(relationFocus||active);
   const assistant=useRef(null);
@@ -122,7 +121,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
       const offset=mark.getBoundingClientRect().top-content.current.getBoundingClientRect().top;
       if(offset<0 || offset+mark.offsetHeight>content.current.clientHeight)content.current.scrollTop+=offset-12;
     }
-  },[active,relationFocus]);
+  },[active,relationFocus,tab]);
 
   function resetSelection() {
     setAdjustment(null);
@@ -291,7 +290,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         // Capture a touch selection before tapping the next pane collapses it.
         if(e.target.closest('[role=tab],.label-board,.practice-field'))pickText();
       }}>
-        <AdjustableWorkspace practice editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
+        <AdjustableWorkspace practice initialPane={start.pane} onPaneChange={setPane}
+          editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
           original={<section className="practice-original">
             <header><h3>裁判理由原文</h3>
               {editable && current && <button type="button" className="case-link" onClick={()=>{
