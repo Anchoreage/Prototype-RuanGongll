@@ -1,10 +1,12 @@
 import React,{useState} from 'react';
 import {useUnsavedChanges,useCanLeave} from './SharedUI';
 import {REVIEW_ITEMS,CASE_TEXT} from './data';
-import {validateExpression} from './relationExpression';
+import {expressionToVersion,validateExpression} from './relationExpression';
+import DiagramView,{useDiagramFigures} from './DiagramView';
 import {loadReviewRecords,saveReviewRecord,appendDecision} from './reviewRecords';
 import {downloadJSON} from './downloadJSON.js';
 import Icon from './Icon';
+import './graphEditor.css';
 import './adjudicate.css';
 
 const formatTime=value=>value?new Date(value).toLocaleString('zh-CN'):'未记录';
@@ -25,6 +27,15 @@ function Premises({item}){
    {item.props.map((p,i)=><li key={p.id}><b data-label-base={p.label.split('-')[0]}>p{i+1} · {p.label}</b><span>{CASE_TEXT.slice(p.start,p.end)}</span></li>)}
  </ol>;
 }
+
+const ExpressionDiagram=React.memo(function ExpressionDiagram({formula,props,guide,label}){
+ const graph=expressionToVersion(formula,props,guide);
+ const figures=useDiagramFigures(graph?.props??[],graph?.rels??[],guide);
+ if(!graph)return <p className="muted">输入符合指南的完整表达式后显示论证图。</p>;
+ return <div className="review-diagrams" role="group" aria-label={label}>
+  {figures.map((figure,index)=><DiagramView key={index} figure={figure} index={index}/>)}
+ </div>;
+});
 
 function DecisionCase({item,record,guide,onSave,notify,defaultActor}){
  const latest=record?.versions.at(-1);
@@ -76,19 +87,27 @@ function DecisionCase({item,record,guide,onSave,notify,defaultActor}){
 
  return <>
   <section className="panel review-source"><h2>{item.title}</h2><Premises item={item}/></section>
-  <div className="compare-grid">{['A','B'].map(c=><section className={'panel compare-version '+(choice===c?'chosen':'')} key={c}>
-   <div className="row"><h2>标注者 {c}</h2><span>独立原始版本</span></div>
-   <code>{record?.originalVersions?.[c]||item[c.toLowerCase()]}</code>
-   <p>版本 {c} 的关系结构</p>
-   <button className="button full" disabled={!editing} onClick={()=>field(setChoice,c)}>{choice===c?<><Icon name="check"/>已选择此版本</>:'采用版本 '+c}</button>
-  </section>)}</div>
+  <div className="compare-grid">
+   {['A','B'].map(c=>{
+    const formula=record?.originalVersions?.[c]||item[c.toLowerCase()];
+    return <section className={'panel compare-version '+(choice===c?'chosen':'')} key={c}>
+     <div className="row"><h2>标注者 {c}</h2><span>独立原始版本</span></div>
+     <code>{formula}</code>
+     <ExpressionDiagram formula={formula} props={item.props} guide={guide} label={'版本 '+c+' 的论证图'}/>
+     <button className="button full" disabled={!editing} onClick={()=>field(setChoice,c)}>{choice===c?<><Icon name="check"/>已选择此版本</>:'采用版本 '+c}</button>
+    </section>;
+   })}
+  </div>
   <section className="panel decision-panel">
    <div className="decision-heading"><h2>{latest&&editing?`修订草稿 · 基于 v${latest.version}`:'裁定记录'}</h2>{latest&&!editing&&<button className="button" onClick={requestRevision}>申请修改</button>}</div>
    {latest&&<><p className="success"><Icon name="check"/>v{latest.version} 已定稿 · 原记录锁定保存</p><VersionRecord version={latest} current/></>}
    {editing&&<div className="decision-form">
     {latest&&<p className="revision-note">本次修改将生成 v{latest.version+1}，请填写修改人和修改原因。</p>}
     <label className="radio-option"><input type="radio" name="decision" checked={choice==='custom'} onChange={()=>field(setChoice,'custom')}/><strong>重新标注关系</strong></label>
-    {choice==='custom'&&<label className="field-title">最终表达式<input aria-label="最终表达式" placeholder="例如 S(M(J(p2,p3),p1),p4)" value={custom} onChange={e=>field(setCustom,e.target.value)}/></label>}
+    {choice==='custom'&&<>
+     <label className="field-title">最终表达式<input aria-label="最终表达式" placeholder="例如 S(M(J(p2,p3),p1),p4)" value={custom} onChange={e=>field(setCustom,e.target.value)}/></label>
+     {custom.trim()&&<ExpressionDiagram formula={custom} props={item.props} guide={guide} label="最终表达式论证图预览"/>}
+    </>}
     <label className="field-title">裁定理由 <span className="muted">必填</span><textarea aria-label="裁定理由" value={reason} onChange={e=>field(setReason,e.target.value)} placeholder="说明关系类型、方向或嵌套结构的判断依据…" rows="5"/></label>
     <div className="decision-metadata"><label className="field-title">{latest?'修改人':'裁定人'}<input aria-label={latest?'修改人':'裁定人'} value={actor} onChange={e=>field(setActor,e.target.value)}/></label>
      {latest&&<label className="field-title">修改原因 <span className="muted">必填</span><textarea aria-label="修改原因" value={changeReason} onChange={e=>field(setChangeReason,e.target.value)} placeholder="说明为什么需要修订本次定稿…" rows="3"/></label>}

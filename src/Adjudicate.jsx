@@ -1,62 +1,135 @@
-import React,{useRef,useState} from 'react';
+import React,{useMemo,useRef,useState} from 'react';
 import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
 import {EditHistory,useEditHistory} from './EditHistory';
 import {useCaseChanges} from './CaseControls';
+import {useAnnotationKeys} from './useAnnotationKeys';
+import Dialog from './Dialog';
 import CaseComparison from './CaseComparison';
 import ReviewRecheck from './ReviewRecheck';
 import {resumeReview,correctionRounds} from './reviewDelta';
 import {reviewFocus} from './reviewFocus';
-import {reviewModel,decideReview} from './reviewConsensus';
+import {reviewModel,decideReview,decideReviewSubchain,resolveReview} from './reviewConsensus';
 import ReviewChoices from './ReviewChoices';
-import {useReturnLocations} from './CorrectionFeedback';
+import {makeAnchors,returnTargets} from './reviewReturns';
 import {adoptReviewRow} from './reviewComparison';
 import {validateRelations} from './annotationRules';
 import Icon from './Icon';
 import './adjudicate.css';
 
 const letter=i=>i<0?'未知':i<26?String.fromCharCode(65+i):String(i+1);
+const templates=[
+  '遗漏法律规范大前提的涵摄匹配（M）','缺少事实构成要件组合（J）',
+  '反对关系（A）方向或指向对象有误','要素标签大类/子类与指南不符'
+];
+
+function restoreReview(model,saved){
+  if(!model)return null;
+  const resumed=resumeReview(model);
+  const record=saved?.itemReview;
+  if(!record || record.round!==model.identity.round ||
+    JSON.stringify(record.versions)!==JSON.stringify(model.identity.versions))return resumed;
+  // The saved choices already include any decisions carried over from a
+  // correction round. Recompute pending/waiting without losing recheck flags.
+  return {...resumed,result:resolveReview(model,record.choices)};
+}
+
+function restoreLocations(model,saved){
+  if(!model || !saved?.locations?.length)return [];
+  const {locations}=saved;
+  let keys=locations[0]?.keys;
+  if(!Array.isArray(keys)){
+    // Older drafts only have the translated IDs in each author's namespace.
+    keys=[];
+    for(const {authorId,ids} of locations.filter(Boolean)){
+      if(!Array.isArray(ids))continue;
+      for(const entry of model.rows){
+        if(ids.includes(entry.byAuthor.get(authorId)?.id))keys.push(entry.key);
+      }
+    }
+  }
+  return [...new Set(keys)].map(key=>model.entries.get(key)).filter(Boolean).map(entry=>reviewFocus(entry));
+}
+
+function useReviewLocations(item,model,targets){
+  const [selections,setSelections]=useState(()=>restoreLocations(model,item.reviewDraft));
+  const [focus,select]=useState(selections[0]||null);
+  const canAttach=focus && !selections.some(row=>row.key===focus.key);
+  function attach(){if(canAttach)setSelections([...selections,focus]);}
+  const locations=useMemo(()=>returnTargets(item,'annotations',targets,selections),[item,targets,selections]);
+  const preview=useMemo(()=>makeAnchors(item,'annotations',targets,locations),[item,targets,locations]);
+  // A missing relation translates to multiple spans. Keep its original key
+  // privately so the chip survives a reload or a change of recipients.
+  const draftLocations=useMemo(()=>selections.length
+    ? [{...locations[0],keys:selections.map(row=>row.key)},...locations.slice(1)] : [],[locations,selections]);
+  const chips=<div className="return-locations">
+    <div className="case-actions">
+      <button type="button" className="button" disabled={!canAttach} onClick={attach}>附上当前位置</button>
+      {selections.map(row=><button type="button" className="button" key={row.key} aria-label={'移除定位 '+row.title}
+        onClick={()=>setSelections(selections.filter(r=>r!==row))}>{row.title}<Icon name="close" size={14}/></button>)}
+    </div>
+    {targets.map(id=>preview[id]?.length?<small key={id}>标注员 {letter(item.annotatorIds.indexOf(id))}
+      {' · v'+item.annotations[id].version+' · '+preview[id].map(a=>a.number).join('、')}</small>:null)}
+  </div>;
+  return {selection:{focus,select},attach,locations,draftLocations,chips};
+}
 
 export default function Adjudicate({item,user,act,busy,draftRef}) {
   const authors=item.annotatorIds;
+  const saved=item.reviewDraft;
   const [leftId,setLeft]=useState(authors[0]);
   const [rightId,setRight]=useState(authors[1]);
-  const [inspecting,setInspecting]=useState(()=>correctionRounds(item,'annotations')[0]?.id);
-  const model=React.useMemo(()=>authors.length>1?reviewModel(item):null,[item,authors]);
-  const [resumed]=useState(()=>model && resumeReview(model));
+  const [inspecting,setInspecting]=useState(()=>saved?null:correctionRounds(item,'annotations')[0]?.id);
+  const model=useMemo(()=>authors.length>1?reviewModel(item):null,[item,authors]);
+  const [resumed]=useState(()=>restoreReview(model,saved));
   const [result,setResult]=useState(resumed?.result);
-  const initialSource=item.reviewSnapshot && model?'itemized':'';
-  const [source,setSource]=useState(initialSource);
+  const [source,setSource]=useState(saved?.source??(item.reviewSnapshot && model?'itemized':''));
   const [last,setLast]=useState(null);
-  const [expertOpinion,setExpertOpinion]=useState('');
-  const [reason,setReason]=useState('');
+  const [expertOpinion,setExpertOpinion]=useState(saved?.expertOpinion??'');
+  const [reason,setReason]=useState(saved?.reason??'');
   const [pairOnly,setPairOnly]=useState(false);
   const [pendingOnly,setPendingOnly]=useState(false);
   const [detail,setDetail]=useState(null);
-  const [returnMode,setReturnMode]=useState(false);
-  const [targets,setTargets]=useState([]);
-  const [returnReason,setReturnReason]=useState('');
+  const [returnMode,setReturnMode]=useState(saved?.returnMode??false);
+  const [targets,setTargets]=useState(()=>[...new Set(saved?.targets)].filter(id=>authors.includes(id)));
+  const [returnReason,setReturnReason]=useState(saved?.returnReason??'');
+  const [confirmation,setConfirmation]=useState(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const top=useRef(null),editor=useRef(null),graph=useRef(null),opinion=useRef(null);
+  const queueScroll=useRef(0);
   const name=id=>letter(authors.indexOf(id));
   const left=authors.includes(leftId)?leftId:authors[0];
   const right=authors.includes(rightId)&&rightId!==left?rightId:authors.find(id=>id!==left);
   const visible=right?[left,right]:[left];
-  const returning=targets.filter(id=>authors.includes(id));
-  const refs=useReturnLocations(item,'annotations',returning);
+  const refs=useReviewLocations(item,model,targets);
   const chosen=authors.includes(source)?source:'';
-  const history=useEditHistory(()=>null,busy || !!detail || returnMode || source!=='custom',feedback);
+  const history=useEditHistory(()=>saved?.customDraft?versionFromSpans(item.unified,saved.customDraft):null,
+    busy || !!detail || returnMode || source!=='custom',feedback);
   const draft=history.value;
-  useCaseChanges(!!(draft || source!==initialSource || result!==resumed?.result ||
-    reason || expertOpinion || returnReason || returning.length || refs.attached));
+  const payload={source,itemReview:result?.record,customDraft:draft??undefined,reason,expertOpinion,
+    returnMode,targets,returnReason,locations:refs.draftLocations};
+  const [baseline,setBaseline]=useState(payload);
+  // Version and consensus edits are immutable, so typing an opinion need
+  // not serialize both graphs. Compare translated chip content across saves.
+  const dirty=Object.keys(payload).some(key=>key==='locations'||key==='targets'
+    ? JSON.stringify(payload[key])!==JSON.stringify(baseline[key])
+    : payload[key]!==baseline[key]);
+  useCaseChanges(dirty);
+  function saveDraft(){
+    if(busy)return;
+    feedback();
+    // CaseDetail only confirms this snapshot after a successful write.
+    act('save-review-draft',payload,{value:payload,confirm:setBaseline});
+  }
+  useAnnotationKeys({onSave:saveDraft});
   const editing=source==='custom' && !!draft;
-  const itemized=source==='itemized';
+  const itemized=source==='itemized' && !!result;
   const incomplete=itemized && !!(result.pending.length||result.waiting.length);
   const sourceLabel=itemized?'逐项裁定':editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
+  const active=itemized?result.version:editing?draft:item.annotations[chosen];
   // A hidden relabeling draft and the two sets of opinions are independent.
   // Keep all of them in the recoverable copy, regardless of the current tab.
   React.useImperativeHandle(draftRef,()=>{
-    const active=itemized?result.version:editing?draft:item.annotations[chosen];
     return {
       props:active?.props,rels:active?.rels,relabelDraft:editing?undefined:draft??undefined,
       itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,
@@ -83,11 +156,24 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   function choose(id) {
     setReturnMode(false);setSource(id);setLast(null);feedback();
   }
+  function switchMode(mode){
+    setDetail(null);setInspecting(null);setReturnMode(false);
+    setPairOnly(mode==='pair');
+    feedback();
+    if(mode==='custom'){
+      if(!draft)history.reset(versionFromSpans(item.unified,active||result?.version||item.annotations[left]));
+      choose('custom');
+    }else if(mode==='all' && editing)choose(model?'itemized':'');
+    requestAnimationFrame(()=>top.current?.scrollIntoView({block:'start'}));
+  }
+  function editDraft(){
+    choose('custom');
+    requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
+  }
   function replace(value) {
     if(draft && !window.confirm('重新开始会覆盖当前重标稿，确定继续吗？'))return;
     history.reset(versionFromSpans(item.unified,value));
-    choose('custom');
-    requestAnimationFrame(()=>editor.current?.scrollIntoView({block:'start'}));
+    editDraft();
   }
   function locate(key) {
     const entry=model.entries.get(key);
@@ -105,14 +191,20 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     if(first)locate(first.key);
     setPairOnly(false);choose('itemized');
   }
-  function decide(key,choice) {
+  function applyDecision(key,change) {
     locate(key);
     try{
-      const next=decideReview(model,result,key,choice);
+      const next=change();
       if(next===result && itemized)return;
       setLast({result,source,key});setResult(next);setSource('itemized');setReturnMode(false);
-      feedback(next.pending.length?'':'已处理全部分歧。');
+      feedback(next.pending.length||next.waiting.length?'':'已处理全部分歧。');
     }catch(e){setNotice('');setError(e.message);}
+  }
+  function decide(key,choice){
+    applyDecision(key,()=>decideReview(model,result,key,choice));
+  }
+  function adoptChain(key,id){
+    applyDecision(key,()=>decideReviewSubchain(model,result,key,id).result);
   }
   function adopt(row,side) {
     if(editing){
@@ -145,7 +237,30 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
       if(problem){setError(problem);return;}
     }
     feedback();
-    act('finalize',{...(itemized?{itemReview:result.record}:editing?draft:{sourceUserId:chosen}),reason,expertOpinion});
+    // The server reorders object fields on save. Compare the persisted graph
+    // fields in a stable order, including IDs, direction and source order.
+    const fields=['props','rels','id','start','end','label','type','sources','target'];
+    const unchanged=editing && result && !result.pending.length && !result.waiting.length &&
+      JSON.stringify(draft,fields)===JSON.stringify(result.version,fields);
+    const byItem=itemized || unchanged;
+    setConfirmation({
+      method:byItem?'逐项裁定':editing?'裁定者重新标注':'采用版本 '+name(chosen),
+      decision:byItem?{itemReview:result.record}:editing?draft:{sourceUserId:chosen}
+    });
+  }
+  function confirm(){
+    setConfirmation(null);
+    if(returnMode)act('return-annotations',{targets,reason:returnReason,locations:refs.locations,
+      itemReview:result && Object.keys(result.choices).length?result.record:undefined});
+    else act('finalize',{...confirmation.decision,reason,expertOpinion});
+  }
+  function addTemplate(text){
+    const next=returnReason.trimEnd();
+    const value=next?next+'\n'+text:text;
+    if(value.length>5000){setError('退回意见不得超过 5000 字。');return;}
+    setReturnReason(value);
+    feedback();
+    opinion.current.focus();
   }
   const compare=pairOnly || returnMode;
   function side(i) {
@@ -154,11 +269,37 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     </select>;
   }
   const swap=<button type="button" className="rv-swap" aria-label="互换左右版本" onClick={()=>changeSide(right,0)}>⇄</button>;
+  const saveButton=<button type="button" className="button" onClick={saveDraft} disabled={busy}
+    aria-keyshortcuts="Control+s Meta+s" title="保存裁定草稿 (Ctrl / ⌘ + S)">
+    <Icon name="save" size={16}/>保存裁定草稿
+  </button>;
+  const close=()=>setConfirmation(null);
+  const confirmActions=<div className="dialog-actions">
+    <button type="button" className="button" disabled={busy} onClick={close}>取消</button>
+    <button type="button" className="button primary" disabled={busy} onClick={confirm}>
+      {returnMode?'退回关系并反馈':'确认定稿并锁定'}
+    </button>
+  </div>;
   return <section className="panel case-box rv-panel" ref={top} data-detail={detail?true:undefined}>
-    <div className="rv-line">
-      <h2>独立稿裁定</h2>
+    <div className="rv-line rv-workbar">
+      <div className="case-actions">
+        <h2>独立稿裁定</h2>
+        <div className="rv-mode" role="group" aria-label="裁定模式">
+          <button type="button" aria-pressed={!compare && !editing && !inspecting}
+            onClick={()=>switchMode('all')}>全员裁定</button>
+          {right && <button type="button" aria-pressed={pairOnly && !returnMode}
+            onClick={()=>switchMode('pair')}>两稿细查</button>}
+          <button type="button" aria-pressed={editing && !compare} onClick={()=>switchMode('custom')}>自由重标</button>
+        </div>
+      </div>
+      <div className="case-actions">
+        {detail && saveButton}
+        {(compare || editing || inspecting) && <button type="button" className="button" onClick={()=>switchMode('all')}>
+          <Icon name="back" size={16}/>返回主裁定表
+        </button>}
+      </div>
     </div>
-    <ReviewRecheck item={item} kind="annotations" selection={refs.selection} inspecting={inspecting} onAuthor={setInspecting}>
+    {(!editing || compare) && <ReviewRecheck item={item} kind="annotations" selection={refs.selection} inspecting={inspecting} onAuthor={setInspecting}>
       {right && <>
         <div className="rv-line rv-scope">
           {compare?<div className="rv-selectors">{side(0)}{swap}{side(1)}</div>:
@@ -170,8 +311,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
             </div>}
           {!returnMode && <div className="case-actions">
             {!compare && swap}
-            <button type="button" className="case-link" onClick={()=>{setPairOnly(!pairOnly);feedback();}}>
-              {compare?'全员对照':'两稿细查'}</button>
+            {editing && <span>采纳将更新自由重标稿</span>}
             {!itemized && (!!source || !model.disputes.length) && <button type="button" className="case-link" onClick={startReview}>
               {Object.keys(result.choices).length?'继续逐项裁定':'逐项裁定'}</button>}
           </div>}
@@ -181,14 +321,22 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
           referenceTitle={'版本 '+name(left)} submittedTitle={'版本 '+name(right)}
           title="独立提交对照" selection={refs.selection} onAdopt={returnMode?undefined:adopt}
           draft={itemized?result.version:editing?draft:null} decisions={itemized?result.choices:null}/>:
-          <ReviewChoices model={model} result={result} name={name} visible={visible} side={side}
+          <ReviewChoices model={model} result={result} name={name} visible={visible} side={side} queueScroll={queueScroll}
             pendingOnly={pendingOnly} showAll={()=>setPendingOnly(false)} focus={refs.selection.focus}
-            current={model.entries.get(detail)} inspect={inspect} decide={decide} recheck={resumed.recheck}
+            current={model.entries.get(detail)} inspect={inspect} decide={decide} adoptChain={adoptChain} recheck={resumed.recheck}
             undo={last?undo:null} error={error} notice={notice} onReturn={()=>decisionMode(true)}/>}
       </>}
-    </ReviewRecheck>
+    </ReviewRecheck>}
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
+    {editing && <div ref={editor} className="rv-editor">
+      <div className="rv-line">
+        <h3>重标稿</h3>
+        <span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span>
+        <EditHistory history={history}/>
+      </div>
+      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy} setVersion={history.change}/>
+    </div>}
     {itemized && <details className="rv-complete"><summary>查看逐项裁定稿 · {result.version.props.filter(p=>p.label).length}/{result.version.props.length} 个标签 · {result.version.rels.length} 条关系</summary>
       <VersionView version={result.version} text={item.text} guide={item.guide}/>
       <button type="button" className="button" onClick={()=>replace(result.version)}>以当前裁定稿自由重标</button>
@@ -198,11 +346,12 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
         const v=item.annotations[id];
         return <div className="rv-version" key={id}>
           <div className="rv-line"><h3>标注员 {name(id)}</h3><small>{v.props.length} 个要素 · {v.rels.length} 条关系</small></div>
+          <details open><summary>核对版本 {name(id)} 的论证图</summary>
+            {v.rels.length?<Figures props={v.props} rels={v.rels} guide={item.guide}/>:
+              <p className="rv-empty">此版本没有论证关系</p>}</details>
           {right?<details><summary>完整提交 · 第 {v.version} 版</summary>
             <VersionView version={v} text={item.text} guide={item.guide}/></details>:
             <VersionView version={v} text={item.text} guide={item.guide}/>}
-          <details><summary>核对版本 {name(id)} 的论证图</summary>
-            <Figures props={v.props} rels={v.rels} guide={item.guide}/></details>
           <div className="case-actions">
             <button type="button" className={'button rv-adopt'+(chosen===id?' primary':'')} aria-pressed={chosen===id}
               onClick={()=>choose(id)}>
@@ -216,39 +365,34 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     <div className="rv-line rv-restart">
       <div className="case-actions">
         <button type="button" className="button" onClick={()=>replace()}>从空白版本重标</button>
-        {draft && !editing && <button className="button" type="button" onClick={()=>choose('custom')}>继续编辑重标稿</button>}
+        {draft && !editing && <button className="button" type="button" onClick={editDraft}>继续编辑重标稿</button>}
       </div>
     </div>
-    {editing && <div ref={editor} className="rv-editor">
-      <div className="rv-line">
-        <h3>重标稿</h3>
-        <span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span>
-        <EditHistory history={history}/>
-      </div>
-      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy} setVersion={history.change}/>
-    </div>}
     </>}
     {returnMode ? <fieldset className="rv-return" disabled={busy}>
       <legend>退回修正</legend>
       <div className="case-actions">
         {authors.map(id=><label className="teaching-confirm" key={id}>
-          <input type="checkbox" checked={returning.includes(id)} onChange={e=>{
-            setTargets(e.target.checked?[...returning,id]:returning.filter(x=>x!==id));feedback();
+          <input type="checkbox" checked={targets.includes(id)} onChange={e=>{
+            setTargets(e.target.checked?[...targets,id]:targets.filter(x=>x!==id));feedback();
           }}/>退回标注员 {name(id)} 的关系稿</label>)}
       </div>
       {right && refs.chips}
+      <div className="rv-templates" role="group" aria-label="退回意见模板">
+        {templates.map(text=><button type="button" className="rv-quick" key={text}
+          onClick={()=>addTemplate(text)}>{text}</button>)}
+      </div>
       <label className="rv-return-reason">裁定理由（退回意见）
         <textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={returnReason}
           placeholder="写明需要修改的关系及理由" onChange={e=>setReturnReason(e.target.value)}/>
       </label>
       <div className="rv-line">
-        <p className="rv-note" aria-live="polite">{returning.length
-          ? '将退回 '+returning.length+' 份关系稿，其余提交保持锁定。'
+        <p className="rv-note" aria-live="polite">{targets.length
+          ? '将退回 '+targets.length+' 份关系稿，其余提交保持锁定。'
           : '勾选需修改的关系稿并填写退回意见，再提交反馈。'}</p>
-        <button type="button" className={'button'+(returning.length?' primary':'')}
-          disabled={!returning.length || !returnReason.trim()}
-          onClick={()=>act('return-annotations',{targets:returning,reason:returnReason,locations:refs.locations,
-            itemReview:result && Object.keys(result.choices).length?result.record:undefined})}>退回关系并反馈</button>
+        <button type="button" className={'button'+(targets.length?' primary':'')}
+          disabled={!targets.length || !returnReason.trim()}
+          onClick={()=>setConfirmation({returnMode:true})}>退回关系并反馈</button>
       </div>
     </fieldset> : <div className="rv-opinions">
       <label>裁定理由<textarea ref={opinion} aria-label="裁定理由" rows={3} maxLength={5000} value={reason}
@@ -264,14 +408,15 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
             <button type="button" aria-pressed={!returnMode} onClick={()=>decisionMode(false)}>定稿提交</button>
             <button type="button" aria-pressed={returnMode} onClick={()=>decisionMode(true)}>退回修正</button>
           </div>
-          <strong>{returnMode?'已选 '+returning.length+' 份':sourceLabel}</strong>
-          {notice && <span role="status">{notice}</span>}
+          <strong>{returnMode?'已选 '+targets.length+' 份':sourceLabel}</strong>
+          <span role="status">{notice || (!dirty && saved?'草稿已保存':'')}</span>
           {last && !returnMode && <button type="button" className="button" onClick={undo}>撤销上次采纳</button>}
           {editing && !returnMode && <button type="button" className="button"
             onClick={()=>editor.current?.scrollIntoView({block:'start'})}>查看重标稿</button>}
         </div>
         <div className="case-actions">
           {right && <button className="button" type="button" onClick={()=>top.current.scrollIntoView({block:'start'})}>回到顶部</button>}
+          {!detail && saveButton}
           {returnMode
             ? <button type="button" className="button" onClick={()=>opinion.current.focus()}>填写退回意见</button>
             : <>
@@ -282,5 +427,19 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
         </div>
       </div>
     </div>
+    {confirmation && (returnMode?
+      <Dialog title="确认退回关系并反馈" busy={busy} onClose={close}>
+        <p><strong>退回对象</strong>　{targets.map(id=>'标注员 '+name(id)+' · v'+item.annotations[id].version).join('、')}</p>
+        <strong>退回意见</strong>
+        <p className="review-quote">{returnReason}</p>
+        {confirmActions}
+      </Dialog>:
+      <Dialog title="确认定稿并锁定" busy={busy} onClose={close}>
+        <p><strong>定稿方式</strong>　{confirmation.method}</p>
+        <p>{active.props.length} 个要素 · {active.rels.length} 条关系</p>
+        <strong>裁定理由</strong>
+        <p className="review-quote">{reason.length>180?reason.slice(0,180)+'…':reason}</p>
+        {confirmActions}
+      </Dialog>)}
   </section>;
 }

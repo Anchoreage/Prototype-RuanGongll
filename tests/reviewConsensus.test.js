@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {apply,view} from '../server/cases.js';
 import {DEFAULT_GUIDE as guide,STANDARD_PROPS,STANDARD_RELS} from '../src/data.js';
+import {parseExpression} from '../src/relationExpression.js';
 import {reviewModel,resolveReview,decideReview,subchainKeys,decideReviewSubchain,verifyReview} from '../src/reviewConsensus.js';
 
 const spans=[0,2,4].map(start=>({start,end:start+2}));
@@ -90,6 +91,23 @@ test('穿过已一致的组合核对下层标签，替换冲突或跳过的选�
   assert.deepEqual(result.waiting,[]);
   assert.deepEqual(result.version.rels.map(r=>r.type),['J','M','S']);
   assert.deepEqual(start.choices[m.key],{skip:true});
+});
+
+test('表达式复用同一支持关系时，按原文编号解析，采纳只计一次且保留两个引用',()=>{
+  const graph=parseExpression('J(S(p2,p4),A(p3,S(p2,p4)))',[...STANDARD_PROPS].reverse(),guide);
+  assert.deepEqual(graph.props,STANDARD_PROPS);
+  assert.deepEqual(graph.rels.map(r=>r.type),['S','A','J']);
+  const model=reviewModel({guide,unified:graph.props,annotatorIds:['a','b'],annotations:{
+    a:{...graph,submitted:true,version:1},
+    b:{props:graph.props,rels:[],submitted:true,version:2}
+  }});
+  const [s,a,j]=model.disputes;
+  const {result,count,keys}=decideReviewSubchain(model,resolveReview(model),j.key,'a');
+  assert.deepEqual(keys,[s.key,a.key,j.key]);
+  assert.equal(count,3);
+  const [support,attack,joint]=result.version.rels;
+  assert.equal(attack.target,support.id);
+  assert.deepEqual(joint.sources,[support.id,attack.id]);
 });
 
 test('同一组闭包会重定向子链端点时，两个采纳顺序都拒绝整批决定并保留原稿',()=>{

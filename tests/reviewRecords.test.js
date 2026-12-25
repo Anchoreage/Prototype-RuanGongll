@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {REVIEW_ITEMS} from '../src/data.js';
+import {DEFAULT_GUIDE,REVIEW_ITEMS} from '../src/data.js';
 import {loadReviewRecords,saveReviewRecord,appendDecision,REVIEW_STORAGE_KEY} from '../src/reviewRecords.js';
-import {validateExpression} from '../src/relationExpression.js';
+import {expressionToVersion,validateExpression} from '../src/relationExpression.js';
 
 function memoryStorage(initial={}){
  const data=new Map(Object.entries(initial));
@@ -61,4 +61,22 @@ test('revised expressions validate nested structure and reject invalid endpoints
  assert.throws(()=>validateExpression('S(p1,p7)'),/命题编号不存在/);
  assert.throws(()=>validateExpression('M(p1,p2)'),/一般规范或一般事实/);
  assert.throws(()=>validateExpression('S(p1,p1)'),/不同于起点/);
+});
+
+test('expressionToVersion connects nested J, M and S nodes in original proposition order',()=>{
+ const props=REVIEW_ITEMS[0].props;
+ const reversed=props.toReversed();
+ const version=expressionToVersion('S(M(J(p2,p3),p1),p4)',reversed,DEFAULT_GUIDE);
+ assert.deepEqual(version.props,props);
+ assert.deepEqual(reversed,props.toReversed());
+ const [p1,p2,p3,p4]=props;
+ const [j,m,s]=version.rels;
+ assert.deepEqual(version.rels,[
+  {id:j.id,type:'J',sources:[p2.id,p3.id],target:null},
+  {id:m.id,type:'M',sources:[j.id],target:p1.id},
+  {id:s.id,type:'S',sources:[m.id],target:p4.id},
+ ]);
+ for(const input of [null,' ','p1','S(p2,','M(p1,p2)','S(p1,p7)']){
+  assert.equal(expressionToVersion(input,props,DEFAULT_GUIDE),null);
+ }
 });

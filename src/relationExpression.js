@@ -1,7 +1,7 @@
 import {STANDARD_PROPS} from './data.js';
 import {canonicalizeRelation, checkRelation, expression, relationBase} from './annotationRules.js';
 
-export function validateExpression(text, caseProps=STANDARD_PROPS, guide) {
+export function parseExpression(text, caseProps=STANDARD_PROPS, guide) {
   if (typeof text !== 'string' || !text.trim()) throw Error('请输入一条完整的关系表达式。');
   const input = text.replace(/\s/g,'');
   const tokens = input.match(/[A-Z][A-Z0-9_-]*|p\d+|[(),]/g) || [];
@@ -38,5 +38,18 @@ export function validateExpression(text, caseProps=STANDARD_PROPS, guide) {
   }
   const result = read(0);
   if (index !== tokens.length || !rels.some(r => r.id === result)) throw Error('请输入一条完整的关系表达式。');
-  return expression(result,props,rels,{guide}).replace(/\s/g,'');
+  return {props,rels};
+}
+
+export function validateExpression(text, caseProps, guide) {
+  const {props,rels}=parseExpression(text,caseProps,guide);
+  // The parser emits children before their parent, ending with the root.
+  return expression(rels.at(-1).id,props,rels,{guide}).replace(/\s/g,'');
+}
+
+// Live previews may receive an incomplete expression on every keystroke.
+// Submission still uses validateExpression for the specific validation error.
+export function expressionToVersion(expressionText, props, guide) {
+  try { return parseExpression(expressionText,props,guide); }
+  catch { return null; }
 }
