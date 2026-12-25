@@ -127,9 +127,7 @@ html[data-theme=legaltech] .login-split .button:not(.primary):disabled {
 .login-split .login-pane button:focus-visible { outline-color:white }
 .studio .login-split .case-error { background:#ffdada19;color:#ffe2de;font-size:14px;border-left:2px solid #ffb3a7 }
 
-/* Hide the theme control without moving the brand during the transition. */
 html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-color:transparent;box-shadow:none }
-.studio.login-active .studio-bar .theme-picker { opacity:0 }
 .login-active .lt-hero-copy :is(.lt-eyebrow,h1,.lt-hero-sub,.lt-hero-actions),
 .login-active .lt-hero .explore,.login-active .lt-trial-grid { opacity:0 }
 .login-leaving .login-split .login-pane { opacity:0;pointer-events:none }
@@ -158,8 +156,6 @@ html[data-theme=legaltech] .studio.login-active .studio-bar { border-bottom-colo
 @media(prefers-reduced-motion:no-preference) {
   .login-active .studio-bar { transition:border-color .28s,box-shadow .28s }
   .login-leaving .studio-bar { transition:border-color .22s .31s,box-shadow .22s .31s }
-  .login-active .studio-bar .theme-picker { transition:opacity .18s }
-  .login-leaving .studio-bar .theme-picker { transition:opacity .21s .33s }
   .login-active .lt-hero-copy :is(.lt-eyebrow,h1,.lt-hero-sub),.login-active .lt-hero .explore,
   .login-active .lt-trial-grid { transition:opacity .24s ease,translate .32s ease;translate:0 -10px }
   .login-active .lt-trial-grid { translate:0 15px;scale:.985;transition:opacity .32s,scale .36s,translate .36s }

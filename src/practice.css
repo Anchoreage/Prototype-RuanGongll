@@ -58,42 +58,23 @@
 .practice-original .case-content mark.draft-selection { background:var(--green-soft);outline:1px solid var(--accent-line) }
 .practice-original .case-content::selection { background:var(--green-soft);color:var(--ink) }
 .practice-selection,.practice-list-head { justify-content:space-between;font-size:13px;border-top:1px solid var(--border) }
-.practice-selection { flex:none;line-height:1.5;color:var(--muted);padding:0 12px;overflow-wrap:anywhere }
-.practice-selection summary {
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;
-  color:inherit;padding:8px 0;list-style:none
+.practice-selection {
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;flex:none;
+  line-height:1.5;color:var(--muted);padding:7px 12px;overflow-wrap:anywhere;
 }
-.practice-selection summary::-webkit-details-marker { display:none }
-.practice-selection strong { grid-column:1/-1;font-size:14px;color:var(--ink) }
-.practice-selection summary span:last-child { display:flex;align-items:center;gap:2px;color:var(--accent) }
-.practice-selection[open] summary svg { transform:rotate(180deg) }
-.practice-selection[open] { padding-bottom:8px }
+.practice-selection strong { font-size:13px;color:var(--ink) }
 .practice-list-head { padding:6px 12px }
 .practice-assistant { display:flex;flex-direction:column;flex:1;overflow:auto;min-height:0 }
 .practice-assistant>* { flex:none }
 .practice-assistant .practice-props:not(:empty) { flex:1;min-height:76px;overflow:auto }
 .practice-assistant .error { margin:8px 12px }
-.practice-area .practice-fields label { gap:3px }
-.practice-first { font-size:13px;line-height:1.7;margin:4px 12px 12px;color:var(--muted) }
-.practice-fields { display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:2px 10px 13px }
-/* Fit the sticky heading and both primary rows while keeping the list anchored. */
+/* Keep all four primary label buttons unobstructed on 1280x800 and taller viewports. */
 .practice-assistant .label-board {
-  flex:0 1 min(100% - 214px,65%);min-height:140px;scrollbar-gutter:stable;gap:5px;
+  flex:0 1 auto;max-height:62%;min-height:168px;scrollbar-gutter:stable;gap:6px;
 }
-.practice-assistant .label-board-head { padding-block:2px;min-height:38px }
+.practice-assistant .label-board-head { padding-block:2px;min-height:34px }
 .practice-assistant .label-group { gap:5px }
 .practice-assistant .label-group button { padding-block:3px;row-gap:1px }
-.practice-fields select { width:100%;font-size:14px;padding:7px;min-height:36px;box-shadow:inset 3px 0 var(--type-ink,transparent) }
-.practice-fields p,.practice-fields legend { font-size:13px;line-height:1.6;color:var(--muted) }
-.practice-fields fieldset { min-width:0;border:0;padding:0;margin:0 }
-.practice-fields .practice-tip { font-size:13px }
-.practice-fields summary { color:var(--accent);cursor:pointer }
-.practice-assistant .practice-group { display:flex;flex-direction:column;flex:1;min-height:0 }
-.practice-group>* { flex:none }
-.practice-group fieldset { display:flex;flex-direction:column;flex:1;min-height:5rem }
-.practice-endpoints { flex:1;overflow:auto;overscroll-behavior:contain;margin-top:6px }
-.practice-endpoints label { align-items:baseline;grid-template-columns:auto minmax(0,1fr);padding:5px 0;cursor:pointer }
-.practice-endpoints label input { width:16px;height:16px;margin:0 }
 .practice-item { padding:2px 8px;gap:2px }
 .practice-item:hover,.practice-item[aria-current] { background:var(--green-soft) }
 .practice-item:has(.unit-locate[aria-pressed=true]) {
@@ -110,7 +91,6 @@
   /* Reserve the toolbar and footer in addition to the canvas minimum. */
   .practice-graph .graph-editor:not(.ge-full) { --graph-canvas-min:360px;flex:1 0 min-content }
 }
-.practice-relations { flex:none;overflow:auto;max-height:121px;border-top:1px solid var(--border) }
 .practice-area .version-summary { font-size:13px;line-height:1.6;color:var(--muted) }
 @container annotation-column (max-width:235px) {
   .practice-area .version-tabs button { padding:5px 2px;font-size:13px }
@@ -136,7 +116,6 @@
 @media (max-width:900px) {
   .practice-head h1 { font-size:17px }
   .practice-progress .review-checks span { display:none }
-  .practice-area .practice-key-help { display:none }
 }
 @media (max-width:770px) {
   .practice-shell { gap:9px }
@@ -156,7 +135,6 @@
 }
 @media (max-height:780px) {
   .practice-area .annotation-pane[role=tabpanel]>h3 { display:none }
-  .practice-relations { max-height:81px }
   .practice-assistant .practice-props:not(:empty) { min-height:42px }
 }
 /* Keep the canvas and zoom controls on screen at 1280 × 720. Preserve the

@@ -7,7 +7,7 @@ import './overview.css';
 import {caseForAttempt} from './data';
 import {PracticeTime} from './PracticeRecords';
 
-export const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && !['补派裁定者','核对原文'].includes(c.todo));
+const reviewTodo=c=>Boolean(c.todo && ['unify','elementReview','review'].includes(c.stage) && !['补派裁定者','核对原文'].includes(c.todo));
 const actions={cut:'继续切割',unify:'裁定边界',elements:'标注要素',elementReview:'复核要素',annotate:'继续标注',review:'裁定标注',final:'查看定稿'};
 function action(c) {
   if(c.supersededBy)return '查看原案';

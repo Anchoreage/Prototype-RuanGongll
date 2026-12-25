@@ -26,12 +26,12 @@ html[data-theme=legaltech] [data-label-base=GM] {
   padding:9px 12px;border-bottom:1px solid var(--border);background:var(--surface);
 }
 .panes-graph .original-pane:not([role=tabpanel]) .reader-tools { padding-right:36px }
-.reader-modes,.reading-progress,.cut-toggles,.cut-actions {
+.reader-modes,.reading-progress,.cut-actions {
   display:flex;align-items:center;flex-wrap:wrap;min-width:0;gap:6px;
 }
 .reader-modes { flex:1 }
 .reading-progress { gap:10px;font:550 13px/1.5 var(--ui-font);color:var(--muted);font-variant-numeric:tabular-nums }
-.reader-tools button,.cut-actions button,.cut-toggles button {
+.reader-tools button,.cut-actions button {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
   color:var(--accent);font:550 14px/1.4 var(--ui-font);background:var(--surface);
   border:1px solid var(--accent-line);border-radius:6px;min-height:34px;padding:4px 9px;
@@ -41,20 +41,6 @@ html[data-theme=legaltech] [data-label-base=GM] {
 .reader-tools .reading-progress .remaining { padding:0;border:0;color:#885000;min-height:22px;gap:2px }
 .reader-modes .fold-lines { margin-left:auto }
 .reader-tools button:disabled,.cut-actions button:disabled { color:var(--muted);background:var(--subtle);opacity:.75;cursor:default }
-.ink-control>button>i { width:13px;height:13px;border:1px solid #315493;border-radius:50%;background:linear-gradient(90deg,#2b5ec3 50%,#e1ebff 50%) }
-.ink-options {
-  position:absolute;z-index:4;top:100%;right:6px;min-width:min(216px,95%);max-width:95%;padding:14px;
-  background:var(--surface);border:1px solid var(--border);border-radius:8px;
-  box-shadow:0 6px 22px #12346720;font:500 14px/1.4 var(--ui-font);
-}
-@container reader (min-width:580px) {
-  .ink-control { position:relative }
-  .ink-control .ink-options { left:0;right:auto;top:calc(100% + 6px);min-width:216px }
-}
-.ink-options label { display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px }
-.ink-options input[type=range] { grid-column:1/-1;accent-color:#2b5ec3;min-width:0;width:100%;cursor:pointer;padding:0 }
-.ink-options>div { display:flex;gap:8px;margin-top:10px }
-.ink-options button { flex:1 }
 @container reader (max-width:600px) {
   .reader-tools { padding:6px 9px;gap:5px }
   .reader-modes { flex:1 0 100% }
@@ -127,7 +113,6 @@ html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]+ma
 html[data-theme=legaltech] .proposition-line:not([data-label=""]) small,html[data-theme=legaltech] .practice-item[data-label-base]:not([data-label-base=""]) .unit-label {
   color:#fff;background:var(--mark-color);border-radius:4px;padding:2px 5px;
 }
-.annotation-paper[data-brush] :is(mark,button,.line-paint) { cursor:crosshair }
 html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]:is(:focus-visible,[aria-current=true],[aria-pressed=true]) {
   outline:2px solid #10254b;outline-offset:2px;
 }
@@ -147,19 +132,7 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
 ::highlight(reading-gap) { background:#ffe5a2;color:#513005 }
 
 
-.cut-toggles,.cut-actions { flex:none;gap:12px;padding:6px 12px;font:500 13px/1.5 var(--ui-font);color:var(--muted) }
-.reader-tools .cut-toggles { order:3;width:100%;padding:0;gap:12px }
-.reader-tools .cut-toggles button { border:0;padding:0;background:none;min-height:26px }
-@media(max-height:720px){
-  .practice-original:has(.practice-selection[open]) .reader-tools :is(.reader-modes,.reading-progress),
-  .practice-original:has(.practice-selection) .cut-actions:has([role=status]) { display:none }
-}
-.cut-toggles button { font-size:13px;gap:7px }
-.cut-toggles button:disabled { opacity:.6;cursor:default }
-.cut-toggles i { display:flex;align-items:center;border-radius:16px;background:#97a5ba;width:29px;height:17px;padding:2px }
-.cut-toggles i::before { content:"";background:white;border-radius:50%;width:13px;height:13px }
-.cut-toggles [aria-checked=true] i { justify-content:end;background:#10254b }
-.cut-actions { min-height:44px;gap:6px;border-top:1px solid var(--border) }
+.cut-actions { flex:none;min-height:42px;gap:6px;padding:6px 12px;font:500 13px/1.5 var(--ui-font);color:var(--muted);border-top:1px solid var(--border) }
 .cut-actions span { flex:1;min-width:80px }
 .cut-actions button { font-size:13px;min-height:30px;padding:3px 8px }
 .cut-actions button:last-child { margin-left:auto }
@@ -175,7 +148,7 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
 .annotation-paper::highlight(cut-invalid) { background:#ffe0dc;color:#6b2008 }
 .annotation-paper::highlight(cut-key) { background:#ffcf63;color:#432000 }
 @container reader (max-width:460px) {
-  .practice-original .reader-modes svg,.practice-original .ink-control i { display:none }
+  .practice-original .reader-modes svg { display:none }
   .practice-original .reader-modes button { padding:3px 6px;font-size:12px }
   .cut-actions { font-size:12px;padding-inline:7px;gap:4px }
   .cut-actions button { font-size:12px;padding-inline:5px }
@@ -185,10 +158,7 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
 @container reader (max-width:320px){
   .practice-original .reader-modes { gap:3px }
   .practice-original .reader-modes button { padding-inline:5px }
-  .cut-toggles { padding:3px 8px;gap:9px }
-  .cut-toggles button { font-size:12px }
 }
-
 
 .practice-area .map-switch {
   float:right;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 6px;
@@ -197,15 +167,13 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
 .practice-area .map-switch:hover { background:var(--green-soft);border-radius:5px }
 .practice-area .annotation-pane:not([role=tabpanel])>h3:has(.map-switch) { padding-right:38px }
 .practice-area [data-reading] .annotation-pane>h3:has(.map-switch) { padding-inline:16px }
-.practice-area [data-reading] .diagram-pane,.paper-shortcuts { display:none }
-.practice-area [data-reading] .reader-tools { padding:12px 16px }
-.practice-area [data-reading] .reader-modes { flex:1 1 100%;gap:10px }
-.practice-area [data-reading] .reader-modes button { padding:5px 11px;font-size:15px;min-height:37px }
-.practice-area [data-reading] .reading-progress { gap:16px }
+.practice-area [data-reading] .diagram-pane { display:none }
+.practice-area [data-reading] .reader-tools { padding:10px 16px }
+.practice-area [data-reading] .reader-modes { flex:1 1 auto;gap:10px }
+.practice-area [data-reading] .reader-modes button { padding:5px 11px;font-size:14px;min-height:34px }
+.practice-area [data-reading] .reading-progress { gap:14px }
 .practice-area [data-reading] .annotation-source { position:relative }
 .practice-area [data-reading] .cut-actions { padding-inline:16px;font-size:14px }
-.practice-area [data-reading] .cut-toggles { gap:22px }
-.practice-area [data-reading] .cut-toggles button { font-size:14px }
 .practice-area [data-reading] .version-tabs { margin:12px;max-width:none }
 .practice-area [data-reading] .practice-list-head { background:var(--subtle) }
 .practice-area [data-reading] .practice-item { padding-inline:12px }
@@ -215,10 +183,6 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
 }
 .practice-area [data-reading] .label-group[aria-label=命题] kbd { margin-left:auto }
 .practice-area [data-reading] .label-group[aria-label=命题] b { font-size:14px }
-@container reader (min-width:580px){
-  .practice-area [data-reading] .reader-tools { row-gap:12px }
-  .practice-area [data-reading] .cut-toggles { order:0;width:auto }
-}
 @container annotation-column (max-width:365px){
   .practice-area [data-reading] .label-group[aria-label=命题] button { gap:5px;font-size:13px }
   .practice-area [data-reading] .label-group[aria-label=命题] kbd { display:none }
@@ -228,19 +192,4 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
 }
 @container pane-space (max-width:875px) {
   .practice-area .map-switch { display:none }
-  .paper-shortcuts { display:flex;margin-left:auto;gap:6px }
-  .reader-tools .paper-shortcuts button { font:bold 12px var(--ui-font);color:white;min-width:30px;border-radius:4px;background:var(--mark-color) }
-  .paper-shortcuts button[aria-pressed=true] { outline:2px solid #10254b;outline-offset:1px }
-  .cut-toggles[data-expanded] { justify-content:center }
-  .cut-toggles[data-expanded]>button { display:none }
-  .cut-toggles[data-expanded] .paper-shortcuts { width:100% }
-  .cut-toggles[data-expanded] .paper-shortcuts button { flex:auto;min-height:32px;font-size:14px }
-}
-@container reader (max-width:412px){
-  .reader-tools .cut-toggles { gap:6px }
-  .cut-toggles button { gap:4px;font-size:12px }
-  .cut-toggles .paper-shortcuts { gap:5px }
-}
-@container reader (max-width:340px) {
-  .cut-toggles:not([data-expanded]) .paper-shortcuts { display:none }
 }

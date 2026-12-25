@@ -44,7 +44,8 @@ function unavailable(message='论证图引用不完整，请退出讲解并检�
 }
 
 export function lectureModel(lesson) {
-  const {props=[],rels=[],guide=DEFAULT_GUIDE,text='',notes,stored=false}=lesson??{};
+  const {props=[],rels=[],guide=DEFAULT_GUIDE,text='',notes,elementReasons,relationReasons,stored=false}=lesson??{};
+  const mergedNotes={...elementReasons,...relationReasons,...notes};
   const groups=[guide?.tags,guide?.subtypes??[],guide?.relations];
   if(typeof text!=='string' || groups.some(g=>!Array.isArray(g) || g.some(t=>!t?.code)))return unavailable();
   let nodes=lesson?.nodes;
@@ -59,7 +60,8 @@ export function lectureModel(lesson) {
     const entry=labels.get(node.type||node.label);
     return [node.id,{...node,name:entry?.name||node.type||node.label,
       content:node.kind==='prop'?text.slice(node.start,node.end):node.label,
-      description:notes?.[node.id]||entry?.description}];
+      note:mergedNotes[node.id]||'',
+      description:mergedNotes[node.id]||entry?.description}];
   }));
   const steps=Array.from(byId.values()).filter(n=>n.kind==='relation');
   if(!steps.length)return unavailable('暂无可讲解的关系。请先在论证图中建立关系。');

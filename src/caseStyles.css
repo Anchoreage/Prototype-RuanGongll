@@ -13,8 +13,6 @@
 .case-ui .case-auth { max-width:510px; }
 .case-ui .case-columns,.case-ui .case-people { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:16px; }
 .case-ui .case-people { grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr)); }
-.case-ui .case-split>div { min-width:0; display:grid; gap:9px; justify-items:stretch; }
-.case-ui .case-split .button { justify-self:start; }
 .case-ui .case-hint,.case-ui small { color:var(--case-quiet); font-size:12px; }
 .case-ui .case-file { display:inline-flex; position:relative; overflow:hidden; cursor:pointer; }
 .case-ui .case-file input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
@@ -24,10 +22,7 @@
 .case-ui .case-warning { color:var(--edit-ink); background:var(--edit-bg); }
 .case-ui .case-success { color:var(--success); background:var(--success-bg); }
 .case-ui .case-subpanel { border:1px solid var(--border); border-radius:5px; padding:14px; display:grid; gap:12px; }
-.case-ui .case-stages,.case-ui .case-list { list-style:none; padding:0; margin:0; }
-.case-ui .case-stages { display:flex; flex-wrap:wrap; gap:4px 15px; border-bottom:1px solid var(--border); }
-.case-ui .case-stages li { padding:6px 2px; color:var(--case-quiet); border-bottom:2px solid transparent; }
-.case-ui .case-stages li[aria-current] { color:var(--green); font-weight:bold; border-bottom-color:var(--green); }
+.case-ui .case-list { list-style:none; padding:0; margin:0; }
 .case-ui .case-list li { padding:9px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .case-ui .case-list small { display:block; }
 .case-ui .case-link { background:transparent; color:var(--green); border:0; padding:4px; text-decoration:underline; }
@@ -38,9 +33,6 @@
 .case-ui .case-unit { display:grid; grid-template-columns:minmax(0,1fr) minmax(125px,210px); gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); }
 .case-ui .case-unit>span,.case-ui dd,.case-ui code { overflow-wrap:anywhere; }
 .case-ui .case-unit b { color:var(--green); }
-.case-ui .case-checks { padding:8px; border:1px solid var(--border); min-width:0; max-height:13rem; overflow:auto; }
-.case-ui .case-checks label { display:flex; align-items:flex-start; gap:6px; margin:5px 0; }
-.case-ui .case-checks input { width:auto; }
 .case-ui .case-figures { display:grid; gap:8px; margin-top:8px; }
 .case-ui figure { margin:0; overflow:auto; border:1px solid var(--border); background:white; }
 .case-ui figure img { display:block; height:auto; }
@@ -70,10 +62,5 @@
 .case-ui .teaching-picks legend { font-weight:600; padding:0 4px; }
 .case-ui .teaching-picks>div { max-height:18rem; overflow:auto; }
 .case-ui .teaching-picks label { padding:5px 0; align-items:baseline; }
-.case-ui .case-comparison tbody th { width:46%; white-space:pre-wrap; }
-.case-ui .case-comparison table { table-layout:fixed; }
-.case-ui .case-comparison thead th:first-child { width:46%; }
-.case-ui .case-comparison { max-height:30rem; overflow:auto; }
-.case-ui .case-comparison thead { position:sticky; top:0; }
 .case-ui mark { background:var(--edit-bg); color:var(--edit-ink); border-radius:min(3px,var(--radius)); }
 .case-ui .teaching-lock { display:block; min-width:0; margin:0; padding:0; border:0; }

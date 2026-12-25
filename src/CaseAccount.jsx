@@ -10,7 +10,7 @@ const DEMO = {username:'admin',password:'123456'};
 const SLIDE_IN_MS=720;
 const SLIDE_OUT_MS=500;
 
-export function accountIdentity(user){
+function accountIdentity(user){
   return user.demo?'演示账号':identitiesFor(user).map(id=>identityNames[id]).join(' · ');
 }
 

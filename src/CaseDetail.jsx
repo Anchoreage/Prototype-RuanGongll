@@ -176,6 +176,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
     const result=await caseRequest(path,token,'GET',undefined,signal);
     if(signal?.aborted)return;
     const latest=result.case;
+    if(!item && !latest.supersededBy && !latest.reviewerIds.length && latest.creatorId===user.id && user.canCreate)setInfo(true);
     // Keep the original revision and every dirty form mounted together. Only
     // an unrelated peer write may advance an annotator's draft automatically.
     if(item && item.revision!==latest.revision && (dirty || action) &&
@@ -302,6 +303,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         <p>{item.type} · {role} · {resultLabel(item)} · 指南 {item.guide.version} · 第 {item.round} 轮切割</p>
         <GuideRules guide={item.guide}/>
         <CaseMembers key={item.revision} item={item} user={user} act={act} token={token} busy={busy||!!conflict}
+          autoEdit={!item.supersededBy && !item.reviewerIds.length && item.creatorId===user.id && user.canCreate}
           onExpired={onExpired} draftRef={rememberMembers} dirty={memberDirty} onDirty={setMemberDirty}/>
         {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
         {item.history?.map(h=><details key={h.round}><summary>第 {h.round} 轮切割退回记录</summary>

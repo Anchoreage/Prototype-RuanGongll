@@ -18,7 +18,7 @@ export function seedChapter(index){
 export function lessonState(index,version,removed,canRedo,pointCut=false){
   const {props:actual,rels}=version;
   const next=props.findIndex(p=>!actual.some(a=>a.start===p.start && a.end===p.end));
-  if(next>=0)return {instruction:pointCut?'切出“'+sentences[next]+'”。点首尾两字，连续切割时只点末字。':
+  if(next>=0)return {instruction:pointCut?'切出“'+sentences[next]+'”。依次点首字和末字即可切出。':
     '选中“'+sentences[next]+'”，点击「加入所选片段」。每句切为一段。'};
   if(index===0)return {done:true,instruction:'三段原文都已切好。'};
   const wrong=actual.findIndex((p,i)=>p.label!==props[i].label);

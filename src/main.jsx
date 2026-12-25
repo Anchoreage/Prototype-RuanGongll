@@ -19,7 +19,6 @@ import './theme.css';
 import './skinEditor.css';
 import LectureLaunch from './LectureLaunch';
 import './lectureLaunch.css';
-import {ThemeProvider} from './ThemeSwitch';
 import './legalTechTheme.css';
 import './account.css';
 
@@ -360,5 +359,5 @@ function App(){
   </div>;
 }
 createRoot(document.getElementById('root')).render(
-  <React.StrictMode><ErrorBoundary><ThemeProvider><App/></ThemeProvider></ErrorBoundary></React.StrictMode>
+  <React.StrictMode><ErrorBoundary><App/></ErrorBoundary></React.StrictMode>
 );

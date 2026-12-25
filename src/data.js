@@ -23,7 +23,7 @@ function subtype(code,name,description,example){
     description:{value:description},example:{value:example}
   });
 }
-export const SUBTYPES = [
+const SUBTYPES = [
   subtype('GM-L','法律条文','直接引用或完整转述法律、司法解释等法源中的规范。','《民法典》第五百零九条第一款规定：“当事人应当按照约定全面履行自己的义务。”'),
   subtype('GM-I','法律解释','阐明法条的含义、适用范围或条件，包含对条文的理解。','本院认为，判断催告后的“合理期限”，应结合履行难度和交易习惯确定。'),
   subtype('GM-U','习惯与行业惯例','以社会习惯、交易习惯或行业通行做法为依据，说明应当如何行为。','依当地茶叶交易惯例，收购方应按扣除包装后的净重结算。'),
@@ -31,7 +31,7 @@ export const SUBTYPES = [
   subtype('GM-O','其他规范判断','无法归入前四类的一般规范，如不具法源性质的管理规定。','依该园区的车辆管理规定，外来货车应在指定区域卸货。'),
   subtype('SM-C','合同及合同解释','说明本案合同条款约定的权利义务，或解释该条款的含义。','案涉租赁合同约定，承租人应于每月五日前支付当月租金。')
 ];
-export const RELATIONS = [
+const RELATIONS = [
  {code:'S',name:'支持',description:'起点为终点的成立提供理由。',symbol:'●',example:'S(p5, p6)'},
  {code:'A',name:'反对',description:'反对者指向被反对命题或支持关系；真实转折论证中也可反对已有反对关系。',symbol:'○',example:'A(p3, S(p1, p2))'},
  {code:'J',name:'组合',description:'至少两个成员缺一不可地共同成立。成员按原文编号升序排列。',symbol:'⊕',example:'J(p2, p3)'},
@@ -44,7 +44,7 @@ export function tagDescription(tag){
     ? '不属于 IS、AS、SS、JG 或 JD 的其他非论证文本。' : tag.description;
 }
 export const DEFAULT_GUIDE = {name:'中文裁判文书说理部分法律论证结构标注与图示指南',version:'v1.2',tags:TAGS,subtypes:SUBTYPES,relations:RELATIONS,sourceName:'课程标注与图示指南 v1.2（修订版）',sourceText:'',importedAt:null};
-export const SENTENCES = [
+const SENTENCES = [
  '当事人应当按照约定全面履行自己的义务。',
  '本案中，原、被告之间系劳务合同关系，',
  '原告已依约提供劳务，',

@@ -24,7 +24,6 @@
 .people-actions .button.people-danger:hover:not(:disabled) {
   background:color-mix(in srgb,var(--red) 7%,var(--surface));border-color:var(--red);
 }
-.people-explainer { font-size:13px;color:var(--muted) }
 .dialog.people-dialog { padding:clamp(16px,4vw,26px);max-height:calc(100dvh - 32px);overscroll-behavior:contain }
 .people-dialog .dialog-heading { margin-bottom:16px }
 .people-target {

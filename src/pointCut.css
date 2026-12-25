@@ -84,8 +84,6 @@
   .case-ui .point-cut .cut-tools .button { padding:5px 7px }
   .point-cut [role=switch] { gap:4px }
   .point-cut .cut-counts { gap:4px 9px }
-  .point-cut .cut-counts:has(.ink-control) span:nth-child(2) { display:none }
-  .point-cut .ink-control>button { min-height:30px;padding:4px 7px;font-size:13px }
   .point-cut .cut-rows button { font-size:16px;gap:6px;padding-inline:5px }
   .point-cut .cut-rows small { font-size:12px }
 }

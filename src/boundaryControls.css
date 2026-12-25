@@ -15,8 +15,14 @@
 .practice-original .practice-intro { padding:8px 13px;font-size:13px;color:var(--muted);border-top:1px solid var(--border);line-height:1.5 }
 .practice-shell [inert] { opacity:.55 }
 .cut-preview { display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.boundary-context {
+  white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-family:var(--doc-font);
+  font-size:15px;border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;
+  max-height:28dvh;overflow:auto;color:var(--muted);background:var(--subtle);
+}
+.boundary-context mark { background:var(--green-soft);color:var(--ink);font-weight:600;border-radius:3px;padding:0 2px }
 .cut-boundary .case-source { display:block;width:100%;max-height:30vh;resize:vertical }
-.cut-boundary .boundary-editor { padding-inline:0 }
+.cut-boundary .boundary-editor { padding-inline:0;border-top:0 }
 dialog.cut-repartition[open] { display:grid;gap:14px }
 .boundary-text {
   white-space:pre-wrap;overflow-wrap:anywhere;line-height:2.2;font-family:var(--doc-font);

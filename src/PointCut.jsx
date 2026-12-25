@@ -1,8 +1,7 @@
 import React,{useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {PropositionRows} from './AnnotationSource';
-import {autoSplitByPunctuation,pick,nextStart,candidate,cutOperation} from './cutSelection';
+import {autoSplitByPunctuation,pick,candidate,cutOperation} from './cutSelection';
 import {SelectableText,useMarkCaptions} from './MarkedText';
-import MarkStrength from './MarkStrength';
 import {sourceRange,fieldOffset} from './sourceRanges';
 import {hitOffset} from './textPointer';
 import {useAnnotationKeys} from './useAnnotationKeys';
@@ -36,16 +35,10 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
   gaps,gap,onAnnotate,cutView,children,allowAutoSplit=false,onAutoSplit}){
   const {text,props:spans,guide,rels=[]}=session;
   const [saved]=useState(()=>cutView?.current?.text===text?cutView.current:null);
-  const [chain,setChain]=useState(saved?.chain??false);
-  const [smart,setSmart]=useState(saved?.smart??true);
   const [open,setOpen]=useState(false);
   const [hover,setHover]=useState(null);
   const [selection,setSelection]=useState(null);
-  const [step,setStep]=useState(()=>{
-    const anchor=saved?.anchor;
-    if(anchor==null || spans.some(p=>p.start<=anchor && anchor<p.end))return null;
-    return {owner:spans,anchor,auto:saved.auto};
-  });
+  const [step,setStep]=useState(null);
   const expanded=open && spans.length>0;
   useMarkCaptions(mirrorRef,spans,expanded);
   const sourceTop=useRef(saved?.top||0),rowsTop=useRef(saved?.rows||0);
@@ -96,17 +89,8 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
   // to this assignment when visiting the label and relation stages.
   useLayoutEffect(()=>{
     if(!cutView)return;
-    cutView.current={text,chain,smart,anchor:target?null:anchor,auto:step?.auto,top:sourceTop.current,rows:rowsTop.current};
-  },[text,chain,smart,anchor,target,expanded,cutView]);
-  useLayoutEffect(()=>{
-    if(expanded || anchor==null || !step?.auto)return;
-    const mark=mirrorRef.current.querySelector('[data-cursor]');
-    if(!mark)return;
-    const field=inputRef.current;
-    const top=mark.getBoundingClientRect().top-field.getBoundingClientRect().top;
-    if(top<0 || top>field.clientHeight-32)field.scrollTop+=top-field.clientHeight/3;
-    field.setSelectionRange(fieldOffset(text,anchor),fieldOffset(text,anchor));
-  },[anchor,expanded]);
+    cutView.current={text,top:sourceTop.current,rows:rowsTop.current};
+  },[text,expanded,cutView]);
 
   function commit(range){
     if(range.error){setError(range.error);return;}
@@ -117,21 +101,19 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
     clear();
     const field=inputRef.current;
     field.setSelectionRange(fieldOffset(text,end),fieldOffset(text,end));
-    const next=chain && !target?nextStart(text,end,after.props):null;
-    if(next!=null)setStep({owner:after.props,anchor:next,auto:true});
   }
   function choose(index){
     if(index==null || index>=text.length)return;
     setError('');setSelection(null);setHover(null);
     const i=spans.findIndex(p=>p.start<=index && index<p.end);
-    if(i!==-1 && !target && (anchor==null || step.auto)){locate(i,true);return;}
+    if(i!==-1 && !target && anchor==null){locate(i,true);return;}
     if(anchor==null){
       if(i!==-1 && target!==spans[i]){setError('请选择尚未切割的原文或当前命题。');return;}
       if(/\s/u.test(text[index]))return;
       if(!target)setCurrent(null);
       setStep({owner:spans,anchor:index,target});return;
     }
-    commit(candidate(text,spans,step,index,smart));
+    commit(candidate(text,spans,step,index,true));
   }
   function revise(split){
     clear();
@@ -139,10 +121,10 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
     inputRef.current.setSelectionRange(fieldOffset(text,current),fieldOffset(text,current));
     setStep({owner:spans,target:selected,split,anchor:split?selected.start:null});
   }
-  function drag(field,includeStops=smart){
+  function drag(field){
     const {start,end}=sourceRange(text,field.selectionStart,field.selectionEnd);
     if(start===end || split)return null;
-    return pick(text,start,end-1,target?spans.filter(p=>p!==target):spans,includeStops);
+    return pick(text,start,end-1,target?spans.filter(p=>p!==target):spans,true);
   }
   const events={
     onPointerDown:e=>{touch.current=e.pointerType==='touch'?glyph(mirrorRef.current,e):null;},
@@ -174,16 +156,12 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
       }
     }
   };
-  const preview=anchor!=null && hover!=null?candidate(text,spans,step,hover,smart):null;
+  const preview=anchor!=null && hover!=null?candidate(text,spans,step,hover,true):null;
   const hint=split?'点左段的最后一个字'+(target.label?'，拆分后需重新标注':''):
     anchor!=null?'起点「'+String.fromCodePoint(text.codePointAt(anchor))+'」 · 点末字'+(preview?.extra?'，将补「'+preview.extra+'」':''):
-    target?'重新点击首字、末字，保留原标签与关系。':'点首字，再点末字。也可以拖选后加入。';
+    target?'重新点击首字、末字，保留原标签与关系。':'点首字，再点末字（自动补句末标点），或拖选后加入。';
   return <div className="point-cut" data-expanded={expanded||undefined}>
     <div className="cut-tools">
-      <button type="button" role="switch" disabled={expanded || !!target} aria-checked={chain}
-        onClick={()=>{if(chain && step?.auto)clear();setChain(!chain);}}>连续切割<i/></button>
-      <button type="button" role="switch" disabled={expanded} aria-checked={smart}
-        onClick={()=>{if(selection)setSelection(drag(inputRef.current,!smart));setSmart(!smart);}}>智能标点<i/></button>
       {allowAutoSplit===true && <button type="button" className="button"
         disabled={expanded || !!target || !additions.length}
         title="只切分未切正文，保留已有片段，可一次撤销"
@@ -197,7 +175,6 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
       <span>已切 {spans.length} 段</span>
       <span>{!spans.length?'尚未切割':gaps.length?'原文 '+gaps.length+' 处未切':'原文已覆盖'}</span>
       {guide && <span>已标 {marked}/{spans.length}</span>}
-      {guide && marked>0 && <MarkStrength/>}
     </div>
     <div hidden={expanded}>
       <SelectableText text={text} spans={spans} guide={guide} current={current} gap={gap}

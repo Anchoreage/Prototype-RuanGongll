@@ -23,7 +23,9 @@ export default function TeachingTrial({material,onBack}){
     <CopyNotice standard={standard} attempt={attempt}/>
     {submitted ? <>
       <AnswerSteps step="feedback"/>
-      <TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text||standard.text}/>
+      <TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text||standard.text}
+        expectedGraph={material.final} actualGraph={attempt}
+        reasons={{...material.elementReasons,...material.relationReasons}}/>
     </> : <AttemptEditor record={record} busy={false} save={save} rehearsal/>}
   </div>;
 }

@@ -29,15 +29,6 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .case-ui.teaching-space .case-columns > .teaching-picks { height:100%; display:flex; flex-direction:column; }
 .case-ui.teaching-space .case-columns > .teaching-picks > .teach-pick-list { flex:1; }
 .teaching-space .version-editor { --graph-editor-height:clamp(420px,calc(100dvh - 300px),680px); }
-.teaching-space .teach-sticky-actions {
-  position:sticky; bottom:calc(-1 * var(--gutter, 22px)); z-index:3;
-  background:var(--surface);
-  border-top:1px solid var(--border);
-  padding:12px 20px 14px; margin:0 -20px -20px;
-  border-radius:0 0 min(8px,var(--radius)) min(8px,var(--radius));
-  box-shadow:0 -4px 12px -6px rgb(15 23 42 / .1);
-  justify-content:flex-end;
-}
 .teaching-space h2 { color:var(--ink); }
 .teaching-space .teach-detail-title h1 { margin:0; font-size:clamp(18px,1.6vw,23px); line-height:1.45; overflow-wrap:anywhere; }
 .teach-save-status { color:var(--success); font-size:13px; font-weight:600; }
@@ -85,11 +76,7 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 }
 .teaching-space .teach-controls .case-actions :is(input,select) { min-width:0; width:100%; }
 .teaching-space .teach-controls .case-actions button { grid-column:3; white-space:nowrap; }
-.teach-tabs,.teach-switch { display:flex; align-items:center; flex-wrap:wrap; }
-.teach-tabs { gap:24px; border-bottom:1px solid var(--border); }
-.teach-tabs button { font-size:14px; color:var(--muted); background:none; border:0; padding:0 2px 12px; border-bottom:2px solid transparent; }
-.teach-tabs button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
-.teach-switch { gap:4px; }
+.teach-switch { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
 .teaching-space .candidate-tools { gap:4px; }
 .teach-reasons { border-block:1px solid var(--border); padding-block:8px; }
 .teach-reasons summary,.teach-detail-title summary { font-weight:600; }
@@ -227,7 +214,6 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
   .teaching-space .teach-controls>:is(.case-actions,input),.teach-controls input[type=search] { width:100%; }
   .teaching-space .teach-controls .case-actions { grid-template-columns:minmax(0,1fr) minmax(110px,38%); }
   .teaching-space .teach-controls .case-actions button { grid-column:1/-1; justify-self:end; }
-  .teach-tabs { gap:16px; }
   .teach-switch button { padding:6px 9px; }
   .teach-feedback .teach-summary { grid-template-columns:1fr; gap:10px; }
   .teach-feedback .teach-summary>div { grid-template-columns:1fr auto; align-items:center; border:0; }

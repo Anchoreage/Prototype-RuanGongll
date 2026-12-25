@@ -1,14 +1,9 @@
 import React,{useState,useLayoutEffect,useRef,useImperativeHandle} from 'react';
 import {ReadingTools,PropositionRows,useReadingView,showRange} from './AnnotationSource';
-import {candidate,cutOperation,nextStart} from './cutSelection';
+import {candidate,cutOperation} from './cutSelection';
 import {hitOffset,surfaceRange} from './textPointer';
-import {LABEL_KEYS} from './useAnnotationKeys';
 import {previewEdit} from './editSession';
 import Icon from './Icon';
-
-function Toggle({name,on,disabled,toggle}){
-  return <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={toggle}>{name}<i/></button>;
-}
 
 function charSize(text,i){return text.codePointAt(i)>65535?2:1;}
 
@@ -40,11 +35,9 @@ function usePreview(ref,text,point,range,caret,autoStart){
   },[ref,text,point,range,caret]);
 }
 
-export default function PracticePaper({ref,content,session,brush,current,selected,onLocate,reset,apply,adjust,
+export default function PracticePaper({ref,content,session,current,selected,onLocate,reset,apply,adjust,
   onDrag,dragged,children,editable,adjusting,selecting,details}){
   const {text,props:spans,guide,rels}=session;
-  const [chain,setChain]=useState(false);
-  const [smart,setSmart]=useState(true);
   const [step,setStep]=useState(null);
   const [hover,setHover]=useState(null);
   const [caret,setCaret]=useState(null);
@@ -52,23 +45,22 @@ export default function PracticePaper({ref,content,session,brush,current,selecte
   const touch=useRef(null);
   const view=useReadingView(content,{text,spans,focusId:current?.id});
   const {expanded}=view;
-  const cutting=editable && !brush.active && !expanded;
+  const cutting=editable && !expanded;
   // Selecting a row is a single assignment. Pause any pending cut so a click
   // on uncut text cannot accidentally finish a range from a hidden anchor.
   const paused=current && !step?.target && step?.anchor!=null;
   const point=cutting && !paused?step?.anchor:null;
-  const range=point!=null && hover!=null?candidate(text,spans,step,hover,smart):null;
+  const range=point!=null && hover!=null?candidate(text,spans,step,hover,true):null;
   const referenced=current && rels.some(r=>r.sources.includes(current.id) || r.target===current.id);
-  usePreview(content,text,point,range,cutting?caret:null,step?.auto?step.anchor:null);
+  usePreview(content,text,point,range,cutting?caret:null,null);
 
   function clear(){
     setStep(null);setHover(null);setCaret(null);warn('');
   }
   function stop(){
-    clear();brush.stop();reset();
+    clear();reset();
   }
-  useImperativeHandle(ref,()=>({clear,smart,expanded,start(){stop();view.toggle(false);}}));
-  useLayoutEffect(()=>{warn('');},[brush.active,brush.code]);
+  useImperativeHandle(ref,()=>({clear,smart:true,expanded,start(){stop();view.toggle(false);}}));
   useLayoutEffect(()=>{
     if(!editable || step?.target && current!==step.target)clear();
   },[editable,current]);
@@ -86,9 +78,8 @@ export default function PracticePaper({ref,content,session,brush,current,selecte
     if(i==null || !editable)return;
     setHover(null);warn('');
     const hit=spans.find(p=>p.start<=i && i<p.end);
-    if(brush.active && !hit){warn('请先停用格式刷，再切割未标原文。');return;}
-    if(!step?.target && hit && (brush.active || point==null || step.auto)){
-      if(!brush.active)clear();
+    if(!step?.target && hit && point==null){
+      clear();
       onLocate(hit.id,event);return;
     }
     if(!cutting)return;
@@ -99,34 +90,27 @@ export default function PracticePaper({ref,content,session,brush,current,selecte
       setStep({anchor:i,target:step?.target});
       return;
     }
-    const picked=candidate(text,spans,step,i,smart);
+    const picked=candidate(text,spans,step,i,true);
     if(picked.error){warn(picked.error);return;}
     const result=previewEdit(session,cutOperation(step,picked));
     if(result.error){warn(result.error);return;}
-    const next=chain && !step.target?nextStart(text,picked.end,result.after.props):null;
     clear();reset();
     apply(result.after,step.split?'已拆分为两段，请分别标注。':step.target?'已重切，原标签与引用已保留。':
-      '已切出命题'+(picked.extra?'，已补「'+picked.extra+'」':'')+'。',!chain && !step.target?picked.start:null);
-    if(next!=null)setStep({anchor:next,auto:true});
+      '已切出命题'+(picked.extra?'，已补「'+picked.extra+'」':'')+'。',!step.target?picked.start:null);
   }
   function pointer(e){
     const mark=e.target.closest('mark[data-number]');
-    if(mark && !step?.target && (point==null || step.auto))return Number(mark.dataset.start);
+    if(mark && !step?.target && point==null)return Number(mark.dataset.start);
     return hitOffset(content.current,e.clientX,e.clientY);
   }
   function key(e){
-    if(brush.active && e.target.dataset.propositionId && (e.key==='Enter'||e.key===' ')){
-      e.preventDefault();
-      if(!e.repeat)onLocate(e.target.dataset.propositionId,e);
-      return;
-    }
     if(!cutting || e.altKey || e.isComposing || e.shiftKey || e.ctrlKey || e.metaKey)return;
     const k=e.key;
     let i=caret??point??0;
     if(k==='Enter'||k===' '){
       e.preventDefault();
       if(e.repeat)return;
-      if(caret==null && !step?.target && (point==null || step.auto) && e.target.dataset.propositionId){
+      if(caret==null && !step?.target && point==null && e.target.dataset.propositionId){
         clear();
         onLocate(e.target.dataset.propositionId,e);
       }else clickAt(i,e);
@@ -159,31 +143,22 @@ export default function PracticePaper({ref,content,session,brush,current,selecte
       touch.current=null;
       clickAt(i,e);
     },
-    onContextMenu:e=>{if(brush.active||step){e.preventDefault();stop();}}
+    onContextMenu:e=>{if(step){e.preventDefault();stop();}}
   };
-  const message=warning||range?.error||(brush.active?brush.caption+' · 点命题连续操作，再点工具停用。':
-    expanded?'每行一条已切命题，收回后可重切。':
+  const message=warning||range?.error||(
+    expanded?'每行一条已切命题，收回后可继续切割。':
     step?.split?'点左段末字拆分，两段需重新标注。':
     point!=null?'起点「'+String.fromCodePoint(text.codePointAt(point))+'」 · 点末字'+(range?.extra?'，将补「'+range.extra+'」':''):
     step?.target?'重切 · 重新点选首尾，保留标签及引用。':
-    view.gaps.length?'点首字，再点末字切割。也可以拖选。':'点命题选择标签，或先选标签连续刷标。');
-  const toggles=<div className="cut-toggles" data-expanded={expanded||undefined}>
-    <Toggle name="连续切割" on={chain} disabled={!cutting||!!step?.target} toggle={()=>{setChain(!chain);if(chain)clear();}}/>
-    <Toggle name="智能标点" on={smart} disabled={!cutting} toggle={()=>setSmart(!smart)}/>
-    {spans.length>0 && <div className="paper-shortcuts">
-      {LABEL_KEYS.filter(k=>guide.tags.some(t=>t.code===k)).map(k=>
-        <button key={k} type="button" data-label-base={k} disabled={!brush.enabled} title={guide.tags.find(t=>t.code===k).name}
-          aria-pressed={brush.active?brush.code===k:current?.label===k} onClick={()=>brush.choose(k)}>{k}</button>)}
-    </div>}
-  </div>;
+    view.gaps.length?'点首字再点末字切割，或拖选原文（自动补句末标点）。':'点击任意命题，在右侧选择标签。');
   return <section className="practice-original annotation-source">
-    {!adjusting && <ReadingTools spans={spans} view={view} brush={brush} toggles={toggles} disabled={!!step?.target}
+    {!adjusting && <ReadingTools spans={spans} view={view} showMarked disabled={!!step?.target}
       onToggle={()=>{setHover(null);warn('');}} onLocate={stop}>
       <button type="button" aria-pressed={cutting && !step?.target && !paused} onClick={paused?resume:()=>{stop();view.toggle(false);}}>
         <Icon name="scissors" size={16}/>切割</button>
     </ReadingTools>}
     <div ref={content} className="case-content annotation-paper" data-list={expanded||undefined}
-      data-brush={brush.active||undefined} tabIndex={0} role="region" aria-label={expanded?'已切命题列表':'标注原文'}
+      tabIndex={0} role="region" aria-label={expanded?'已切命题列表':'标注原文'}
       {...(expanded?{}:events)}>
       {expanded?<PropositionRows {...{text,spans,guide,selected,onLocate}} focusId={current?.id}/>:children}
     </div>
@@ -195,7 +170,7 @@ export default function PracticePaper({ref,content,session,brush,current,selecte
           title={referenced?'已有关系引用，请先调整关系':'点左段末字，保留两侧文字'} onClick={()=>revise(true)}>拆分</button>
       </>:<span role="status" className={warning||range?.error?'cut-warning':''}>{message}</span>}
       {paused?<button type="button" onClick={resume}>继续切割</button>:
-       (brush.active||step||selecting||current) && <button type="button" onClick={brush.active?brush.stop:stop}>{brush.active?'停止刷标':'取消'}</button>}
+       (step||selecting||current) && <button type="button" onClick={stop}>取消</button>}
     </div>}
     {(!expanded || adjusting) && !step?.target && details}
   </section>;

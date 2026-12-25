@@ -101,9 +101,10 @@ function Context({positions,text,guide,name,relation}) {
   </>;
 }
 
-function Location({row,relation,text,answerText,guide,reference,subjectLabel,onClose}) {
+function Location({row,relation,text,answerText,guide,reference,subjectLabel,reason,onClose}) {
   return <Drawer title={relation?'关系端点定位':'要素原文定位'} onClose={onClose}>
     <p className={'teaching-status '+row.status}>{statusName[row.status]}</p>
+    {reason && <p className="case-hint"><strong>教学解析：</strong>{reason}</p>}
     {Object.entries({expected:reference,actual:subjectLabel}).map(([side,name])=>{
       const node=row[side];
       if(!node)return null;
@@ -150,7 +151,7 @@ function AnswerCell({node,relation,guide,differences,hint,term}) {
   </>;
 }
 
-function Comparison({title,rows,relation=false,filter,term,onLocate,guide,reference,subjectLabel,sameSource}) {
+function Comparison({title,rows,relation=false,filter,term,onLocate,guide,reference,subjectLabel,sameSource,reasons}) {
   const [page,setPage]=useState(1);
   const visible=rows.filter(r=>{
     if(filter==='differences' ? r.status==='correct' : (filter && r.status!==filter))return false;
@@ -174,14 +175,16 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
         const number=(r.expected||r.actual).number;
         const differences=relation?[]:boundaryDifferences(r,sameSource);
         const labelNote=labelDifference(r.expected?.label,r.actual?.label,guide);
+        const note=(r.expected?.id && reasons?.[r.expected.id]) || '';
+        const expectedHint=[r.hint,note && '教学解析：'+note].filter(Boolean).join(' · ');
         return <tr key={i}>
           <th scope="row"><span className={'teaching-status '+r.status}>{statusName[r.status]}</span></th>
           <td data-label={reference}><AnswerCell node={r.expected} relation={relation} guide={guide} term={term}
-            differences={differences.filter(d=>d.side==='expected')} hint={r.hint}/></td>
+            differences={differences.filter(d=>d.side==='expected')} hint={expectedHint}/></td>
           <td data-label={subjectLabel}><AnswerCell node={r.actual} relation={relation} guide={guide} term={term}
             differences={differences.filter(d=>d.side==='actual')} hint={r.expected?labelNote:r.hint}/></td>
           <td><button className="teach-link" aria-label={'定位'+(r.expected?'标准':'提交')+' '+number}
-            onClick={()=>onLocate({row:r,relation})}>{relation?'定位端点':'定位原文'}</button></td>
+            onClick={()=>onLocate({row:r,relation,reason:note})}>{relation?'定位端点':'定位原文'}</button></td>
         </tr>;
       })}</tbody>
     </table></div> : <p className="teach-empty">{rows.length?'没有符合筛选条件的条目。':reference+'和本次提交均无此类条目。'}</p>}
@@ -189,7 +192,7 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
   </section>;
 }
 
-export default function TeachingFeedback({feedback,text,answerText,guide,expectedGraph,actualGraph,subjectLabel='我的提交'}) {
+export default function TeachingFeedback({feedback,text,answerText,guide,expectedGraph,actualGraph,reasons,subjectLabel='我的提交'}) {
   const {elements,relations}=feedback.summary;
   return <section className="panel case-box teach-feedback">
     <h2>逐项反馈</h2>
@@ -203,11 +206,11 @@ export default function TeachingFeedback({feedback,text,answerText,guide,expecte
     </div>
     <p className="case-hint">教师标准含 {elements.expected} 个要素、{relations.expected} 条关系。{subjectLabel}含 {elements.actual} 个要素、{relations.actual} 条关系。两侧按各自的原文顺序编号。</p>
     <FeedbackComparison feedback={feedback} guide={guide} text={text} answerText={answerText}
-      expectedGraph={expectedGraph} actualGraph={actualGraph} subjectLabel={subjectLabel}/>
+      expectedGraph={expectedGraph} actualGraph={actualGraph} reasons={reasons} subjectLabel={subjectLabel}/>
   </section>;
 }
 
-export function FeedbackComparison({feedback,text,answerText=text,guide,reference='教师标准',expectedGraph,actualGraph,subjectLabel='我的提交'}) {
+export function FeedbackComparison({feedback,text,answerText=text,guide,reference='教师标准',expectedGraph,actualGraph,reasons,subjectLabel='我的提交'}) {
   const [filter,setFilter]=useState(''),[term,setTerm]=useState(''),[located,setLocated]=useState(null);
   const relations=useMemo(()=>feedback.relations.map(row=>({...row,
     expected:withEndpoints(row.expected,feedback.elements,'expected',guide),
@@ -215,7 +218,7 @@ export function FeedbackComparison({feedback,text,answerText=text,guide,referenc
   })),[feedback.relations,feedback.elements,guide]);
   const all=[...feedback.elements,...feedback.relations];
   const key=JSON.stringify([filter,term]);
-  const shared={filter,term,onLocate:setLocated,reference,subjectLabel,guide,sameSource:text===answerText};
+  const shared={filter,term,onLocate:setLocated,reference,subjectLabel,guide,reasons,sameSource:text===answerText};
   return <>
     {(actualGraph || expectedGraph) && <section className="feedback-diagrams">
       <h3>论证图对照<small>（{subjectLabel} vs {reference}）</small></h3>

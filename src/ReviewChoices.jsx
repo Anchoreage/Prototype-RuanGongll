@@ -103,7 +103,7 @@ function Decision({entry,model,result,inspect,name,decide,adoptChain,recheck,und
         {entry.agreed?<p>全员一致 · {entry.node.label||'标有此关系'}</p>:<>
           {relation && <ChainActions {...{entry,model,result,name,adoptChain}}/>}
           <div className="rv-options">
-            {groups.map(({key,node,people})=>{
+            {(relation?[...groups].sort((a,b)=>(b.node?1:0)-(a.node?1:0)):groups).map(({key,node,people})=>{
               const selected=node?people.includes(choice?.author):!!choice?.skip;
               const text=relation?(node?'采纳此关系':'不采纳此关系'):key+' · '+labels.get(key);
               return <button key={key} type="button" aria-pressed={selected}

@@ -1,12 +1,3 @@
-.theme-toggle.is-legaltech {
-  color:#0F172A;background:#FFFFFF;border-color:#CBD5E1;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(15,23,42,.05);
-}
-.theme-toggle.is-legaltech:hover {
-  background:#F8FAFC;border-color:#53657a;color:#0F172A;
-  box-shadow:0 2px 6px rgba(15,23,42,.07);
-}
-
 /* ==========================================================================
    「现代法科」全局主题 (Linear Light / Notion 质感 + 真实荧光笔与纸张肌理)
    ========================================================================== */
@@ -261,17 +252,6 @@ html[data-theme="legaltech"] .lesson-statement,
 html[data-theme="legaltech"] .lesson .lesson-guess {
   background-color:var(--paper-warm);background-image:var(--lt-paper-grain);
   border:1px solid #CBD5E1;box-shadow:0 3px 12px rgba(15,23,42,.05);
-}
-html[data-theme="legaltech"] .result-diff {
-  background:#FEF3C7;color:#92400E;font-weight:600;
-}
-html[data-theme="legaltech"] :is(.result-missing,.result-extra) {
-  background:#FEE2E2;color:#991B1B;font-weight:600;
-}
-html[data-theme="legaltech"] .relation-feedback code {
-  font-family:var(--mono);font-size:13px;font-weight:500;
-  color:var(--brand);background:var(--subtle);
-  padding:3px 9px;border-radius:6px;width:fit-content;
 }
 html[data-theme="legaltech"] .guide-grid.guide-grid-aux {
   grid-template-columns:repeat(3,minmax(0,1fr));

@@ -73,6 +73,12 @@ function draw(nodes, edges, ink) {
       const {x,y}=points.at(-1);
       const base=x-7*Math.sign(x-points.at(-2).x);
       parts.push(`<polygon points="${x},${y} ${base},${y-3} ${base},${y+3}" fill="${ink}"/>`);
+      if (type==='M') {
+        const a=points[0],b=points.at(-1);
+        const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+        parts.push(`<rect x="${mx-9}" y="${my-8}" width="18" height="16" rx="3" fill="white" stroke="${ink}" stroke-width="1"/>`);
+        parts.push(`<text x="${mx}" y="${my+4}" text-anchor="middle" font-size="11" font-weight="700" font-family="sans-serif" fill="${ink}">M</text>`);
+      }
     }
   }
   for (const n of nodes) {

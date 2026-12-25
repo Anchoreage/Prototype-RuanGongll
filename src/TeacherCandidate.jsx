@@ -136,7 +136,9 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   if(trial)return <TeachingTrial material={trial} onBack={()=>setTrial(null)}/>;
   function preview(){
     if(editor.current?.ready()===false)return;
-    const snapshot={title,instructions,guide:candidate.guide,text:candidate.text,final:version};
+    const snapshot={title,instructions,guide:candidate.guide,text:candidate.text,final:version,
+      elementReasons:reasons(version.props,candidate.elementReasons),
+      relationReasons:reasons(version.rels,candidate.relationReasons)};
     const issue=rehearsalIssue(snapshot);
     if(issue){setError(issue);return;}
     setError('');setTrial(snapshot);

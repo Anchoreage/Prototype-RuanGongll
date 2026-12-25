@@ -1,4 +1,4 @@
-import LabelBoard,{LabelHeading,useLabelSelection,useLabelBrush} from './LabelBoard';
+import LabelBoard,{LabelHeading,useLabelSelection} from './LabelBoard';
 import AnnotationSource from './AnnotationSource';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {labelBase} from './annotationRules.js';
@@ -99,17 +99,12 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     return ()=>cancelAnimationFrame(frame);
   },[focusRequest,initialPropId]);
   const canLabel=!busy && !labelsLocked && tab==='props';
-  const brush=useLabelBrush({guide,enabled:canLabel && props.length>0,choice,onLabel:label,onClear:()=>focus(null)});
-  const Source=brush.modern && !labelsLocked?AnnotationSource:MarkedText;
-  function locate(id,event){
-    if(!brush.stamp(id,event))focus(id,event);
-  }
+  const Source=!labelsLocked?AnnotationSource:MarkedText;
   function focus(id,event) {
-    brush.stop();
     const relation=rels.some(r=>r.id===id);
     if(id)setTab(relation?'rels':'props');
     if(relation || labelsLocked){
-      if(brush.modern)choice.select(null);
+      choice.select(null);
       setFocus(id);
     }else setFocus(choice.select(id,event));
     setLabelError('');
@@ -126,16 +121,15 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     setLabelError('');
     if(result.unchanged)return;
     setVersion({...version,...result.after});
-    if(choice.autoAdvance && value && !ids && choice.items.length===1)nextMissing();
   }
   function nextMissing(){
     const next=choice.nextUnlabeled(activeProp?.start);
     if(next)focus(next.id);
   }
-  useAnnotationKeys({onLabel:canLabel?brush.choose:null,onClear:canLabel?()=>focus(null):null});
+  useAnnotationKeys({onLabel:canLabel?code=>label(code):null,onClear:canLabel?()=>focus(null):null});
   function relations(next,key) {
     if(busy)return;
-    if(brush.modern)choice.select(null);
+    choice.select(null);
     setLabelError('');
     setVersion({...version,rels:next});
     setTab('rels');setFocus(key || '');
@@ -145,9 +139,9 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     <AdjustableWorkspace paneRef={pane} initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}
       original={<Source text={item.text} spans={props} guide={guide} focusId={focusId} selected={!labelsLocked && tab==='props'?choice.selected:null}
-        related={related} onLocate={locate} brush={brush} showMarked={!elementsOnly}/>}
+        related={related} onLocate={focus} showMarked={!elementsOnly}/>}
       annotations={<>
-        {elementsOnly?<LabelHeading choice={choice} brush={brush} subject={activeProp && nums[activeProp.id]}>
+        {elementsOnly?<LabelHeading choice={choice} subject={activeProp && nums[activeProp.id]}>
           <button className="label-progress" type="button" disabled={busy || !missing}
             title="下一处未标" onClick={nextMissing}>已标 {props.length-missing}/{props.length}</button>
         </LabelHeading>:<h3 className="label-heading">要素与关系</h3>}
@@ -155,7 +149,7 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
           <button type="button" aria-pressed={tab==='props'} onClick={()=>setTab('props')}>要素 {props.length}</button>
           <button type="button" aria-pressed={tab==='rels'} onClick={()=>setTab('rels')}>关系 {rels.length}</button>
         </div>}
-        {tab==='props' && !labelsLocked ? <LabelBoard guide={guide} choice={choice} brush={brush} clearable
+        {tab==='props' && !labelsLocked ? <LabelBoard guide={guide} choice={choice} clearable enabled={canLabel && props.length>0}
           subject={activeProp && nums[activeProp.id]} onLabel={label} disabled={!canLabel || !choice.items.length}
           onClear={()=>focus(null)}/> : tab==='props' ? <div className="case-unit-list">{props.map((p,i)=>{
           const text=item.text.slice(p.start,p.end);

@@ -7,8 +7,8 @@ import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
 import {validateRelations} from './annotationRules';
 import {makeId} from './makeId';
-import {previewEdit,selectedSpan} from './editSession';
-import {fieldOffset,sourceRange} from './sourceRanges';
+import {previewEdit} from './editSession';
+import {fieldOffset} from './sourceRanges';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
 import SegmentDialog from './SegmentDialog';
@@ -64,21 +64,8 @@ export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegmen
 // A modal keeps pending boundary changes out of the parent form until confirmed.
 function AdjustCut({session,target,onApply,onCancel}){
   const {text}=session;
-  const input=useRef(null);
   const [range,setRange]=useState({start:target.start,end:target.end});
-  React.useLayoutEffect(()=>{
-    input.current.setSelectionRange(fieldOffset(text,range.start),fieldOffset(text,range.end));
-  },[range,text]);
-  return <Dialog className="cut-boundary" title="调整边界" onClose={onCancel}>
-    <textarea ref={input} readOnly className="case-source" aria-label="重新选取原文" rows={6}
-      value={text} onSelect={e=>{
-        const {selectionStart,selectionEnd}=e.currentTarget;
-        if(selectionStart===selectionEnd)return;
-        const raw=sourceRange(text,selectionStart,selectionEnd);
-        if(raw.start!==range.start||raw.end!==range.end)setRange(selectedSpan(text,raw,session.props,target));
-      }}/>
-    <BoundaryControls session={session} target={target} range={range} onRange={setRange} onApply={onApply} onCancel={onCancel}/>
-  </Dialog>;
+  return <BoundaryControls modal session={session} target={target} range={range} onRange={setRange} onApply={onApply} onCancel={onCancel}/>;
 }
 
 export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps,unifying=false,returnTo,More,onAnnotate,cutView,allowAutoSplit=false}){

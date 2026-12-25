@@ -145,7 +145,7 @@ export default function DiagramView({figure,index,embedded=false}) {
         alt={'论证图 '+(index+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(figure.svg)}/>
     </figure>
     <div className="ge-diagram-footer">
-      <span className="ge-legend" aria-label="图例"><span>● S 支持</span><span>○ A 反对</span></span>
+      <span className="ge-legend" aria-label="图例"><span>● S 支持</span><span>○ A 反对</span><span>+ J 组合</span><span>M 匹配</span><span>/ I 同一</span></span>
       {embedded && controls(figure)}
     </div>
   </div>);

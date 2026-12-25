@@ -13,10 +13,6 @@
 .account-gate header,.account-dialog .dialog-heading {
   display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 18px;
 }
-.account-dialog .theme-picker { margin-left:auto }
-.account-dialog .theme-menu { right:-22px;max-width:calc(100vw - 100px) }
-.account-gate .theme-menu { max-width:calc(100vw - 72px) }
-.account-dialog .theme-toggle,.account-gate .theme-toggle { min-height:34px;font-size:13px;padding:5px 9px }
 .account-dialog .icon-button { min-width:32px;min-height:32px }
 .login-dialog.dialog { width:min(440px,100%) }
 .login-dialog .case-auth { display:grid;gap:18px }

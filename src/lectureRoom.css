@@ -97,6 +97,7 @@ dialog.lesson {
   padding:.02em 0 .36em;border-bottom:1px solid var(--edge);font-weight:650;overflow-wrap:anywhere
 }
 .lesson-statement p,.lesson-reference p { margin:.37em 0 0;font:650 var(--copy)/1.56 var(--read);text-align:left;text-wrap:balance }
+.lesson-note { margin:.6em 0 0;padding:.5em .75em;border-radius:var(--radius);background:var(--subtle,#f0f4fa);border-left:3px solid var(--strong);font:500 clamp(14px,1.15vw,18px)/1.55 var(--read);text-align:left }
 .lesson-statement::after,.lesson-joint::before,.lesson-joint::after {
   content:"";position:absolute;top:50%;height:2px;background:var(--edge)
 }

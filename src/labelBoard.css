@@ -1,24 +1,17 @@
 .label-board {
-  display:grid;gap:10px;grid-template-columns:minmax(0,1fr);align-content:start;
-  padding:0 12px 12px;overflow:auto;min-height:0;scroll-padding-block:52px 8px;
+  display:flex;flex-direction:column;gap:8px;
+  padding:8px 12px 12px;overflow:auto;min-height:0;
 }
+.label-board>* { flex:none }
 .label-board-head {
-  display:flex;flex-wrap:wrap;align-items:center;gap:4px;position:sticky;top:0;
-  padding:6px 0;min-height:44px;background:var(--surface);z-index:1;
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px;
+  padding:2px 0;min-height:36px;background:var(--surface);
 }
 .label-board-head strong { font-size:14px;margin-right:auto;color:var(--ink) }
 .label-board-head .label-count {
   background:#174785;color:#fff;border-radius:5px;padding:3px 6px;font-size:13px;
   font-variant-numeric:tabular-nums;
 }
-.label-advance {
-  display:flex;align-items:center;justify-self:start;gap:7px;min-height:28px;
-  padding:2px 0;border:0;background:transparent;color:var(--muted);font-size:13px;
-}
-.label-advance i { display:flex;width:28px;padding:3px;border-radius:12px;background:#78869a }
-.label-advance i::before { content:"";width:11px;height:11px;border-radius:50%;background:white }
-.label-advance[aria-checked=true] { color:var(--accent) }
-.label-advance[aria-checked=true] i { justify-content:end;background:var(--accent) }
 .label-board-head button,.label-progress {
   font-size:13px;line-height:1.45;padding:6px 8px;border:1px solid var(--border);
   border-radius:var(--radius);color:var(--accent);background:var(--surface);
@@ -113,13 +106,11 @@
 }
 @container pane-space (max-width:340px) {
   .panes-labels .label-board-head button span { display:none }
-  .panes-labels .label-heading:is([data-level="0"],[data-brush]) .label-grip strong { display:none }
+  .panes-labels .label-heading[data-level="0"] .label-grip strong { display:none }
 }
 
 /* The extra labels open in this scrollport; no layer covers the sentence. */
 .label-board[data-paint] .label-group[hidden] { display:none }
-/* The reader already has a brush switch unless its pane is hidden. */
-.original-pane:not([hidden],[data-folded])~.annotation-pane .label-start { display:none }
 .label-board[data-paint] .label-board-head {
   flex-wrap:nowrap;gap:4px;background:var(--surface);padding-inline:0;
 }

@@ -4,7 +4,6 @@ import {SourceActionsSlot} from './CaseControls';
 import {labelBase} from './annotationRules';
 import {cutGaps} from './textEdits';
 import {surfaceRange} from './textPointer';
-import MarkStrength from './MarkStrength';
 import Icon from './Icon';
 import './annotationSource.css';
 
@@ -93,17 +92,12 @@ export function useReadingView(ref,{text,spans,focusId,related}){
   return {expanded,toggle,locate,gaps};
 }
 
-export function ReadingTools({spans,view,brush,toggles,showMarked=!!toggles,children,onLocate,onToggle,disabled}){
+export function ReadingTools({spans,view,toggles,showMarked=!!toggles,children,onLocate,onToggle,disabled}){
   const {expanded,gaps}=view;
   const total=spans.length,marked=spans.filter(p=>p.label).length;
   return <div className="reader-tools">
     <div className="reader-modes">
       {children}
-      <button type="button" disabled={!brush.enabled || disabled} aria-label="格式刷" aria-pressed={!!brush.active}
-        title={brush.active?'停用当前工具 (Esc)':'连续刷标'} onClick={brush.active?brush.stop:brush.start}>
-        <Icon name="roller" size={16}/>{brush.active?brush.caption:'格式刷'}
-      </button>
-      <MarkStrength/>
       <button type="button" className="fold-lines" disabled={!total || disabled} aria-expanded={expanded}
         onClick={()=>{onToggle?.();view.toggle();}}>
         <Icon name={expanded?'paragraph':'lines'} size={16}/>{expanded?'收回命题':'展开命题'}
@@ -134,13 +128,13 @@ export function PropositionRows({text,spans,selected,focusId,onLocate,guide,rela
   });
 }
 
-export default function AnnotationSource({brush,showMarked,...props}){
+export default function AnnotationSource({showMarked,...props}){
   const ref=useRef(null);
   const view=useReadingView(ref,props);
   return <div className="marked-original annotation-source">
-    <ReadingTools spans={props.spans} view={view} brush={brush} showMarked={showMarked}/>
+    <ReadingTools spans={props.spans} view={view} showMarked={showMarked}/>
     <div ref={ref} className="marked-prose annotation-paper" data-list={view.expanded||undefined}
-      data-brush={brush.active||undefined} tabIndex={0} role="region" aria-label={view.expanded?'已切命题列表':'编号原文'}>
+      tabIndex={0} role="region" aria-label={view.expanded?'已切命题列表':'编号原文'}>
       {view.expanded?<PropositionRows {...props}/>:<Runs {...props}/>}
     </div>
     <SourceActionsSlot/>

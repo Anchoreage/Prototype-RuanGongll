@@ -40,12 +40,15 @@ function ReasoningStep({step,model,shown,onReveal,visit}){
     <div ref={output} className="lesson-output" aria-live="polite">
       {!shown?<button className="lesson-guess" onClick={onReveal}>
         <span>{question[step.base]}</span><small>点击揭晓 <kbd>空格</kbd></small></button>
-      :target?.kind==='prop'?<Statement node={target}/>
-      :target?<button className="lesson-cite lesson-reference" title="回看被反对的关系" onClick={()=>visit(target.id)}>
-        <span>{target.number} · {target.name} ↗</span><code>{target.label}</code>
-        <p>{byId.get(target.target)?.content}</p></button>
-      :<div className="lesson-statement"><div>{step.number} · {step.label}</div>
-        <p>{step.description||step.name}</p></div>}
+      :<>
+        {target?.kind==='prop'?<Statement node={target}/>
+        :target?<button className="lesson-cite lesson-reference" title="回看被反对的关系" onClick={()=>visit(target.id)}>
+          <span>{target.number} · {target.name} ↗</span><code>{target.label}</code>
+          <p>{byId.get(target.target)?.content}</p></button>
+        :<div className="lesson-statement"><div>{step.number} · {step.label}</div>
+          <p>{step.description||step.name}</p></div>}
+        {target && (step.note || target.note) && <p className="lesson-note"><strong>讲评提示：</strong>{step.note || target.note}</p>}
+      </>}
     </div>
   </div>;
 }
