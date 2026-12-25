@@ -122,16 +122,22 @@ export function usePanZoom({observeFrame=false}={}) {
 
 export default function DiagramView({figure,index,embedded=false}) {
   const root=useRef(null);
-  const {controls,pan,zoom,keyboard,fit,view}=usePanZoom({observeFrame:true});
-  const {full,button}=useGraphFullscreen(root);
+  const {full,button,render}=useGraphFullscreen(root,embedded);
+  const {controls,pan,zoom,keyboard,fit,view,fitted,scale}=usePanZoom({observeFrame:true});
+  // A new figure starts fitted. A manual zoom survives fullscreen resizes.
+  useLayoutEffect(()=>{fitted.current=true;},[index,figure.width,figure.height]);
   // Embedded figures are height-constrained. Standalone ones derive their
   // height from the image, so only refit those when their width changes.
   const height=embedded || full ? view.height : null;
   useLayoutEffect(()=>{
-    if(!view.width)return;
+    if(!view.width || !fitted.current)return;
     if(embedded || full || figure.width>view.width)fit(figure.width,figure.height);
+    else {
+      scale(1,true);
+      fitted.current=true;
+    }
   },[embedded,full,index,figure.width,figure.height,view.width,height]);
-  return <div className={'diagram-view'+(embedded?' ge-embedded':'')+(full?' ge-full':'')} ref={root}
+  return render(<div className={'diagram-view'+(embedded?' ge-embedded':'')+(full?' ge-full':'')} ref={root}
     onKeyDown={e=>keyboard(e,figure)}>
     {!embedded && <div className="ge-diagram-heading"><strong>论证图 {index+1}</strong>{controls(figure,button)}</div>}
     <figure {...pan} aria-label={'论证图 '+(index+1)+'，拖动查看'}>
@@ -142,5 +148,5 @@ export default function DiagramView({figure,index,embedded=false}) {
       <span className="ge-legend" aria-label="图例"><span>● S 支持</span><span>○ A 反对</span></span>
       {embedded && controls(figure)}
     </div>
-  </div>;
+  </div>);
 }

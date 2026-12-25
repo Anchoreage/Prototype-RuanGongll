@@ -65,7 +65,7 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
   </div>;
 }
 
-export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false}) {
+export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,snippets=false,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false}) {
   const {controls,pan,viewport,view,zoom,scale,keyboard,fit,fitted}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
@@ -74,6 +74,16 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const base=useMemo(()=>editorLayout(nodes,view.width,vertical),[nodes,view.width,vertical]);
   const layout=useMemo(()=>placedLayout(base,positions),[base,positions]);
   const {points,width}=layout;
+  const excerpts=useMemo(()=>{
+    if(!snippets)return null;
+    const items=new Map();
+    for(const node of nodes){
+      if(node.kind!=='prop')continue;
+      const chars=Array.from(text.slice(node.start,node.end).trim().replace(/\s+/g,' '));
+      if(chars.length)items.set(node.id,chars.length>8?chars.slice(0,8).join('')+'…':chars.join(''));
+    }
+    return items;
+  },[snippets,nodes,text]);
   // Anchor the unmoved graph. Extending the canvas for a dragged node must
   // not recenter every other node or consume part of the pointer movement.
   const frame=fitOnResize ? view.height/zoom : view.height/Math.min(zoom,1);
@@ -148,10 +158,10 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     }
     // The review checklist takes height from the editor. Show the whole
     // drawing, including detached and manually positioned nodes, on entry
-    // and resize. A manual zoom alone must not retrigger this effect.
+    // and resize until the user chooses a manual zoom.
     if(reviewing){
-      automatic.current.width=0;
-      fit(content.width,content.height);
+      if(!last.reviewing || fitted.current)fit(content.width,content.height);
+      automatic.current={width:0,reviewing:true};
       return;
     }
     // A selection toolbar changes only the viewport height. Preserve both
@@ -366,7 +376,10 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             <rect x={-hw} y={-hh} width={2*hw} height={2*hh} rx={node.kind==='relation'?hh:7}/>
             {node.kind==='prop' && <line className="ge-type-mark" aria-hidden="true"
               x1={-hw+3} x2={-hw+3} y1={6-hh} y2={hh-6}/>}
-            <text x="0" y="5" textAnchor="middle">{nodeCaption(node)}</text>
+            <text x="0" y={excerpts?.has(node.id)?-1:5} textAnchor="middle">{nodeCaption(node)}</text>
+            {excerpts?.has(node.id) && <text className="ge-snippet" x="0" y="11" textAnchor="middle" aria-hidden="true"
+              textLength={excerpts.get(node.id).length*11>2*hw-14?2*hw-14:undefined}
+              lengthAdjust="spacingAndGlyphs">{excerpts.get(node.id)}</text>}
           </g>)}
           {endpoints.map(edge=>{
             const source=edge.to===editingId;

@@ -1,4 +1,5 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {isPropositionLabel} from './annotationRules';
 import {RelationControls} from './RelationPanel';
 import {findGraphNodes} from './graphEditorLayout';
 import LectureLaunch from './LectureLaunch';
@@ -9,15 +10,21 @@ import './graphEditor.css';
 
 function GuidePreview({props,rels,guide}) {
   const figures=useDiagramFigures(props,rels,guide);
+  const isolatedCount=useMemo(()=>{
+    const connected=new Set(rels.flatMap(r=>[...r.sources,r.target]));
+    return props.filter(p=>isPropositionLabel(p.label,guide) && !connected.has(p.id)).length;
+  },[props,rels,guide]);
+  const badge=isolatedCount>0 && <span className="ge-omitted" role="status">另有 {isolatedCount} 个未连线命题未画入</span>;
   const [page,setPage]=useState(0);
   const index=Math.min(page,figures.length-1);
-  if(!rels.length || !figures.length)return <p className="ge-empty">建立关系后可查看指南标准图。</p>;
+  if(!figures.length)return <p className="ge-empty">建立关系后可查看规范图示。{badge}</p>;
   return <>
     <div className="ge-toolbar">
       <Tool icon="prev" label="上一幅论证图" disabled={!index} onClick={()=>setPage(index-1)}/>
       <span>论证图 {index+1} / {figures.length}</span>
       <Tool icon="next" label="下一幅论证图" disabled={index===figures.length-1} onClick={()=>setPage(index+1)}/>
       <i className="ge-divider"/><span className="ge-quiet">与定稿导出图示一致</span>
+      {badge}
     </div>
     <DiagramView embedded figure={figures[index]} index={index}/>
   </>;
@@ -25,9 +32,12 @@ function GuidePreview({props,rels,guide}) {
 
 export default function GraphEditor({title,layoutKey,props,rels,text='',guide,draft,focusId,onOpenForm,reviewing=false,excerpt}) {
   const root=useRef(null),canvas=useRef(null);
-  const {full,button}=useGraphFullscreen(root);
+  const {full,button,render}=useGraphFullscreen(root);
   const [preview,setPreview]=useState(false),[help,setHelp]=useState(false),[snap,setSnap]=useState(true);
+  const [snippets,setSnippets]=useState(false);
   const {nodes,byId,op,tool,readOnly,reset,cancel,pick}=draft;
+  // The list can start an operation while the editing canvas is hidden.
+  if(preview && op.step!=='idle')setPreview(false);
   const [intent,setIntent]=useState(null);
   const choice=op.step==='choose' && intent?.op===op?draft.choices.find(item=>item.code===intent.code):null;
   const [search,setSearch]=useState(null),[branch,setBranch]=useState(null);
@@ -91,14 +101,15 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
     }
     e.preventDefault();
   }
-  return <section ref={root} className={'graph-editor'+(full?' ge-full':'')} aria-label="图上编辑关系"
+  return render(<section ref={root} className={'graph-editor'+(full?' ge-full':'')} aria-label="图上编辑关系"
     data-unfinished-relation={draft.pending||undefined} onKeyDown={shortcut}>
     <header className="ge-heading">
       <h3>论证图</h3>
       {!!rels.length && <LectureLaunch lesson={{title,nodes,text,guide}} focusId={focusId} showMap/>}
       <div className="ge-tabs" role="group" aria-label="论证图视图">
         <Tool aria-pressed={!preview} onClick={()=>setPreview(false)}>编辑视图</Tool>
-        <Tool aria-pressed={preview} onClick={()=>{reset();setPreview(true);setHelp(false);setSearch(null);}}>指南标准图</Tool>
+        <Tool aria-pressed={preview} title="规范图示预览（与定稿导出一致，仅含已连线命题）"
+          onClick={()=>{reset();setPreview(true);setHelp(false);setSearch(null);}}>规范图示</Tool>
       </div>
       <i className="ge-divider"/>{button}
     </header>
@@ -130,6 +141,7 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
         </>}
         {(readOnly || moving) && <Tool icon="reset" shortLabel="重置" label="重置布局" disabled={!nodes.length}
           onClick={()=>canvas.current?.reset()}/>}
+        {!!nodes.length && <Tool title="在命题节点中显示原文摘要" aria-pressed={snippets} onClick={()=>setSnippets(!snippets)}>摘要</Tool>}
         {!moving && !!nodes.length && <Tool icon="search" label="查找节点" title="查找节点 (/)" onClick={toggleSearch}/>}
         <Tool icon="help" label="图上操作说明" aria-expanded={help} onClick={()=>setHelp(!help)}/>
         </>}
@@ -147,9 +159,9 @@ export default function GraphEditor({title,layoutKey,props,rels,text='',guide,dr
       </RelationControls>}
       {help && <GraphHelp readOnly={readOnly} moving={moving} onClose={closeHelp}/>}
       {nodes.length ? <GraphCanvas ref={canvas} key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide} visible={!preview}
-        selected={selected} editingId={op.id} focusId={focusId} moving={moving} snap={snap} disabled={readOnly} reviewing={reviewing}
+        selected={selected} editingId={op.id} focusId={focusId} moving={moving} snap={snap} snippets={snippets} disabled={readOnly} reviewing={reviewing}
         draft={draft} choice={choice} matches={matches} isolated={isolated} onPick={pick} onConnect={draft.connect}/> : <p className="ge-empty">先给原文片段标注命题标签，即可在图中建立关系。</p>}
     </div>
     {preview && <GuidePreview props={props} rels={rels} guide={guide}/>}
-  </section>;
+  </section>);
 }

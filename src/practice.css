@@ -104,6 +104,9 @@
 .practice-item .unit-label { background:var(--type-soft,var(--subtle));color:var(--type-ink,var(--muted));border-color:transparent }
 .practice-graph { min-height:min-content }
 .practice-graph .graph-editor:not(.ge-full) { flex:1;height:auto }
+@media (min-width:760px) {
+  .practice-graph .graph-editor:not(.ge-full) { --graph-canvas-min:360px }
+}
 .practice-relations { flex:none;overflow:auto;max-height:121px;border-top:1px solid var(--border) }
 .practice-area .version-summary { font-size:13px;line-height:1.6;color:var(--muted) }
 @container annotation-column (max-width:235px) {

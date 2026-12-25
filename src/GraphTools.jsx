@@ -1,4 +1,5 @@
-import React,{useEffect,useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 
 const symbols={
   search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M16 16l5 5',
@@ -47,34 +48,60 @@ export function GraphHelp({readOnly,moving,onClose}){
   </section>;
 }
 
-export function useGraphFullscreen(ref) {
+export function useGraphFullscreen(ref,embedded=false) {
   const [full,setFull]=useState(false);
-  useEffect(()=>{
-    const changed=()=>setFull(document.fullscreenElement===ref.current);
-    document.addEventListener('fullscreenchange',changed);
-    return ()=>document.removeEventListener('fullscreenchange',changed);
-  },[ref]);
-  useEffect(()=>{
+  const slot=useRef(null);
+  // Switching portal targets remounts the canvas. Move one stable host instead.
+  const [host]=useState(()=>embedded ? null : document.createElement('div'));
+  function render(content){
+    if(!host)return content;
+    return <><div className="ge-mount" ref={slot}/>{createPortal(content,host)}</>;
+  }
+  useLayoutEffect(()=>{
+    if(!host)return;
+    host.className='ge-mount';
+    slot.current.append(host);
+    return ()=>host.remove();
+  },[host]);
+  useLayoutEffect(()=>{
     if(!full)return;
+    const el=ref.current,home=slot.current;
+    const trigger=el.querySelector('[data-tool=exit]');
+    // Move before requesting native fullscreen. Reparenting afterwards would
+    // exit native mode, and refused requests still need a viewport-sized host.
+    document.body.append(host);
+    trigger?.focus({preventScroll:true});
     const previous=document.body.style.overflow;
     document.body.style.overflow='hidden';
-    function close(e){if(!e.defaultPrevented && e.key==='Escape' && !document.fullscreenElement)setFull(false);}
-    document.addEventListener('keydown',close);
-    return ()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',close);};
-  },[full]);
-  async function toggle() {
-    const el=ref.current;
-    if (full) {
-      if (document.fullscreenElement===el) await document.exitFullscreen();
-      setFull(false);
-    } else {
-      // Embedded browsers may disallow the native API. In that case the
-      // same mounted editor expands to the available application viewport.
-      if (document.fullscreenEnabled && el.requestFullscreen) {
-        try {await el.requestFullscreen();} catch { /* CSS fallback */ }
-      }
-      setFull(true);
+    function changed(){
+      if(document.fullscreenElement!==el)setFull(false);
     }
+    function close(e){
+      if(e.key!=='Escape' || e.defaultPrevented || e.isComposing || e.target.closest?.('dialog[open]'))return;
+      // Exit before an editor shortcut can cancel the in-progress relation.
+      e.preventDefault();
+      e.stopPropagation();
+      exit(el);
+    }
+    el.addEventListener('fullscreenchange',changed);
+    document.addEventListener('keydown',close,true);
+    if(document.fullscreenEnabled && el.requestFullscreen){
+      el.requestFullscreen().catch(()=>{ /* Keep the CSS fullscreen fallback. */ });
+    }
+    return ()=>{
+      document.body.style.overflow=previous;
+      el.removeEventListener('fullscreenchange',changed);
+      document.removeEventListener('keydown',close,true);
+      home.append(host);
+      trigger?.focus({preventScroll:true});
+    };
+  },[full,host,ref]);
+  async function exit(el){
+    if(document.fullscreenElement===el){
+      try {await document.exitFullscreen();} catch { /* Already exiting. */ }
+    }
+    setFull(false);
   }
-  return {full,button:<Tool icon={full?'exit':'full'} label={full?'退出全屏':'全屏'} onClick={toggle}/>};
+  const button=<Tool icon={full?'exit':'full'} label={full?'退出全屏':'全屏'} onClick={()=>full?exit(ref.current):setFull(true)}/>;
+  return {full,button,render};
 }
