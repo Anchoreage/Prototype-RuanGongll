@@ -23,12 +23,6 @@
 .space-menu button:focus-visible { outline-offset:-2px }
 .space-menu button[aria-checked=true] { color:var(--brand);background:var(--green-soft);font-weight:600 }
 .space-menu small { color:var(--muted);font-size:12px }
-html[data-theme=blueprint] .space-toggle { color:#f4fbfe;background:#123d5c;border-color:#4e95b3 }
-html[data-theme=blueprint] .space-toggle:is(:hover,[aria-expanded=true]) { border-color:#83d2e8 }
-html[data-theme=blueprint] .space-menu { border-radius:3px }
-html[data-theme=avantgarde] :is(.space-toggle,.space-menu) { border-radius:0;border:1.5px solid var(--ink) }
-html[data-theme=avantgarde] .space-menu { box-shadow:4px 4px 0 var(--ink) }
-html[data-theme=avantgarde] .space-menu button[aria-checked=true] { color:white;background:var(--ink) }
 .studio-bar .space-picker+.studio-crumb { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 @media(max-width:700px) {
   .studio-bar .space-toggle { min-width:8.2em;font-size:13px;gap:6px;padding:6px 8px }

@@ -6,7 +6,6 @@ import TeachingFeedback from './TeachingFeedback';
 import {saveRehearsal,startRehearsal} from './rehearsal';
 import {chapters,lesson,lessonState,readProgress,seedChapter} from './lessonProgress';
 import Icon from './Icon';
-import {useTheme} from './ThemeSwitch';
 import './assignment.css';
 import './tutorial.css';
 
@@ -31,7 +30,7 @@ function Chapter({index,initial,next,skip,retry}){
   const editor=React.useRef(null);
   const history=useEditHistory(()=>initial);
   const version=history.value;
-  const {done,instruction}=lessonState(index,version,removed,!!history.redo,useTheme().theme==='legaltech');
+  const {done,instruction}=lessonState(index,version,removed,!!history.redo,true);
   const last=index===chapters.length-1;
   function change(value){
     if(index===4 && version.rels.length===2 && value.rels.length===1 && value.rels[0].type==='J')setRemoved(true);

@@ -96,14 +96,8 @@ html,body { height:100%;overflow:hidden;overscroll-behavior:none }
 .practice-bar { display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);margin-bottom:18px }
 .practice-bar>span { margin-right:auto }
 .practice-bar select { width:auto }
-html:is([data-theme=legaltech],[data-theme=avantgarde]) :is(.case-spans li small,.unit-label,.lt-tag-btn kbd) {
+html[data-theme=legaltech] :is(.case-spans li small,.unit-label,.lt-tag-btn kbd) {
   font-family:var(--mono);font-weight:500;
-}
-html[data-theme=classic] .panel { box-shadow:0 1px 2px rgb(36 84 71 / .06) }
-html[data-theme=classic] .overview-numbers button:is(:hover,:focus-visible)>span { background:var(--brand);color:white }
-@media (prefers-reduced-motion:no-preference) {
-  html[data-theme=classic] .overview-numbers button>span { transition:transform .18s,background-color .18s,color .18s }
-  html[data-theme=classic] .overview-numbers button:hover>span { transform:translateY(-2px) }
 }
 .navigation-sheet { border:0;margin:0;max-height:100dvh;height:100dvh;padding:0;width:min(300px,88vw);color:var(--ink) }
 .navigation-sheet .rail-inner { min-height:calc(100dvh - 64px) }
@@ -125,36 +119,6 @@ body:has(dialog:modal) { overflow:hidden }
   .rail-compact .studio-rail :is(.rail-brand,nav button) { gap:0 }
   .rail-compact .studio-rail nav button { padding-inline:11px }
   .rail-compact .studio-rail .rail-brand { padding-inline:10px }
-}
-@media (min-width:901px) and (prefers-reduced-motion:no-preference) {
-  /* 经典原版：书卷阻尼舒展（Editorial Silk Glide — 460ms 温润阻尼 + 松绿书签线） */
-  html[data-theme="classic"] .studio-rail {
-    transition:width 460ms cubic-bezier(.22,.68,.18,1),box-shadow 460ms ease,background-color 460ms ease;
-  }
-  html[data-theme="classic"] .rail-compact .studio-rail {
-    background:#f9fbfa;box-shadow:inset -3px 0 0 var(--green-soft),6px 0 18px -14px rgb(36 84 71 / .28);
-  }
-  html[data-theme="classic"] .studio-rail :is(section h2,.rail-brand strong,nav button span,nav button svg:not(:first-child)) {
-    transition:opacity 360ms ease,max-width 440ms cubic-bezier(.22,.68,.18,1),max-height 400ms cubic-bezier(.22,.68,.18,1),padding 400ms ease,transform 440ms cubic-bezier(.22,.68,.18,1);
-  }
-  html[data-theme="classic"] .studio-rail :is(.rail-brand,nav button) {
-    transition:gap 440ms cubic-bezier(.22,.68,.18,1),padding 440ms cubic-bezier(.22,.68,.18,1),background-color 220ms ease,color 220ms ease;
-  }
-  html[data-theme="classic"] .rail-compact .studio-rail :is(section h2,.rail-brand strong,nav button span) {
-    transform:translateX(-16px);
-  }
-  html[data-theme="classic"] .studio-rail .rail-brand svg {
-    transition:transform 460ms cubic-bezier(.22,.68,.18,1);
-  }
-  html[data-theme="classic"] .rail-compact .studio-rail .rail-brand svg {
-    transform:scale(.9);
-  }
-  html[data-theme="classic"] .studio-bar [aria-label="切换导航"] svg {
-    transition:transform 440ms cubic-bezier(.22,.68,.18,1);
-  }
-  html[data-theme="classic"] .rail-compact .studio-bar [aria-label="切换导航"] svg {
-    transform:scaleX(.72);
-  }
 }
 @media (max-width:900px) {
   .studio-rail { display:none }
@@ -256,4 +220,18 @@ html[data-theme] .button:disabled,html[data-theme] .button.primary:disabled {
   .studio .feedback-summary>div { min-width:0;padding:16px 12px }
   .studio .review-premises li { grid-template-columns:78px minmax(0,1fr);font-size:13px }
   .studio .practice-bar { gap:8px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .studio,.studio-bar { transition:background-color .16s,color .16s }
+}
+@media (max-width:760px) {
+  .studio-bar .studio-person span,.studio-bar .studio-person svg:last-child { display:none }
+  .studio-bar .studio-person { padding:6px }
+  .studio-bar { gap:8px }
+  .studio-bar .studio-crumb { font-size:13px;white-space:nowrap }
+  .studio-bar .studio-crumb span { display:none }
+  .studio-bar button.lecture-launch { padding-inline:6px }
+}
+@media(max-width:365px){
+  .studio .studio-bar { gap:5px;padding-inline:6px }
 }

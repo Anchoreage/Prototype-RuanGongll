@@ -82,7 +82,6 @@
   background:var(--green-soft);
   box-shadow:inset 3px 0 var(--accent),0 1px var(--accent);
 }
-html[data-theme=classic] .marked-field .marked-mirror mark[data-located] { background:#c6e3d6 }
 .case-ui .marked-prose mark::before {
   content:attr(data-number);
   position:absolute;

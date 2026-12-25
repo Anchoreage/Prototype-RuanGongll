@@ -62,10 +62,6 @@
   width:44px;height:44px;color:var(--muted);padding:0;border-radius:50%;
 }
 .lt-hero .explore:hover { color:var(--brand);background:var(--green-soft) }
-
-html[data-theme="classic"] .lt-hero-copy h1 { font-family:var(--serif);letter-spacing:.035em;margin-bottom:0 }
-html[data-theme="classic"] .lt-hero-sub { margin:16px auto 26px;text-wrap:balance }
-html[data-theme="classic"] .lt-hero-sub span { display:inline-block }
 html[data-theme="legaltech"] .lt-hero {
   isolation:auto;
   --field-paper:#fdfefe;
@@ -94,18 +90,6 @@ html[data-theme="legaltech"] .lt-hero-actions .entry-register {
   background:var(--surface);border-color:#a4b6d2;color:var(--brand);
 }
 html[data-theme="legaltech"] .lt-hero-actions .entry-register:hover { border-color:var(--brand);background:#f3f7fe }
-html[data-theme="avantgarde"] .lt-hero {
-  --field-paper:#fffdf7;
-  --field-ink:var(--vision-cobalt);
-  --field-accent:var(--construct-crimson);
-}
-html[data-theme="avantgarde"] .lt-hero-copy h1 { font-family:var(--display-font) }
-html[data-theme="avantgarde"] .lt-hero .lt-eyebrow { color:var(--construct-crimson) }
-html[data-theme="avantgarde"] .lt-eyebrow::before,
-html[data-theme="avantgarde"] .lt-eyebrow::after { opacity:1;height:2px }
-html[data-theme="avantgarde"] .lt-hero-actions .entry-login {
-  --rest-shadow:var(--ag-shadow);--lift-shadow:4px 4px 0 var(--ink);
-}
 
 @media(prefers-reduced-motion:no-preference){
   .is-showcase .studio-bar .theme-toggle::after { transition:transform .18s ease-out }

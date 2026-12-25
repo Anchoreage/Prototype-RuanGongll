@@ -228,14 +228,6 @@ html[data-theme="legaltech"] .teach-status.submitted { color:var(--success); bac
 html[data-theme="legaltech"] .teach-summary { background:linear-gradient(var(--paper),var(--surface)); }
 html[data-theme="legaltech"] .teach-summary strong { color:var(--brand); }
 html[data-theme="legaltech"] .teach-source { background-image:var(--lt-paper-grain); }
-html[data-theme="avantgarde"] .teach-drawer { border-left:3px solid var(--ink); border-radius:0; box-shadow:-6px 0 var(--ink); }
-html[data-theme="avantgarde"] .teach-drawer-content>.case-bar:first-child { border-bottom:2px solid var(--ink); }
-html[data-theme="avantgarde"] .teach-source { border:2px solid var(--ink); border-radius:0; }
-html[data-theme="avantgarde"] .teach-status::before { border-radius:0; }
-html[data-theme="avantgarde"] .teaching-space .case-box,
-html[data-theme="avantgarde"] .teaching-space :is(.teach-summary,.teaching-picks) { border:2px solid var(--border); border-radius:0; }
-html[data-theme="avantgarde"] .teaching-space .teaching-table thead th { background:var(--ink); color:var(--on-accent); }
-html[data-theme="avantgarde"] .teach-switch button[aria-pressed=true] { color:var(--on-accent); background:var(--accent); border-color:var(--ink); box-shadow:var(--ag-shadow); }
 .release-scope { display:flex;gap:6px 24px;min-width:0;flex-wrap:wrap;border:1px solid var(--border);padding:6px 14px 10px;border-radius:var(--radius);margin:0 }
 .release-scope legend { font-weight:600;padding-inline:4px }
 .release-scope .teaching-confirm { display:flex;align-items:center;min-height:36px;cursor:pointer }

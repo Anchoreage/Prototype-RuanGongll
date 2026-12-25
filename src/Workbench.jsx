@@ -1,7 +1,6 @@
 import React,{useState,useRef,useEffect,useLayoutEffect} from 'react';
 import {caseForAttempt,numbering,validateRelations} from './data';
 import Icon from './Icon';
-import {useTheme} from './ThemeSwitch';
 import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
 import PracticePaper from './PracticePaper';
@@ -81,9 +80,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
   const {title,text:caseText}=caseForAttempt(state);
-  const {theme}=useTheme();
   const {start,content,tab,setTab,setPane,active,setActive,relationFocus,setRelationFocus}=
-    usePracticePosition(actorId,workspace.recordId,state,theme==='legaltech');
+    usePracticePosition(actorId,workspace.recordId,state,true);
   const [selection,setSelection]=useState(()=>start.prop?{start:start.prop.start,end:start.prop.end}:null);
   const [adjustment,setAdjustment]=useState(null);
   const [segment,setSegment]=useState('');
@@ -239,7 +237,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(paper.current)paper.current.start();
     else resetSelection();
     setTab('proposition');
-    notify(brush.modern?'点原文首字和末字切割新命题。':'在原文中拖选文字，开始创建命题。');
+    notify('点原文首字和末字切割新命题。');
   }
   function saveProp(finalLabel,ids) {
     setError('');
@@ -303,7 +301,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     paper.current?.clear();
     setAdjustment({start:current.start,end:current.end});setError('');
   }
-  const original=renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected,brush.modern && editable);
+  const original=renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected,editable);
   const details=<>
     {adjustment && current && <div className="practice-segments">
       {neighbor?.start===current.end && <button type="button" className="case-link" onClick={()=>setSegment('divide')}>移动共享分界</button>}
@@ -348,9 +346,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         // Capture a touch selection before tapping the next pane collapses it.
         if(e.target.closest('[role=tab],.label-board,.practice-field'))pickText();
       }}>
-        <AdjustableWorkspace practice reading={brush.modern && reading} initialPane={start.pane} onPaneChange={setPane}
+        <AdjustableWorkspace practice reading={reading} initialPane={start.pane} onPaneChange={setPane}
           editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
-          original={brush.modern && !locked?<PracticePaper ref={paper} content={content}
+          original={!locked?<PracticePaper ref={paper} content={content}
             session={{...session,props:sorted}} brush={brush} selected={choice.selected} current={current}
             adjust={adjust} adjusting={!!adjustment} selecting={!!selection} editable={editable}
             onDrag={pickText} dragged={dragged} onLocate={locate} reset={resetSelection} details={details}
@@ -368,8 +366,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             {details}
           </section>}
           annotations={<>
-            <h3>{brush.modern && reading?'要素标注':'要素与关系'}
-              {brush.modern && !locked && <button type="button" className="map-switch"
+            <h3>{reading?'要素标注':'要素与关系'}
+              {!locked && <button type="button" className="map-switch"
                 disabled={draft.pending} title={draft.pending?'请先完成或取消当前关系操作':undefined}
                 onClick={()=>{if(!reading)switchTab('proposition');setShowMap(reading);}}>
                 <Icon name={reading?'graph':'book'} size={16}/>{reading?'显示论证图':'专注标注'}
@@ -382,7 +380,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             <div className="practice-assistant" ref={assistant}>
               {error && <p className="error" role="alert">{error}</p>}
               {tab==='proposition'?<>
-                {!locked && <LabelBoard choice={choice} brush={brush} clearable={brush.modern && !!current} onLabel={saveProp} guide={guide} disabled={labelDisabled}
+                {!locked && <LabelBoard choice={choice} brush={brush} clearable={!!current} onLabel={saveProp} guide={guide} disabled={labelDisabled}
                   subject={current?nums[current.id]:selection?'新片段':''} onClear={resetSelection}/>}
                 <div className="practice-list-head"><strong>要素列表 · {sorted.length}</strong>
                   {!locked && <button className="plain-action" onClick={newProp}><Icon name="plus" size={15}/>新建</button>}

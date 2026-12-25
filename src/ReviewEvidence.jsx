@@ -2,8 +2,6 @@ import React,{useLayoutEffect,useMemo,useRef} from 'react';
 import {buildGraphFigures} from './caseGraph';
 import {relationBase} from './annotationRules';
 import {spanKey} from './reviewComparison';
-import {useTheme} from './ThemeSwitch';
-import {useReadingSource} from './CaseControls';
 
 // Move only the evidence pane. Scrolling the entire page would hide the
 // difference navigator on a long document.
@@ -21,7 +19,6 @@ function alignLines(box,element) {
 
 export function ReviewOriginal({text,spans,ranges}) {
   const box=useRef(null);
-  useReadingSource(box);
   const active=new Set(ranges);
   const ordered=useMemo(()=>[...spans].sort((a,b)=>a.start-b.start||a.end-b.end),[spans]);
   const content=[];
@@ -58,13 +55,7 @@ export function ReviewOriginal({text,spans,ranges}) {
 }
 
 // Data-URL images do not inherit CSS custom properties from the host page.
-// Keep the preview palette local so exports stay identical across themes.
-const previewInk={
-  classic:{paper:'#fff1cf',line:'#a15812',ink:'#334155'},
-  legaltech:{paper:'#e4edff',line:'#294e89',ink:'#334155'},
-  blueprint:{paper:'#e7f0f5',line:'#0b5f89',ink:'#0b2a45'},
-  avantgarde:{paper:'#fff1c9',line:'#1d4ed8',ink:'#111111'}
-};
+const previewInk={paper:'#e4edff',line:'#294e89',ink:'#334155'};
 
 // Highlight a copy of the generated publication figure. Keep its real
 // topology, including merged identity groups and M/J combination nodes.
@@ -131,7 +122,6 @@ function highlighted(figures,node,types,{paper,line,ink}) {
 }
 
 export function ReviewFigure({version,node,title,guide}) {
-  const {theme}=useTheme();
   const preview=useMemo(()=>{
     if(!node)return null;
     // The narrow preview follows the selected relation and its dependencies.
@@ -139,8 +129,8 @@ export function ReviewFigure({version,node,title,guide}) {
     const ids=new Set(node.related);
     const rels=node.sources?version.rels.filter(r=>ids.has(r.id)||relationBase(r.type,guide)==='I'):version.rels;
     const types=new Map(rels.map(r=>[r.id,relationBase(r.type,guide)]));
-    return highlighted(buildGraphFigures(version.props,rels,guide,previewInk[theme].ink),node,types,previewInk[theme]);
-  },[version,node,guide,theme]);
+    return highlighted(buildGraphFigures(version.props,rels,guide,previewInk.ink),node,types,previewInk);
+  },[version,node,guide]);
   function center(e) {
     const img=e.currentTarget, box=img.parentElement;
     const scale=img.clientWidth/preview.width;

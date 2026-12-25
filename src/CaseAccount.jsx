@@ -3,7 +3,6 @@ import {identitiesFor,identityNames} from './identities';
 import {caseRequest} from './CaseApi';
 import Icon from './Icon';
 import Dialog from './Dialog';
-import {ThemeToggle} from './ThemeSwitch';
 import './splitLogin.css';
 
 const SESSION = 'case-account-session';
@@ -162,7 +161,7 @@ export function LoginDialog({onSession,onClose,loginHint,split,closing,departing
   const demo=status?.demo && !registered;
   const feedback=error ? <p role="alert" className="case-error">{error}</p>
     : status?.initialized===false ? <p>还没有账号，请先注册。</p> : null;
-  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} data-origin={fromHero?'hero':'right'} title={title} showHeading={!split} tools={<ThemeToggle/>}
+  return <Dialog className={'account-dialog login-dialog case-ui'+(split?' login-split':'')} data-origin={fromHero?'hero':'right'} title={title} showHeading={!split}
     aria-describedby={loginHint?'login-target':undefined} onClose={dismiss} busy={departing} dismissOnBackdrop={!busy}>
     <div className="login-panel" ref={panel}>
       {split && <div className="login-surface" ref={surface} aria-hidden="true"/>}

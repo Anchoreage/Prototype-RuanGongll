@@ -1,7 +1,7 @@
 import {sourceRange} from './sourceRanges';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {labelBase} from './annotationRules.js';
-import {SourceActionsSlot,useReadingSource} from './CaseControls';
+import {SourceActionsSlot} from './CaseControls';
 import './markedText.css';
 
 export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end-b.end);
@@ -62,7 +62,6 @@ export function Runs({text,spans,focusId,related,selected,onLocate,guide,current
 
 export function MarkedText({text,spans,focusId,related,selected,onLocate,guide}) {
   const prose=useRef(null);
-  useReadingSource(prose);
   useLayoutEffect(()=>{
     if(!focusId)return;
     const pane=prose.current;
@@ -91,7 +90,6 @@ export default MarkedText;
 // non-interactive backdrop uses its client box (excluding the scrollbar), not
 // its outer width, so resizing cannot shift a highlighted boundary.
 export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,current,gap,guide,slice,events}) {
-  useReadingSource(inputRef);
   useLayoutEffect(()=>{
     const field=inputRef.current, mirror=mirrorRef.current;
     function sync() {

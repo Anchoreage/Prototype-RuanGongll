@@ -109,10 +109,6 @@ html[data-theme="legaltech"] .quality-case summary .quality-different {
   border-radius:5px;
   padding:2px 8px;
 }
-html[data-theme="avantgarde"] .quality-track.relations span { background:var(--construct-crimson); }
-html[data-theme="avantgarde"] .quality-report :is(.case-box,.quality-metrics) { border:2px solid var(--border); border-radius:0; }
-html[data-theme="avantgarde"] .quality-table thead th { background:var(--ink); color:var(--on-accent); }
-html[data-theme="avantgarde"] .quality-modes button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); border-color:var(--ink); box-shadow:var(--ag-shadow); }
 
 .quality-fields { display:grid;gap:12px }
 .quality-report .page-heading .button .quality-wide { margin-inline-start:-6px }

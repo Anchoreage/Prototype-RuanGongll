@@ -106,10 +106,6 @@
 .practice-graph .graph-editor:not(.ge-full) { flex:1;height:auto }
 .practice-relations { flex:none;overflow:auto;max-height:121px;border-top:1px solid var(--border) }
 .practice-area .version-summary { font-size:13px;line-height:1.6;color:var(--muted) }
-html[data-theme=avantgarde] :is(.practice-progress,.practice-area .workbench) {
-  border:2px solid var(--ink);box-shadow:var(--ag-shadow);
-}
-html[data-theme=avantgarde] .practice-graph .graph-editor:not(.ge-full) { border:0;box-shadow:none }
 @container annotation-column (max-width:235px) {
   .practice-area .version-tabs button { padding:5px 2px;font-size:13px }
 }

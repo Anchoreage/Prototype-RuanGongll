@@ -39,12 +39,6 @@
 .dialog.people-dialog>p[role=status] { font-size:13px;color:var(--success) }
 .people-dialog .button.primary.people-danger:not(:disabled) { background:var(--red);color:var(--on-accent) }
 .people-dialog .button.primary.people-danger:hover:not(:disabled) { filter:brightness(.9) }
-html[data-theme=avantgarde] .people-target {
-  border:1.5px solid var(--ink);border-left:5px solid var(--accent);border-radius:0;background:var(--paper);
-}
-html[data-theme=avantgarde] .people-dialog .button.primary.people-danger:not(:disabled) {
-  border-color:var(--ink);background:var(--construct-crimson)
-}
 @media(max-width:760px) {
   .people-tools { grid-template-columns:minmax(0,1fr) max-content;gap:8px }
   .people-tools select { min-width:98px }

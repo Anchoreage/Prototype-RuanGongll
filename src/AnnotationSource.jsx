@@ -1,6 +1,6 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Runs,useMarkCaptions} from './MarkedText';
-import {useReadingSource,SourceActionsSlot} from './CaseControls';
+import {SourceActionsSlot} from './CaseControls';
 import {labelBase} from './annotationRules';
 import {cutGaps} from './textEdits';
 import {surfaceRange} from './textPointer';
@@ -136,7 +136,6 @@ export function PropositionRows({text,spans,selected,focusId,onLocate,guide,rela
 
 export default function AnnotationSource({brush,showMarked,...props}){
   const ref=useRef(null);
-  useReadingSource(ref);
   const view=useReadingView(ref,props);
   return <div className="marked-original annotation-source">
     <ReadingTools spans={props.spans} view={view} brush={brush} showMarked={showMarked}/>

@@ -11,8 +11,7 @@ import {fieldOffset,sourceRange} from './sourceRanges';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
 import SegmentDialog from './SegmentDialog';
-import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
-import {useTheme} from './ThemeSwitch';
+import {AdjustableWorkspace,MarkedText} from './MarkedText';
 import PointCut from './PointCut';
 
 export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegment,current,rels=[],onInspect,saveOnInspect,More}) {
@@ -61,11 +60,6 @@ export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegmen
   })}</ol>;
 }
 
-function readSelection(field,session){
-  const {selectionStart,selectionEnd}=field;
-  return selectedSpan(session.text,sourceRange(session.text,selectionStart,selectionEnd),session.props);
-}
-
 // A modal keeps pending boundary changes out of the parent form until confirmed.
 function AdjustCut({session,target,onApply,onCancel}){
   const {text}=session;
@@ -91,18 +85,16 @@ function AdjustCut({session,target,onApply,onCancel}){
 
 export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps,unifying=false,returnTo,More,onAnnotate,cutView}){
   const ref=useRef(null),mirror=useRef(null),list=useRef(null),reader=useRef(null);
-  const modern=useTheme().theme==='legaltech';
   const [error,setError]=useState('');
   const [current,setCurrent]=useState(null);
   const [target,setTarget]=useState(null);
-  const [selection,setSelection]=useState(null);
   const [segment,setSegment]=useState(null);
   const spans=version?.props??cuts;
   const session={text,guide,props:spans,rels:version?.rels};
-  gaps??=modern && spans.length?cutGaps(text,spans):[];
+  gaps??=spans.length?cutGaps(text,spans):[];
   const gap=gaps.find(g=>g.index>0 && g.index<spans.length) || gaps[0];
   function apply(after,start){
-    setError('');setCurrent(start);setTarget(null);setSegment(null);setSelection(null);
+    setError('');setCurrent(start);setTarget(null);setSegment(null);
     onChange(version?after:after.props);
   }
   function edit(operation,start){
@@ -110,10 +102,6 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     if(error){setError(error);return;}
     apply(after,start);
     return after;
-  }
-  function add(){
-    const range=readSelection(ref.current,session);
-    edit({kind:'add',range,id:makeId()},range.start);
   }
   function select({start,end},selector) {
     reader.current?.clear();
@@ -158,23 +146,10 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     }}>定位未切原文</button>
     {punctuation && <button type="button" className="button" onClick={includePunctuation}>{gap.index?'并入前段':'并入后段'}</button>}
   </div>;
-  return <><AdjustableWorkspace cut original={modern?<PointCut
+  return <><AdjustableWorkspace cut original={<PointCut
     ref={reader} session={session} inputRef={ref} mirrorRef={mirror} locate={locate} edit={edit}
     current={current} setCurrent={setCurrent} error={error} setError={setError}
-    gaps={gaps} gap={gap} onAnnotate={onAnnotate} cutView={cutView}>{!unifying && notice}</PointCut>:<>
-    <SelectableText text={text} spans={spans} current={current} gap={gap} inputRef={ref} mirrorRef={mirror}
-      onLocate={index=>locate(index,true)} onSelect={e=>{
-        const field=e.currentTarget;
-        const range=readSelection(field,session);
-        setSelection(spans.some(p=>range.start<p.end && p.start<range.end)?null:range);
-      }}/>
-    {selection && selection.end>selection.start && <small className="case-hint cut-preview" role="status">
-      将加入「{text.slice(selection.start,selection.end)}」
-    </small>}
-    <button className="button" type="button" onClick={add}>加入所选片段</button>
-    {error && <p className="case-error" role="alert">{error}</p>}
-    {!unifying && notice}
-  </>} annotations={<div className="case-detail" ref={list}>
+    gaps={gaps} gap={gap} onAnnotate={onAnnotate} cutView={cutView}>{!unifying && notice}</PointCut>} annotations={<div className="case-detail" ref={list}>
     <h3>切割片段（{spans.length}）</h3>
     <SpanList spans={spans} text={text} current={current} onLocate={locate} rels={session.rels} More={More}
       onRemove={i=>edit({kind:'remove',target:spans[i]},null)}

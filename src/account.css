@@ -94,14 +94,6 @@ html[data-theme=legaltech] .account-modes button { margin:0;border:0;border-radi
 html[data-theme=legaltech] .account-modes button:is([aria-pressed=true],[aria-selected=true]) {
   background:var(--surface);box-shadow:0 1px 4px rgb(15 23 42 / .12);
 }
-html[data-theme=avantgarde] .account-identity {
-  background:var(--paper);border:2px solid var(--ink);border-left:5px solid var(--red);
-}
-html[data-theme=avantgarde] .account-identity>span { border-radius:0 }
-html[data-theme=avantgarde] .account-modes { border:2px solid var(--ink) }
-html[data-theme=avantgarde] .account-modes button { margin:0;border:0;font-weight:700 }
-html[data-theme=avantgarde] .account-modes button:is([aria-pressed=true],[aria-selected=true]) { background:var(--ink);color:var(--on-accent) }
-html[data-theme=avantgarde] .account-demo strong { color:var(--accent) }
 
 @media(max-width:470px) {
   .account-dialog.dialog,.account-gate>.panel { padding:16px }

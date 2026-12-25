@@ -18,8 +18,6 @@ import CaseComparison from './CaseComparison';
 import DraftConflict from './DraftConflict';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
-import ClassicDossier from './ClassicDossier';
-import {useTheme} from './ThemeSwitch';
 
 function FinalCase({item, user, busy, onDownload}) {
   const [name,setName]=useState(item.title);
@@ -115,7 +113,6 @@ function CaseNavigation({busy,onRefresh,onNext}) {
 }
 
 export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired}) {
-  const {theme}=useTheme();
   const [item,setItem]=useState(null);
   const [conflict,setConflict]=useState(null);
   const draftRef=useRef(null);
@@ -128,7 +125,6 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
   const working=useRef(false);
   const [editing,setEditing]=useState(false);
   const [target,setTarget]=useState(null);
-  const [readingSources,setReadingSources]=useState([]);
   const [info,setInfo]=useState(false);
   const [editorKey,setEditorKey]=useState(0);
   const dirty=editing||memberDirty;
@@ -267,7 +263,6 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
           {!progress.status.includes(title) && <small>{title} · </small>}{progress.status}{progress.round && <small> · {progress.round}</small>}
         </>:title}</span>
       </li>)}</ol>}
-    {item && theme==='classic' && <ClassicDossier item={item} user={user} sources={readingSources}/>}
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className={message.endsWith('草稿已保存。')?'case-sr':'case-success'} role="status">{message}</p>}
     {item ? <>
@@ -296,7 +291,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         memberDirty={memberDirty} onOpen={onOpen} onExpired={onExpired}
         onChange={patch=>setItem(current=>current?.id===item.id && current.revision===item.revision?
           {...current,...patch}:current)}/>}
-      <CaseControls value={{target,setEditing,setMessage,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null,setReadingSources:theme==='classic'?setReadingSources:null}}>
+      <CaseControls value={{target,setEditing,setMessage,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null}}>
       <fieldset key={editorKey} className="case-editor-field" hidden={writing && !!conflict} disabled={item.stage!=='final' && (busy||!!conflict)}>
       {item.supersededBy && item.stage!=='final' ? <SourceArchive item={item} user={user}/>
        : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>

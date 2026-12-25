@@ -3,7 +3,6 @@ import Icon from './Icon';
 import {labelBase} from './annotationRules.js';
 import {LABEL_KEYS} from './useAnnotationKeys';
 import {labelHint} from './labelGuidance';
-import {useTheme} from './ThemeSwitch';
 import './labelBoard.css';
 
 // Selection follows stable object IDs. Keep the anchor separate from the
@@ -37,11 +36,10 @@ export function useLabelSelection(props,initialId=null){
 // No brush state is stored in a draft. A selected span (or a native selection
 // in practice) always receives a single edit, even when several items are selected.
 export function useLabelBrush({guide,enabled,choice,hasSelection=!!choice.items.length,onLabel,onClear}){
-  const modern=useTheme().theme==='legaltech';
   const [tool,setTool]=useState(null);
   const last=useRef('SF');
   const valid=code=>guide.tags.some(t=>t.code===code) || guide.subtypes?.some(t=>t.code===code);
-  const available=modern && !!enabled;
+  const available=!!enabled;
   const canChoose=available && (!choice.multiple || hasSelection);
   const canPaint=canChoose && !hasSelection;
   const active=canPaint && tool!==null && (!tool || valid(tool));
@@ -58,7 +56,6 @@ export function useLabelBrush({guide,enabled,choice,hasSelection=!!choice.items.
   }
   function choose(code){
     if(code && !valid(code))return false;
-    if(!modern)return hasSelection?onLabel(code):false;
     if(!canChoose)return false;
     if(code)last.current=code;
     if(hasSelection)return onLabel(code);
@@ -70,7 +67,7 @@ export function useLabelBrush({guide,enabled,choice,hasSelection=!!choice.items.
     onLabel(tool,[id]);
     return true;
   }
-  return {modern,enabled:available,canChoose,active,code:active?tool:'',caption,choose,start,stop,stamp};
+  return {modern:true,enabled:available,canChoose,active,code:active?tool:'',caption,choose,start,stop,stamp};
 }
 
 const heights=['摘要','常规','展开'];
@@ -154,18 +151,16 @@ export function LabelHeading({choice,subject,brush,children}){
 
 export default function LabelBoard({guide,choice,onLabel,disabled,subject,clearable=false,onClear,brush}){
   const {items,multiple,setMultiple}=choice;
-  const modern=brush?.modern;
   const active=brush?.active;
   const value=active?brush.code:choice.value;
-  const canChoose=modern?brush.canChoose:!disabled;
+  const canChoose=brush.canChoose;
   const [more,expand]=useState(false);
   const board=useRef(null);
   const hasSelection=!!items.length || !!subject;
   useLayoutEffect(()=>{
-    expand(!!(modern && value && !LABEL_KEYS.includes(value)));
-  },[modern,value]);
+    expand(!!(value && !LABEL_KEYS.includes(value)));
+  },[value]);
   useLayoutEffect(()=>{
-    if(!modern)return;
     const pane=board.current;
     if(!more){pane.scrollTop=0;return;}
     // On short screens the first two rows fill the palette. Reveal the
@@ -175,7 +170,7 @@ export default function LabelBoard({guide,choice,onLabel,disabled,subject,cleara
     const top=pane.firstElementChild.getBoundingClientRect().bottom;
     const rect=target.getBoundingClientRect();
     if(rect.top<top || rect.bottom>pane.getBoundingClientRect().bottom)pane.scrollTop+=rect.top-top-5;
-  },[modern,more]);
+  },[more]);
   const caption=items.length>1?'已选 '+items.length+' 项':subject||'选择片段';
   const tags=new Map(guide.tags.map(t=>[t.code,t]));
   const order=['SM-C','GM-L','GM-I','GM-U','GM-M','GM-O'];
@@ -188,35 +183,35 @@ export default function LabelBoard({guide,choice,onLabel,disabled,subject,cleara
   ];
   function group([name,options],index){
     if(!options.length)return null;
-    return <div key={name} className="label-group" hidden={!!index && modern && !more} data-extra={!!index||undefined} aria-label={name} role="group">
+    return <div key={name} className="label-group" hidden={!!index && !more} data-extra={!!index||undefined} aria-label={name} role="group">
         {options.map(tag=>{
           const key=LABEL_KEYS.indexOf(tag.code)+1;
           return <button key={tag.code} type="button" data-label={tag.code}
             data-label-base={labelBase(tag.code,guide)} aria-pressed={tag.code===value}
             aria-label={tag.code+' '+tag.name} disabled={!canChoose} title={labelHint(tag.code,guide)}
-            aria-keyshortcuts={key?String(key):undefined} onClick={()=>modern?brush.choose(tag.code):onLabel(tag.code)}>
+            aria-keyshortcuts={key?String(key):undefined} onClick={()=>brush.choose(tag.code)}>
             <b>{tag.code}</b><span>{tag.name}</span>{key>0 && <kbd>{key}</kbd>}
           </button>;
         })}
       </div>;
   }
-  const tools=modern && !hasSelection && !multiple;
-  return <div ref={board} className="label-board" role="group" aria-label="要素标签" data-paint={modern||undefined}>
+  const tools=!hasSelection && !multiple;
+  return <div ref={board} className="label-board" role="group" aria-label="要素标签" data-paint={true}>
     <div className="label-board-head">
       <strong aria-live="polite" data-label-base={active&&value?labelBase(value,guide):undefined}>
-        {active?brush.caption:tools&&canChoose?'点标签刷标':modern && subject && items.length<=1?caption+' · 单次':caption}
+        {active?brush.caption:tools&&canChoose?'点标签刷标':subject && items.length<=1?caption+' · 单次':caption}
       </strong>
       {active?<button type="button" onClick={brush.stop} title="停用当前工具 (Esc)">停用</button>
-        :<button type="button" aria-pressed={multiple} disabled={modern && !brush.enabled} onClick={()=>setMultiple(!multiple)}>多选</button>}
+        :<button type="button" aria-pressed={multiple} disabled={!brush.enabled} onClick={()=>setMultiple(!multiple)}>多选</button>}
       {tools?<><button type="button" className="label-start" disabled={!canChoose} onClick={brush.start} aria-label="连续刷标"
           aria-pressed={!!(active && brush.code)} title="格式刷 · 连续点击命题标注">格式刷</button>
         <button type="button" disabled={!canChoose} onClick={()=>brush.choose('')} aria-pressed={active && !brush.code}
           title="只清除标签，保留切割">橡皮擦</button></>:<>
-        {(clearable || items.length>1 || multiple || modern && hasSelection) && <button type="button" aria-label="取消选择"
+        {(clearable || items.length>1 || multiple || hasSelection) && <button type="button" aria-label="取消选择"
           disabled={!hasSelection && !multiple} onClick={onClear}>取消<span>选择</span></button>}
         {clearable && <button type="button" aria-label="清除标签" disabled={disabled || !items.some(p=>p.label)} onClick={()=>onLabel('')}>清除<span>标签</span></button>}
       </>}
-      {modern && groups.slice(1).some(([,tags])=>tags.length) && <button type="button" className="label-more"
+      {groups.slice(1).some(([,tags])=>tags.length) && <button type="button" className="label-more"
         aria-label={more?'收起标签':'更多标签'} aria-expanded={more} onClick={()=>expand(!more)}>
         {more?'收起':'更多'}<span>标签</span><Icon name="chevron" size={14}/>
       </button>}

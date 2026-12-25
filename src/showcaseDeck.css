@@ -91,7 +91,6 @@ html[data-theme="legaltech"] .lt-slide {
 .lt-paging .lt-playback { order:0 }
 .lt-paging :is(.lt-prev,.lt-next) { order:1 }
 .lt-sandbox-json .json-disclosure { display:none }
-html[data-theme=classic] .lt-caption { font-family:var(--serif);font-weight:700 }
 .lt-prev,.lt-next {
   display:grid;place-items:center;width:38px;height:38px;padding:0;
   background:#ffffffe0;border:1px solid var(--edge);border-radius:50%;color:var(--brand);
@@ -180,9 +179,6 @@ html[data-theme=classic] .lt-caption { font-family:var(--serif);font-weight:700 
 .registration-login button:hover { text-decoration:underline;text-underline-offset:4px }
 html[data-theme=legaltech] .register-submit { background:var(--entry-blue);border-color:var(--entry-blue) }
 html[data-theme=legaltech] .register-submit:hover { background:#1a4083 }
-html[data-theme=classic] .entry-registration h2 { font-family:var(--serif) }
-html[data-theme=blueprint] .entry-registration { border-radius:3px;border-color:#86adbf;box-shadow:4px 4px 0 #0b2a4526 }
-html[data-theme=avantgarde] .entry-registration { border-radius:0;border:2px solid var(--ink);box-shadow:var(--ag-shadow) }
 @media (prefers-reduced-motion:no-preference) {
   .lt-paging [aria-live] { transition:opacity .18s }
   .lt-stage-panel[data-dragging] .lt-paging [aria-live] { opacity:.55 }

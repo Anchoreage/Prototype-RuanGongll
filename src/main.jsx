@@ -19,12 +19,8 @@ import './theme.css';
 import './skinEditor.css';
 import LectureLaunch from './LectureLaunch';
 import './lectureLaunch.css';
-import {ThemeProvider,ThemeToggle,useTheme} from './ThemeSwitch';
-import './themeSwitch.css';
+import {ThemeProvider} from './ThemeSwitch';
 import './legalTechTheme.css';
-import './avantGardeTheme.css';
-import './blueprintTheme.css';
-import './classicDossier.css';
 import './account.css';
 
 import LegalTechShowcase from './LegalTechShowcase';
@@ -151,8 +147,7 @@ function App(){
     event.preventDefault();
     if(!workspace.switchPractice({guide:state.guide,name:new FormData(event.currentTarget).get('name')}))return;
     go('work');
-    notify(theme==='legaltech'?'新练习已开始。依次点首字和末字切割，点命题选择标签。':
-      '新练习已开始。拖选原文即可标注，随时可以查看指南。');
+    notify('新练习已开始。依次点首字和末字切割，点命题选择标签。');
   }
   function save(){
     if(workspace.save())notify('草稿已保存在当前浏览器，请用此账号续做。');
@@ -177,7 +172,6 @@ function App(){
   const notice=toast?.hash===location.hash?toast.message:'';
   const pageNotice=page==='feedback'||page==='review';
   const inlineNotice=page==='work' && !state.submitted;
-  const {theme}=useTheme();
   // Restoring an identity may redirect #overview to #users while /me loads.
   // The greeting belongs to the sign-in, independent of the destination.
   const departing=arrival?.phase==='departing';
@@ -210,7 +204,7 @@ function App(){
   const [loginSource,setLoginSource]=useState('right');
   const dismissLogin=useCallback(register=>setDialog(register?'register':null),[]);
   const loginOpen=departing || (!token && (dialog==='login' || dialog==='closingLogin'));
-  const split=entry && theme==='legaltech' && loginOpen;
+  const split=entry && loginOpen;
   const closing=dialog==='closingLogin';
   const loginClass=(split?(closing?' login-leaving':' login-active'):'')+(departing||welcoming?' login-arriving':'');
   const lectureRoute=page==='lecture'||(page==='overview' && (subpage==='lecture'||subpage==='course'));
@@ -266,7 +260,7 @@ function App(){
   </main>;
   if(user?.mustChangePassword)return <main className="account-gate">
     <section className="panel">
-      <header><h1><Icon name="lock" size={21}/>设置新密码</h1><ThemeToggle/></header>
+      <header><h1><Icon name="lock" size={21}/>设置新密码</h1></header>
       {editor}
     </section>
   </main>;
@@ -287,7 +281,6 @@ function App(){
           {user && <IdentitySwitch identity={identity} user={user} onChange={switchTo}/>}
           <div className="studio-crumb">{user?null:<span>研习空间 / </span>}{allowed?titleFor(identity,route):'访问受限'}</div>
         </>}
-        <ThemeToggle/>
         {!entry && <button className="plain-action studio-person" aria-haspopup="dialog" aria-label={user?.displayName||user?.username||'登录工作台'} onClick={profile}>
           <Icon name="user" size={21}/><span>{user?.displayName||user?.username||'登录工作台'}</span>
         </button>}
