@@ -14,7 +14,7 @@ import Icon from './Icon';
 function Candidates({actorId,token,onExit,onAssign,creating}) {
   const [catalog,setCatalog]=useState([]),[chosen,setChosen]=useState([]),[docs,setDocs]=useState([]);
   const [candidates,setCandidates]=useState([]),[id,setId]=useState(null);
-  const [term,setTerm]=useState(''),[status,setStatus]=useState('draft'),[page,setPage]=useState(1);
+  const [term,setTerm]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1);
   const [guideVersion,setGuideVersion]=useState('');
   const [importing,setImporting]=useState(creating);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');

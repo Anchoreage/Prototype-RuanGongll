@@ -4,6 +4,8 @@ import {useAnnotationKeys} from './useAnnotationKeys';
 import React,{useMemo,useState} from 'react';
 import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
 import {DraftActions,useCaseChanges} from './CaseControls';
+import Dialog from './Dialog';
+import {labelChildren} from './labelGuidance';
 import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
@@ -74,6 +76,7 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
   const {value:version,change:setVersion}=history;
   React.useImperativeHandle(draftRef,()=>version,[version]);
   const [error,setError]=useState('');
+  const [confirming,setConfirming]=useState(false);
   const labeled=version.props.filter(p=>p.label);
   function save(submit) {
     if (submit && labeled.length<version.props.length) {
@@ -81,7 +84,8 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
       return;
     }
     setError('');
-    act('elements',{props:labeled,submit},history);
+    if(submit)setConfirming(true);
+    else act('elements',{props:labeled,submit:false},history);
   }
   useAnnotationKeys({onSave:()=>{if(!busy)save(false);}});
   return <section className="panel case-box annotation-session">
@@ -91,6 +95,24 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
     {error && <p className="case-error" role="alert">{error}</p>}
     <DraftActions history={history} busy={busy} saveLabel="保存要素草稿" submitLabel="提交要素标注"
       save={()=>save(false)} submit={()=>save(true)}/>
+    {confirming && <Dialog title="确认提交要素标注" busy={busy} onClose={()=>setConfirming(false)}>
+      <p>已标注 <strong>{labeled.length}/{version.props.length}</strong> 个要素</p>
+      {['GM','SM'].map(code=>{
+        const count=labeled.filter(p=>p.label===code).length;
+        if(!count)return null;
+        const children=labelChildren(code,item.guide);
+        return children.length?<p key={code} className="case-hint">
+          {count} 个要素使用了 {code}。可按指南细分为 {children.map(t=>t.code).join('、')}，也可保留当前标签直接提交。
+        </p>:null;
+      })}
+      <div className="dialog-actions">
+        <button type="button" className="button" disabled={busy} onClick={()=>setConfirming(false)}>取消</button>
+        <button type="button" className="button primary" disabled={busy} onClick={()=>{
+          setConfirming(false);
+          act('elements',{props:labeled,submit:true},history);
+        }}>确认提交</button>
+      </div>
+    </Dialog>}
   </section>;
 }
 

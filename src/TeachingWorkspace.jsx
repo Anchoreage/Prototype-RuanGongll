@@ -15,7 +15,7 @@ function StudentTasks({tasks,term,setTerm,filter,setFilter,list}) {
   const assigned=filtered.filter(s=>!['open','blocked'].includes(studentGroup(s)));
   const open=filtered.filter(s=>studentGroup(s)==='open');
   const blocked=filtered.filter(s=>studentGroup(s)==='blocked');
-  const names={...progressNames,'':'全部',pending:'待办',open:'公开练习'};
+  const names={...progressNames,'':'全部',open:'公开练习'};
 
   if(!tasks.length)return <section className="panel case-box teach-start">
     <h2>{filter==='submitted'?'暂无已提交的作业':'暂无可领取的作业'}</h2>
@@ -24,8 +24,13 @@ function StudentTasks({tasks,term,setTerm,filter,setFilter,list}) {
   </section>;
   return <>
     <div className="teach-controls">
+      <div className="teach-switch">
+        <button type="button" aria-pressed={filter==='pending'} onClick={()=>setFilter('pending')}
+          aria-describedby="pending-description">待办 <span>{filterStudentTasks(tasks,'pending').length}</span></button>
+        <small id="pending-description">{progressNames.assigned} + {progressNames.draft}</small>
+      </div>
       <div className="teach-switch student-filters" role="group" aria-label="按作业进度筛选">
-        {teachingFilters.map(k=><button key={k} type="button" aria-pressed={filter===k} onClick={()=>setFilter(k)}>
+        {teachingFilters.filter(k=>k!=='pending').map(k=><button key={k} type="button" aria-pressed={filter===k} onClick={()=>setFilter(k)}>
           {names[k]} <span>{filterStudentTasks(tasks,k).length}</span>
         </button>)}
       </div>

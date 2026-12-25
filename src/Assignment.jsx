@@ -159,8 +159,8 @@ function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,busy,r
   return <Dialog title="提交复核" className="answer-review" busy={busy} onClose={onClose}>
     <p><strong>{props.length} 个要素 · {rels.length} 条关系</strong>　{rehearsal?'本次试做仅生成预览，不计入进度。':'提交后答卷将锁定。'}</p>
     {!props.length?<p className="case-error" role="alert">请至少切出并标注一个要素。</p>
-      :missing.length?<div className="case-error">{missing.length} 个要素尚未标注。
-        <button type="button" className="case-link" onClick={()=>onProp(missing[0])}>前往补标 {nums[missing[0].id]}</button>
+      :missing.length?<div className="case-error">{missing.length} 个要素尚未标注，点击编号补标
+        {links(missing)}
       </div>
       :<p className="case-success">已完成全部标签</p>}
     {invalid && <p className="case-error" role="alert">{invalid}</p>}
@@ -193,8 +193,8 @@ function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,busy,r
 
 // The server phase describes the saved cuts, independent of the visible pane.
 // TextEditor can also remove the final cut or retain several when remapping.
-function answerPayload(version,submit=false){
-  return {...version,phase:version.props.length?'annotate':'cut',submit};
+function answerPayload(version){
+  return {...version,phase:version.props.length?'annotate':'cut',submit:false};
 }
 
 // Only completed edits are queued. One writer owns the revision and an
@@ -247,20 +247,19 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
     setEditing('');
   }
   useAnnotationKeys({onSave:editing?null:()=>write(data)});
-  const actions=<>
+  const actions=<div className="attempt-tools">
     <span role="status" className="attempt-status">{writing?'保存中…':dirty && !paused?(rehearsal?'试做中':'未保存'):status}</span>
     <button type="button" className="case-link" onClick={()=>setEditing('edit')}>编辑临时文本</button>
     {attempt.text && <button type="button" className="case-link" onClick={()=>setEditing('restore')}>恢复题面原文</button>}
     <EditHistory history={history}/>
-    <button className="button" onClick={()=>write(data)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
-  </>;
+  </div>;
   return <section className="panel case-box attempt">
     <h2 className="case-sr">作业答卷</h2>
     <fieldset disabled={disabled} inert={disabled} className="teaching-lock">
       {editing?<TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
         cancel={()=>setEditing('')} save={saveText}/>
         :<AnswerWorkspace standard={standard} text={text} version={version} change={history.change} actorId={actorId}
-          actions={actions} disabled={disabled} rehearsal={rehearsal} review={review} setReview={setReview}
+          actions={actions} saveDraft={()=>write(data)} disabled={disabled} rehearsal={rehearsal} review={review} setReview={setReview}
           submit={()=>{setReview(false);write({...data,submit:true});}}/>}
     </fieldset>
   </section>;
@@ -298,7 +297,7 @@ function NodeExcerpts({node,byId,text}){
   </div>;
 }
 
-function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,rehearsal,review,setReview,submit}){
+function AnswerWorkspace({standard,text,version,change,actorId,actions,saveDraft,disabled,rehearsal,review,setReview,submit}){
   const {guide}=standard;
   const {props,rels}=version;
   const session={...version,text,guide};
@@ -315,13 +314,14 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
   const [segment,setSegment]=useState('');
   const [removal,setRemoval]=useState(null);
   const [error,setError]=useState(null);
-  const [notice,setNotice]=useState('');
+  const [notice,setNotice]=useState(null);
   const current=props.find(p=>p.id===active);
   const neighbor=current && props[props.indexOf(current)+1];
   const selection=current || pending;
   const reading=!showMap && tab==='proposition';
   const editable=!disabled && !adjustment;
   const choice=useLabelSelection(props,start.prop?.id);
+  const subtypes=choice.value && !choice.more && labelChildren(choice.value,guide);
   const brush=useLabelBrush({guide,choice,enabled:editable && tab==='proposition' && (!!props.length || !!pending),
     hasSelection:!!selection,onLabel:label,onClear:reset});
   const draft=useRelationDraft(guide,props,rels,{onChange:relations,onFocus:focusNode,record});
@@ -332,7 +332,7 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
     choice.select(null);
     setActive(null);setRelationFocus(null);
     setPending(null);setLocated(null);setAdjustment(null);setSegment('');
-    setError(null);setNotice('');
+    setError(null);setNotice(null);
     window.getSelection()?.removeAllRanges();
   }
   function clear(){
@@ -409,6 +409,10 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
     if(expand)choice.expand(true);
     reveal(1);
   }
+  function jumpMissing(){
+    // Unlike the review list, the progress pill advances from the current selection.
+    jumpProp(choice.nextUnlabeled(current?.start) || progress.missing[0]);
+  }
   function jumpGap(gap){
     setReview(false);
     paper.current.start();
@@ -461,7 +465,7 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
     setError(null);
     if(result.unchanged)return;
     change(result.after);
-    setNotice(code?code+' 要素已保存。':'已清除标签。');
+    setNotice({version:result.after,message:code?'已标注 '+code+'。':'已清除标签。'});
     if(ids)return;
     const next=choice.autoAdvance && code && choice.items.length<=1 && choice.nextUnlabeled(selection.start);
     if(next || adding)select(next?.id || id);
@@ -471,13 +475,13 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
     setSegment('');setAdjustment(null);
     if(start!=null)select(after.props.find(p=>p.start===start).id);
     else switchTab('proposition');
-    setNotice(message);
+    setNotice({version:after,message});
   }
   function remove(result){
     clear();
     change(result.after);
     setRemoval(null);
-    setNotice('已删除，可撤销。');
+    setNotice({version:result.after,message:'已删除，可撤销。'});
   }
   function deleteProp(target){
     const result=previewEdit(session,{kind:'remove',target,cascade:true});
@@ -504,9 +508,10 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
 
   return <div className="teaching-editor" ref={root}>
     <div className="case-bar attempt-bar" inert={!!adjustment}>
-      <AnswerChecklist version={version} progress={progress} onGap={jumpGap}
-        onMissing={()=>jumpProp(choice.nextUnlabeled(current?.start) || progress.missing[0])}/>
+      <AnswerChecklist version={version} progress={progress} onGap={jumpGap} onMissing={jumpMissing}/>
       <div className="case-actions">{actions}
+        <button type="button" className="button" onClick={saveDraft} aria-keyshortcuts="Control+s Meta+s"
+          title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
         <button type="button" className="button primary" aria-haspopup="dialog" onClick={check}>复核并提交</button>
       </div>
     </div>
@@ -543,6 +548,10 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
                 <LabelBoard choice={choice} brush={brush} clearable={!!current} onLabel={label} guide={guide}
                   disabled={!editable || !selection} subject={current?nums[current.id]:pending?'新片段':''} onClear={clear}/>
                 <div className="practice-list-head"><strong>要素列表 · {props.length}</strong>
+                  {!!subtypes?.length && <button type="button" className="case-link"
+                    title={subtypes.map(t=>t.code+' '+t.name).join('、')} onClick={()=>choice.expand(true)}>
+                    细分 {choice.value}
+                  </button>}
                   <button className="plain-action" onClick={()=>{paper.current.start();reveal(0);}}><Icon name="plus" size={15}/>新建</button>
                 </div>
                 <div className="practice-props">
@@ -567,7 +576,7 @@ function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,
           </div>}/>
         <footer className="version-summary">
           {!!rels.length && <ArgumentRoles version={version} guide={guide}/>}
-          <span className="practice-notice" role="status">{notice}</span>
+          <span className="practice-notice" role="status">{notice?.version===version && notice.message}</span>
         </footer>
       </div>
     </div>

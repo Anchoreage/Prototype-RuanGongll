@@ -186,25 +186,49 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   const {value:spans,change:setSpans}=history;
   const gaps=React.useMemo(()=>spans.length?cutGaps(item.text,spans):[],[item.text,spans]);
   const [reason,setReason]=useState('');
+  const [confirmation,setConfirmation]=useState(null);
+  const cancel=()=>setConfirmation(null);
   useCaseChanges(history.dirty || !!reason);
   React.useImperativeHandle(draftRef,()=>({spans,reason}),[spans,reason]);
   const save=()=>{if(!busy)act('cuts',{spans,submit:false},history);};
   useAnnotationKeys({onSave:item.stage==='cut' && isAnnotator && !own?.submitted ? save:null});
-  const entries=item.annotatorIds.map((id,index)=>({id,name:authorName(index),cut:item.cuts?.[id]}));
+  if (isAnnotator && own?.submitted && (item.stage==='cut' || (item.stage==='unify' && !isReviewer))) {
+    return <section className="panel case-box">
+      <h2>{item.stage==='cut'?'独立切割':'等待边界裁定'}</h2>
+      {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
+      <p>{item.stage==='cut'?'你的切割已提交。待其余参与者完成后，裁定者将审查边界。':'你的切割已提交。裁定者正在审查边界，请刷新案件查看进展。'}</p>
+      <MarkedText text={item.text} spans={own.spans}/>
+      <details>
+        <summary>查看已提交的切割片段（{own.spans.length} 段）</summary>
+        <SpanList spans={own.spans} text={item.text}/>
+      </details>
+    </section>;
+  }
   if (item.stage==='cut' && isAnnotator) return <section className="panel case-box">
     <h2>独立切割</h2>
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
-    {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
-    : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} allowAutoSplit={true}/>
-      <DraftActions history={history} busy={busy} saveLabel="保存切割草稿" submitLabel="提交独立切割"
-      save={save} canSubmit={!!spans.length} submit={()=>{
-        if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true},history);
-      }}/></>}
+    <SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} allowAutoSplit={true}/>
+    <DraftActions history={history} busy={busy} saveLabel="保存切割草稿" submitLabel="提交独立切割"
+      save={save} canSubmit={!!spans.length} submit={()=>setConfirmation('cuts')}/>
+    {confirmation==='cuts' && <Dialog title="确认提交独立切割" busy={busy} onClose={cancel}>
+      <p>共切割 <strong>{spans.length} 段</strong></p>
+      {gaps.length?<p className="case-warning" style={{color:'var(--amber)'}}>仍有 {gaps.length} 处非空白原文未切割</p>
+        :<p className="case-success">原文已全部覆盖</p>}
+      <p>提交后本轮独立切割将锁定，等待裁定者审查统一边界。</p>
+      <div className="dialog-actions">
+        <button type="button" className="button" disabled={busy} onClick={cancel}>取消</button>
+        <button type="button" className="button primary" disabled={busy} onClick={()=>{
+          cancel();
+          act('cuts',{spans,submit:true},history);
+        }}>确认提交</button>
+      </div>
+    </Dialog>}
   </section>;
   if (!isReviewer) return <section className="panel case-box"><h2>{item.stage==='cut'?'等待标注员提交切割':'等待边界裁定'}</h2>
     <p>全部标注员提交切割后，裁定者才能统一边界。请刷新案件查看进展。</p></section>;
   const ready=item.stage==='unify';
   const eligible=canUnify(item);
+  const entries=item.annotatorIds.map((id,index)=>({id,name:authorName(index),cut:item.cuts?.[id]}));
   return <section className="panel case-box"><h2>审查切割结果</h2>
     {ready && <p>{item.agreement==null?'单稿由裁定者人工审查。':'切割一致性 '+(item.agreement*100).toFixed(1)+'%。'+
       (item.purpose==='team-pilot'?'团队试标保留各人的原始切割。可记录分歧并统一边界，继续比较要素与关系。':'任意两人一致性须超过 80% 才可统一。')}</p>}
@@ -214,6 +238,17 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     {ready && <><label>边界审查意见<textarea aria-label="边界审查意见" rows="2" maxLength={5000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录分歧、遗漏或需要重切的位置"/></label>
       {eligible && <><div className="case-bar"><h3>统一边界</h3><EditHistory history={history}/></div><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} unifying allowAutoSplit={true}/></>}
       <div className="case-actions"><button disabled={busy||!reason.trim()} className="button" onClick={()=>act('return-cuts',{reason})}>退回切割并反馈</button>
-      {eligible && <button disabled={busy||!spans.length||!!gaps.length} className="button primary" onClick={()=>act('unify',{spans,reason})}>确认统一边界</button>}</div></>}
+      {eligible && <button disabled={busy||!spans.length||!!gaps.length} className="button primary" onClick={()=>setConfirmation('unify')}>确认统一边界</button>}</div>
+      {eligible && confirmation==='unify' && <Dialog title="确认统一边界" busy={busy} onClose={cancel}>
+        <p>统一稿共 <strong>{spans.length} 段</strong>，确认后将用于要素标注。</p>
+        <p className="case-warning" style={{maxHeight:'30vh',overflow:'auto'}}>边界审查意见　{reason.trim() || '未填写'}</p>
+        <div className="dialog-actions">
+          <button type="button" className="button" disabled={busy} onClick={cancel}>取消</button>
+          <button type="button" className="button primary" disabled={busy} onClick={()=>{
+            cancel();
+            act('unify',{spans,reason});
+          }}>确认统一</button>
+        </div>
+      </Dialog>}</>}
   </section>;
 }

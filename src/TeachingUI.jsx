@@ -26,15 +26,15 @@ export function TaskList({title,items,onOpen,managed=false,onAssign,page,onPage,
   return <section className="panel case-box">
     <div className="case-bar"><h2>{title}</h2><small>共 {info.total} 项</small></div>
     <div className="teaching-table"><table aria-label={title}>
-      <thead><tr>{['任务名称',managed?'发布时间':'教师','标准版本',managed?'已提交 / 分派':'状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
+      <thead><tr>{['任务名称',managed?'发布时间':'教师','题面标准',managed?'已提交 / 分派':'状态','操作'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
       <tbody>{info.items.map(s=><tr key={s.id}>
         <td><div className="teach-title"><Icon name="file" size={17}/><div><b>{s.title}</b>
-          <small>{s.type} · 指南 {s.guideVersion}</small>
+          <small>{s.type} · <span style={{background:'var(--subtle)',padding:'2px 5px',borderRadius:4}}>指南 {s.guideVersion}</span></small>
           {managed && <small>{releaseLabel(s)}</small>}
           {managed && s.sourceResult && <small>{resultLabel(s.sourceResult)}</small>}
           {!managed && s.claimRestriction && !s.attemptStatus && <small>{s.claimRestriction}</small>}</div></div></td>
         {managed?<td data-label="发布时间">{new Date(s.publishedAt).toLocaleString('zh-CN')}</td>:<td data-label="教师">{s.teacherName}</td>}
-        <td data-label="标准版本">版本 {s.version}</td>
+        <td><strong style={{color:'var(--accent)',background:'var(--green-soft)',padding:'3px 7px',borderRadius:4,whiteSpace:'nowrap'}}>题面标准 v{s.version}</strong></td>
         {managed?<td data-label="已提交 / 分派">{s.progress.total?s.progress.submitted+' / '+s.progress.total:'未分派'}{s.access==='open' && <div className="case-hint">自行领取 {s.selfClaims} 人</div>}</td>
           :<td data-label="状态"><Status value={studentGroup(s)}/></td>}
         <td>{managed && onAssign && <button className="teach-link" onClick={()=>onAssign(s.id)}>分派此版本</button>}
