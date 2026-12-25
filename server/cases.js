@@ -157,7 +157,7 @@ function pilotCutRounds(c){
 
 export function view(c,user) {
   if (!member(c,user.id)) fail(404,'案件不存在');
-  const {reference,memberArchives=[],sourceReports=[],itemDecision,reviewSnapshot,...visible}=c;
+  const {reference,memberArchives=[],sourceReports=[],itemDecision,reviewSnapshot,reviewDrafts,...visible}=c;
   Object.assign(visible,caseResult(c,{stored:true}));
   if(!c.purpose)visible.inferredPurpose=true;
   visible.sourceReports=user.canCreate && c.creatorId===user.id
@@ -175,6 +175,8 @@ export function view(c,user) {
     if (c.stage==='final' && reference)visible.reference=reference;
     if(itemDecision)visible.itemDecision=itemDecision;
     if(reviewSnapshot?.reviewerId===user.id && c.stage==='review')visible.reviewSnapshot=reviewSnapshot;
+    if(c.stage==='review' && reviewDrafts?.[user.id]?.round===(c.annotationRound||1))
+      visible.reviewDraft=reviewDrafts[user.id];
   }
   if (reviewer || inspect) {
     // Pilot comparisons open only after all assigned authors have handed in
@@ -195,6 +197,10 @@ function isReviewer(c,user) { if (!reviewers(c).includes(user.id)) fail(403,'仅
 function isAnnotator(c,user) { if (!c.annotatorIds.includes(user.id)) fail(403,'仅本案标注者可执行此操作'); }
 function atStage(c,stage) { if (c.stage!==stage) fail(409,'案件已进入其他阶段，请刷新查看'); }
 
+function checkedReview(c,itemReview,complete) {
+  try {return verifyReview(c,itemReview,complete);} catch(error) {fail(400,error.message);}
+}
+
 function returnForCorrection(c,input,user,kind) {
   isReviewer(c,user);
   const labels=kind==='elements';
@@ -209,10 +215,10 @@ function returnForCorrection(c,input,user,kind) {
   try {anchors=makeAnchors(c,kind,targets,input.locations);}catch(e){fail(400,e.message);}
   if(!labels){
     if(input.itemReview!==undefined){
-      let prior;
-      try{prior=verifyReview(c,input.itemReview,false).record;}catch(error){fail(400,error.message);}
+      const prior=checkedReview(c,input.itemReview,false).record;
       c.reviewSnapshot={...prior,caseId:c.id,reviewerId:user.id,sourceVersion:c.sourceVersion||1,guideVersion:c.guide.version};
     }else delete c.reviewSnapshot;
+    delete c.reviewDrafts;
   }
   (c[phase+'History']??=[]).push({round,...(Object.keys(anchors).length?{anchors}:{}),annotatorIds:[...c.annotatorIds],reviewerId:user.id,reviewerName:user.displayName,at:now(),
     reason,targets:targets.slice(),[kind]:structuredClone(c[kind])});
@@ -259,6 +265,7 @@ function updateMembers(c,input,user,known) {
     ...before.reviewerIds.filter(id=>!after.reviewerIds.includes(id))])];
   if (c.boundaryDecision && !c.boundaryDecision.annotatorIds) c.boundaryDecision.annotatorIds=[...before.annotatorIds];
   delete c.reviewSnapshot;
+  delete c.reviewDrafts;
   Object.assign(c,after,{reviewerId:after.reviewerIds[0]??null});
   // Changing only the reviewers never invalidates a completed decision.
   if (!added.length && !removed.length) return;
@@ -374,6 +381,27 @@ export function apply(c,action,input,user,known) {
       if (c.annotatorIds.every(id=>c.annotations[id]?.submitted)) c.stage='review';
       break;
     }
+    case 'save-review-draft': {
+      isReviewer(c,user); atStage(c,'review');
+      const {source='',returnMode=false,targets=[],locations=[]}=input;
+      if(!['','itemized','custom'].includes(source) && !c.annotatorIds.includes(source))fail(400,'裁定来源无效');
+      if(typeof returnMode!=='boolean')fail(400,'退回模式无效');
+      if(!Array.isArray(targets) || targets.some(id=>!c.annotatorIds.includes(id)))fail(400,'退回对象无效');
+      if(!Array.isArray(locations))fail(400,'退回定位格式无效');
+      const draft={
+        source,returnMode,targets:targets.slice(),locations:structuredClone(locations),
+        reason:optionalString(input.reason,'裁定理由',5000),
+        expertOpinion:optionalString(input.expertOpinion,'专家复核意见',5000),
+        returnReason:optionalString(input.returnReason,'退回意见',5000)
+      };
+      if(input.itemReview!==undefined)draft.itemReview=checkedReview(c,input.itemReview,false).record;
+      if(input.customDraft!==undefined){
+        if(!record(input.customDraft))fail(400,'重标草稿格式无效');
+        draft.customDraft=annotation(c,input.customDraft,false);
+      }
+      c.reviewDrafts={...(c.reviewDrafts||{}),[user.id]:{...draft,round:c.annotationRound||1,savedAt:now()}};
+      break;
+    }
     case 'finalize': {
       isReviewer(c,user); atStage(c,'review');
       const reason=string(input.reason,'裁定理由');
@@ -382,7 +410,7 @@ export function apply(c,action,input,user,known) {
       let decision;
       if(input.itemReview!==undefined){
         if(input.sourceUserId || input.props || input.rels)fail(400,'逐项裁定请仅提交决定记录。');
-        try{decision=verifyReview(c,input.itemReview,true);}catch(error){fail(400,error.message);}
+        decision=checkedReview(c,input.itemReview,true);
         candidate=decision.version;
       }
       const result=annotation(c,candidate,true);
@@ -391,6 +419,7 @@ export function apply(c,action,input,user,known) {
         expertOpinion:optionalString(input.expertOpinion,'专家复核意见'),
         submittedVersions:versions(c,'annotations')};
       delete c.reviewSnapshot;
+      delete c.reviewDrafts;
       if(decision)c.itemDecision=decision.record;
       c.stage='final'; break;
     }

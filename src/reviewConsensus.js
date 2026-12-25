@@ -95,6 +95,30 @@ export function decideReview(model,previous,key,choice){
   return resolveReview(model,choices);
 }
 
+export function subchainKeys(model,result,key,authorId){
+  const seen=new Set(),keys=[];
+  function visit(current){
+    if(seen.has(current))return;
+    const entry=model.entries.get(current);
+    if(!entry?.byAuthor.has(authorId))throw Error('裁定来源无效，所选版本未标注该项。');
+    seen.add(current);
+    // An agreed relation can still depend on disputed labels.
+    for(const dep of entry.deps)visit(dep);
+    if(!entry.agreed && result.choices[current]?.author!==authorId)keys.push(current);
+  }
+  visit(key);
+  return keys;
+}
+
+export function decideReviewSubchain(model,previous,key,authorId){
+  const keys=subchainKeys(model,previous,key,authorId);
+  if(!keys.length)return {result:previous,count:0,keys};
+  // Validate the entire change together, preserving choices outside this chain.
+  const choices={...previous.choices};
+  for(const id of keys)choices[id]={author:authorId};
+  return {result:resolveReview(model,choices),count:keys.length,keys};
+}
+
 export function verifyReview(item,record,complete){
   const model=reviewModel(item);
   if(!record || record.round!==model.identity.round ||

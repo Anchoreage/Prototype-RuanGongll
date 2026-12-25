@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { createCaseApi } from '../server/api.js';
-import { apply, newCase } from '../server/cases.js';
+import { apply, newCase, view } from '../server/cases.js';
+import { reviewModel, resolveReview } from '../src/reviewConsensus.js';
 
 function client(api) {
   return async function request(path, {method='GET', token, data, status=200}={}) {
@@ -204,6 +206,78 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.equal(persisted.history.length,1);
   assert.deepEqual(persisted.downloads.map(d=>d.userId),[b.id,a.id]);
   assert.deepEqual((await read(b)).downloads.map(d=>d.userId),[b.id]);
+});
+
+test('裁定草稿按裁定者和轮次私有保存，人员变更、退回和定稿均清除所有草稿',async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'review-draft-'));
+  const api=createCaseApi({dataDir}),request=client(api);
+  let db;
+  t.after(()=>{db?.close();api.close();rmSync(dataDir,{recursive:true,force:true});});
+  const lead=await newAccount(request,'lead'),peer=await newAccount(request,'peer');
+  const a=await newAccount(request,'author-a'),b=await newAccount(request,'author-b');
+  await request('/users/'+lead.id,{method:'PATCH',token:lead.token,data:{canCreate:true}});
+  const post=(path,user,data,status=200)=>request(path,{method:'POST',token:user.token,data,status});
+  let c=(await post('/cases',lead,{title:'裁定草稿',type:'普通文书',text,
+    annotatorIds:[a.id,b.id],reviewerIds:[lead.id,peer.id]})).case;
+  const path='/cases/'+c.id;
+  const read=async user=>(await request(path,{token:user.token})).case;
+  db=new DatabaseSync(join(dataDir,'workspace.sqlite'),{readOnly:true});
+  const stored=()=>JSON.parse(db.prepare('SELECT data FROM cases WHERE id=?').get(c.id).data);
+  async function change(user,action,data={},status=200){
+    const result=await post(path+'/'+action,user,{revision:c.revision,...data},status);
+    if(result.case){
+      assert.equal(result.case.revision,c.revision+1);
+      assert.ok(!Object.hasOwn(result.case,'reviewDrafts'));
+      c=result.case;
+    }
+  }
+  const save=(user,data,status)=>change(user,'save-review-draft',data,status);
+  await save(lead,{},409);
+  for(const author of [a,b])await change(author,'cuts',{spans,submit:true});
+  await change(lead,'unify',{spans});
+  for(const author of [a,b])await change(author,'elements',{props,submit:true});
+  await change(lead,'approve-elements');
+  await change(a,'annotations',{props,rels,submit:true});
+  await change(b,'annotations',{props,rels:[],submit:true});
+  await save(a,{},403);
+
+  const model=reviewModel(await read(lead));
+  const itemReview=resolveReview(model,{[model.disputes[0].key]:{author:a.id}}).record;
+  const customDraft={props:[{...props[0],label:''}],rels:[]};
+  const draft={source:'itemized',itemReview,customDraft,reason:'核对关系',expertOpinion:'待讨论',
+    returnMode:true,targets:[a.id],returnReason:'请检查',locations:[{authorId:a.id,ids:['s']}]};
+  await save(lead,{...draft,reason:' 核对关系 ',round:99,savedAt:'伪造',extra:'忽略'});
+  const saved=c.reviewDraft;
+  assert.ok(Number.isFinite(Date.parse(saved.savedAt)));
+  assert.deepEqual(saved,{...draft,round:1,savedAt:saved.savedAt});
+  for(const user of [a,b,peer]){
+    const other=await read(user);
+    assert.ok(!Object.hasOwn(other,'reviewDrafts') && !Object.hasOwn(other,'reviewDraft'));
+  }
+  await save(peer,{source:b.id,reason:'另一份意见'});
+  assert.equal((await read(peer)).reviewDraft.reason,'另一份意见');
+  assert.deepEqual((await read(lead)).reviewDraft,saved);
+  assert.equal(view({...stored(),annotationRound:2},lead).reviewDraft,undefined);
+  await save(lead,{revision:c.revision-1},409);
+  for(const bad of [{source:peer.id},{itemReview:{...itemReview,versions:[]}},{customDraft:null},
+    {customDraft:{props:[],rels}},{reason:1},{expertOpinion:'文'.repeat(5001)},{returnReason:{}},
+    {returnMode:1},{targets:'all'},{targets:[lead.id]},{locations:{}}])await save(lead,bad,400);
+  assert.deepEqual((await read(lead)).reviewDraft,saved);
+
+  await change(lead,'members',{reviewerIds:[peer.id,lead.id],reason:'调整裁定顺序'});
+  assert.equal(stored().reviewDrafts,undefined);
+  await save(lead,{source:'custom',customDraft});
+  await save(peer,{source:''});
+  await change(lead,'return-annotations',{targets:[b.id],reason:'检查关系'});
+  assert.equal(stored().reviewDrafts,undefined);
+  await change(b,'annotations',{props,rels:[],submit:true});
+  assert.equal((await read(lead)).reviewDraft,undefined);
+  await save(peer,{reason:'新一轮'});
+  assert.equal(c.reviewDraft.round,2);
+  await save(lead,{source:a.id});
+  await change(lead,'finalize',{sourceUserId:a.id,reason:'核对通过'});
+  assert.equal(stored().reviewDrafts,undefined);
+  assert.equal((await read(peer)).reviewDraft,undefined);
 });
 
 test('single version is reviewed manually and the reviewer may create an independent final annotation',()=>{

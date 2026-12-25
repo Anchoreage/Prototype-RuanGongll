@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {apply,view} from '../server/cases.js';
-import {DEFAULT_GUIDE as guide} from '../src/data.js';
-import {reviewModel,resolveReview,decideReview,verifyReview} from '../src/reviewConsensus.js';
+import {DEFAULT_GUIDE as guide,STANDARD_PROPS,STANDARD_RELS} from '../src/data.js';
+import {reviewModel,resolveReview,decideReview,subchainKeys,decideReviewSubchain,verifyReview} from '../src/reviewConsensus.js';
 
 const spans=[0,2,4].map(start=>({start,end:start+2}));
 function makeItem(){
@@ -37,6 +37,73 @@ test('裁定按全员语义交集预填，争议不继承左稿，嵌套关系�
   assert.equal(done.version.rels[1].sources[0],done.version.rels[0].id);
   assert.equal(decideReview(model,done,p1.key,{author:'a'}).pending[0].key,third.key);
   assert.deepEqual(c.annotations,original);
+});
+
+function chainModel(otherRels=[]){
+  const props=STANDARD_PROPS.map((p,i)=>({...p,label:['SF','GF','SM'][i]||p.label}));
+  return reviewModel({guide,unified:STANDARD_PROPS,annotatorIds:['a','b'],annotations:{
+    a:{props:STANDARD_PROPS,rels:STANDARD_RELS,submitted:true,version:1},
+    b:{props,rels:otherRels,submitted:true,version:2}
+  }});
+}
+
+test('一键采纳 J → M → S 先处理依赖，只改所选子链，重复采纳不增加决定',()=>{
+  const model=chainModel();
+  const [p1,p2,p3,j,m,s,other]=model.disputes;
+  const start=resolveReview(model,{[other.key]:{skip:true}});
+  const expected=[p2,p3,j,p1,m,s].map(row=>row.key);
+  assert.deepEqual(subchainKeys(model,start,s.key,'a'),expected);
+  const {result,count,keys}=decideReviewSubchain(model,start,s.key,'a');
+  assert.deepEqual(keys,expected);
+  assert.equal(count,6);
+  for(const key of keys)assert.deepEqual(result.choices[key],{author:'a'});
+  assert.deepEqual(result.choices[other.key],{skip:true});
+  assert.deepEqual(start.choices,{[other.key]:{skip:true}});
+  assert.deepEqual(result.version.props.map(p=>p.label),STANDARD_PROPS.map(p=>p.label));
+  const [joint,match,support]=result.version.rels;
+  assert.deepEqual(result.version.rels.map(r=>r.type),['J','M','S']);
+  assert.deepEqual(match.sources,[joint.id]);
+  assert.deepEqual(support.sources,[match.id]);
+  assert.deepEqual(verifyReview(model.item,result.record,true).version,result.version);
+  const again=decideReviewSubchain(model,result,s.key,'a');
+  assert.equal(again.result,result);
+  assert.equal(again.count,0);
+  assert.deepEqual(again.keys,[]);
+  assert.throws(()=>subchainKeys(model,start,'missing','a'),/来源无效/);
+  assert.throws(()=>decideReviewSubchain(model,start,s.key,'b'),/来源无效/);
+});
+
+test('穿过已一致的组合核对下层标签，替换冲突或跳过的选择，保留同来源决定',()=>{
+  const model=chainModel([STANDARD_RELS[0]]);
+  const [p1,p2,p3,m,s,other]=model.disputes;
+  const joint=model.rows.find(row=>row.node.type==='J');
+  assert.ok(joint.agreed);
+  const start=resolveReview(model,{[p1.key]:{label:'SF'},[p2.key]:{author:'b'},[p3.key]:{author:'a'},
+    [m.key]:{skip:true},[s.key]:{skip:true}});
+  assert.deepEqual(subchainKeys(model,start,joint.key,'a'),[p2.key]);
+  const {result,keys,count}=decideReviewSubchain(model,start,s.key,'a');
+  assert.deepEqual(keys,[p2.key,p1.key,m.key,s.key]);
+  assert.equal(count,4);
+  assert.equal(result.choices[joint.key],undefined);
+  assert.deepEqual(result.choices[p3.key],{author:'a'});
+  assert.deepEqual(result.pending,[other]);
+  assert.deepEqual(result.waiting,[]);
+  assert.deepEqual(result.version.rels.map(r=>r.type),['J','M','S']);
+  assert.deepEqual(start.choices[m.key],{skip:true});
+});
+
+test('同一组闭包会重定向子链端点时，两个采纳顺序都拒绝整批决定并保留原稿',()=>{
+  const model=chainModel([{id:'i',type:'I',sources:['std-p3','std-p5'],target:null}]);
+  const support=[model.disputes.find(row=>row.node.id==='std-r3').key,'a'];
+  const identity=[model.disputes.find(row=>row.node.type==='I').key,'b'];
+  const original=structuredClone(model.item.annotations);
+  for(const [first,second] of [[identity,support],[support,identity]]){
+    const {result}=decideReviewSubchain(model,resolveReview(model),...first);
+    const before=structuredClone(result);
+    assert.throws(()=>decideReviewSubchain(model,result,...second),/同一组改变/);
+    assert.deepEqual(result,before);
+    assert.deepEqual(model.item.annotations,original);
+  }
 });
 
 test('拒绝缺稿、待裁、未交来源、伪造的决定或版本。明确排除只影响本人裁定稿',()=>{

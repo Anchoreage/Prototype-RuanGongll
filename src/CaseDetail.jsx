@@ -213,6 +213,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
     setMessage(({members:'参与人已更新。',cuts:payload.submit?'独立切割已提交。':'切割草稿已保存。',unify:'统一边界已确认。','return-cuts':'切割已退回。',
       elements:payload.submit?'要素标注已提交。':'要素草稿已保存。','approve-elements':'要素复核已通过。',
       'return-elements':'已向所选标注员退回要素。','return-annotations':'已向所选标注员退回关系。',
+      'save-review-draft':'裁定草稿已保存。',
       annotations:payload.submit?'独立标注已提交。':'标注草稿已保存。',finalize:'案件已定稿。'})[action]);
   });
   const download=(name,onProgress,format='ZIP')=>run(async()=>{
