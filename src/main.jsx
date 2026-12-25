@@ -151,7 +151,8 @@ function App(){
     event.preventDefault();
     if(!workspace.switchPractice({guide:state.guide,name:new FormData(event.currentTarget).get('name')}))return;
     go('work');
-    notify('新练习已开始。拖选原文即可标注，随时可以查看指南。');
+    notify(theme==='legaltech'?'新练习已开始。依次点首字和末字切割，点命题选择标签。':
+      '新练习已开始。拖选原文即可标注，随时可以查看指南。');
   }
   function save(){
     if(workspace.save())notify('草稿已保存在当前浏览器，请用此账号续做。');

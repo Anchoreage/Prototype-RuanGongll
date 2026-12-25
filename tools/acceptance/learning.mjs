@@ -1,4 +1,4 @@
-import {labelKey} from './support/labels.mjs';
+import {chooseLabel,labelKey} from './support/labels.mjs';
 import {checkLayout,screenshot} from './support/layout.mjs';
 import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
@@ -69,6 +69,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const relation=button(p,'图节点 r1');
   await markFact(p,example.props[7]);
   await markFact(p,example.props[8],false,'mouse','SM');
+  await button(p,'显示论证图').click();
   await linkNodes(p,'p1','p2');
   await selected.waitFor();
   await button(p,'保存标注草稿').click();
@@ -129,6 +130,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const [fact,claim]=example.props.slice(7,9);
   await markFact(p,fact);
   await markFact(p,claim,false,'mouse','SM');
+  await button(p,'显示论证图').click();
   assert.doesNotMatch(await p.locator('.practice-notice').innerText(),/重新编号/);
   await linkNodes(p,'p1','p2');
   const ids=keys=>Promise.all(keys.map(key=>node(key).getAttribute('data-graph-node')));
@@ -276,6 +278,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('复核画布'),'work',{viewport:{width:1280,height:720}});
   await markFact(p,example.props[0],false,'mouse','GM');
   for(const span of example.props.slice(6,8))await markFact(p,span);
+  await button(p,'显示论证图').click();
   await linkNodes(p,'p2','p3');
   await button(p,'进入复核修订').click();
   const graph=p.locator('.practice-graph');
@@ -592,7 +595,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.getByRole('dialog').locator('.example-hint').filter({hasText:/GM 一般规范判断 → GM-L 法律条文/}).waitFor();
   await button(p,'继续练习').click();
   assert.equal(await tag.textContent(),'GM','查看指南应保留已保存的选区');
-  await labelKey(p,'GM-L').click();
+  await chooseLabel(p,'GM-L');
   assert.equal(await tag.textContent(),'GM-L');
   await labelKey(p,'GM').click();
   assert.equal(await tag.textContent(),'GM','按钮和快捷键保存同一父类');
@@ -623,6 +626,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.getByRole('region',{name:'标注原文'}).waitFor();
   await markFact(p,{start:41,end:43});
   await markFact(p,{start:43,end:47},false,'mouse','SM');
+  await button(p,'显示论证图').click();
   const node=button(p,'图节点 p1');
   await node.hover();
   // Wait for the one-off tooltip entrance before measuring idle frames.

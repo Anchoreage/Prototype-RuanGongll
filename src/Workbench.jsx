@@ -1,9 +1,12 @@
 import React,{useState,useRef,useEffect,useLayoutEffect} from 'react';
 import {caseForAttempt,numbering,validateRelations} from './data';
 import Icon from './Icon';
+import {useTheme} from './ThemeSwitch';
 import {Drawer} from './SharedUI';
 import {AdjustableWorkspace} from './MarkedText';
-import LabelBoard,{useLabelSelection} from './LabelBoard';
+import PracticePaper from './PracticePaper';
+import {pick} from './cutSelection';
+import LabelBoard,{useLabelBrush,useLabelSelection} from './LabelBoard';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import usePracticePosition from './usePracticePosition';
 import GraphEditor from './GraphEditor';
@@ -21,7 +24,7 @@ import Dialog from './Dialog';
 import SegmentDialog from './SegmentDialog';
 import './practice.css';
 
-function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
+function renderCaseText(caseText,props,active,selection,nums,guide,selected,interactive) {
   const draft=active?null:selection;
   const spans=draft?[...props,draft]:props;
   const boundaries=[...new Set([0,caseText.length,...spans.flatMap(p=>[p.start,p.end])])].sort((a,b)=>a-b);
@@ -32,8 +35,11 @@ function renderCaseText(caseText,props,active,selection,nums,guide,selected) {
     const text=caseText.slice(start,end);
     if(!prop && !pending)return text;
     const base=prop&&labelBase(prop.label,guide);
+    const selectable=prop && interactive;
     const classes=prop?'mark-'+base+(selected?.has(prop.id)?' selected':''):'';
-    return <mark key={start} data-proposition-id={prop?.id} data-label={prop?.label} data-label-base={base} aria-current={prop?.id===active||undefined} data-selection-preview={pending?'true':undefined}
+    return <mark key={start} data-proposition-id={prop?.id} data-number={prop&&nums[prop.id]} data-start={prop?.start}
+      tabIndex={selectable?0:undefined} aria-pressed={selectable?selected?.has(prop.id):undefined}
+      role={selectable?'button':undefined} data-label={prop?.label} data-label-base={base} aria-current={prop?.id===active||undefined} data-selection-preview={pending?'true':undefined}
       className={classes+(pending?' draft-selection':'')}
       title={pending?'待保存选区':nums[prop.id]+' · '+prop.label}>{text}</mark>;
   });
@@ -75,8 +81,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
   const {title,text:caseText}=caseForAttempt(state);
+  const {theme}=useTheme();
   const {start,content,tab,setTab,setPane,active,setActive,relationFocus,setRelationFocus}=
-    usePracticePosition(actorId,workspace.recordId,state);
+    usePracticePosition(actorId,workspace.recordId,state,theme==='legaltech');
   const [selection,setSelection]=useState(()=>start.prop?{start:start.prop.start,end:start.prop.end}:null);
   const [adjustment,setAdjustment]=useState(null);
   const [segment,setSegment]=useState('');
@@ -98,8 +105,18 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const relations=useRef(null);
   const neighbor=current && sorted[sorted.indexOf(current)+1];
   const editable=!adjustment && !locked;
-  function restore(action,message) {
+  const paper=useRef(null);
+  const [showMap,setShowMap]=useState(()=>start.tab==='relation'||!!rels.length);
+  const reading=!locked && !showMap && tab==='proposition';
+  const brush=useLabelBrush({guide,enabled:editable && tab==='proposition' && (!!sorted.length||!!selection),
+    choice,hasSelection:!!selection,onLabel:saveProp,onClear:resetSelection});
+  function clearTools(){
+    brush.stop();
+    paper.current?.clear();
     resetSelection();
+  }
+  function restore(action,message) {
+    clearTools();
     draft.reset();
     action();
     notify(message);
@@ -108,9 +125,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   const onRedo=editable && canRedo?()=>restore(redo,'已重做。'):null;
 
   useAnnotationKeys({
-    onUndo,onRedo,onClear:editable&&tab==='proposition'?resetSelection:null,
+    onUndo,onRedo,onClear:editable&&tab==='proposition'?(brush.active?brush.stop:clearTools):null,
     onSave:editable?onSave:null,
-    onLabel:editable&&tab==='proposition'?quickLabel:null
+    onLabel:editable&&tab==='proposition'?brush.choose:null
   });
   useLayoutEffect(()=>{
     const board=assistant.current.querySelector('.label-board');
@@ -135,7 +152,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     const item=relationFocus?relations.current?.querySelector('[aria-current]'):list.current?.querySelector('[aria-current]');
     item?.scrollIntoView({block:'nearest'});
     const mark=content.current?.querySelector('[aria-current]');
-    if(mark && content.current.clientHeight){
+    if(mark && !paper.current && content.current.clientHeight){
       const offset=mark.getBoundingClientRect().top-content.current.getBoundingClientRect().top;
       if(offset<0 || offset+mark.offsetHeight>content.current.clientHeight)content.current.scrollTop+=offset-12;
     }
@@ -161,10 +178,17 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   },[rels,relationFocus]);
 
   function switchTab(next) {
+    if(next==='relation')setShowMap(true);
+    if(next!==tab){paper.current?.clear();brush.stop();}
     setTab(next);
     setError('');
   }
+  function locate(id,event){
+    if(!brush.stamp(id,event))selectProp(sorted.find(p=>p.id===id),event);
+  }
   function selectProp(item,event) {
+    if(!item)return;
+    brush.stop();
     const id=choice.select(item.id,event);
     const p=props.find(p=>p.id===id);
     if(!p){resetSelection();return;}
@@ -183,7 +207,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     }
   }
   function pickText() {
-    if(locked)return;
+    if(locked || paper.current?.expanded)return;
     const selected=window.getSelection();
     if(!selected?.rangeCount || selected.isCollapsed ||
       !content.current?.contains(selected.anchorNode) || !content.current.contains(selected.focusNode))return;
@@ -193,13 +217,14 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     before.setEnd(range.startContainer,range.startOffset);
     const start=before.toString().length;
     const end=start+range.toString().length;
-    const picked=selectedSpan(caseText,{start,end},props,adjustment?current:null);
+    const picked=paper.current && !adjustment?pick(caseText,start,end-1,props,paper.current.smart):
+      selectedSpan(caseText,{start,end},props,adjustment?current:null);
     dragged.current=true;
     selected.removeAllRanges();
     if(adjustment){setAdjustment(picked);return;}
-    resetSelection();
+    clearTools();
     switchTab('proposition');
-    const problem=rangeError(caseText,picked);
+    const problem=picked.error||rangeError(caseText,picked);
     if(problem){setError(problem);notify(problem);return;}
     setSelection({...picked,autoStop:caseText.slice(end,picked.end)});
   }
@@ -211,30 +236,28 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(p)selectProp(p,e);
   }
   function newProp() {
-    resetSelection();
+    if(paper.current)paper.current.start();
+    else resetSelection();
     setTab('proposition');
-    notify('在原文中拖选文字，开始创建命题。');
+    notify(brush.modern?'点原文首字和末字切割新命题。':'在原文中拖选文字，开始创建命题。');
   }
-  function quickLabel(code) {
-    if(!selection || !guide.tags.some(t=>t.code===code))return false;
-    saveProp(code);
-  }
-  function saveProp(finalLabel) {
+  function saveProp(finalLabel,ids) {
     setError('');
-    if(!selection){setError('请先在左侧原文中选择文字。');return;}
+    if(!selection && !ids){setError('请先在左侧原文中选择文字。');return;}
     if(locked)return;
-    const id=active||makeId();
-    const result=previewEdit(session,current?{kind:'labels',ids:choice.selected,label:finalLabel}
+    const id=active||(!ids && makeId());
+    const result=previewEdit(session,current||ids?{kind:'labels',ids:ids||choice.selected,label:finalLabel}
       :{kind:'add',id,range:selection,label:finalLabel});
     if(result.error){setError(result.error);return;}
     if(result.unchanged)return;
     change(s=>({...s,...result.after}));
+    if(ids)return;
     setActive(id);
     if(!current)choice.select(id);
     const renumbered=!current && sorted.some(p=>p.start>selection.start);
     notify(renumbered
       ? (rels.length?'已按原文顺序重新编号，原有关系已保留。':'已按原文顺序重新编号。')
-      : finalLabel+' 要素已保存。');
+      : finalLabel?finalLabel+' 要素已保存。':'已清除标签。');
   }
   function applySegment(after,start){
     change(s=>({...s,...after}));
@@ -258,6 +281,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     notify('已删除，可撤销。');
   }
   function deleteProp(target) {
+    paper.current?.clear();
     const result=previewEdit(session,{kind:'remove',target,cascade:true});
     if(result.removedRelations)setRemoval(result);
     else remove(result);
@@ -275,6 +299,22 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     },'法律论证标注结果.json');
   }
 
+  function adjust(){
+    paper.current?.clear();
+    setAdjustment({start:current.start,end:current.end});setError('');
+  }
+  const original=renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected,brush.modern && editable);
+  const details=<>
+    {adjustment && current && <div className="practice-segments">
+      {neighbor?.start===current.end && <button type="button" className="case-link" onClick={()=>setSegment('divide')}>移动共享分界</button>}
+      {current.end-current.start>1 && <button type="button" className="case-link" onClick={()=>setSegment('split')}>拆分片段</button>}
+      {neighbor && !caseText.slice(current.end,neighbor.start).trim() &&
+        <button type="button" className="case-link" onClick={()=>setSegment('merge')}>与下段合并</button>}
+    </div>}
+    {adjustment && current ? <BoundaryControls session={session} target={current} range={adjustment}
+      onRange={setAdjustment} onApply={applyBoundary} onCancel={()=>setAdjustment(null)}/>
+      : selection && <SelectionSummary text={caseText} selection={selection}/>}
+  </>;
   return <div className="practice-shell">
     <header className="practice-head">
       <div className="practice-title">
@@ -308,31 +348,33 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         // Capture a touch selection before tapping the next pane collapses it.
         if(e.target.closest('[role=tab],.label-board,.practice-field'))pickText();
       }}>
-        <AdjustableWorkspace practice initialPane={start.pane} onPaneChange={setPane}
+        <AdjustableWorkspace practice reading={brush.modern && reading} initialPane={start.pane} onPaneChange={setPane}
           editing={!!adjustment} excerpt={editable&&selection&&caseText.slice(selection.start,selection.end)}
-          original={<section className="practice-original">
+          original={brush.modern && !locked?<PracticePaper ref={paper} content={content}
+            session={{...session,props:sorted}} brush={brush} selected={choice.selected} current={current}
+            adjust={adjust} adjusting={!!adjustment} selecting={!!selection} editable={editable}
+            onDrag={pickText} dragged={dragged} onLocate={locate} reset={resetSelection} details={details}
+            apply={(after,message)=>{change(s=>({...s,...after}));switchTab('proposition');notify(message);}}>
+            {original}
+          </PracticePaper>:<section className="practice-original">
             <header><h3>裁判理由原文</h3>
-              {editable && current && <button type="button" className="case-link" onClick={()=>{
-                setAdjustment({start:current.start,end:current.end});setError('');
-              }}>调整边界</button>}
+              {editable && current && <button type="button" className="case-link" onClick={adjust}>调整边界</button>}
             </header>
             <div ref={content} className="case-content" tabIndex={0} role="region" aria-label="标注原文"
               onMouseDown={()=>{dragged.current=false;}} onMouseUp={pickText} onTouchEnd={pickText} onKeyUp={pickText} onClick={clickText}>
-              {renderCaseText(caseText,sorted,adjustment?null:active,adjustment||selection,nums,guide,adjustment?null:choice.selected)}
+              {original}
             </div>
             {editable && !props.length && !selection && <p className="practice-intro">拖选原文，再选要素标签。句末标点会自动带上。</p>}
-            {adjustment && current && <div className="practice-segments">
-              {neighbor?.start===current.end && <button type="button" className="case-link" onClick={()=>setSegment('divide')}>移动共享分界</button>}
-              {current.end-current.start>1 && <button type="button" className="case-link" onClick={()=>setSegment('split')}>拆分片段</button>}
-              {neighbor && !caseText.slice(current.end,neighbor.start).trim() &&
-                <button type="button" className="case-link" onClick={()=>setSegment('merge')}>与下段合并</button>}
-            </div>}
-            {adjustment && current ? <BoundaryControls session={session} target={current} range={adjustment}
-              onRange={setAdjustment} onApply={applyBoundary} onCancel={()=>setAdjustment(null)}/>
-              : selection && <SelectionSummary text={caseText} selection={selection}/>}
+            {details}
           </section>}
           annotations={<>
-            <h3>要素与关系</h3>
+            <h3>{brush.modern && reading?'要素标注':'要素与关系'}
+              {brush.modern && !locked && <button type="button" className="map-switch"
+                disabled={draft.pending} title={draft.pending?'请先完成或取消当前关系操作':undefined}
+                onClick={()=>{if(!reading)switchTab('proposition');setShowMap(reading);}}>
+                <Icon name={reading?'graph':'book'} size={16}/>{reading?'显示论证图':'专注标注'}
+              </button>}
+            </h3>
             <div className="version-tabs" role="group" aria-label="学习助手模式">
               <button aria-pressed={tab==='proposition'} onClick={()=>switchTab('proposition')}>命题标注</button>
               <button aria-pressed={tab==='relation'} onClick={()=>switchTab('relation')}>关系构建</button>
@@ -340,14 +382,14 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             <div className="practice-assistant" ref={assistant}>
               {error && <p className="error" role="alert">{error}</p>}
               {tab==='proposition'?<>
-                {!locked && <LabelBoard choice={choice} onLabel={saveProp} guide={guide} disabled={labelDisabled}
+                {!locked && <LabelBoard choice={choice} brush={brush} clearable={brush.modern && !!current} onLabel={saveProp} guide={guide} disabled={labelDisabled}
                   subject={current?nums[current.id]:selection?'新片段':''} onClear={resetSelection}/>}
                 <div className="practice-list-head"><strong>要素列表 · {sorted.length}</strong>
                   {!locked && <button className="plain-action" onClick={newProp}><Icon name="plus" size={15}/>新建</button>}
                 </div>
                 <div ref={list} className="practice-props">
                   {sorted.map(p=><div key={p.id} className="practice-item" aria-current={active===p.id||undefined} data-label-base={labelBase(p.label,guide)}>
-                    <button className="unit-locate" onClick={event=>selectProp(p,event)} title={caseText.slice(p.start,p.end)}>
+                    <button className="unit-locate" onClick={event=>locate(p.id,event)} title={caseText.slice(p.start,p.end)}>
                       <b>{nums[p.id]}</b><span className="unit-label">{p.label||'待标'}</span>
                       <span className="unit-text">{caseText.slice(p.start,p.end)}</span>
                     </button>

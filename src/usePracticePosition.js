@@ -16,7 +16,7 @@ export function initialPosition(saved,{props,rels}){
   };
 }
 
-export default function usePracticePosition(ownerId,recordId,state){
+export default function usePracticePosition(ownerId,recordId,state,modern){
   const key=positionKey(ownerId,recordId);
   const [start]=useState(()=>{
     let saved;
@@ -32,16 +32,17 @@ export default function usePracticePosition(ownerId,recordId,state){
   const lastSaved=useRef(null);
   useLayoutEffect(()=>{
     const el=content.current;
-    el.scrollTop=start.top;
-    function read(){if(el.clientHeight)top.current=el.scrollTop;}
+    el.scrollTop=top.current;
+    // The expanded list and original have independent scroll coordinates.
+    function read(){if(el.clientHeight && !el.hasAttribute('data-list'))top.current=el.scrollTop;}
     el.addEventListener('scroll',read);
     return ()=>el.removeEventListener('scroll',read);
-  },[start]);
+  },[start,modern,state.submitted]);
   useLayoutEffect(()=>{
     if(!key || state.submitted)return;
     const el=content.current;
     function save(){
-      const position=JSON.stringify({tab,pane,focusId:relationFocus||active,top:el.clientHeight?el.scrollTop:top.current});
+      const position=JSON.stringify({tab,pane,focusId:relationFocus||active,top:el.clientHeight && !el.hasAttribute('data-list')?el.scrollTop:top.current});
       if(lastSaved.current?.key===key && lastSaved.current.position===position)return;
       try{
         localStorage.setItem(key,position);
@@ -54,6 +55,6 @@ export default function usePracticePosition(ownerId,recordId,state){
       window.removeEventListener('pagehide',save);
       save();
     };
-  },[key,state.submitted,tab,pane,active,relationFocus]);
+  },[key,state.submitted,tab,pane,active,relationFocus,modern]);
   return {start,content,tab,setTab,setPane,active,setActive,relationFocus,setRelationFocus};
 }
