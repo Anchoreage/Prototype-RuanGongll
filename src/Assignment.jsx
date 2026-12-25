@@ -142,6 +142,7 @@ function AnswerReview({version,guide,open,submit,text,busy,rehearsal}){
 // explicit action always waits for the preceding automatic save to settle.
 export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false}){
   const {standard,attempt}=record;
+  const cutView=useRef(null);
   const key=rehearsal?null:['answer-view',actorId,standard.id,standard.version].join(':');
   const [step,setStep]=useState(()=>restoreStep(attempt,key));
   const [editing,setEditing]=useState('');
@@ -193,7 +194,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
   async function go(next,selection=null,submit=false){
     if(disabled)return;
     setError('');
-    if(next!=='cut' && !version.props.length){setError('请先框选至少一个片段。');return;}
+    if(next!=='cut' && !version.props.length){setError('请先切出至少一个命题。');return;}
     const problem=validateRelations(version.props,version.rels,{guide:standard.guide});
     if(problem){setError(problem);return;}
     if(next===step || phase!==phaseOf(next) || submit){
@@ -235,7 +236,8 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
           {attempt.text && <button className="case-link" onClick={()=>{setError('');setEditing('restore');}}>恢复题面原文</button>}
         </div>
         <SpanEditor text={text} guide={standard.guide} version={version} onChange={history.change} gaps={version.props.length?cutGaps(text,version.props):[]}
-          onInspect={(relationId,spanId)=>go('relations',{relationId,spanId})} returnTo={inspect?.spanId} saveOnInspect/>
+          onInspect={(relationId,spanId)=>go('relations',{relationId,spanId})} returnTo={inspect?.spanId} saveOnInspect
+          cutView={cutView} onAnnotate={()=>go('labels')}/>
       </> : <VersionEditor ref={editor} key={step} initialRelationId={inspect?.relationId} initialPropId={inspect?.propId}
         actorId={actorId} item={{...standard,text}} version={version} setVersion={history.change} busy={disabled}
         onInspectRelation={relationId=>go('relations',{relationId})}

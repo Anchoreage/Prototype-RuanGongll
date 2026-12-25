@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowserCheck,promoteTeacher,button,themes} from './session.mjs';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
-import {labelKey,propMark} from './support/labels.mjs';
+import {chooseLabel,propMark} from './support/labels.mjs';
 import {observeLayout,settled,checkLayout,screenshot,controls} from './support/layout.mjs';
 
 async function swipe(p,handle,dy){
@@ -29,7 +29,7 @@ async function swipe(p,handle,dy){
   await settled(p);
 }
 
-async function tapOnce(target,name){
+async function tapOnce(target,name,point){
   const trace=await target.evaluateHandle(el=>{
     const log=[],controller=new AbortController();
     for(const type of ['touchstart','touchend','touchcancel','click']){
@@ -38,7 +38,10 @@ async function tapOnce(target,name){
     return {log,controller};
   });
   try{
-    await target.tap({scroll:'none'});
+    // For a multiline mark the first clickable fragment (its number) can
+    // be above the reader. Tap the visible, hit-tested center in that case.
+    if(point)await target.page().touchscreen.tap(point.x,point.y);
+    else await target.tap({scroll:'none'});
     await target.page().waitForFunction(({log})=>log.includes('click') || log.includes('touchcancel'),trace);
     assert.deepEqual(await trace.evaluate(t=>t.log),['touchstart','touchend','click'],name+' 单次触摸应产生点击');
   }catch(error){
@@ -62,18 +65,24 @@ async function selectPair(p,name){
   // Expanded, the reader is shorter than p3. Separate the scroll and the tap:
   // the automatic scroll inside tap() can leave only the edge of p3 exposed.
   const third=propMark(p,3);
-  await third.evaluate(mark=>{
+  const line=await third.evaluate(mark=>{
     const pane=mark.closest('.marked-prose');
-    const rect=mark.getBoundingClientRect(),box=pane.getBoundingClientRect();
+    // The center of an inline mark's union box may lie in the gap between
+    // two lines. Aim at its middle fragment, or the single legacy block.
+    const rects=mark.getClientRects();
+    const index=Math.floor(rects.length/2);
+    const rect=rects[index],box=pane.getBoundingClientRect();
     pane.scrollTop+=rect.top-box.top+(rect.height-box.height)/2;
+    return index;
   });
   await settled(p);
-  const hit=await third.evaluate(mark=>{
-    const r=mark.getBoundingClientRect();
-    return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('mark')?.dataset.number;
-  });
-  assert.equal(hit,'p3',name+' 点按中心必须命中 p3');
-  await tapOnce(third,name+' p3');
+  const center=await third.evaluate((mark,line)=>{
+    const r=mark.getClientRects()[line];
+    const x=r.x+r.width/2,y=r.y+r.height/2;
+    return {x,y,hit:document.elementFromPoint(x,y)?.closest('mark')?.dataset.number};
+  },line);
+  assert.equal(center.hit,'p3',name+' 点按中心必须命中 p3');
+  await tapOnce(third,name+' p3',center);
   await p.locator('.marked-prose mark[data-number="p3"][aria-pressed=true]').waitFor();
   assert.deepEqual(await numbers(),['p2','p3'],name+' 多选应保留 p2 并加入 p3');
   await p.locator('.label-board-head').getByText('已选 2 项',{exact:true}).waitFor();
@@ -128,6 +137,8 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
         }
         assert.equal(await p.locator('.marked-prose [aria-pressed=true]').count(),2);
         await screenshot(p,'标签板多选-'+name);
+        const more=button(board,'更多标签');
+        if(await more.isVisible())await tapOnce(more,name+' 更多标签');
         await board.evaluate(el=>el.scrollTop=100);
         const scroll=await board.evaluate(el=>el.scrollTop);
         assert.ok(scroll>0);
@@ -151,7 +162,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
     }
     const save=button(p,'保存作业草稿');
     const before=await save.boundingBox();
-    await labelKey(p,'GM-L').click();
+    await chooseLabel(p,'GM-L');
     await p.locator('.attempt-status').getByText('已保存',{exact:true}).waitFor();
     assert.deepEqual(await save.boundingBox(),before,'自动保存不能移动操作栏');
     assert.equal(await propMark(p,2).getAttribute('data-label'),'GM-L');

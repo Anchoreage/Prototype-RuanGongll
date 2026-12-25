@@ -109,5 +109,73 @@
 }
 @container pane-space (max-width:340px) {
   .panes-labels .label-board-head button span { display:none }
-  .panes-labels .label-heading[data-level="0"] .label-grip strong { display:none }
+  .panes-labels .label-heading:is([data-level="0"],[data-brush]) .label-grip strong { display:none }
+}
+
+/* The extra labels open in this scrollport; no layer covers the sentence. */
+.label-board[data-paint] .label-group[hidden] { display:none }
+/* The reader already has a brush switch unless its pane is hidden. */
+.original-pane:not([hidden],[data-folded])~.annotation-pane .label-start { display:none }
+.label-board[data-paint] .label-board-head {
+  flex-wrap:nowrap;gap:4px;background:var(--surface);padding-inline:0;
+}
+.label-board[data-paint] .label-board-head strong {
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.label-board[data-paint] .label-board-head strong[data-label-base] { color:var(--mark-color,var(--accent)) }
+.label-board[data-paint] .label-board-head button { flex:none;white-space:nowrap }
+.label-board[data-paint] .label-group button {
+  border:1px solid var(--accent-line);
+  border-radius:7px;
+  transition:border-color .12s,background-color .12s;
+}
+.label-board[data-paint] .label-group button b {
+  justify-self:start;
+  color:white;background:var(--mark-color,#364d6b);
+  border-radius:4px;padding:2px 5px;text-align:center;
+  min-width:min(100%,2.5em);max-width:100%;font:700 14px/1.32 Georgia,serif;
+}
+.label-board[data-paint] .label-group button span { min-width:0 }
+.label-board[data-paint] .label-group button kbd {
+  text-align:center;min-width:1.6em;line-height:1.35;
+  border:1px solid var(--accent-line);border-radius:4px;
+}
+.label-board[data-paint] .label-group button:enabled:hover:not([aria-pressed=true]) {
+  background:var(--subtle);border-color:var(--mark-color,var(--accent));
+}
+.label-board[data-paint] .label-group button[aria-pressed=true] {
+  background:var(--mark-soft,var(--green-soft));border-color:var(--mark-color,var(--accent));
+  box-shadow:inset 3px 0 var(--mark-color,var(--accent));
+}
+.label-more { display:flex;align-items:center;justify-content:center }
+.label-more svg { margin-left:3px }
+.label-more[aria-expanded=true] svg { transform:rotate(180deg) }
+.label-board-head .label-more[aria-expanded=true] { background:var(--green-soft) }
+@container annotation-column (min-width:431px) {
+  .panes-labels .label-board[data-paint] { padding-inline:18px }
+  .panes-labels .label-board[data-paint] .label-group[aria-label=命题] {
+    grid-template-columns:minmax(0,1fr);gap:9px;
+  }
+  .panes-labels .label-board[data-paint] .label-group[aria-label=命题] button {
+    font-size:16px;gap:12px;min-height:45px;padding-inline:13px;
+  }
+  .panes-labels .label-board[data-paint] .label-group[aria-label=命题] b { font-size:16px }
+}
+@container annotation-column (max-width:430px) {
+  .label-board[data-paint] .label-group button b { font-size:12px;padding-block:1px }
+  .label-board[data-paint] .label-board-head button { padding-inline:6px }
+  .label-more span { display:none }
+}
+@container annotation-column (max-width:340px) {
+  .label-board[data-paint] .label-board-head button { padding-inline:4px;font-size:12px }
+  .label-board[data-paint] .label-board-head strong { font-size:12px }
+  .label-board[data-paint] .label-board-head button span { display:none }
+  .label-more svg { display:none }
+}
+@container annotation-column (max-width:255px) {
+  .label-board[data-paint] .label-board-head { flex-wrap:wrap }
+  .label-board[data-paint] .label-board-head strong { flex-basis:100% }
+}
+@media(prefers-reduced-motion:reduce) {
+  .label-board[data-paint] .label-group button { transition:none }
 }

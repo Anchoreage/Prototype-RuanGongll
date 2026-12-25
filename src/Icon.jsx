@@ -1,5 +1,9 @@
 import React from 'react';
 const symbols={
+  scissors:<><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M4 3l12 12M20 3 8 15"/></>,
+  roller:<path d="M3 4h14v7H3zM17 7h4v7h-9v3m-2 0h4v5h-4z"/>,
+  lines:<path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"/>,
+  paragraph:<path d="M4 5h16M4 10h16M4 15h16M4 20h10"/>,
   eye:<><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></>,
   eyeOff:<><path d="m3 3 18 18M9 6q7-2 13 6l-3 4M6 7q-2 1-4 5 6 9 14 5M10 10a3 3 0 0 0 4 4"/></>,
   lock:<><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></>,

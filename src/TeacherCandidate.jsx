@@ -65,7 +65,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   const version=history.value;
   const dirty=!!candidate && (history.dirty || title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || ''));
   const published=candidate?.status==='published' && !dirty;
-  const publication=useRef(null),editor=useRef(null);
+  const publication=useRef(null),editor=useRef(null),cutView=useRef(null);
   useEffect(()=>{
     if(!published || !message)return;
     publication.current.focus({preventScroll:true});
@@ -126,7 +126,8 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
             <EditHistory history={history}/>
           </div>
           {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={history.change}
-            onInspect={id=>{setInspect(id);setPhase('annotate');}}/>
+            onInspect={id=>{setInspect(id);setPhase('annotate');}} cutView={cutView}
+            onAnnotate={()=>{setInspect('');setPhase('annotate');}}/>
             : <VersionEditor ref={editor} actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={history.change} busy={busy}/>}
           <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
         </div></fieldset>

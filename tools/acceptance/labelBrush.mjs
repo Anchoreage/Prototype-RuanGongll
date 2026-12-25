@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
+import {button,promoteTeacher,runBrowserCheck} from './session.mjs';
+import {labelKey,propMark} from './support/labels.mjs';
+import {checkLayout,screenshot} from './support/layout.mjs';
+
+await runBrowserCheck(async({account,api,pageFor})=>{
+  const teacher=await account('刷标教师');
+  await promoteTeacher(api,teacher);
+  const record={title:'劳务合同纠纷',text:sample.text,type:'合同',props:sample.props,rels:sample.rels,source:'测试样例'};
+  const {candidates:[candidate]}=await api('/teaching/import',teacher,{records:[record]});
+  const {standard}=await api('/teaching/candidates/'+candidate.id+'/publish',teacher,{revision:candidate.revision,access:'open',confirmed:true});
+  const path='/standards/'+standard.id;
+  for(const [width,height] of [[1365,920],[390,844],[320,640]]){
+    const student=await account('刷标学生'+width);
+    const {attempt}=await api(path+'/claim',student,{});
+    const props=sample.props.map(p=>({...p,label:''}));
+    await api(path+'/attempt',student,{props,rels:[],phase:'annotate',revision:attempt.revision,submit:false});
+    const mobile=width<600;
+    const p=await pageFor(student,'teaching/'+standard.id,{mobile,viewport:{width,height}});
+    const board=p.locator('.label-board');
+    const action=loc=>mobile?loc.tap():loc.click();
+    const press=(name,context=p)=>action(button(context,name));
+    const choose=key=>action(labelKey(p,key));
+    const caption=()=>board.locator('.label-board-head strong').textContent();
+    const applied=n=>propMark(p,n).getAttribute('data-label');
+    await press('更多标签',board);
+    assert.equal(await p.locator('dialog:visible').count(),0);
+    await choose('GM-L');
+    assert.equal(await caption(),'格式刷 · GM-L');
+    await action(propMark(p,1));
+    await action(propMark(p,2));
+    assert.equal(await applied(1),'GM-L');
+    assert.equal(await applied(2),'GM-L');
+    await press('撤销');
+    assert.equal(await applied(2),'');
+    await press('重做');
+    assert.equal(await applied(2),'GM-L');
+    await press('展开命题');
+    await action(p.locator('.marked-original button[data-number="p3"]'));
+    await screenshot(p,'展开刷标-'+width);
+    await press('收回命题');
+    assert.equal(await applied(3),'GM-L');
+    await choose('GM-L');
+    assert.equal(await labelKey(p,'GM-L').getAttribute('aria-pressed'),'false');
+    await action(propMark(p,4));
+    assert.equal(await applied(4),'','重复点击当前工具应停止刷标');
+    await choose('SF');
+    assert.equal(await applied(4),'SF');
+    await press('取消选择');
+    await press('橡皮擦',board);
+    await action(propMark(p,2));
+    assert.equal(await applied(2),'');
+    await p.keyboard.press('Escape');
+    await action(propMark(p,3));
+    assert.equal(await applied(3),'GM-L','Esc 应停用橡皮擦');
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('2');
+    assert.equal(await caption(),'格式刷 · SM');
+    if(mobile){
+      await press('降低标签板');
+      assert.ok(await board.isHidden());
+      assert.match(await p.locator('.label-grip').innerText(),/格式刷 · SM/);
+      await press('升高标签板');
+    }
+    await action(propMark(p,2));
+    assert.equal(await applied(2),'SM');
+    await checkLayout(p,'课堂刷标 '+width);
+    await press('进入关系构建');
+    await board.waitFor({state:'detached'});
+    const source=p.getByRole('tab',{name:'原文'});
+    if(await source.isVisible())await action(source);
+    await action(propMark(p,1));
+    await p.keyboard.press('2');
+    assert.equal(await applied(1),'GM-L','关系阶段不可用快捷键覆盖标签');
+    await p.context().close();
+  }
+});
