@@ -22,7 +22,8 @@ export default function BoundaryControls({session,target,range,onRange,onApply,o
   function key(e){
     if(e.defaultPrevented || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey)return;
     if(e.key==='Escape'){e.preventDefault();onCancel();return;}
-    if(e.key==='Enter' && !e.shiftKey && e.target===e.currentTarget){
+    if(e.target.closest('button,textarea,input,select') || e.target.isContentEditable)return;
+    if(e.key==='Enter' && !e.shiftKey){
       if(canApply && !e.repeat){e.preventDefault();apply();}
       return;
     }

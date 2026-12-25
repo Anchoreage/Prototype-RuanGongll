@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createDraftWriter} from './draftWriter';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {GuideRules} from './GuideLibrary';
@@ -6,16 +6,30 @@ import {Drawer,useUnsavedChanges} from './SharedUI';
 import {Status} from './TeachingUI';
 import {taskAudience,taskStatus} from './teachingProgress';
 import {caseRequest} from './CaseApi';
-import {SpanEditor} from './CaseCut';
-import {VersionEditor} from './VersionEditor';
-import {validateRelations} from './data';
-import {isPropositionLabel} from './annotationRules';
+import {identityIndex,isPropositionLabel,labelBase,numbering,relationBase,validateRelations} from './annotationRules';
+import {AdjustableWorkspace,orderedSpans} from './MarkedText';
+import PracticePaper from './PracticePaper';
+import usePracticePosition from './usePracticePosition';
+import {showRange} from './AnnotationSource';
+import {pick} from './cutSelection';
+import {previewEdit,selectedSpan} from './editSession';
+import {makeId} from './makeId';
+import BoundaryControls from './BoundaryControls';
+import SegmentDialog from './SegmentDialog';
+import LabelBoard,{useLabelBrush,useLabelSelection} from './LabelBoard';
+import {labelChildren} from './labelGuidance';
+import {useRelationDraft} from './useRelationDraft';
+import RelationPanel from './RelationPanel';
+import GraphEditor from './GraphEditor';
+import ArgumentRoles from './ArgumentRoles.jsx';
+import Icon from './Icon';
 import TeachingFeedback from './TeachingFeedback';
 import DraftConflict from './DraftConflict';
 import {CopyNotice,TextEditor} from './TemporaryText';
 import {cutGaps} from './textEdits';
 import {useEditHistory,EditHistory} from './EditHistory';
 import Dialog from './Dialog';
+import './practice.css';
 import './assignment.css';
 
 export default function Assignment({id,token,onExit,onBack,user,identity,onAssign}) {
@@ -78,7 +92,7 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : !standard.managedByMe && <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
-      {attempt?.status==='submitted' ? <><AnswerSteps step="feedback"/><TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/></> :
+      {attempt?.status==='submitted' ? <><AnswerSteps/><TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/></> :
        attempt && <AttemptEditor key={reload} actorId={user.id} record={record} draftRef={submittedDraft}
          busy={busy||!!conflict} save={(data,auto)=>update('attempt',data,data.submit?'作业已提交并锁定。':'',auto)}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
@@ -98,82 +112,116 @@ function Instructions({standard}){
   </>;
 }
 
-const steps=[['cut','切割'],['labels','要素标注'],['relations','关系构建'],['feedback','反馈']];
-const phaseOf=step=>step==='cut'?'cut':'annotate';
-export function AnswerSteps({step,onChange,disabled}){
-  return <ol className="teach-steps" aria-label="作答步骤">
-    {steps.map(([key,name],i)=><li key={key} aria-current={step===key?'step':undefined}>
-      {onChange && key!=='feedback'?<button type="button" disabled={disabled || step===key} onClick={()=>onChange(key)}>
-        <b>{i+1}</b> {name}
-      </button>:<span>{i+1} {name}</span>}
-    </li>)}
+// Kept for submitted answers and the teacher's local rehearsal.
+export function AnswerSteps(){
+  return <ol className="teach-steps" aria-label="作答进度">
+    <li>作答完成</li><li aria-current="step">反馈</li>
   </ol>;
 }
 
-function restoreStep(attempt,key){
-  if(!attempt.props.length || attempt.phase==='cut')return 'cut';
-  try{
-    const last=JSON.parse(sessionStorage.getItem(key));
-    if(last?.revision===attempt.revision && ['labels','relations'].includes(last.step))return last.step;
-  }catch{ /* This browser may have disabled session storage. */ }
-  return attempt.props.some(p=>!p.label)?'labels':'relations';
+function completion({props,rels},text,guide){
+  const used=new Set(rels.flatMap(r=>[...r.sources,r.target]));
+  return {
+    gaps:cutGaps(text,props),
+    missing:props.filter(p=>!p.label),
+    isolated:props.filter(p=>isPropositionLabel(p.label,guide) && !used.has(p.id)),
+    nums:numbering(props,rels)
+  };
 }
 
-function AnswerReview({version,guide,open,submit,text,busy,rehearsal}){
+function AnswerChecklist({version,progress,onGap,onMissing}){
   const {props,rels}=version;
-  const used=new Set(rels.flatMap(r=>[...r.sources,r.target]));
-  const missing=props.findIndex(p=>!p.label);
-  const isolated=props.flatMap((p,i)=>isPropositionLabel(p.label,guide) && !used.has(p.id)?['p'+(i+1)]:[]);
+  const {gaps,missing,isolated}=progress;
+  const labeled=props.length-missing.length;
+  return <div className="answer-checklist" role="group" aria-label="作答进度">
+    <span>已切 {props.length} 段
+      {!!gaps.length && <button type="button" title="定位下一处未切原文" onClick={()=>onGap()}>{gaps.length} 处未切</button>}
+    </span>
+    <button type="button" title={missing.length?'定位下一处未标注要素':'没有待标注要素'}
+      disabled={!missing.length} onClick={onMissing}>已标 {labeled}/{props.length}</button>
+    <span>关系 {rels.length} 条{!!props.length && <small>{isolated.length} 项未连线</small>}</span>
+  </div>;
+}
+
+function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,busy,rehearsal}){
+  const {props,rels}=version;
+  const {gaps,missing,isolated,nums}=progress;
   const invalid=validateRelations(props,rels,{guide});
-  const gaps=cutGaps(text,props);
-  return <Dialog title="提交复核" className="answer-review" busy={busy} onClose={()=>open()}>
-    <p>{props.length} 个要素 · {rels.length} 条关系。{rehearsal?'本次试做仅生成预览，不计入进度。':'提交后答卷将锁定。'}</p>
-    {missing!==-1 && <button className="case-link" onClick={()=>open('labels',props[missing].id)}>p{missing+1} 尚未标注，前往补标</button>}
+  // A match to the representative also covers GM-L members of the same identity group.
+  const canMatch=guide.relations.some(r=>relationBase(r.code,guide)==='M');
+  const {root}=identityIndex(props,rels,guide);
+  const matched=new Set(rels.filter(r=>relationBase(r.type,guide)==='M').map(r=>root(r.target)));
+  const unmatched=canMatch?props.filter(p=>p.label==='GM-L' && !matched.has(root(p.id))):[];
+  function links(items,expand=false){
+    return <div className="review-links">{items.map(p=>
+      <button key={p.id} className="case-link" onClick={()=>onProp(p,expand)}>{nums[p.id]}</button>)}</div>;
+  }
+  return <Dialog title="提交复核" className="answer-review" busy={busy} onClose={onClose}>
+    <p><strong>{props.length} 个要素 · {rels.length} 条关系</strong>　{rehearsal?'本次试做仅生成预览，不计入进度。':'提交后答卷将锁定。'}</p>
+    {!props.length?<p className="case-error" role="alert">请至少切出并标注一个要素。</p>
+      :missing.length?<div className="case-error">{missing.length} 个要素尚未标注。
+        <button type="button" className="case-link" onClick={()=>onProp(missing[0])}>前往补标 {nums[missing[0].id]}</button>
+      </div>
+      :<p className="case-success">已完成全部标签</p>}
     {invalid && <p className="case-error" role="alert">{invalid}</p>}
-    {!!gaps.length && <button className="case-link" onClick={()=>open('cut')}>查看 {gaps.length} 处未切原文</button>}
-    {!!isolated.length && <p>未连线的命题可保留。{isolated.slice(0,8).join('、')}{isolated.length>8?' 等 '+isolated.length+' 项':''}</p>}
+    <div className="review-notes">
+      <strong>可选检查 · 不影响提交</strong>
+      {gaps.length?<div>{gaps.length} 处未切原文，点击定位
+        <div className="review-links review-gaps">{gaps.map((gap,i)=>
+          <button className="case-link" key={gap.start} onClick={()=>onGap(gap)}>
+            {i+1}. {gap.value.slice(0,32)}{gap.value.length>32?'…':''}
+          </button>)}</div>
+      </div>:<p>原文已切完</p>}
+      <div>{isolated.length} 项未连线{isolated.length?'，独立命题可保留':''}
+        {!!isolated.length && links(isolated)}
+      </div>
+      {!!unmatched.length && <div>以下 GM-L 未建立 M（匹配）关系，可核对是否有对应的个别判断。{links(unmatched)}</div>}
+      {['GM','SM'].map(code=>{
+        const items=props.filter(p=>p.label===code);
+        const children=labelChildren(code,guide);
+        return items.length && children.length?<div key={code}>
+          {code} 可按指南细分为 {children.map(t=>t.code).join('、')}，也可保留父类。{links(items,true)}
+        </div>:null;
+      })}
+    </div>
     <div className="case-actions">
-      <button className="button" disabled={busy} onClick={()=>open()}>继续修改</button>
-      <button className="button primary" disabled={busy || missing!==-1 || !!invalid || !props.length} onClick={submit}>{rehearsal?'模拟提交并查看反馈':'提交作业并查看反馈'}</button>
+      <button className="button" disabled={busy} onClick={onClose}>继续修改</button>
+      <button className="button primary" disabled={busy || !!missing.length || !!invalid || !props.length} onClick={submit}>{rehearsal?'模拟提交并查看反馈':'提交作业并查看反馈'}</button>
     </div>
   </Dialog>;
+}
+
+// The server phase describes the saved cuts, independent of the visible pane.
+// TextEditor can also remove the final cut or retain several when remapping.
+function answerPayload(version,submit=false){
+  return {...version,phase:version.props.length?'annotate':'cut',submit};
 }
 
 // Only completed edits are queued. One writer owns the revision and an
 // explicit action always waits for the preceding automatic save to settle.
 export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false}){
   const {standard,attempt}=record;
-  const cutView=useRef(null);
-  const key=rehearsal?null:['answer-view',actorId,standard.id,standard.version].join(':');
-  const [step,setStep]=useState(()=>restoreStep(attempt,key));
   const [editing,setEditing]=useState('');
   const [review,setReview]=useState(false);
-  const [inspect,setInspect]=useState(null);
-  const [error,setError]=useState('');
   const [writer]=useState(()=>createDraftWriter(attempt.revision));
   const [writing,setWriting]=useState('');
   const [status,setStatus]=useState('');
   const [paused,setPaused]=useState(false);
   const text=attempt.text ?? standard.text;
-  const editor=useRef(null),latest=useRef(null);
+  const latest=useRef(null);
   const disabled=busy || writing==='manual';
-  const history=useEditHistory(()=>({props:attempt.props,rels:attempt.rels}),disabled||!!editing,()=>{
-    setError('');setStatus('');setPaused(false);
+  const history=useEditHistory(()=>({props:orderedSpans(attempt.props),rels:attempt.rels}),disabled||!!editing,()=>{
+    setStatus('');setPaused(false);
   });
   const {value:version,dirty}=history;
   useUnsavedChanges(!rehearsal && (dirty || !!editing || paused),'作业还有未保存的修改，确认放弃并离开吗？',
     !rehearsal && writing && '正在保存当前作业，保存完成后可离开。');
-  const phase=phaseOf(step);
-  const data={...version,...(attempt.text ? {text} : {}),phase,submit:false};
-  React.useLayoutEffect(()=>{
+  const data=useMemo(()=>answerPayload({...version,...(attempt.text?{text}:{})}),[version,attempt.text,text]);
+  useLayoutEffect(()=>{
     latest.current={snapshot:version,payload:data};
     return ()=>{latest.current=null;};
-  },[version,phase,text]);
+  },[version,data]);
   React.useImperativeHandle(draftRef,()=>({...data,revision:writer.revision}));
-  useEffect(()=>{
-    if(!key)return;
-    try{sessionStorage.setItem(key,JSON.stringify({revision:attempt.revision,step}));}catch{ /* Optional view preference. */ }
-  },[key,attempt.revision,step]);
   async function write(payload,auto=false){
     if(disabled)return false;
     setWriting(auto?'auto':'manual');
@@ -190,69 +238,349 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
     if(disabled || !dirty || editing || review || paused || writing)return;
     const timer=setTimeout(()=>write(data,true),1000);
     return ()=>clearTimeout(timer);
-  },[disabled,dirty,editing,review,paused,version,writing,phase]);
+  },[disabled,dirty,editing,review,paused,data,writing]);
 
-  async function go(next,selection=null,submit=false){
-    if(disabled)return;
-    setError('');
-    if(next!=='cut' && !version.props.length){setError('请先切出至少一个命题。');return;}
-    const problem=validateRelations(version.props,version.rels,{guide:standard.guide});
-    if(problem){setError(problem);return;}
-    if(next===step || phase!==phaseOf(next) || submit){
-      const result=await write({...data,phase:phaseOf(next),submit});
-      if(!result || submit)return;
-    }
-    setInspect(selection);
-    setStep(next);
-  }
   async function saveText(payload){
-    const result=await write(payload);
+    const result=await write(answerPayload(payload));
     if(!result)return;
-    const next={props:result.attempt.props,rels:result.attempt.rels};
-    history.reset(next);
-    setEditing('');setInspect(null);
+    history.reset({props:result.attempt.props,rels:result.attempt.rels});
+    setEditing('');
+  }
+  useAnnotationKeys({onSave:editing?null:()=>write(data)});
+  const actions=<>
+    <span role="status" className="attempt-status">{writing?'保存中…':dirty && !paused?(rehearsal?'试做中':'未保存'):status}</span>
+    <button type="button" className="case-link" onClick={()=>setEditing('edit')}>编辑临时文本</button>
+    {attempt.text && <button type="button" className="case-link" onClick={()=>setEditing('restore')}>恢复题面原文</button>}
+    <EditHistory history={history}/>
+    <button className="button" onClick={()=>write(data)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
+  </>;
+  return <section className="panel case-box attempt">
+    <h2 className="case-sr">作业答卷</h2>
+    <fieldset disabled={disabled} inert={disabled} className="teaching-lock">
+      {editing?<TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
+        cancel={()=>setEditing('')} save={saveText}/>
+        :<AnswerWorkspace standard={standard} text={text} version={version} change={history.change} actorId={actorId}
+          actions={actions} disabled={disabled} rehearsal={rehearsal} review={review} setReview={setReview}
+          submit={()=>{setReview(false);write({...data,submit:true});}}/>}
+    </fieldset>
+  </section>;
+}
+
+// PracticePaper delegates clicks and keystrokes from the paper. Keep its text
+// nodes in source order so native selections still map to UTF-16 offsets.
+function PaperText({session,nums,current,selected,preview,gap,editable}){
+  const {text,guide,props}=session;
+  function run(start,end){
+    if(gap && start<=gap.start && gap.end<=end){
+      return <>{text.slice(start,gap.start)}<span data-cut-gap="">{gap.value}</span>{text.slice(gap.end,end)}</>;
+    }
+    if(!preview || end<=preview.start || start>=preview.end)return text.slice(start,end);
+    const left=Math.max(start,preview.start),right=Math.min(end,preview.end);
+    return <>{text.slice(start,left)}<span className="draft-selection" data-selection-preview="true">{text.slice(left,right)}</span>{text.slice(right,end)}</>;
+  }
+  return <>{props.map((p,i)=><React.Fragment key={p.id}>
+    {run(props[i-1]?.end??0,p.start)}
+    <mark data-proposition-id={p.id} data-number={nums[p.id]} data-start={p.start}
+      data-label={p.label} data-label-base={labelBase(p.label,guide)}
+      role={editable?'button':undefined} tabIndex={editable?0:undefined}
+      aria-current={current===p||undefined} aria-pressed={editable?selected.has(p.id):undefined}
+      title={nums[p.id]+' · '+(p.label||'待标')}>{run(p.start,p.end)}</mark>
+  </React.Fragment>)}{run(props.at(-1)?.end??0,text.length)}</>;
+}
+
+function NodeExcerpts({node,byId,text}){
+  return <div className="practice-excerpts" role="status" aria-label={node.number+' 原句'} tabIndex={0}>
+    {node.members.map(id=>{
+      const item=byId.get(id);
+      return item && <p key={id}><b>{id===node.target?'→ ':''}{item.number}</b>
+        {item.kind==='prop'?text.slice(item.start,item.end):item.label}</p>;
+    })}
+  </div>;
+}
+
+function AnswerWorkspace({standard,text,version,change,actorId,actions,disabled,rehearsal,review,setReview,submit}){
+  const {guide}=standard;
+  const {props,rels}=version;
+  const session={...version,text,guide};
+  const progress=useMemo(()=>completion(version,text,guide),[version,text,guide]);
+  const {gaps,nums}=progress;
+  const record=rehearsal?null:'assignment:'+standard.id+':'+standard.version;
+  const {start,content,tab,setTab,setPane,active,setActive,relationFocus,setRelationFocus}=
+    usePracticePosition(actorId,record,version,true);
+  const root=useRef(null),paper=useRef(null),pane=useRef(null),dragged=useRef(false);
+  const [showMap,setShowMap]=useState(()=>start.tab==='relation' || !!rels.length);
+  const [pending,setPending]=useState(null);
+  const [located,setLocated]=useState(null);
+  const [adjustment,setAdjustment]=useState(null);
+  const [segment,setSegment]=useState('');
+  const [removal,setRemoval]=useState(null);
+  const [error,setError]=useState(null);
+  const [notice,setNotice]=useState('');
+  const current=props.find(p=>p.id===active);
+  const neighbor=current && props[props.indexOf(current)+1];
+  const selection=current || pending;
+  const reading=!showMap && tab==='proposition';
+  const editable=!disabled && !adjustment;
+  const choice=useLabelSelection(props,start.prop?.id);
+  const brush=useLabelBrush({guide,choice,enabled:editable && tab==='proposition' && (!!props.length || !!pending),
+    hasSelection:!!selection,onLabel:label,onClear:reset});
+  const draft=useRelationDraft(guide,props,rels,{onChange:relations,onFocus:focusNode,record});
+  const focusId=relationFocus || active;
+  const focused=draft.byId.get(focusId);
+
+  function reset(){
+    choice.select(null);
+    setActive(null);setRelationFocus(null);
+    setPending(null);setLocated(null);setAdjustment(null);setSegment('');
+    setError(null);setNotice('');
+    window.getSelection()?.removeAllRanges();
+  }
+  function clear(){
+    paper.current?.clear();
+    brush.stop();
+    reset();
+  }
+  function switchTab(next){
+    if(next==='relation')setShowMap(true);
+    if(tab!==next){paper.current?.clear();brush.stop();}
+    setTab(next);
+    setError(null);
+  }
+  function select(id,event){
+    brush.stop();
+    setActive(choice.select(id,event)??null);
+    setPending(null);setLocated(null);setRelationFocus(null);
+    switchTab('proposition');
+  }
+  function locate(id,event){
+    if(editable && !brush.stamp(id,event))select(id,event);
+  }
+  function focusNode(id){
+    if(props.some(p=>p.id===id)){select(id);return;}
+    clear();
+    if(id){setRelationFocus(id);switchTab('relation');}
+  }
+  function relations(next,id){
+    if(disabled)return;
+    change({...version,rels:next});
+    focusNode(id);
+  }
+
+  // An undo can invalidate a selection or an in-progress boundary adjustment.
+  useLayoutEffect(()=>{
+    if((active && !current) || (relationFocus && !focused) || choice.items.length!==choice.selected.size ||
+      (adjustment && adjustment.target!==current) || (pending && pending.owner!==props))clear();
+  },[props,rels,active,relationFocus]);
+  useLayoutEffect(()=>{
+    const selected=root.current.querySelector('.practice-assistant [aria-current]');
+    if(selected){
+      const list=selected.parentElement;
+      const top=selected.getBoundingClientRect().top-list.getBoundingClientRect().top;
+      if(top<0 || top+selected.offsetHeight>list.clientHeight)list.scrollTop+=top-8;
+    }
+    const board=root.current.querySelector('.label-board');
+    if(!board)return;
+    const button=board.querySelector('.label-group [aria-pressed=true]');
+    if(!button || button.hasAttribute('aria-keyshortcuts'))board.scrollTop=0;
+    else {
+      const top=board.firstElementChild.getBoundingClientRect().bottom;
+      const rect=button.getBoundingClientRect();
+      if(rect.top<top || rect.bottom>board.getBoundingClientRect().bottom)board.scrollTop+=rect.top-top-5;
+    }
+  },[focusId,choice.value,tab]);
+
+  // Reveal the relevant tab or folded column without remounting either editor.
+  function reveal(index){
+    const area=root.current;
+    area.querySelectorAll('.pane-tabs [role=tab]')[index]?.click();
+    const column=area.querySelector(index?'.annotation-pane':'.original-pane');
+    column.querySelector('.pane-toggle[aria-expanded=false]')?.click();
+    requestAnimationFrame(()=>{
+      if(!area.isConnected)return;
+      const target=index?column.querySelector('[aria-current] .unit-locate'):content.current;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'nearest'});
+      if(!index)showRange(target,target?.querySelector('[data-cut-gap]'));
+    });
+  }
+  function jumpProp(p,expand=false){
+    setReview(false);clear();
+    select(p.id);
+    if(expand)choice.expand(true);
+    reveal(1);
+  }
+  function jumpGap(gap){
+    setReview(false);
+    paper.current.start();
+    switchTab('proposition');
+    setLocated(gap || gaps[(gaps.findIndex(item=>item.start===located?.start)+1)%gaps.length]);
+    reveal(0);
   }
   function check(){
-    if(editor.current?.ready()===false)return;
-    setError('');setReview(true);
+    if(!draft.ready()){
+      setShowMap(true);
+      pane.current.showGraph();
+      return;
+    }
+    setReview(true);
   }
-  useAnnotationKeys({onSave:editing?null:()=>go(step,inspect)});
-  const cut=step==='cut';
-  const elements=step==='labels';
-  return <section className="panel case-box attempt">
-    <div className="case-bar attempt-bar">
-      <h2 className="case-sr">{cut?'独立切割':elements?'要素标注':'关系构建'}</h2>
-      <AnswerSteps step={step} onChange={next=>go(next,next==='cut'?inspect:null)} disabled={disabled||!!editing}/>
-      {!editing && <div className="case-actions">
-        <span role="status" className="attempt-status">{writing?'保存中…':dirty && !paused?(rehearsal?'试做中':'未保存'):status}</span>
-        <EditHistory history={history}/>
-        <button className="button" disabled={disabled} onClick={()=>go(step,inspect)} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
-      </div>}
+  useAnnotationKeys({
+    onClear:editable && tab==='proposition'?(brush.active?brush.stop:clear):null,
+    onLabel:editable && tab==='proposition'?brush.choose:null
+  });
+
+  function pickText(){
+    if(disabled || paper.current?.expanded)return;
+    const selected=window.getSelection();
+    if(!selected?.rangeCount || selected.isCollapsed || !content.current.contains(selected.anchorNode) ||
+      !content.current.contains(selected.focusNode))return;
+    const range=selected.getRangeAt(0);
+    const before=range.cloneRange();
+    before.selectNodeContents(content.current);
+    before.setEnd(range.startContainer,range.startOffset);
+    const start=before.toString().length,end=start+range.toString().length;
+    dragged.current=true;
+    selected.removeAllRanges();
+    if(adjustment){
+      setAdjustment({target:current,range:selectedSpan(text,{start,end},props,current)});
+      return;
+    }
+    const picked=pick(text,start,end-1,props,paper.current.smart);
+    clear();
+    switchTab('proposition');
+    if(picked.error){setError(picked);return;}
+    setPending({...picked,owner:props});
+  }
+  function label(code,ids){
+    if(!editable || (!ids && !selection))return false;
+    const adding=pending && !ids;
+    const id=adding?makeId():active;
+    const result=previewEdit(session,adding?{kind:'add',id,range:pending,label:code}
+      :{kind:'labels',ids:ids || choice.selected,label:code});
+    if(result.error){setError(result);return;}
+    setError(null);
+    if(result.unchanged)return;
+    change(result.after);
+    setNotice(code?code+' 要素已保存。':'已清除标签。');
+    if(ids)return;
+    const next=choice.autoAdvance && code && choice.items.length<=1 && choice.nextUnlabeled(selection.start);
+    if(next || adding)select(next?.id || id);
+  }
+  function apply(after,message,start){
+    change(after);
+    setSegment('');setAdjustment(null);
+    if(start!=null)select(after.props.find(p=>p.start===start).id);
+    else switchTab('proposition');
+    setNotice(message);
+  }
+  function remove(result){
+    clear();
+    change(result.after);
+    setRemoval(null);
+    setNotice('已删除，可撤销。');
+  }
+  function deleteProp(target){
+    const result=previewEdit(session,{kind:'remove',target,cascade:true});
+    if(result.error){setError(result);return;}
+    if(result.removedRelations)setRemoval(result);
+    else remove(result);
+  }
+
+  const details=adjustment && current?<>
+    <div className="practice-segments">
+      {neighbor?.start===current.end && <button type="button" className="case-link" onClick={()=>setSegment('divide')}>移动共享分界</button>}
+      {current.end-current.start>1 && <button type="button" className="case-link" onClick={()=>setSegment('split')}>拆分片段</button>}
+      {neighbor && !text.slice(current.end,neighbor.start).trim() &&
+        <button type="button" className="case-link" onClick={()=>setSegment('merge')}>与下段合并</button>}
     </div>
-    <fieldset disabled={disabled} className="teaching-lock"><div className="teaching-editor">
-      {editing ? <TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
-        cancel={()=>setEditing('')} save={saveText}/> : cut ? <>
-        <div className="case-actions">
-          <button className="case-link" onClick={()=>{setError('');setEditing('edit');}}>编辑临时文本</button>
-          {attempt.text && <button className="case-link" onClick={()=>{setError('');setEditing('restore');}}>恢复题面原文</button>}
-        </div>
-        <SpanEditor text={text} guide={standard.guide} version={version} onChange={history.change} gaps={version.props.length?cutGaps(text,version.props):[]}
-          onInspect={(relationId,spanId)=>go('relations',{relationId,spanId})} returnTo={inspect?.spanId} saveOnInspect
-          cutView={cutView} onAnnotate={()=>go('labels')}/>
-      </> : <VersionEditor ref={editor} key={step} initialRelationId={inspect?.relationId} initialPropId={inspect?.propId}
-        actorId={actorId} item={{...standard,text}} version={version} setVersion={history.change} busy={disabled}
-        onInspectRelation={relationId=>go('relations',{relationId})}
-        elementsOnly={elements} labelsLocked={!elements} student/>}
-      {error && <p className="case-error" role="alert">{error}</p>}
-      {!editing && <div className="case-actions attempt-actions">
-        {!cut && <button className="button" onClick={()=>go('cut',inspect)}>返回修改切割</button>}
-        {cut?<button className="button primary" disabled={!version.props.length} onClick={()=>go('labels')}>完成切割，开始标注</button>
-          :elements?<button className="button primary" onClick={()=>go('relations')}>进入关系构建</button>
-          :<button className="button primary" onClick={check}>复核并提交</button>}
-      </div>}
-    </div></fieldset>
-    {review && !busy && <AnswerReview rehearsal={rehearsal} version={version} guide={standard.guide} text={text} busy={disabled}
-      open={(next,propId)=>{setReview(false);if(next)go(next,{propId});}}
-      submit={()=>{setReview(false);go(step,null,true);}}/>}
-  </section>;
+    <BoundaryControls session={session} target={current} range={adjustment.range}
+      onRange={range=>setAdjustment({target:current,range})} onCancel={()=>setAdjustment(null)}
+      onApply={(after,start)=>apply(after,'已调整边界，标签与关系已保留。',start)}/>
+  </>:selection && <details className="practice-selection" key={selection.start+':'+selection.end}>
+    <summary><span>已选 {selection.end-selection.start} 字{pending?.extra?' · 已补「'+pending.extra+'」':''}</span>
+      <span>精确位置 <Icon name="chevron" size={14}/></span></summary>
+    <div>UTF-16 区间 [{selection.start}, {selection.end})，不含终点</div>
+  </details>;
+
+  return <div className="teaching-editor" ref={root}>
+    <div className="case-bar attempt-bar" inert={!!adjustment}>
+      <AnswerChecklist version={version} progress={progress} onGap={jumpGap}
+        onMissing={()=>jumpProp(choice.nextUnlabeled(current?.start) || progress.missing[0])}/>
+      <div className="case-actions">{actions}
+        <button type="button" className="button primary" aria-haspopup="dialog" onClick={check}>复核并提交</button>
+      </div>
+    </div>
+    {error && <p className="case-error" role="alert">{error.error}
+      {error.relationId && <button className="case-link" onClick={()=>{draft.inspect(error.relationId);reveal(1);}}>查看 {nums[error.relationId]}</button>}
+    </p>}
+    <div className="practice-area">
+      <div className="version-editor workbench" data-multiple={choice.multi||undefined} onPointerDownCapture={e=>{
+        if(e.target.closest('[role=tab],.label-board'))pickText();
+      }}>
+        <AdjustableWorkspace practice reading={reading} initialPane={start.pane} onPaneChange={setPane} paneRef={pane}
+          editing={!!adjustment} excerpt={editable && selection && text.slice(selection.start,selection.end)}
+          original={<PracticePaper ref={paper} content={content} session={session} brush={brush}
+            current={current} selected={choice.selected} editable={editable} adjusting={!!adjustment}
+            adjust={()=>{paper.current.clear();setError(null);setAdjustment({target:current,range:{start:current.start,end:current.end}});}}
+            selecting={!!selection} dragged={dragged} onDrag={pickText} onLocate={locate} reset={reset} apply={apply} details={details}>
+            <PaperText session={session} nums={nums} selected={choice.selected} current={current} editable={editable}
+              gap={located && gaps.find(gap=>gap.start===located.start)} preview={adjustment?.range || pending}/>
+          </PracticePaper>}
+          annotations={<>
+            <h3>{reading?'要素标注':'要素与关系'}
+              <button type="button" className="map-switch" disabled={draft.pending}
+                title={draft.pending?'请先完成或取消当前关系操作':undefined}
+                onClick={()=>{if(!reading)switchTab('proposition');setShowMap(reading);}}>
+                <Icon name={reading?'graph':'book'} size={16}/>{reading?'显示论证图':'专注标注'}
+              </button>
+            </h3>
+            <div className="version-tabs" role="group" aria-label="标注工具">
+              <button aria-pressed={tab==='proposition'} onClick={()=>switchTab('proposition')}>要素标注</button>
+              <button aria-pressed={tab==='relation'} onClick={()=>switchTab('relation')}>关系构建</button>
+            </div>
+            <div className="practice-assistant">
+              {tab==='proposition'?<>
+                <LabelBoard choice={choice} brush={brush} clearable={!!current} onLabel={label} guide={guide}
+                  disabled={!editable || !selection} subject={current?nums[current.id]:pending?'新片段':''} onClear={clear}/>
+                <div className="practice-list-head"><strong>要素列表 · {props.length}</strong>
+                  <button className="plain-action" onClick={()=>{paper.current.start();reveal(0);}}><Icon name="plus" size={15}/>新建</button>
+                </div>
+                <div className="practice-props">
+                  {props.map(p=><div key={p.id} className="practice-item" aria-current={active===p.id||undefined} data-label-base={labelBase(p.label,guide)}>
+                    <button className="unit-locate" aria-pressed={choice.selected.has(p.id)} onClick={event=>locate(p.id,event)} title={text.slice(p.start,p.end)}>
+                      <b>{nums[p.id]}</b><span className="unit-label">{p.label||'待标'}</span>
+                      <span className="unit-text">{text.slice(p.start,p.end)}</span>
+                    </button>
+                    <button className="icon-button" aria-label={'删除命题 '+nums[p.id]} onClick={()=>deleteProp(p)}><Icon name="trash" size={15}/></button>
+                  </div>)}
+                </div>
+              </>:<div className="practice-relation-panel">
+                <RelationPanel draft={draft} text={text} focusId={relationFocus}/>
+              </div>}
+            </div>
+          </>}
+          graph={showAnnotations=><div className="practice-graph">
+            <GraphEditor layoutKey={actorId && standard.id?standard.id+':'+actorId+':1':null}
+              title={standard.title} props={props} rels={rels} text={text} guide={guide} draft={draft} focusId={focusId}
+              excerpt={focused && <NodeExcerpts key={focused.id} node={focused} byId={draft.byId} text={text}/>}
+              onOpenForm={()=>{switchTab('relation');showAnnotations();}}/>
+          </div>}/>
+        <footer className="version-summary">
+          {!!rels.length && <ArgumentRoles version={version} guide={guide}/>}
+          <span className="practice-notice" role="status">{notice}</span>
+        </footer>
+      </div>
+    </div>
+    {!disabled && segment && current && <SegmentDialog session={session} target={current} kind={segment}
+      onApply={(after,start)=>apply(after,'已更新片段。',start)} onCancel={()=>setSegment('')}/>}
+    {!disabled && removal && <Dialog title="确认删除及关联影响" onClose={()=>setRemoval(null)}>
+      <p>本次将移除 {props.length-removal.after.props.length} 个要素、{removal.removedRelations} 条关系，包含依赖它们的嵌套关系。</p>
+      <div className="case-actions">
+        <button className="button" onClick={()=>setRemoval(null)}>取消</button>
+        <button className="button primary" onClick={()=>remove(removal)}>确认删除</button>
+      </div>
+    </Dialog>}
+    {!disabled && review && <AnswerReview version={version} progress={progress} guide={guide} busy={disabled} rehearsal={rehearsal}
+      onGap={jumpGap} onProp={jumpProp} onClose={()=>setReview(false)} submit={submit}/>}
+  </div>;
 }
