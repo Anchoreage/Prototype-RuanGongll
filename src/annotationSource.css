@@ -85,33 +85,35 @@ html[data-theme=legaltech] .case-ui .version-editor .annotation-source .annotati
 html[data-theme=legaltech] .case-ui .version-editor .annotation-source .annotation-paper[data-list] {
   background:var(--doc-paper);padding:3px 12px;line-height:1.85;white-space:normal;
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number],
+/* All themes share one text geometry. Put captions in the leading above the
+   line so cutting or labeling earlier text never moves a later hit target. */
+.case-ui .version-editor .annotation-paper {
+  font-kerning:none;font-variant-ligatures:none;
+}
+html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number],
 .annotation-paper .line-paint {
   position:relative;display:inline;white-space:pre-wrap;box-decoration-break:clone;-webkit-box-decoration-break:clone;
-  padding:.09em 0;margin:0;background:var(--mark-fill);color:var(--mark-ink);border-radius:3px;
+  padding:.09em 0;margin:0;background:var(--mark-fill,var(--type-soft,var(--subtle)));color:var(--mark-ink,var(--ink));border-radius:3px;
   box-shadow:none;outline:none;transition:none;cursor:pointer;
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number][data-label=""],
+html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number][data-label=""],
 .annotation-paper .proposition-line[data-label=""] .line-paint {
   background:#f0f2f5;color:#1b2e43;border-bottom:1px dashed #65778d;
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]::before {
+html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]::before {
   content:attr(data-number) '  ' attr(data-label);position:absolute;top:auto;bottom:calc(100% + 2px);
-  left:0;right:auto;color:#fff;background:var(--mark-color);
+  left:0;right:auto;color:#fff;background:var(--mark-color,var(--type-ink,var(--accent)));
   font:650 11px/1.32 var(--ui-font);white-space:pre;
   min-width:16px;padding:0 4px;border-radius:3px;pointer-events:auto;
 }
-html[data-theme=legaltech] .case-ui :is(.point-cut,.version-editor) :is(.annotation-paper,.marked-mirror) mark[data-number][data-compact]::before {
+html[data-theme] .case-ui :is(.point-cut,.version-editor) :is(.annotation-paper,.marked-mirror) mark[data-number][data-compact]::before {
   content:attr(data-number);font-size:10px;padding-inline:1px;min-width:0;
   max-width:var(--badge-room);overflow:hidden;box-sizing:border-box;
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-label=""]::before {
+html[data-theme] .case-ui .version-editor .annotation-paper mark[data-label=""]::before {
   content:attr(data-number);background:#e3e7ee;color:#34465e;
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number][data-label]::after {
-  content:none;margin:0;
-}
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]+mark[data-number]::after {
+html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]+mark[data-number]::after {
   content:"";position:absolute;top:0;bottom:auto;height:1.45em;left:-1px;
   background:var(--doc-paper);width:2px;pointer-events:none;
 }
@@ -126,8 +128,12 @@ html[data-theme=legaltech] .proposition-line:not([data-label=""]) small,html[dat
   color:#fff;background:var(--mark-color);border-radius:4px;padding:2px 5px;
 }
 .annotation-paper[data-brush] :is(mark,button,.line-paint) { cursor:crosshair }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]:is(:focus-visible,[aria-current=true],[aria-pressed=true]) {
+html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]:is(:focus-visible,[aria-current=true],[aria-pressed=true]) {
   outline:2px solid #10254b;outline-offset:2px;
+}
+html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[data-number][aria-pressed=true],
+.version-editor[data-multiple] .annotation-paper .proposition-line[aria-pressed=true] .line-paint {
+  background:#cfe2ff;color:#10254b;outline:2px solid #174785;outline-offset:1px;border-bottom-color:transparent;
 }
 .annotation-paper .proposition-line:is([aria-current=true],[aria-pressed=true]) {
   background:#e8f0ff;box-shadow:inset 3px 0 #163c76;

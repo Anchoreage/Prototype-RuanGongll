@@ -188,7 +188,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(!item)return;
     brush.stop();
     const id=choice.select(item.id,event);
-    const p=props.find(p=>p.id===id);
+    const p=id===item.id?item:props.find(p=>p.id===id);
     if(!p){resetSelection();return;}
     setActive(id);
     setSelection({start:p.start,end:p.end});
@@ -250,8 +250,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     if(result.unchanged)return;
     change(s=>({...s,...result.after}));
     if(ids)return;
-    setActive(id);
-    if(!current)choice.select(id);
+    const next=choice.autoAdvance && finalLabel && choice.items.length<=1 && choice.nextUnlabeled(selection.start);
+    if(next)selectProp(next);
+    else if(!current)selectProp(result.after.props.find(p=>p.id===id));
     const renumbered=!current && sorted.some(p=>p.start>selection.start);
     notify(renumbered
       ? (rels.length?'已按原文顺序重新编号，原有关系已保留。':'已按原文顺序重新编号。')
@@ -259,10 +260,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
   }
   function applySegment(after,start){
     change(s=>({...s,...after}));
-    const next=after.props.find(p=>p.start===start);
-    setSegment('');setAdjustment(null);setSelection({start:next.start,end:next.end});
-    choice.select(next.id);setActive(next.id);
-    setError('');
+    setSegment('');setAdjustment(null);
+    selectProp(after.props.find(p=>p.start===start));
   }
   function applyBoundary(after){
     const item=after.props.find(p=>p.id===active);
@@ -342,7 +341,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
     {structureError && <p className="error" role="alert">旧稿需复核。{structureError} 请修改关系后再提交。</p>}
     <div className="practice-stage" inert={!!adjustment}><Workflow workspace={workspace} onSubmit={draft.pending?()=>notify('请先完成或取消当前关系操作。'):onSubmit} notify={notify}/></div>
     <div className="case-ui practice-area">
-      <div className="version-editor workbench" onPointerDownCapture={e=>{
+      <div className="version-editor workbench" data-multiple={choice.multi||undefined} onPointerDownCapture={e=>{
         // Capture a touch selection before tapping the next pane collapses it.
         if(e.target.closest('[role=tab],.label-board,.practice-field'))pickText();
       }}>
@@ -352,7 +351,11 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
             session={{...session,props:sorted}} brush={brush} selected={choice.selected} current={current}
             adjust={adjust} adjusting={!!adjustment} selecting={!!selection} editable={editable}
             onDrag={pickText} dragged={dragged} onLocate={locate} reset={resetSelection} details={details}
-            apply={(after,message)=>{change(s=>({...s,...after}));switchTab('proposition');notify(message);}}>
+            apply={(after,message,start)=>{
+              if(start!=null)applySegment(after,start);
+              else {change(s=>({...s,...after}));switchTab('proposition');}
+              notify(message);
+            }}>
             {original}
           </PracticePaper>:<section className="practice-original">
             <header><h3>裁判理由原文</h3>
@@ -387,7 +390,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
                 </div>
                 <div ref={list} className="practice-props">
                   {sorted.map(p=><div key={p.id} className="practice-item" aria-current={active===p.id||undefined} data-label-base={labelBase(p.label,guide)}>
-                    <button className="unit-locate" onClick={event=>locate(p.id,event)} title={caseText.slice(p.start,p.end)}>
+                    <button className="unit-locate" aria-pressed={choice.selected.has(p.id)} onClick={event=>locate(p.id,event)} title={caseText.slice(p.start,p.end)}>
                       <b>{nums[p.id]}</b><span className="unit-label">{p.label||'待标'}</span>
                       <span className="unit-text">{caseText.slice(p.start,p.end)}</span>
                     </button>

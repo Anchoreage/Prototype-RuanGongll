@@ -2,13 +2,84 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DEFAULT_GUIDE,GUIDE_EXAMPLE} from '../src/data.js';
 import {previewEdit} from '../src/editSession.js';
-import {candidate,cutOperation,insideNumber,nextStart,pick} from '../src/cutSelection.js';
+import {autoSplitByPunctuation,candidate,cutOperation,insideNumber,nextStart,pick,punctuationSteps} from '../src/cutSelection.js';
 
 function expectRange(text,a,b,expected,extra='',spans=[],smart=true){
   const start=text.indexOf(expected);
   assert.ok(start>=0);
   assert.deepEqual(pick(text,a,b,spans,smart),{start,end:start+expected.length,extra,error:''});
 }
+
+function expectSplits(text,expected,existing=[]){
+  const additions=autoSplitByPunctuation(text,existing);
+  assert.deepEqual(additions.map(p=>text.slice(p.start,p.end)),expected);
+  assert.deepEqual(autoSplitByPunctuation(text,existing),additions);
+  const ids=new Set(existing.map(p=>p.id));
+  let previousEnd=0;
+  for(const p of additions){
+    assert.deepEqual(p,{id:p.id,start:p.start,end:p.end,label:''});
+    assert.ok(typeof p.id==='string' && p.id && !ids.has(p.id));
+    ids.add(p.id);
+    assert.ok(previousEnd<=p.start && p.start<p.end && p.end<=text.length);
+    assert.ok(existing.every(s=>s.end<=p.start || p.end<=s.start));
+    previousEnd=p.end;
+  }
+  assert.deepEqual(autoSplitByPunctuation(text,[...existing,...additions]),[]);
+  return additions;
+}
+
+test('预分句按中英文句末标点、分号和换行切分，保留逗号、内部空格和无标点末句',()=>{
+  expectSplits('  甲，乙。丙；丁！戊？\nFirst, second. Third; Yes! Why?  最后一句  ',
+    ['甲，乙。','丙；','丁！','戊？','First, second.','Third;','Yes!','Why?','最后一句']);
+  for(const text of ['', ' \t\n　\r\n', '。；“” ？！'])assert.deepEqual(autoSplitByPunctuation(text),[]);
+});
+
+test('预分句保留连续标点及配对的中英文引号和嵌套括号',()=>{
+  expectSplits('法官问：“签字了吗？！”答：「已签（昨日。）」。后续……结束。',
+    ['法官问：“签字了吗？！”','答：「已签（昨日。）」。','后续……','结束。']);
+  expectSplits('"Paid." ("Done!") \'Don\'t?\' "Next."', ['"Paid."','("Done!")',"'Don't?'",'"Next."']);
+  expectSplits('甲。“乙。”丙。',['甲。','“乙。”','丙。']);
+});
+
+test('单引号内的撇号不改变引号配对，预分句和标点微调停在闭引号后',()=>{
+  const text=`'Don't?' 'The 1990's?' 'À l'école?' "Next."`;
+  const spans=expectSplits(text,["'Don't?'","'The 1990's?'","'À l'école?'",'"Next."']);
+  for(const {start,end} of spans){
+    assert.deepEqual(punctuationSteps(text,{start,end:end-1}).expand,{start,end});
+  }
+});
+
+test('预分句不拆金额、千分位、小数、域名或英文缩写',()=>{
+  expectSplits('欠11,000.75元；剩１１，０００．７５。计𝟙𝟙,𝟘𝟘𝟘.𝟟𝟝! Visit test.org. U.S. court.',
+    ['欠11,000.75元；','剩１１，０００．７５。','计𝟙𝟙,𝟘𝟘𝟘.𝟟𝟝!','Visit test.org.','U.S. court.']);
+});
+
+test('预分句在未切空隙内工作，原稿乱序、跨句、带标签或仅有坐标均保持不变',()=>{
+  const text='甲。已有；跨句。乙丙丁。末尾';
+  const existing=Object.freeze([
+    Object.freeze({start:text.indexOf('丙'),end:text.indexOf('丁')}),
+    Object.freeze({id:'auto-0-2',start:2,end:text.indexOf('乙'),label:'GM-L'})
+  ]);
+  const before=structuredClone(existing);
+  expectSplits(text,['甲。','乙','丁。','末尾'],existing);
+  assert.deepEqual(existing,before);
+  expectSplits('“甲。乙。”丙',['乙。”','丙'],[{start:0,end:3}]);
+  expectSplits('甲。”乙',['甲。'],[{start:2,end:4}]);
+  expectSplits('甲。乙。',[],[{start:0,end:2},{start:2,end:4}]);
+});
+
+test('预分句保留 UTF-16 坐标，跳过空行、行首行尾空白和单独标点',()=>{
+  const text='　𠮷 \r\n\r\n \t甲乙\n   ；\n丙。  ';
+  const spans=expectSplits(text,['𠮷','甲乙','丙。']);
+  assert.deepEqual(spans.map(p=>[p.start,p.end]),[[1,3],[text.indexOf('甲'),text.indexOf('乙')+1],[text.indexOf('丙'),text.indexOf('。')+1]]);
+});
+
+test('标点微调跨过完整金额与配对引号，可停在逗号且不侵入下段',()=>{
+  const text='甲，付11,000.50元。“已付！”乙。';
+  const end=text.indexOf('“'),limit=text.indexOf('乙');
+  assert.deepEqual(punctuationSteps(text,{start:0,end},limit),{shrink:{start:0,end:2},expand:{start:0,end:limit}});
+  assert.deepEqual(punctuationSteps(text,{start:end,end:limit},limit),{shrink:null,expand:null});
+});
 
 test('点击首字后连续点击 13 个末字可还原课程案例，按原文坐标写入切割稿',()=>{
   const {text,props}=GUIDE_EXAMPLE;

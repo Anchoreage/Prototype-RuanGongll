@@ -7,6 +7,18 @@
   padding:6px 0;min-height:44px;background:var(--surface);z-index:1;
 }
 .label-board-head strong { font-size:14px;margin-right:auto;color:var(--ink) }
+.label-board-head .label-count {
+  background:#174785;color:#fff;border-radius:5px;padding:3px 6px;font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.label-advance {
+  display:flex;align-items:center;justify-self:start;gap:7px;min-height:28px;
+  padding:2px 0;border:0;background:transparent;color:var(--muted);font-size:13px;
+}
+.label-advance i { display:flex;width:28px;padding:3px;border-radius:12px;background:#78869a }
+.label-advance i::before { content:"";width:11px;height:11px;border-radius:50%;background:white }
+.label-advance[aria-checked=true] { color:var(--accent) }
+.label-advance[aria-checked=true] i { justify-content:end;background:var(--accent) }
 .label-board-head button,.label-progress {
   font-size:13px;line-height:1.45;padding:6px 8px;border:1px solid var(--border);
   border-radius:var(--radius);color:var(--accent);background:var(--surface);
@@ -30,14 +42,6 @@
 .label-description summary { cursor:pointer }
 .case-ui .version-editor .annotation-pane>.label-heading { display:flex;justify-content:space-between;gap:8px;align-items:center }
 .label-progress { padding:2px 8px }
-.case-ui .version-editor .marked-prose mark[aria-pressed=true] {
-  background:var(--type-soft,var(--green-soft));box-shadow:inset 3px 0 var(--type-ink,var(--accent));
-  outline:1px solid var(--type-ink,var(--accent));
-}
-.case-ui .version-editor .marked-prose mark[aria-pressed][data-label]:not([data-label=""])::after {
-  content:attr(data-label);color:var(--type-ink,var(--accent));font:600 12px/1.5 var(--mono);
-  margin-left:7px;white-space:nowrap;display:inline-block;
-}
 @container annotation-column (max-width:430px) {
   .label-board { padding-inline:8px;gap:7px }
   .label-group { gap:5px }

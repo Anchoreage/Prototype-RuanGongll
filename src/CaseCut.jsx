@@ -5,6 +5,7 @@ import {DraftActions,useCaseChanges} from './CaseControls';
 import {authorName} from './CaseTeam';
 import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
+import {validateRelations} from './annotationRules';
 import {makeId} from './makeId';
 import {previewEdit,selectedSpan} from './editSession';
 import {fieldOffset,sourceRange} from './sourceRanges';
@@ -65,9 +66,6 @@ function AdjustCut({session,target,onApply,onCancel}){
   const {text}=session;
   const input=useRef(null);
   const [range,setRange]=useState({start:target.start,end:target.end});
-  React.useEffect(()=>{
-    input.current.focus();
-  },[]);
   React.useLayoutEffect(()=>{
     input.current.setSelectionRange(fieldOffset(text,range.start),fieldOffset(text,range.end));
   },[range,text]);
@@ -83,7 +81,7 @@ function AdjustCut({session,target,onApply,onCancel}){
   </Dialog>;
 }
 
-export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps,unifying=false,returnTo,More,onAnnotate,cutView}){
+export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps,unifying=false,returnTo,More,onAnnotate,cutView,allowAutoSplit=false}){
   const ref=useRef(null),mirror=useRef(null),list=useRef(null),reader=useRef(null);
   const [error,setError]=useState('');
   const [current,setCurrent]=useState(null);
@@ -102,6 +100,20 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     if(error){setError(error);return;}
     apply(after,start);
     return after;
+  }
+  function autoSplit(additions){
+    if(allowAutoSplit!==true || !additions.length)return;
+    // Research cuts store only offsets. Candidate drafts share a single
+    // ID namespace with relations and must preserve all existing references.
+    const links=new Set(version?.rels?.map(r=>r.id));
+    const fresh=additions.map(p=>{
+      if(!version)return {start:p.start,end:p.end};
+      return links.has(p.id)?{...p,id:makeId()}:p;
+    });
+    const props=[...spans,...fresh].sort((a,b)=>a.start-b.start);
+    const problem=version && validateRelations(props,version.rels??[],{guide});
+    if(problem){setError(problem);return;}
+    apply({...version,props},fresh[0].start);
   }
   function select({start,end},selector) {
     reader.current?.clear();
@@ -148,6 +160,7 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
   </div>;
   return <><AdjustableWorkspace cut original={<PointCut
     ref={reader} session={session} inputRef={ref} mirrorRef={mirror} locate={locate} edit={edit}
+    allowAutoSplit={allowAutoSplit} onAutoSplit={autoSplit}
     current={current} setCurrent={setCurrent} error={error} setError={setError}
     gaps={gaps} gap={gap} onAnnotate={onAnnotate} cutView={cutView}>{!unifying && notice}</PointCut>} annotations={<div className="case-detail" ref={list}>
     <h3>切割片段（{spans.length}）</h3>
@@ -182,7 +195,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
     <h2>独立切割</h2>
     {item.feedback && <p className="case-warning">裁定者反馈　{item.feedback}</p>}
     {own?.submitted ? <><p>你的切割已提交。待其余参与者完成后，裁定者将审查边界。</p><MarkedText text={item.text} spans={own.spans}/></>
-    : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps}/>
+    : <><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} allowAutoSplit={true}/>
       <DraftActions history={history} busy={busy} saveLabel="保存切割草稿" submitLabel="提交独立切割"
       save={save} canSubmit={!!spans.length} submit={()=>{
         if(!gaps.length || window.confirm('仍有 '+gaps.length+' 处非空白原文未切割，确认提交给裁定者复核吗？'))act('cuts',{spans,submit:true},history);
@@ -199,7 +212,7 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
       {cut?.submitted?<><MarkedText spans={cut.spans} text={item.text}/>{ready&&eligible && <button disabled={busy} className="button" onClick={()=>setSpans(cut.spans.map(s=>({...s})))}>采用{name} 的切割</button>}</>:<p>等待提交。</p>}
     </div>)}</div>
     {ready && <><label>边界审查意见<textarea aria-label="边界审查意见" rows="2" maxLength={5000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录分歧、遗漏或需要重切的位置"/></label>
-      {eligible && <><div className="case-bar"><h3>统一边界</h3><EditHistory history={history}/></div><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} unifying/></>}
+      {eligible && <><div className="case-bar"><h3>统一边界</h3><EditHistory history={history}/></div><p className="case-hint">沿用一致的边界，分歧处择一，遗漏处补切，违背指南处纠正。统一稿须覆盖全部非空白原文。</p><SpanEditor text={item.text} spans={spans} onChange={setSpans} gaps={gaps} unifying allowAutoSplit={true}/></>}
       <div className="case-actions"><button disabled={busy||!reason.trim()} className="button" onClick={()=>act('return-cuts',{reason})}>退回切割并反馈</button>
       {eligible && <button disabled={busy||!spans.length||!!gaps.length} className="button primary" onClick={()=>act('unify',{spans,reason})}>确认统一边界</button>}</div></>}
   </section>;

@@ -11,9 +11,16 @@ export function useLabelSelection(props,initialId=null){
   const [ids,setIds]=useState(()=>initialId?[initialId]:[]);
   const [anchor,setAnchor]=useState(initialId);
   const [multiple,setMultiple]=useState(false);
+  const [more,expand]=useState(false);
+  const [autoAdvance,setAutoAdvance]=useState(false);
   const selected=new Set(ids);
   const items=props.filter(p=>selected.has(p.id));
   const value=items.length && items.every(p=>p.label===items[0].label)?items[0].label:'';
+  // Both editors supply document order. Skip the just-labeled span even
+  // before React renders the edit, then wrap like the manual progress button.
+  function nextUnlabeled(start=-1){
+    return props.find(p=>p.start>start && !p.label) || props.find(p=>p.start<start && !p.label);
+  }
   function select(id,event){
     const from=props.findIndex(p=>p.id===anchor);
     const to=props.findIndex(p=>p.id===id);
@@ -30,7 +37,8 @@ export function useLabelSelection(props,initialId=null){
     if(!id)setMultiple(false);
     return next.includes(id)?id:next.at(-1);
   }
-  return {selected,items,select,value,multiple,setMultiple};
+  return {selected,items,select,value,multiple,setMultiple,multi:multiple || items.length>1,
+    more,expand,autoAdvance,setAutoAdvance,nextUnlabeled};
 }
 
 // No brush state is stored in a draft. A selected span (or a native selection
@@ -150,16 +158,16 @@ export function LabelHeading({choice,subject,brush,children}){
 }
 
 export default function LabelBoard({guide,choice,onLabel,disabled,subject,clearable=false,onClear,brush}){
-  const {items,multiple,setMultiple}=choice;
+  const {items,multiple,setMultiple,multi,more,expand,autoAdvance,setAutoAdvance}=choice;
   const active=brush?.active;
   const value=active?brush.code:choice.value;
   const canChoose=brush.canChoose;
-  const [more,expand]=useState(false);
   const board=useRef(null);
   const hasSelection=!!items.length || !!subject;
+  const extra=items.find(p=>p.label && !LABEL_KEYS.includes(p.label));
   useLayoutEffect(()=>{
-    expand(!!(value && !LABEL_KEYS.includes(value)));
-  },[value]);
+    if(extra || (value && !LABEL_KEYS.includes(value)))expand(true);
+  },[extra?.id,extra?.label,value,expand]);
   useLayoutEffect(()=>{
     const pane=board.current;
     if(!more){pane.scrollTop=0;return;}
@@ -171,7 +179,7 @@ export default function LabelBoard({guide,choice,onLabel,disabled,subject,cleara
     const rect=target.getBoundingClientRect();
     if(rect.top<top || rect.bottom>pane.getBoundingClientRect().bottom)pane.scrollTop+=rect.top-top-5;
   },[more]);
-  const caption=items.length>1?'已选 '+items.length+' 项':subject||'选择片段';
+  const caption=subject||'选择片段';
   const tags=new Map(guide.tags.map(t=>[t.code,t]));
   const order=['SM-C','GM-L','GM-I','GM-U','GM-M','GM-O'];
   const subtypes=[...(guide.subtypes||[])].sort((a,b)=>rank(a)-rank(b));
@@ -198,8 +206,8 @@ export default function LabelBoard({guide,choice,onLabel,disabled,subject,cleara
   const tools=!hasSelection && !multiple;
   return <div ref={board} className="label-board" role="group" aria-label="要素标签" data-paint={true}>
     <div className="label-board-head">
-      <strong aria-live="polite" data-label-base={active&&value?labelBase(value,guide):undefined}>
-        {active?brush.caption:tools&&canChoose?'点标签刷标':subject && items.length<=1?caption+' · 单次':caption}
+      <strong aria-live="polite" className={multi?'label-count':undefined} data-label-base={active&&value?labelBase(value,guide):undefined}>
+        {multi?'已选 '+items.length+' 项':active?brush.caption:tools&&canChoose?'点标签刷标':subject?caption+' · 单次':caption}
       </strong>
       {active?<button type="button" onClick={brush.stop} title="停用当前工具 (Esc)">停用</button>
         :<button type="button" aria-pressed={multiple} disabled={!brush.enabled} onClick={()=>setMultiple(!multiple)}>多选</button>}
@@ -216,7 +224,12 @@ export default function LabelBoard({guide,choice,onLabel,disabled,subject,cleara
         {more?'收起':'更多'}<span>标签</span><Icon name="chevron" size={14}/>
       </button>}
     </div>
-    {groups.map(group)}
+    {group(groups[0],0)}
+    <button type="button" className="label-advance" role="switch" aria-checked={autoAdvance}
+      title="单次贴标后跳过已标命题，文末回到首处未标命题" onClick={()=>setAutoAdvance(!autoAdvance)}>
+      <i/>贴标后跳下一未标
+    </button>
+    {groups.slice(1).map((entry,i)=>group(entry,i+1))}
     {value && <details className="label-description"><summary>{value} · 查看释义</summary>
       <p>{labelHint(value,guide)}</p></details>}
   </div>;

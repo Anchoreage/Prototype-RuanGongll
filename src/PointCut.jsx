@@ -1,6 +1,6 @@
-import React,{useImperativeHandle,useLayoutEffect,useRef,useState} from 'react';
+import React,{useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {PropositionRows} from './AnnotationSource';
-import {pick,nextStart,candidate,cutOperation} from './cutSelection';
+import {autoSplitByPunctuation,pick,nextStart,candidate,cutOperation} from './cutSelection';
 import {SelectableText,useMarkCaptions} from './MarkedText';
 import MarkStrength from './MarkStrength';
 import {sourceRange,fieldOffset} from './sourceRanges';
@@ -33,7 +33,7 @@ function highlighted(text,anchor,range){
 }
 
 export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,current,setCurrent,error,setError,
-  gaps,gap,onAnnotate,cutView,children}){
+  gaps,gap,onAnnotate,cutView,children,allowAutoSplit=false,onAutoSplit}){
   const {text,props:spans,guide,rels=[]}=session;
   const [saved]=useState(()=>cutView?.current?.text===text?cutView.current:null);
   const [chain,setChain]=useState(saved?.chain??false);
@@ -53,6 +53,8 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
   const selected=spans.find(p=>p.start===current);
   const busy=step && step.owner===spans;
   const target=busy?step.target:null;
+  const additions=useMemo(()=>allowAutoSplit===true?autoSplitByPunctuation(text,spans):[],
+    [allowAutoSplit,text,spans]);
   const split=busy && step.split;
   const anchor=busy?step.anchor:null;
   const referenced=selected && rels.some(r=>r.target===selected.id || r.sources.includes(selected.id));
@@ -182,6 +184,10 @@ export default function PointCut({ref,session,inputRef,mirrorRef,locate,edit,cur
         onClick={()=>{if(chain && step?.auto)clear();setChain(!chain);}}>连续切割<i/></button>
       <button type="button" role="switch" disabled={expanded} aria-checked={smart}
         onClick={()=>{if(selection)setSelection(drag(inputRef.current,!smart));setSmart(!smart);}}>智能标点<i/></button>
+      {allowAutoSplit===true && <button type="button" className="button"
+        disabled={expanded || !!target || !additions.length}
+        title="只切分未切正文，保留已有片段，可一次撤销"
+        onClick={()=>{cancel();onAutoSplit(additions);}}>按标点预分句</button>}
       <button type="button" className="button" disabled={!spans.length || !!target} aria-expanded={expanded}
         onClick={()=>{if(!expanded)sourceTop.current=inputRef.current.scrollTop;setOpen(!expanded);}}>
         {expanded?'收回命题':'展开命题'}

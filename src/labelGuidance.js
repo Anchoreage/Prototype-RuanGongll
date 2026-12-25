@@ -21,8 +21,13 @@ export function labelChildren(code,guide){
 export function labelHint(code,guide=DEFAULT_GUIDE){
   const tag=entry(code,guide);
   if(!tag)return code;
+  // Saved v1.2 copies predate the display notes. Never substitute an
+  // example for a renamed subtype or an author's own definition.
+  const builtin=guide.version===DEFAULT_GUIDE.version && !tag.description && !tag.example
+    ? DEFAULT_GUIDE.subtypes.find(t=>t.code===code && t.name===tag.name) : null;
+  const note=builtin||tag;
   const detail=labelChildren(code,guide).length?'当前为父类，可直接点击子类调整。':'';
-  return [labelPath(code,guide),tagDescription(tag),detail].filter(Boolean).join('　');
+  return [labelPath(code,guide),tagDescription(note),note.example && '示例　'+note.example,detail].filter(Boolean).join('　');
 }
 
 // Guidance is based only on the published example. A custom example cannot

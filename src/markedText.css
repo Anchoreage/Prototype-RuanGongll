@@ -91,6 +91,12 @@
   font:650 11px/1 var(--ui-font);
   white-space:nowrap;
 }
+.case-ui .marked-field .marked-mirror mark[data-number] {
+  display:inline;margin:0;padding-inline:0;
+}
+.case-ui .version-editor .marked-prose:not(.annotation-paper) mark[aria-pressed=true] {
+  background:#cfe2ff;color:#10254b;outline:2px solid #174785;
+}
 .case-ui .panes-cut .case-spans {
   /* Keep short lists fully in view and allow long lists to scroll independently. */
   max-height:clamp(22rem,56vh,44rem);

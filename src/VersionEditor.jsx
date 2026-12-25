@@ -126,10 +126,10 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     setLabelError('');
     if(result.unchanged)return;
     setVersion({...version,...result.after});
+    if(choice.autoAdvance && value && !ids && choice.items.length===1)nextMissing();
   }
   function nextMissing(){
-    const index=props.indexOf(activeProp)+1;
-    const next=props.slice(index).concat(props.slice(0,index)).find(p=>!p.label);
+    const next=choice.nextUnlabeled(activeProp?.start);
     if(next)focus(next.id);
   }
   useAnnotationKeys({onLabel:canLabel?brush.choose:null,onClear:canLabel?()=>focus(null):null});
@@ -140,7 +140,7 @@ export function VersionEditor({ref,item,actorId,version,setVersion,elementsOnly=
     setVersion({...version,rels:next});
     setTab('rels');setFocus(key || '');
   }
-  return <div className="version-editor" ref={root} data-graph={!elementsOnly}>
+  return <div className="version-editor" ref={root} data-graph={!elementsOnly} data-multiple={choice.multi||undefined}>
     {labelError && <p className="case-error" role="alert">{labelError}</p>}
     <AdjustableWorkspace paneRef={pane} initialPane={initialRelationId?1:undefined}
       excerpt={activeProp && nums[activeProp.id]+' · '+item.text.slice(activeProp.start,activeProp.end)}

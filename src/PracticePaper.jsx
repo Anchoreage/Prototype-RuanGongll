@@ -106,7 +106,7 @@ export default function PracticePaper({ref,content,session,brush,current,selecte
     const next=chain && !step.target?nextStart(text,picked.end,result.after.props):null;
     clear();reset();
     apply(result.after,step.split?'已拆分为两段，请分别标注。':step.target?'已重切，原标签与引用已保留。':
-      '已切出命题'+(picked.extra?'，已补「'+picked.extra+'」':'')+'。');
+      '已切出命题'+(picked.extra?'，已补「'+picked.extra+'」':'')+'。',!chain && !step.target?picked.start:null);
     if(next!=null)setStep({anchor:next,auto:true});
   }
   function pointer(e){

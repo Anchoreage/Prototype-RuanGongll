@@ -65,6 +65,18 @@ function Preview({point,view,zoom,offset,bounds,text,guide}) {
   </div>;
 }
 
+function NodeLabel({node,hw,excerpt}){
+  if(!excerpt)return <text x="0" y="5" textAnchor="middle">{nodeCaption(node)}</text>;
+  // Leave space for the type stripe. Fit long excerpts inside the existing
+  // rectangle so ports, hit targets and saved layout positions stay fixed.
+  const available=2*hw-14;
+  return <>
+    <text x="0" y="-1" textAnchor="middle">{nodeCaption(node)}</text>
+    <text className="ge-snippet" x="0" y="10" textAnchor="middle" aria-hidden="true"
+      textLength={excerpt.length*11>available?available:undefined} lengthAdjust="spacingAndGlyphs">{excerpt}</text>
+  </>;
+}
+
 export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,snippets=false,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false}) {
   const {controls,pan,viewport,view,zoom,scale,keyboard,fit,fitted}=usePanZoom();
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
@@ -376,10 +388,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             <rect x={-hw} y={-hh} width={2*hw} height={2*hh} rx={node.kind==='relation'?hh:7}/>
             {node.kind==='prop' && <line className="ge-type-mark" aria-hidden="true"
               x1={-hw+3} x2={-hw+3} y1={6-hh} y2={hh-6}/>}
-            <text x="0" y={excerpts?.has(node.id)?-1:5} textAnchor="middle">{nodeCaption(node)}</text>
-            {excerpts?.has(node.id) && <text className="ge-snippet" x="0" y="11" textAnchor="middle" aria-hidden="true"
-              textLength={excerpts.get(node.id).length*11>2*hw-14?2*hw-14:undefined}
-              lengthAdjust="spacingAndGlyphs">{excerpts.get(node.id)}</text>}
+            <NodeLabel node={node} hw={hw} excerpt={excerpts?.get(node.id)}/>
           </g>)}
           {endpoints.map(edge=>{
             const source=edge.to===editingId;

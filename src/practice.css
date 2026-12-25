@@ -2,9 +2,8 @@
 .practice-shell {
   display:flex;flex-direction:column;gap:12px;min-width:0;
 
-  min-height:min-content;
-  height:calc(100vh - 54px - 2 * var(--gutter));
-  height:calc(100dvh - 54px - 2 * var(--gutter));
+  /* The studio body already tracks 100dvh and subtracts the actual bar. */
+  min-height:min-content;height:100%;
 }
 .practice-head,.practice-actions,.practice-progress,.practice-original header,.practice-item,
 .practice-list-head {
@@ -97,6 +96,9 @@
 .practice-endpoints label input { width:16px;height:16px;margin:0 }
 .practice-item { padding:2px 8px;gap:2px }
 .practice-item:hover,.practice-item[aria-current] { background:var(--green-soft) }
+.practice-item:has(.unit-locate[aria-pressed=true]) {
+  background:#e8f0ff;box-shadow:inset 3px 0 #163c76;
+}
 .practice-item .unit-locate { gap:5px }
 .practice-item .unit-text { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 }
 .practice-item .icon-button { min-width:32px;min-height:32px }
@@ -105,7 +107,8 @@
 .practice-graph { min-height:min-content }
 .practice-graph .graph-editor:not(.ge-full) { flex:1;height:auto }
 @media (min-width:760px) {
-  .practice-graph .graph-editor:not(.ge-full) { --graph-canvas-min:360px }
+  /* Reserve the toolbar and footer in addition to the canvas minimum. */
+  .practice-graph .graph-editor:not(.ge-full) { --graph-canvas-min:360px;flex:1 0 min-content }
 }
 .practice-relations { flex:none;overflow:auto;max-height:121px;border-top:1px solid var(--border) }
 .practice-area .version-summary { font-size:13px;line-height:1.6;color:var(--muted) }
@@ -126,7 +129,7 @@
   .practice-progress .workflow-steps li:not(:last-child)::after { min-width:6px;margin:0 4px }
   .practice-actions .button { padding-inline:8px }
 }
-@media (max-width:1060px) {
+@media (max-width:770px) {
   .practice-progress .workflow-steps { flex-basis:100%;max-width:none }
   .practice-progress .button { margin-left:auto }
 }
@@ -155,6 +158,21 @@
   .practice-area .annotation-pane[role=tabpanel]>h3 { display:none }
   .practice-relations { max-height:81px }
   .practice-assistant .practice-props:not(:empty) { min-height:42px }
+}
+/* Keep the canvas and zoom controls on screen at 1280 × 720. Preserve the
+   full touch targets on phones, and allow extra rows for review and help. */
+@media (min-width:771px) and (max-height:875px) {
+  .studio-body>main:has(>.practice-shell) { padding-block:8px }
+  .practice-shell { gap:6px }
+  .practice-head h1 { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+  .practice-progress { padding-block:4px }
+  .practice-progress .button { min-height:32px;padding-block:5px }
+  .practice-area .version-summary { padding-block:2px }
+  .practice-graph .ge-heading { min-height:40px;padding-block:3px }
+  .practice-graph .ge-toolbar { min-height:38px;padding-block:2px }
+  .practice-graph .ge-selection { min-height:36px;padding-block:2px }
+  .practice-graph .graph-editor .ge-bottom { padding-block:3px 5px }
+  .practice-graph .graph-editor .ge-overview { width:72px;height:38px }
 }
 @media (max-width:410px) {
   .practice-actions { gap:4px }

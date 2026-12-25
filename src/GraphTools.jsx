@@ -50,9 +50,9 @@ export function GraphHelp({readOnly,moving,onClose}){
 
 export function useGraphFullscreen(ref,embedded=false) {
   const [full,setFull]=useState(false);
-  const slot=useRef(null);
+  const slot=useRef(null),scrollTop=useRef(0);
   // Switching portal targets remounts the canvas. Move one stable host instead.
-  const [host]=useState(()=>embedded ? null : document.createElement('div'));
+  const [host]=useState(()=>embedded || typeof document==='undefined' ? null : document.createElement('div'));
   function render(content){
     if(!host)return content;
     return <><div className="ge-mount" ref={slot}/>{createPortal(content,host)}</>;
@@ -63,6 +63,13 @@ export function useGraphFullscreen(ref,embedded=false) {
     slot.current.append(host);
     return ()=>host.remove();
   },[host]);
+  // A body portal is outside the editor's disabled fieldset during saves.
+  // Keep its lock, and reveal the conflict panel if the editor is hidden.
+  useLayoutEffect(()=>{
+    if(!full)return;
+    host.inert=!!slot.current.closest('fieldset:disabled,[inert]');
+    if(slot.current.closest('[hidden]'))setFull(false);
+  });
   useLayoutEffect(()=>{
     if(!full)return;
     const el=ref.current,home=slot.current;
@@ -85,14 +92,19 @@ export function useGraphFullscreen(ref,embedded=false) {
     }
     el.addEventListener('fullscreenchange',changed);
     document.addEventListener('keydown',close,true);
-    if(document.fullscreenEnabled && el.requestFullscreen){
-      el.requestFullscreen().catch(()=>{ /* Keep the CSS fullscreen fallback. */ });
+    async function enter(){
+      if(!document.fullscreenEnabled || !el.requestFullscreen)return;
+      try {await el.requestFullscreen();} catch { /* Keep the viewport-sized portal. */ }
     }
+    enter();
     return ()=>{
       document.body.style.overflow=previous;
       el.removeEventListener('fullscreenchange',changed);
       document.removeEventListener('keydown',close,true);
       home.append(host);
+      host.inert=false;
+      const main=home.closest('main');
+      if(main)main.scrollTop=scrollTop.current;
       trigger?.focus({preventScroll:true});
     };
   },[full,host,ref]);
@@ -102,6 +114,12 @@ export function useGraphFullscreen(ref,embedded=false) {
     }
     setFull(false);
   }
-  const button=<Tool icon={full?'exit':'full'} label={full?'退出全屏':'全屏'} onClick={()=>full?exit(ref.current):setFull(true)}/>;
+  function toggle(){
+    if(full)return exit(ref.current);
+    // Removing a tall graph from normal flow can clamp the page scroll.
+    scrollTop.current=slot.current.closest('main')?.scrollTop??0;
+    setFull(true);
+  }
+  const button=<Tool icon={full?'exit':'full'} label={full?'退出全屏':'全屏'} onClick={toggle}/>;
   return {full,button,render};
 }

@@ -163,7 +163,7 @@
 .graph-editor-scroll { flex:1;scrollbar-gutter:stable }
 /* Let the page grow on short screens. Never use the zoomed SVG dimensions
    to measure the viewport that determines its scale. */
-:is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)):not(.ge-full),
+:is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)):not(.ge-full) { min-height:var(--graph-canvas-min,min-content) }
 :is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)) :is(.ge-edit,.ge-canvas) { min-height:min-content }
 :is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)) .graph-editor-scroll {
   contain:size;min-height:var(--graph-canvas-min,148px);
@@ -277,7 +277,7 @@
 }
 @container graph-space (max-width:335px) {
   .ge-heading { flex-wrap:wrap }
-  .ge-toolbar { gap:2px;padding-inline:4px }
+  .ge-toolbar { gap:1px;padding-inline:2px }
   .ge-toolbar .ge-button { padding-inline:4px;min-width:32px }
   .ge-tabs .ge-button { padding-inline:5px }
   .ge-heading .ge-divider,.ge-toolbar .ge-divider { display:none }

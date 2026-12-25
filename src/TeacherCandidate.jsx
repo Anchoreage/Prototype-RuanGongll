@@ -125,7 +125,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
             </div>
             <EditHistory history={history}/>
           </div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={history.change}
+          {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={history.change} allowAutoSplit={true}
             onInspect={id=>{setInspect(id);setPhase('annotate');}} cutView={cutView}
             onAnnotate={()=>{setInspect('');setPhase('annotate');}}/>
             : <VersionEditor ref={editor} actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={history.change} busy={busy}/>}
