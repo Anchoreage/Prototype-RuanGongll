@@ -76,7 +76,7 @@ function NodeExcerpts({node,byId,text}){
   </div>;
 }
 
-export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,onRecords,onSave,notify,notice}) {
+export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback,onRestart,onRecords,onSave,notify,notice}) {
   const {state,change,undo,redo,canUndo,canRedo}=workspace;
   const {props,rels,guide,submitted:locked}=state;
   const {title,text:caseText}=caseForAttempt(state);
@@ -334,7 +334,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onRestart,
         <button className="button" aria-label="练习记录" aria-haspopup="dialog" onClick={onRecords}><Icon name="folder"/>记录</button>
         <button className="button" aria-label="开始新的独立练习" onClick={onRestart}>新建</button>
         <button className="button" aria-label="导出标注" disabled={!props.length} onClick={exportResult}><Icon name="download"/>导出</button>
-        {!locked && <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器，按账号区分 (Ctrl / ⌘ + S)"
+        {locked ? <button className="button primary" onClick={onFeedback}>返回学习反馈</button> :
+          <button className="button" aria-label="保存标注草稿" title="保存到当前浏览器，按账号区分 (Ctrl / ⌘ + S)"
           aria-keyshortcuts="Control+s Meta+s" onClick={onSave}><Icon name="save"/>保存草稿</button>}
       </div>
     </header>

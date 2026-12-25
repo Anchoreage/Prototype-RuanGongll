@@ -1,4 +1,45 @@
-.teach-comparison td > small:not(:first-of-type),.teach-comparison td > code + small {
+.feedback-diagrams {
+  display:grid;
+  min-width:0;
+  gap:10px;
+}
+.feedback-graph-grid {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:14px;
+}
+.feedback-graph {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:12px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+}
+.feedback-graph > .case-bar {
+  min-height:42px;
+  padding-bottom:10px;
+  margin-bottom:10px;
+  border-bottom:1px solid var(--border);
+}
+.feedback-graph select { max-width:100%; padding:5px 8px; font-size:13px }
+.feedback-graph .diagram-view:not(.ge-full) figure {
+  height:clamp(164px,24dvh,256px);
+  border-radius:min(6px,var(--radius));
+}
+.feedback-graph > .case-hint {
+  display:grid;
+  place-items:center;
+  flex:1;
+  padding:28px 12px;
+  text-align:center;
+}
+@media (width < 820px) {
+  .feedback-graph-grid { grid-template-columns:minmax(0,1fr) }
+}
+
+.teach-comparison td > small:not(:first-of-type),.teach-comparison td > .feedback-excerpts + small {
   display:block;
   margin-top:4px;
 }
@@ -13,4 +54,62 @@
   white-space:break-spaces;
   border-bottom:2px solid currentColor;
 }
+.teach-comparison .feedback-excerpts {
+  margin-top:6px;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.75;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+:is(.feedback-excerpts,.feedback-endpoints,.teach-source) [data-role] {
+  --endpoint-ink:#1e4292;
+  --endpoint-bg:var(--tone-sf-soft,#dceafd);
+}
+:is(.feedback-excerpts,.feedback-endpoints,.teach-source) [data-role=target] {
+  --endpoint-ink:#065f46;
+  --endpoint-bg:#d1fae5;
+}
+:is(.feedback-excerpts,.feedback-endpoints,.teach-source) [data-role=both] {
+  --endpoint-ink:#6334a1;
+  --endpoint-bg:#ede5ff;
+}
+.feedback-excerpts b[data-role],.teach-switch.feedback-endpoints button[data-role] {
+  color:var(--endpoint-ink);
+  background:var(--endpoint-bg);
+}
+.feedback-excerpts b[data-role],.teach-source [data-number]::before {
+  display:inline-block;
+  font:600 12px/1.3 var(--mono);
+  border-radius:999px;
+  padding:1px 6px;
+  white-space:nowrap;
+}
+.teach-switch.feedback-endpoints { gap:6px }
+.feedback-endpoints button[data-role]:is(:hover,[aria-pressed="true"]) {
+  border-color:currentColor;
+}
+.feedback-endpoints button[aria-pressed="true"] {
+  box-shadow:inset 0 -2px currentColor;
+}
+/* Keep the scrollport on whole lines as the selected endpoint changes. */
+.teach-source:has([data-role]) { padding-block:0 }
+.teach-source [data-role] {
+  color:var(--ink);
+  background:var(--endpoint-bg);
+  border-bottom:2px solid var(--endpoint-ink);
+  border-radius:3px;
+  box-decoration-break:clone;
+}
+.teach-source mark[data-role][aria-current="true"] {
+  outline:2px solid var(--endpoint-ink,var(--accent));
+  outline-offset:1px;
+}
+.teach-source [data-number]::before {
+  content:attr(data-number);
+  color:white;
+  background:var(--endpoint-ink,var(--accent));
+  margin-inline:2px 4px;
+}
+.teach-drawer-content .case-detail:has(.feedback-endpoints) { gap:8px }
 .practice-feedback { margin-bottom:20px }

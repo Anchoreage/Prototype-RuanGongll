@@ -42,8 +42,10 @@ function summary(s,user,attempt,assigned=false) {
     assigned,attemptStatus:attempt?.status || null};
 }
 function detail(s,user,attempt,assigned) {
-  // Only the student's own submitted attempt has feedback. The private frozen standard never crosses this boundary.
-  return {standard:{...summary(s,user,attempt,assigned),text:s.text,guide:s.guide},attempt};
+  const result={standard:{...summary(s,user,attempt,assigned),text:s.text,guide:s.guide},attempt};
+  // Release only the graph, and only after this student's submission is locked.
+  if(attempt?.status==='submitted')result.standardAnswer={props:s.final.props,rels:s.final.rels};
+  return result;
 }
 export function publishStandard(db,c,user,input) {
   if (!member(c,user.id)) fail(404,'案件不存在');

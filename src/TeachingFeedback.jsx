@@ -1,58 +1,142 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Drawer,Pages} from './SharedUI';
+import DiagramView,{useDiagramFigures} from './DiagramView';
+import {relationBase} from './annotationRules';
 import {boundaryDifferences,containsTerm,feedbackLocations,pageOf} from './teachingProgress';
 import {labelDifference,labelPath} from './labelGuidance';
+import './graphEditor.css';
 import './feedbackDetails.css';
 
 const statusName={correct:'正确',label:'标签差异',boundary:'边界差异',missing:'漏标',extra:'多标'};
 
-function Context({node,text,guide}) {
+const DiagramSide=React.memo(function DiagramSide({name,graph,guide}){
+  const figures=useDiagramFigures(graph?.props??[],graph?.rels??[],guide);
+  const [page,setPage]=useState(0);
+  const index=Math.min(page,figures.length-1);
+  return <section className="feedback-graph" aria-label={name+'论证图'}>
+    <div className="case-bar">
+      <strong>{name}</strong>
+      {figures.length>1 && <select aria-label={name+'选择论证图'} value={index} onChange={e=>setPage(Number(e.target.value))}>
+        {figures.map((_,i)=><option key={i} value={i}>第 {i+1} / {figures.length} 幅</option>)}
+      </select>}
+    </div>
+    {figures.length ? <DiagramView index={index} figure={figures[index]}/> :
+      <p className="case-hint">{graph?'暂无关系，无法生成论证图。':'此记录没有可用的论证图。'}</p>}
+  </section>;
+});
+
+const roleName={source:'起点',target:'终点',member:'成员',both:'起点及终点'};
+
+// Split only at the outer comma. An attack can target an entire nested argument.
+function withEndpoints(node,elements,side,guide){
+  if(!node)return null;
+  const positions=feedbackLocations(node,true,elements,side);
+  const {expression=''}=node;
+  const base=relationBase(node.type??expression.split('(',1)[0],guide);
+  const roles=new Map();
+  let depth=0,role=base==='J'||base==='I'?'member':'source';
+  for(const [token] of expression.matchAll(/\bp\d+\b|[(),]/g)){
+    if(token==='(')depth++;
+    else if(token===')')depth--;
+    else if(token===','){
+      if(depth===1 && role==='source')role='target';
+    }else{
+      roles.set(token,roles.has(token) && roles.get(token)!==role?'both':role);
+    }
+  }
+  const endpoints=positions.map(p=>({...p,role:roles.get(p.number)}));
+  return {...node,endpoints};
+}
+
+function inSource(node,text){
+  return Number.isInteger(node.start) && Number.isInteger(node.end) && node.start>=0 &&
+    node.end>node.start && node.end<=text.length &&
+    (node.text==null || node.text===text.slice(node.start,node.end));
+}
+
+function Context({positions,text,guide,name,relation}) {
+  const [node,setNode]=useState(positions[0]);
   const area=useRef(null),mark=useRef(null);
-  // The parent dialog must already be open before measuring the text.
-  useEffect(()=>{
+  function center(){
     const pane=area.current,selected=mark.current;
     if(!pane || !selected)return;
     const offset=selected.getBoundingClientRect().top-pane.getBoundingClientRect().top;
     const line=parseFloat(getComputedStyle(pane).lineHeight);
     const top=pane.scrollTop+offset-Math.max(12,(pane.clientHeight-selected.offsetHeight)/2);
     pane.scrollTop=Math.round(top/line)*line;
-  },[node]);
-  if(!Number.isInteger(node.start)||!Number.isInteger(node.end)||node.end>text.length ||
-    (node.text!=null && node.text!==text.slice(node.start,node.end))){
-    return <p>此记录缺少可定位的原文区间。{node.text}</p>;
   }
-  return <div>
-    <p><b>{node.number} · {labelPath(node.label,guide)}</b>　<small>字符区间 [{node.start}, {node.end})</small></p>
-    <p ref={area} className="teach-source" tabIndex={0}>{text.slice(0,node.start)}<mark ref={mark}>{text.slice(node.start,node.end)}</mark>{text.slice(node.end)}</p>
-  </div>;
+  // The parent dialog must already be open before measuring the text.
+  useEffect(()=>{
+    if(!area.current)return;
+    const observer=new ResizeObserver(center);
+    observer.observe(area.current);
+    return ()=>observer.disconnect();
+  },[]);
+  useEffect(center,[node]);
+  const ordered=positions.filter(p=>inSource(p,text)).sort((a,b)=>a.start-b.start);
+  return <>
+    {relation && <div className="teach-switch feedback-endpoints" role="group" aria-label={name+'关系端点'}>
+      {positions.map(item=><button key={item.number} aria-label={item.number} aria-pressed={item===node}
+        data-role={item.role} aria-description={roleName[item.role]} onClick={()=>item===node?center():setNode(item)}>
+        {roleName[item.role]} <b>{item.number}</b>
+      </button>)}
+    </div>}
+    <div>
+      {ordered.includes(node) ?
+        <p><b>{node.number} · {labelPath(node.label,guide)}</b>　<small>字符区间 [{node.start}, {node.end})</small></p> :
+        <p>此记录缺少可定位的原文区间。{node.text}</p>}
+      {!!ordered.length && <p ref={area} className="teach-source" tabIndex={0}>
+        {ordered.map((item,i)=>{
+          const active=item===node;
+          const Highlight=active?'mark':'span';
+          return <React.Fragment key={item.number}>
+            {text.slice(ordered[i-1]?.end??0,item.start)}
+            <Highlight ref={active?mark:null} data-role={item.role} data-number={relation?item.number:undefined}
+              aria-current={active||undefined}>{text.slice(item.start,item.end)}</Highlight>
+          </React.Fragment>;
+        })}
+        {text.slice(ordered.at(-1).end)}
+      </p>}
+    </div>
+  </>;
 }
 
-function Location({row,relation,elements,text,answerText,guide,reference,onClose}) {
-  const [selected,setSelected]=useState({});
+function Location({row,relation,text,answerText,guide,reference,onClose}) {
   return <Drawer title={relation?'关系端点定位':'要素原文定位'} onClose={onClose}>
     <p className={'teaching-status '+row.status}>{statusName[row.status]}</p>
     {Object.entries({expected:reference,actual:'我的提交'}).map(([side,name])=>{
-      const node=row[side],positions=feedbackLocations(node,relation,elements,side);
+      const node=row[side];
       if(!node)return null;
+      const positions=relation?node.endpoints:[node];
       return <section className="case-detail" key={side}>
         <h3>{name}</h3>
-          {relation && <>
-            <code>{node.expression}</code>
-            <div className="teach-switch" role="group" aria-label={name+'关系端点'}>
-              {positions.map((item,i)=><button key={item.number} aria-pressed={i===(selected[side]||0)}
-                onClick={()=>setSelected({...selected,[side]:i})}>{item.number}</button>)}
-            </div>
-          </>}
-          {positions.length?<Context node={positions[selected[side]||0]} guide={guide} text={side==='actual'?answerText:text}/>:
-            <p className="case-hint">此记录缺少可定位的端点。</p>}
+        {relation && <code>{node.expression}</code>}
+        {positions.length?<Context positions={positions} name={name} relation={relation} guide={guide} text={side==='actual'?answerText:text}/>:
+          <p className="case-hint">此记录缺少可定位的端点。</p>}
       </section>;
     })}
   </Drawer>;
 }
 
-function AnswerCell({node,relation,guide,differences,hint}) {
+function excerpt(text='',term){
+  const query=term.trim().toLowerCase();
+  const start=Math.max(0,text.toLowerCase().indexOf(query)-6);
+  const end=start+Math.max(22,query.length+6);
+  return (start?'…':'')+text.slice(start,end)+(text.length>end?'…':'');
+}
+
+function AnswerCell({node,relation,guide,differences,hint,term}) {
   if(!node)return <span className="case-hint">—</span>;
-  if(relation)return <><b>{node.number}</b>　<code>{node.expression}</code>{hint && <small>{hint}</small>}</>;
+  if(relation)return <>
+    <b>{node.number}</b>　<code>{node.expression}</code>
+    {!!node.endpoints.length && <p className="feedback-excerpts">
+      {node.endpoints.map((p,i)=><React.Fragment key={p.number}>
+        {i>0 && (p.role==='target' && node.endpoints[i-1].role!=='target'?' → ':' ')}
+        <span title={p.text}><b data-role={p.role}>{p.number}</b> {excerpt(p.text,term)}</span>
+      </React.Fragment>)}
+    </p>}
+    {hint && <small>{hint}</small>}
+  </>;
   return <>
     <b>{node.number} · {labelPath(node.label,guide)}</b>
     {Number.isInteger(node.start) && <small> [{node.start}, {node.end})</small>}
@@ -70,7 +154,8 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
   const [page,setPage]=useState(1);
   const visible=rows.filter(r=>{
     if(filter==='differences' ? r.status==='correct' : (filter && r.status!==filter))return false;
-    return [r.expected,r.actual].some(n=>n && containsTerm(term,n.number,n.expression,n.text,n.label));
+    return [r.expected,r.actual].some(n=>n && (containsTerm(term,n.number,n.expression,n.text,n.label) ||
+      (relation && n.endpoints.some(p=>containsTerm(term,p.text)))));
   });
   const pageSize=10;
   const info=pageOf(visible,page,pageSize);
@@ -91,9 +176,9 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
         const labelNote=labelDifference(r.expected?.label,r.actual?.label,guide);
         return <tr key={i}>
           <th scope="row"><span className={'teaching-status '+r.status}>{statusName[r.status]}</span></th>
-          <td data-label={reference}><AnswerCell node={r.expected} relation={relation} guide={guide}
+          <td data-label={reference}><AnswerCell node={r.expected} relation={relation} guide={guide} term={term}
             differences={differences.filter(d=>d.side==='expected')} hint={r.hint}/></td>
-          <td data-label="我的提交"><AnswerCell node={r.actual} relation={relation} guide={guide}
+          <td data-label="我的提交"><AnswerCell node={r.actual} relation={relation} guide={guide} term={term}
             differences={differences.filter(d=>d.side==='actual')} hint={r.expected?labelNote:r.hint}/></td>
           <td><button className="teach-link" aria-label={'定位'+(r.expected?'标准':'提交')+' '+number}
             onClick={()=>onLocate({row:r,relation})}>{relation?'定位端点':'定位原文'}</button></td>
@@ -104,7 +189,7 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
   </section>;
 }
 
-export default function TeachingFeedback({feedback,text,answerText,guide}) {
+export default function TeachingFeedback({feedback,text,answerText,guide,expectedGraph,actualGraph}) {
   const {elements,relations}=feedback.summary;
   return <section className="panel case-box teach-feedback">
     <h2>逐项反馈</h2>
@@ -117,16 +202,28 @@ export default function TeachingFeedback({feedback,text,answerText,guide}) {
         <small>漏标 {relations.missing} 条 · 多标 {relations.extra} 条</small></div>
     </div>
     <p className="case-hint">教师标准含 {elements.expected} 个要素、{relations.expected} 条关系。你提交了 {elements.actual} 个要素、{relations.actual} 条关系。两侧按各自的原文顺序编号。</p>
-    <FeedbackComparison feedback={feedback} guide={guide} text={text} answerText={answerText}/>
+    <FeedbackComparison feedback={feedback} guide={guide} text={text} answerText={answerText}
+      expectedGraph={expectedGraph} actualGraph={actualGraph}/>
   </section>;
 }
 
-export function FeedbackComparison({feedback,text,answerText=text,guide,reference='教师标准'}) {
+export function FeedbackComparison({feedback,text,answerText=text,guide,reference='教师标准',expectedGraph,actualGraph}) {
   const [filter,setFilter]=useState(''),[term,setTerm]=useState(''),[located,setLocated]=useState(null);
+  const relations=useMemo(()=>feedback.relations.map(row=>({...row,
+    expected:withEndpoints(row.expected,feedback.elements,'expected',guide),
+    actual:withEndpoints(row.actual,feedback.elements,'actual',guide)
+  })),[feedback.relations,feedback.elements,guide]);
   const all=[...feedback.elements,...feedback.relations];
   const key=JSON.stringify([filter,term]);
   const shared={filter,term,onLocate:setLocated,reference,guide,sameSource:text===answerText};
   return <>
+    {(actualGraph || expectedGraph) && <section className="feedback-diagrams">
+      <h3>论证图对照<small>（我的提交 vs {reference}）</small></h3>
+      <div className="feedback-graph-grid">
+        <DiagramSide name="我的提交" graph={actualGraph} guide={guide}/>
+        <DiagramSide name={reference} graph={expectedGraph} guide={guide}/>
+      </div>
+    </section>}
     <div className="teach-controls">
       <div className="teach-switch">
         <button aria-pressed={!filter} onClick={()=>setFilter('')}>全部条目 <span>{all.length}</span></button>
@@ -141,8 +238,8 @@ export function FeedbackComparison({feedback,text,answerText=text,guide,referenc
       </div>
     </div>
     <Comparison key={'elements'+key} title="要素逐项对照" rows={feedback.elements} {...shared}/>
-    <Comparison key={'relations'+key} title="关系逐项对照" rows={feedback.relations} {...shared} relation/>
-    {located && <Location {...located} elements={feedback.elements} text={text} answerText={answerText}
+    <Comparison key={'relations'+key} title="关系逐项对照" rows={relations} {...shared} relation/>
+    {located && <Location {...located} text={text} answerText={answerText}
       guide={guide} reference={reference} onClose={()=>setLocated(null)}/>}
   </>;
 }

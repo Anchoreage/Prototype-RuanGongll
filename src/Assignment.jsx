@@ -92,7 +92,8 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : !standard.managedByMe && <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
-      {attempt?.status==='submitted' ? <><AnswerSteps/><TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text || standard.text}/></> :
+      {attempt?.status==='submitted' ? <><AnswerSteps/><TeachingFeedback guide={standard.guide} feedback={attempt.feedback}
+        text={standard.text} answerText={attempt.text || standard.text} expectedGraph={record.standardAnswer} actualGraph={attempt}/></> :
        attempt && <AttemptEditor key={reload} actorId={user.id} record={record} draftRef={submittedDraft}
          busy={busy||!!conflict} save={(data,auto)=>update('attempt',data,data.submit?'作业已提交并锁定。':'',auto)}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}

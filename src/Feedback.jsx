@@ -32,6 +32,7 @@ export default function Feedback({state,onWork,onRestart,onTeaching,onRecords}){
   </>;
 
   const f=feedback(state);
+  const {text,props:expected,rels:expectedR}=caseForAttempt(state);
   const relations=f.relations.map(row=>({...row,hint:row.expected?relationHint(row.expected.expression):
     '该关系未出现在课程参考结构中，请核对端点、方向与嵌套层级。'}));
   return <>
@@ -52,7 +53,7 @@ export default function Feedback({state,onWork,onRestart,onTeaching,onRecords}){
         </div>
         <p className="case-hint">要素按完整标签和选区计分。两侧各自编号，关系按原文位置、方向和嵌套结构核对。</p>
         <FeedbackComparison feedback={{elements:f.elements,relations}} guide={state.guide}
-          text={caseForAttempt(state).text} reference="课程参考"/>
+          text={text} reference="课程参考" expectedGraph={{props:expected,rels:expectedR}} actualGraph={state}/>
       </section>
     </div>
     <p className="muted">此对照衡量与教学标注框架的一致程度。学习成效需结合独立前后测的正确率、关系完整率及用时验证。</p>

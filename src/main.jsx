@@ -318,7 +318,7 @@ function App(){
         </div>}
         {local && storageError && <p className="error" role="alert">{storageError}</p>}
         {local && page==='work' && <Workbench actorId={user.id} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
-          onSubmit={requestSubmission}
+          onSubmit={requestSubmission} onFeedback={()=>go('feedback')}
           onRestart={restart} onRecords={records} notify={notify}/>}
         {local && page==='tutorial' && <Tutorial key={user.id} actorId={user.id} exit={()=>go('guide')}/>}
         {local && page==='guide' && <Guide onTutorial={()=>go('tutorial')} guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
