@@ -44,7 +44,8 @@ function App(){
   const [accountBusy,setAccountBusy]=useState(false);
   const [accountError,setAccountError]=useState('');
   const [retry,setRetry]=useState(0);
-  const [collapsed,setCollapsed]=useState(false);
+  const [compactNav,setCompactNav]=useState(false);
+  const [expandedRoute,setExpandedRoute]=useState(null);
   const [mobile,setMobile]=useState(()=>matchMedia('(max-width:900px)').matches);
   const mainRef=useRef(null);
   const [toast,setToast]=useState(null);
@@ -54,6 +55,16 @@ function App(){
   const {route,go,from,view,allowed,identity,switchTo,position}=useIdentityRoute(user,guard,setDialog);
   const [page,subpage]=route.split('/');
   const openId=page==='cases' && !['final','review'].includes(subpage)?subpage:undefined;
+  const working=page==='work' || page==='review' || Boolean(openId) ||
+    (page==='teaching' && Boolean(subpage) && !['manage','new','progress'].includes(subpage));
+  // A manual expansion lasts for this visit only. Leave the list preference alone.
+  if(expandedRoute && expandedRoute!==route)setExpandedRoute(null);
+  const collapsed=working?expandedRoute!==route:compactNav;
+  function toggleNav(){
+    if(mobile)setDialog('menu');
+    else if(working)setExpandedRoute(collapsed?route:null);
+    else setCompactNav(!compactNav);
+  }
   const listRoute=openId ? from||'cases' : page==='lecture'?'overview':route;
   const backToList=()=>from?history.back():go('cases',{replace:true});
   // The lecture overlays the overview. Keep the caller's place underneath it.
@@ -251,6 +262,8 @@ function App(){
     if(page==='overview')go('overview',{replace:true,confirmed:true});
   }
   const profile=()=>user?setDialog('profile'):accountError?switchAccount():openLogin();
+  const navToggle=<button className="plain-action" aria-label="切换导航" title="切换导航"
+    aria-expanded={mobile?dialog==='menu':!collapsed} onClick={toggleNav}><Icon name="menu" size={21}/></button>;
   const navigation=user && <Navigation active={active} go={go} identity={identity}/>;
   const editor=user && <AccountEditor key={token} user={user} busy={accountBusy} onSave={saveAccount} onLogout={logout}/>;
   // Resolve restored sessions before choosing a shell. A stale session must
@@ -265,7 +278,7 @@ function App(){
     </section>
   </main>;
   return <div className={'studio'+(collapsed?' rail-compact':'')+(entry?' is-entry is-showcase':'')+loginClass+(caseLayout?' has-case':'')}>
-    {showRail && <aside className="studio-rail" inert={departing || welcoming}>{navigation}</aside>}
+    {showRail && <aside className="studio-rail" inert={departing || welcoming}>{caseLayout && navToggle}{navigation}</aside>}
     {/* The full-width showcase stays in place through its exit animation.
         Mount the workspace at its final width, keeping the animated rail alive. */}
     <div key={entry?'showcase':'workspace'} className="studio-body">
@@ -275,9 +288,7 @@ function App(){
       </div>}
       <header className="studio-bar" inert={welcoming}>
         {entry ? <strong className="lt-brand"><Icon name="scale" size={24}/>法律论证标注系统</strong> : <>
-          <button className="plain-action" aria-label="切换导航" title="切换导航"
-            aria-expanded={mobile?dialog==='menu':!collapsed}
-            onClick={()=>mobile?setDialog('menu'):setCollapsed(!collapsed)}><Icon name="menu" size={21}/></button>
+          {!caseLayout && navToggle}
           {user && <IdentitySwitch identity={identity} user={user} onChange={switchTo}/>}
           <div className="studio-crumb">{user?null:<span>研习空间 / </span>}{allowed?titleFor(identity,route):'访问受限'}</div>
         </>}

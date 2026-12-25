@@ -1,5 +1,7 @@
 .studio.has-case { display:flex }
-.studio.has-case :is(.studio-rail,.studio-bar) { display:none }
+.studio.has-case :is(.studio-bar,.studio-rail .rail-brand) { display:none }
+.studio.has-case .studio-rail>.plain-action { margin:8px 16px;min-height:38px;width:38px;justify-content:center }
+.studio.has-case .rail-inner { min-height:0 }
 .studio.has-case .studio-body>main { padding:0;max-width:none }
 :root {
   --editor-title:clamp(18px,1.25vw,20px);
@@ -31,8 +33,6 @@
 .case-focus-bar .focus-actions button { transform:none !important }
 .save-state { color:var(--success);display:flex;align-items:center;gap:4px }
 .save-state.dirty { color:var(--amber) }
-.case-information h2 { overflow-wrap:anywhere }
-.case-ui .case-information[hidden] { display:none }
 .case-ui .draft-conflict { scroll-margin-block-start:110px;overflow-wrap:anywhere }
 .case-ui .case-version { padding-block:10px 16px;scroll-padding-block:10px;scroll-snap-type:y proximity }
 .case-ui .case-version li { scroll-snap-align:start }
@@ -211,7 +211,7 @@ html[data-theme=legaltech] .version-editor .case-unit select {
 .version-summary details[open] { flex-basis:100%;order:2 }
 .version-summary details[open] .teaching-table { color:var(--ink) }
 .pane-toggle { display:none }
-@container pane-space (min-width:876px) {
+@container pane-space (min-width:760px) {
   .panes-graph>.workspace-pane { position:relative }
   .panes-graph .pane-toggle {
     position:absolute;top:8px;right:5px;

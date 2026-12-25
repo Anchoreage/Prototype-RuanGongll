@@ -33,8 +33,8 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     if(pending)setError('请先完成或取消正在编辑的关系。');
     return !pending;
   }
-  function move(next=idle){
-    setSaved(next.step==='idle'?null:{op:next,props,rels,rules,record});
+  function move(next=idle,snapshot=rels){
+    setSaved(next.step==='idle'?null:{op:next,props,rels:snapshot,rules,record});
     setError('');setNotice('');
   }
   function reset(next='create'){
@@ -51,11 +51,14 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     if(current && step!=='view')inspect(id);
     else {move();onFocus(null);}
   }
-  function apply(result,key,message){
+  function apply(result,key,message,next=idle){
     if(readOnly)return;
     if(result.error){setError(result.error);return;}
-    move();
-    if(!result.rels.length)setTool('create');
+    // Bind continued edits to the exact snapshot given to the parent. An
+    // undo, external replacement or record change still invalidates it.
+    move(next,result.rels);
+    if(next.step==='view')setTool('edit');
+    else if(!result.rels.length)setTool('create');
     setNotice(message);
     onChange(result.rels,key);
   }
@@ -71,7 +74,8 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
         return;
       }
     }
-    apply(result,candidate.id,existing?name(candidate.id)+' 已修改':'已建立 r'+result.rels.length);
+    apply(result,candidate.id,existing?name(candidate.id)+' 已修改':'已建立 r'+result.rels.length,
+      existing?{step:'view',id:candidate.id}:idle);
   }
   const choices=useMemo(()=>{
     if(step!=='choose' && step!=='type')return [];

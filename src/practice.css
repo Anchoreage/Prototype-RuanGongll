@@ -109,7 +109,10 @@
 @container annotation-column (max-width:235px) {
   .practice-area .version-tabs button { padding:5px 2px;font-size:13px }
 }
-@container pane-space (max-width:875px) {
+@container pane-space (min-width:760px) {
+  .practice-area .annotation-pane .map-switch { display:inline-flex }
+}
+@container pane-space (width < 760px) {
   .practice-original header { padding-right:12px }
   .practice-original .case-content { max-height:none }
   .practice-graph { height:100% }

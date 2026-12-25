@@ -151,7 +151,8 @@ const bothVisible=[false,false];
 
 function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane,onPaneChange,paneRef,reading}) {
   const grid=useRef(null),drag=useRef(null);
-  const [compact,setCompact]=useState(false);
+  const [widthMode,setWidthMode]=useState('wide');
+  const compact=widthMode==='tabs';
   const focused=reading && !compact;
   const layout=focused?'reading':practice?'practice':kind;
   const [expanded,setExpanded]=useState(false);
@@ -165,10 +166,10 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
   useLayoutEffect(()=>{
     if(kind!=='graph')return;
     const box=grid.current.parentElement;
-    const measure=()=>setCompact(box.clientWidth<876);
-    const observer=new ResizeObserver(measure);
+    const measure=width=>setWidthMode(width<760?'tabs':width<=1060?'split':'wide');
+    const observer=new ResizeObserver(([entry])=>measure(entry.contentRect.width));
     observer.observe(box);
-    measure();
+    measure(box.getBoundingClientRect().width);
     return ()=>observer.disconnect();
   },[kind]);
   function tabKey(e,i){
@@ -190,8 +191,13 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
   const [widths,setWidths]=useState(()=>practice?
     {practice:loadLayout('practice'),reading:loadLayout('reading')}:{[kind]:loadLayout(kind)});
   const edges=widths[layout];
-  const [collapsed,setFolded]=useState([false,false]);
-  const folded=focused?bothVisible:collapsed;
+  // Keep manual folds per width range. Resizing within a range must never
+  // close a column the user just opened, and tabs always show their content.
+  const [folds,setFolds]=useState({wide:bothVisible,split:[false,true]});
+  const folded=focused || compact?bothVisible:folds[widthMode];
+  function setFolded(update){
+    if(!compact && !focused)setFolds(prev=>({...prev,[widthMode]:update(prev[widthMode])}));
+  }
   function showAnnotations(){
     setFolded(([original])=>[original,false]);
     setActive(1);
