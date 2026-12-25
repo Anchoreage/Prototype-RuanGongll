@@ -1,0 +1,240 @@
+/* Presentation only. Codes and UTF-16 offsets in saved versions stay unchanged. */
+html[data-theme=legaltech] [data-label-base] {
+  --mark-color:#465b76; --mark-soft:#e9eef4;
+  --mark-fill:var(--fill-other,var(--mark-color)); --mark-ink:var(--ink-other,#fff);
+}
+html[data-theme=legaltech] [data-label-base=SF] {
+  --mark-color:#2b5ec3; --mark-soft:#e1ebff;
+  --mark-fill:var(--fill-SF,var(--mark-color)); --mark-ink:var(--ink-SF,#fff);
+}
+html[data-theme=legaltech] [data-label-base=SM] {
+  --mark-color:#c43340; --mark-soft:#ffe5e7;
+  --mark-fill:var(--fill-SM,var(--mark-color)); --mark-ink:var(--ink-SM,#fff);
+}
+html[data-theme=legaltech] [data-label-base=GF] {
+  --mark-color:#9a6900; --mark-soft:#fff2ce;
+  --mark-fill:var(--fill-GF,var(--mark-color)); --mark-ink:var(--ink-GF,#fff);
+}
+html[data-theme=legaltech] [data-label-base=GM] {
+  --mark-color:#783cb9; --mark-soft:#efe6fe;
+  --mark-fill:var(--fill-GM,var(--mark-color)); --mark-ink:var(--ink-GM,#fff);
+}
+.annotation-source { container:reader / inline-size;min-width:0;min-height:0 }
+.reader-tools {
+  position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:5px 14px;flex:none;min-width:0;
+  padding:9px 12px;border-bottom:1px solid var(--border);background:var(--surface);
+}
+.panes-graph .original-pane:not([role=tabpanel]) .reader-tools { padding-right:36px }
+.reader-modes,.reading-progress,.cut-toggles,.cut-actions {
+  display:flex;align-items:center;flex-wrap:wrap;min-width:0;gap:6px;
+}
+.reader-modes { flex:1 }
+.reading-progress { gap:10px;font:550 13px/1.5 var(--ui-font);color:var(--muted);font-variant-numeric:tabular-nums }
+.reader-tools button,.cut-actions button,.cut-toggles button {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
+  color:var(--accent);font:550 14px/1.4 var(--ui-font);background:var(--surface);
+  border:1px solid var(--accent-line);border-radius:6px;min-height:34px;padding:4px 9px;
+}
+.reader-tools button:hover:enabled,.cut-actions button:hover:enabled { background:var(--green-soft) }
+.reader-modes button:is([aria-pressed=true],[aria-expanded=true]):enabled { background:#10254b;color:white;border-color:#10254b }
+.reader-tools .reading-progress .remaining { padding:0;border:0;color:#885000;min-height:22px;gap:2px }
+.reader-modes .fold-lines { margin-left:auto }
+.reader-tools button:disabled,.cut-actions button:disabled { color:var(--muted);background:var(--subtle);opacity:.75;cursor:default }
+.ink-control>button>i { width:13px;height:13px;border:1px solid #315493;border-radius:50%;background:linear-gradient(90deg,#2b5ec3 50%,#e1ebff 50%) }
+.ink-options {
+  position:absolute;z-index:4;top:100%;right:6px;min-width:min(216px,95%);max-width:95%;padding:14px;
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  box-shadow:0 6px 22px #12346720;font:500 14px/1.4 var(--ui-font);
+}
+@container reader (min-width:580px) {
+  .ink-control { position:relative }
+  .ink-control .ink-options { left:0;right:auto;top:calc(100% + 6px);min-width:216px }
+}
+.ink-options label { display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px }
+.ink-options input[type=range] { grid-column:1/-1;accent-color:#2b5ec3;min-width:0;width:100%;cursor:pointer;padding:0 }
+.ink-options>div { display:flex;gap:8px;margin-top:10px }
+.ink-options button { flex:1 }
+@container reader (max-width:600px) {
+  .reader-tools { padding:6px 9px;gap:5px }
+  .reader-modes { flex:1 0 100% }
+  .reader-modes button { padding:4px 7px;font-size:13px;gap:4px;min-height:31px }
+  .reading-progress { font-size:12px }
+  .panes-labels .marked-original .reader-tools .reading-progress:has(.remaining) span { display:none }
+}
+@container reader (max-width:380px) {
+  .reader-modes { gap:4px }
+  .reader-modes button { padding-inline:6px;font-size:12px }
+  .reader-modes svg,.reader-modes i { display:none }
+}
+@container pane-space (max-width:600px) {
+  .case-ui .version-editor .panes-labels:has(.annotation-source) { --reader-min:160px;--reader-rest:clamp(186px,29dvh,270px) }
+  .case-ui .version-editor .panes-labels:has(.annotation-source .case-source-actions:not(:empty)) { --reader-min:200px }
+  .panes-labels .reader-modes { flex:1 1 auto }
+  .panes-labels .reading-progress { font-size:11px;gap:4px }
+  .panes-labels .reading-progress .remaining { font-size:12px }
+  .panes-labels .reader-modes .fold-lines { margin-left:0 }
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-source .annotation-paper {
+  position:relative;max-height:none;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;
+  padding:17px 18px 12px 26px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;
+  font:500 clamp(17px,3.3cqi,22px)/2.55 var(--doc-font);text-align:start;
+  background:linear-gradient(to right,transparent 13px,#b6524545 13px 14px,transparent 14px),var(--doc-paper);
+  color:#10223d;scroll-padding-block:24px;touch-action:pan-y pinch-zoom;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-source .annotation-paper[data-list] {
+  background:var(--doc-paper);padding:3px 12px;line-height:1.85;white-space:normal;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number],
+.annotation-paper .line-paint {
+  position:relative;display:inline;white-space:pre-wrap;box-decoration-break:clone;-webkit-box-decoration-break:clone;
+  padding:.09em 0;margin:0;background:var(--mark-fill);color:var(--mark-ink);border-radius:3px;
+  box-shadow:none;outline:none;transition:none;cursor:pointer;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number][data-label=""],
+.annotation-paper .proposition-line[data-label=""] .line-paint {
+  background:#f0f2f5;color:#1b2e43;border-bottom:1px dashed #65778d;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]::before {
+  content:attr(data-number) '  ' attr(data-label);position:absolute;top:auto;bottom:calc(100% + 2px);
+  left:0;right:auto;color:#fff;background:var(--mark-color);
+  font:650 11px/1.32 var(--ui-font);white-space:pre;
+  min-width:16px;padding:0 4px;border-radius:3px;pointer-events:auto;
+}
+html[data-theme=legaltech] .case-ui :is(.point-cut,.version-editor) :is(.annotation-paper,.marked-mirror) mark[data-number][data-compact]::before {
+  content:attr(data-number);font-size:10px;padding-inline:1px;min-width:0;
+  max-width:var(--badge-room);overflow:hidden;box-sizing:border-box;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-label=""]::before {
+  content:attr(data-number);background:#e3e7ee;color:#34465e;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number][data-label]::after {
+  content:none;margin:0;
+}
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]+mark[data-number]::after {
+  content:"";position:absolute;top:0;bottom:auto;height:1.45em;left:-1px;
+  background:var(--doc-paper);width:2px;pointer-events:none;
+}
+.annotation-paper .proposition-line {
+  display:grid;grid-template-columns:2em minmax(0,1fr) auto;width:100%;gap:9px;align-items:baseline;
+  font:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;
+  padding:11px 5px;background:none;border:0;border-bottom:1px solid var(--border);cursor:pointer;
+}
+.proposition-line b,.proposition-line small { font:650 13px/1.5 var(--ui-font);color:var(--mark-color) }
+.proposition-line small { justify-self:end;max-width:7em }
+html[data-theme=legaltech] .proposition-line:not([data-label=""]) small,html[data-theme=legaltech] .practice-item[data-label-base]:not([data-label-base=""]) .unit-label {
+  color:#fff;background:var(--mark-color);border-radius:4px;padding:2px 5px;
+}
+.annotation-paper[data-brush] :is(mark,button,.line-paint) { cursor:crosshair }
+html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]:is(:focus-visible,[aria-current=true],[aria-pressed=true]) {
+  outline:2px solid #10254b;outline-offset:2px;
+}
+.annotation-paper .proposition-line:is([aria-current=true],[aria-pressed=true]) {
+  background:#e8f0ff;box-shadow:inset 3px 0 #163c76;
+}
+@media(hover:hover) {
+  html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]:not([aria-pressed=true],[aria-current=true]):hover {
+    outline:1px dashed #597394;outline-offset:1px;
+  }
+  .annotation-paper .proposition-line:not([aria-pressed=true],[aria-current=true]):hover { background:#f3f6fa }
+}
+::highlight(reading-gap) { background:#ffe5a2;color:#513005 }
+
+
+.cut-toggles,.cut-actions { flex:none;gap:12px;padding:6px 12px;font:500 13px/1.5 var(--ui-font);color:var(--muted) }
+.reader-tools .cut-toggles { order:3;width:100%;padding:0;gap:12px }
+.reader-tools .cut-toggles button { border:0;padding:0;background:none;min-height:26px }
+@media(max-height:720px){
+  .practice-original:has(.practice-selection[open]) .reader-tools :is(.reader-modes,.reading-progress),
+  .practice-original:has(.practice-selection) .cut-actions:has([role=status]) { display:none }
+}
+.cut-toggles button { font-size:13px;gap:7px }
+.cut-toggles button:disabled { opacity:.6;cursor:default }
+.cut-toggles i { display:flex;align-items:center;border-radius:16px;background:#97a5ba;width:29px;height:17px;padding:2px }
+.cut-toggles i::before { content:"";background:white;border-radius:50%;width:13px;height:13px }
+.cut-toggles [aria-checked=true] i { justify-content:end;background:#10254b }
+.cut-actions { min-height:44px;gap:6px;border-top:1px solid var(--border) }
+.cut-actions span { flex:1;min-width:80px }
+.cut-actions button { font-size:13px;min-height:30px;padding:3px 8px }
+.cut-actions button:last-child { margin-left:auto }
+.cut-warning { color:var(--red) }
+.practice-original.annotation-source .case-content { cursor:text }
+.practice-original.annotation-source .case-content:has(.draft-selection) { cursor:auto }
+.practice-original.annotation-source .case-content mark.draft-selection {
+  color:#15274a;background:#cfe4ff;outline:1px solid #84a9dc;
+}
+.annotation-paper::highlight(cut-preview) { background:#c4ddff;color:#112442 }
+.annotation-paper::highlight(cut-stop) { background:#93c5fd;color:#122441 }
+.annotation-paper::highlight(cut-point) { background:#3065ae;color:white }
+.annotation-paper::highlight(cut-invalid) { background:#ffe0dc;color:#6b2008 }
+.annotation-paper::highlight(cut-key) { background:#ffcf63;color:#432000 }
+@container reader (max-width:460px) {
+  .practice-original .reader-modes svg,.practice-original .ink-control i { display:none }
+  .practice-original .reader-modes button { padding:3px 6px;font-size:12px }
+  .cut-actions { font-size:12px;padding-inline:7px;gap:4px }
+  .cut-actions button { font-size:12px;padding-inline:5px }
+  .practice-original .reading-progress { width:100% }
+  .practice-original .reading-progress :last-child:not(svg) { margin-left:auto }
+}
+@container reader (max-width:320px){
+  .practice-original .reader-modes { gap:3px }
+  .practice-original .reader-modes button { padding-inline:5px }
+  .cut-toggles { padding:3px 8px;gap:9px }
+  .cut-toggles button { font-size:12px }
+}
+
+
+.practice-area .map-switch {
+  float:right;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 6px;
+  border:0;background:transparent;color:var(--accent);font:600 14px/1.5 var(--ui-font);
+}
+.practice-area .map-switch:hover { background:var(--green-soft);border-radius:5px }
+.practice-area .annotation-pane:not([role=tabpanel])>h3:has(.map-switch) { padding-right:38px }
+.practice-area [data-reading] .annotation-pane>h3:has(.map-switch) { padding-inline:16px }
+.practice-area [data-reading] .diagram-pane,.paper-shortcuts { display:none }
+.practice-area [data-reading] .reader-tools { padding:12px 16px }
+.practice-area [data-reading] .reader-modes { flex:1 1 100%;gap:10px }
+.practice-area [data-reading] .reader-modes button { padding:5px 11px;font-size:15px;min-height:37px }
+.practice-area [data-reading] .reading-progress { gap:16px }
+.practice-area [data-reading] .annotation-source { position:relative }
+.practice-area [data-reading] .cut-actions { padding-inline:16px;font-size:14px }
+.practice-area [data-reading] .cut-toggles { gap:22px }
+.practice-area [data-reading] .cut-toggles button { font-size:14px }
+.practice-area [data-reading] .version-tabs { margin:12px;max-width:none }
+.practice-area [data-reading] .practice-list-head { background:var(--subtle) }
+.practice-area [data-reading] .practice-item { padding-inline:12px }
+.practice-area [data-reading] .practice-item .unit-locate { gap:8px }
+.practice-area [data-reading] .label-group[aria-label=命题] button {
+  display:flex;gap:7px;align-items:center;justify-content:start;font-size:14px;
+}
+.practice-area [data-reading] .label-group[aria-label=命题] kbd { margin-left:auto }
+.practice-area [data-reading] .label-group[aria-label=命题] b { font-size:14px }
+@container reader (min-width:580px){
+  .practice-area [data-reading] .reader-tools { row-gap:12px }
+  .practice-area [data-reading] .cut-toggles { order:0;width:auto }
+}
+@container annotation-column (max-width:365px){
+  .practice-area [data-reading] .label-group[aria-label=命题] button { gap:5px;font-size:13px }
+  .practice-area [data-reading] .label-group[aria-label=命题] kbd { display:none }
+}
+@container annotation-column (max-width:310px){
+  .practice-area [data-reading] .label-group[aria-label=命题] button { display:grid }
+}
+@container pane-space (max-width:875px) {
+  .practice-area .map-switch { display:none }
+  .paper-shortcuts { display:flex;margin-left:auto;gap:6px }
+  .reader-tools .paper-shortcuts button { font:bold 12px var(--ui-font);color:white;min-width:30px;border-radius:4px;background:var(--mark-color) }
+  .paper-shortcuts button[aria-pressed=true] { outline:2px solid #10254b;outline-offset:1px }
+  .cut-toggles[data-expanded] { justify-content:center }
+  .cut-toggles[data-expanded]>button { display:none }
+  .cut-toggles[data-expanded] .paper-shortcuts { width:100% }
+  .cut-toggles[data-expanded] .paper-shortcuts button { flex:auto;min-height:32px;font-size:14px }
+}
+@container reader (max-width:412px){
+  .reader-tools .cut-toggles { gap:6px }
+  .cut-toggles button { gap:4px;font-size:12px }
+  .cut-toggles .paper-shortcuts { gap:5px }
+}
+@container reader (max-width:340px) {
+  .cut-toggles:not([data-expanded]) .paper-shortcuts { display:none }
+}

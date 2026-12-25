@@ -6,13 +6,41 @@ import './markedText.css';
 
 export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end-b.end);
 
+// Compact a caption to its number at a wrap or when the next cut is very
+// close. Measurements are batched and never affect text layout or offsets.
+export function useMarkCaptions(ref,spans,expanded){
+  useLayoutEffect(()=>{
+    const paper=ref.current;
+    if(expanded || !spans.length)return;
+    function fit(){
+      if(!paper.clientWidth)return;
+      const right=paper.getBoundingClientRect().left+paper.clientWidth-2;
+      const marks=[...paper.querySelectorAll('mark[data-number]')];
+      const boxes=marks.map(m=>m.getClientRects()[0]);
+      marks.forEach((m,i)=>{
+        const start=boxes[i],next=boxes[i+1];
+        if(!start)return;
+        const limit=next && Math.abs(next.top-start.top)<3?next.left-2:right;
+        const room=Math.max(0,Math.floor(limit-start.left));
+        const caption=m.dataset.number.length+(m.dataset.label?.length||0);
+        m.toggleAttribute('data-compact',room<14+caption*8);
+        m.style.setProperty('--badge-room',room+'px');
+      });
+    }
+    fit();
+    const observer=new ResizeObserver(fit);
+    observer.observe(paper);
+    return ()=>observer.disconnect();
+  },[ref,spans,expanded]);
+}
+
 // Keep the text nodes identical to the original, including all gaps and
 // whitespace. Numbering is painted by CSS and never counts towards offsets.
-function Runs({text,spans,focusId,related,selected,onLocate,guide,current,gap}) {
+export function Runs({text,spans,focusId,related,selected,onLocate,guide,current,gap,slice=(a,b)=>text.slice(a,b)}) {
   const content=[];
   function appendGap(left,right){
-    if(!gap || gap.start<left || gap.end>right){content.push(text.slice(left,right));return;}
-    content.push(text.slice(left,gap.start),<span key="gap" data-cut-gap={gap.value.length<=28?'short':'long'}>{gap.value}</span>,text.slice(gap.end,right));
+    if(!gap || gap.start<left || gap.end>right){content.push(slice(left,right));return;}
+    content.push(slice(left,gap.start),<span key="gap" data-cut-gap={gap.value.length<=28?'short':'long'}>{slice(gap.start,gap.end)}</span>,slice(gap.end,right));
   }
   let last=0;
   const ordered=React.useMemo(()=>orderedSpans(spans),[spans]);
@@ -25,7 +53,7 @@ function Runs({text,spans,focusId,related,selected,onLocate,guide,current,gap}) 
         onMouseDown:e=>{if(e.shiftKey)e.preventDefault();},onClick:e=>onLocate(id,e),onKeyDown:e=>{
           if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(id,e);}
         }})}
-      title={'p'+(index+1)+(label?' · '+label:'')+' ['+start+', '+end+')'}>{text.slice(start,end)}</mark>);
+      title={'p'+(index+1)+(label?' · '+label:'')+' ['+start+', '+end+')'}>{slice(start,end)}</mark>);
     last=end;
   }
   if (last<text.length) appendGap(last,text.length);
@@ -62,7 +90,7 @@ export default MarkedText;
 // A read-only textarea supplies the browser's native selection semantics. A
 // non-interactive backdrop uses its client box (excluding the scrollbar), not
 // its outer width, so resizing cannot shift a highlighted boundary.
-export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,current,gap}) {
+export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,current,gap,guide,slice,events}) {
   useReadingSource(inputRef);
   useLayoutEffect(()=>{
     const field=inputRef.current, mirror=mirrorRef.current;
@@ -89,10 +117,10 @@ export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,
   return <label>裁判理由原文
     <span className="marked-field">
       <span aria-hidden="true" ref={mirrorRef} className="marked-prose marked-mirror">
-        <Runs text={text} spans={spans} current={current} gap={gap}/>{text.endsWith('\n')?'\u200b':null}
+        <Runs text={text} spans={spans} current={current} gap={gap} guide={guide} slice={slice}/>{text.endsWith('\n')?'\u200b':null}
       </span>
       <textarea aria-label="裁判理由原文" className="case-source" rows={10} ref={inputRef}
-        readOnly value={text} onClick={pick} onSelect={onSelect} onScroll={e=>{
+        readOnly value={text} onClick={pick} onSelect={onSelect} {...events} onScroll={e=>{
           mirrorRef.current.scrollTop=e.currentTarget.scrollTop;
           mirrorRef.current.scrollLeft=e.currentTarget.scrollLeft;
         }}/>
@@ -106,6 +134,7 @@ const layouts={
   cut:{initial:[58],minimum:[30,30]},
   labels:{initial:[56],minimum:[30,30]},
   graph:{initial:[30,48],minimum:[18,16,32]},
+  reading:{initial:[66],minimum:[35,26]},
   practice:{initial:[32,60],minimum:[21,23,32]}
 };
 function storageKey(kind) { return 'argument-columns-v1-'+kind; }
@@ -120,10 +149,13 @@ function loadLayout(kind) {
 }
 
 const paneNames=['原文','要素','论证图'];
-function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane,onPaneChange,paneRef}) {
-  const layout=practice?'practice':kind;
+const bothVisible=[false,false];
+
+function Workspace({kind,editing,original,annotations,graph,excerpt,practice,initialPane,onPaneChange,paneRef,reading}) {
   const grid=useRef(null),drag=useRef(null);
   const [compact,setCompact]=useState(false);
+  const focused=reading && !compact;
+  const layout=focused?'reading':practice?'practice':kind;
   const [expanded,setExpanded]=useState(false);
   const [pane,setActive]=useState(initialPane??(practice?0:2));
   useLayoutEffect(()=>{if(compact)onPaneChange?.(pane);},[compact,pane,onPaneChange]);
@@ -157,8 +189,11 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
   }
 
   const {initial,minimum}=layouts[layout];
-  const [edges,setEdges]=useState(()=>loadLayout(layout));
-  const [folded,setFolded]=useState([false,false]);
+  const [widths,setWidths]=useState(()=>practice?
+    {practice:loadLayout('practice'),reading:loadLayout('reading')}:{[kind]:loadLayout(kind)});
+  const edges=widths[layout];
+  const [collapsed,setFolded]=useState([false,false]);
+  const folded=focused?bothVisible:collapsed;
   function showAnnotations(){
     setFolded(([original])=>[original,false]);
     setActive(1);
@@ -184,7 +219,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     }
   },[kind,folded,compact,active]);
   function toggle(i,label) {
-    if(kind!=='graph'||compact)return null;
+    if(kind!=='graph'||compact||focused)return null;
     const name=(folded[i]?'展开':'收起')+label+'栏';
     return <button type="button" className="pane-toggle" aria-label={name} title={name}
       aria-expanded={!folded[i]} onClick={()=>setFolded(before=>before.map((v,j)=>j===i?!v:v))}>
@@ -196,7 +231,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     </button>;
   }
   function apply(next,remember) {
-    setEdges(next);
+    setWidths(prev=>({...prev,[layout]:next}));
     if(remember) {
       try {localStorage.setItem(storageKey(layout),JSON.stringify(next));} catch { /* session only */ }
     }
@@ -252,11 +287,11 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
         document.getElementById(uid+'-tab-0')?.focus();
       }}><span>{excerpt || '点选命题可定位原文'}</span>查看原文</button>}
     </>}
-    <div ref={grid} className={'adjustable-panes panes-'+kind} style={compact?undefined:{gridTemplateColumns:columns}}>
+    <div ref={grid} data-reading={focused||undefined} className={'adjustable-panes panes-'+kind} style={compact?undefined:{gridTemplateColumns:columns}}>
       <div {...panel(0)} className="workspace-pane original-pane" data-folded={folded[0]||undefined}>{toggle(0,'原文')}{original}</div>
       {!compact && handle(0,'调整原文栏宽度')}
       <div {...panel(1)} inert={editing} className="workspace-pane annotation-pane" data-folded={folded[1]||undefined}>{toggle(1,'要素与关系')}{annotations}</div>
-      {kind==='graph' && <>{!compact && handle(1,'调整论证图栏宽度')}<div {...panel(2)} inert={editing} className="workspace-pane diagram-pane">{typeof graph==='function'?graph(showAnnotations):graph}</div></>}
+      {kind==='graph' && <>{!compact && !focused && handle(1,'调整论证图栏宽度')}<div hidden={focused} {...panel(2)} inert={editing} className="workspace-pane diagram-pane">{typeof graph==='function'?graph(showAnnotations):graph}</div></>}
     </div>
     {practice && compact && active===0 && excerpt && <button type="button" className="button primary pane-mark" onClick={()=>{
       setActive(1);
@@ -264,7 +299,7 @@ function Workspace({kind,editing,original,annotations,graph,excerpt,practice,ini
     }}>标注所选文字</button>}
   </div>;
 }
-export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane,onPaneChange,paneRef}) {
+export function AdjustableWorkspace({editing=false,original,annotations,graph,excerpt,cut=false,practice=false,initialPane,onPaneChange,paneRef,reading=false}) {
   const kind=graph?'graph':cut?'cut':'labels';
-  return <Workspace key={kind} paneRef={paneRef} kind={kind} editing={editing} practice={practice} initialPane={initialPane} onPaneChange={onPaneChange} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
+  return <Workspace key={kind} reading={reading} paneRef={paneRef} kind={kind} editing={editing} practice={practice} initialPane={initialPane} onPaneChange={onPaneChange} original={original} annotations={annotations} graph={graph} excerpt={excerpt}/>;
 }

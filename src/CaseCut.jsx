@@ -12,6 +12,8 @@ import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
 import SegmentDialog from './SegmentDialog';
 import {AdjustableWorkspace,SelectableText,MarkedText} from './MarkedText';
+import {useTheme} from './ThemeSwitch';
+import PointCut from './PointCut';
 
 export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegment,current,rels=[],onInspect,saveOnInspect,More}) {
   if (!spans?.length) return <p className="case-hint">暂无已框选片段。</p>;
@@ -87,8 +89,9 @@ function AdjustCut({session,target,onApply,onCancel}){
   </Dialog>;
 }
 
-export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps=[],unifying=false,returnTo,More}){
-  const ref=useRef(null),mirror=useRef(null),list=useRef(null);
+export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps,unifying=false,returnTo,More,onAnnotate,cutView}){
+  const ref=useRef(null),mirror=useRef(null),list=useRef(null),reader=useRef(null);
+  const modern=useTheme().theme==='legaltech';
   const [error,setError]=useState('');
   const [current,setCurrent]=useState(null);
   const [target,setTarget]=useState(null);
@@ -96,6 +99,7 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
   const [segment,setSegment]=useState(null);
   const spans=version?.props??cuts;
   const session={text,guide,props:spans,rels:version?.rels};
+  gaps??=modern && spans.length?cutGaps(text,spans):[];
   const gap=gaps.find(g=>g.index>0 && g.index<spans.length) || gaps[0];
   function apply(after,start){
     setError('');setCurrent(start);setTarget(null);setSegment(null);setSelection(null);
@@ -105,12 +109,14 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     const {after,error}=previewEdit(session,operation);
     if(error){setError(error);return;}
     apply(after,start);
+    return after;
   }
   function add(){
     const range=readSelection(ref.current,session);
     edit({kind:'add',range,id:makeId()},range.start);
   }
   function select({start,end},selector) {
+    reader.current?.clear();
     setCurrent(start);setError('');
     const field=ref.current;
     field.focus({preventScroll:true});
@@ -147,11 +153,15 @@ export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,sav
     <span>{progress?'文末仍有原文未切割':gaps.length+' 处未切 · '+(trailing?'文末':gap.index?'第 '+gap.index+'、'+(gap.index+1)+' 段之间':'文首')+
       '「'+sample+(sample.length<gap.value.length?'…':'')+'」'}</span>
     <button type="button" className="case-link" onClick={()=>{
-      select(gap,'[data-cut-gap]');ref.current.scrollIntoView({block:'center'});
+      const show=()=>{select(gap,'[data-cut-gap]');ref.current.scrollIntoView({block:'center'});};
+      if(reader.current)reader.current.show(show);else show();
     }}>定位未切原文</button>
     {punctuation && <button type="button" className="button" onClick={includePunctuation}>{gap.index?'并入前段':'并入后段'}</button>}
   </div>;
-  return <><AdjustableWorkspace cut original={<>
+  return <><AdjustableWorkspace cut original={modern?<PointCut
+    ref={reader} session={session} inputRef={ref} mirrorRef={mirror} locate={locate} edit={edit}
+    current={current} setCurrent={setCurrent} error={error} setError={setError}
+    gaps={gaps} gap={gap} onAnnotate={onAnnotate} cutView={cutView}>{!unifying && notice}</PointCut>:<>
     <SelectableText text={text} spans={spans} current={current} gap={gap} inputRef={ref} mirrorRef={mirror}
       onLocate={index=>locate(index,true)} onSelect={e=>{
         const field=e.currentTarget;

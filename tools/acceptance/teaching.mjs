@@ -1,4 +1,4 @@
-import {assignLabel,propMark} from './support/labels.mjs';
+import {assignLabel,chooseLabel,propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
@@ -47,7 +47,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await propMark(p,1).click();
   await button(p,'多选').click();
   await propMark(p,3).click();
-  await p.locator('.label-group [data-label="GM-L"]').click();
+  await chooseLabel(p,'GM-L');
   await firstWrite;
   await button(p,'取消选择').click();
   await assignLabel(p,2,'SF');

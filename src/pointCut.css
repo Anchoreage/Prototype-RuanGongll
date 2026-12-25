@@ -1,0 +1,98 @@
+.case-ui .panes-cut .point-cut {
+  grid-column:1/-1;min-width:0;container:point-reader / inline-size;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
+}
+.point-cut .cut-tools,.point-cut .cut-counts,.point-cut [role=switch] {
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+}
+.point-cut .cut-counts {
+  justify-content:flex-start;padding:0;border:0;background:none;
+  color:var(--muted);font-size:13px;gap:5px 16px;
+}
+.point-cut .cut-counts span:first-child { font-weight:600;color:var(--ink) }
+.point-cut .cut-counts span:last-of-type { margin-left:auto }
+.case-ui .point-cut .cut-tools .button,.point-cut [role=switch] {
+  font:550 14px/1.4 var(--ui-font);min-height:36px;white-space:nowrap;
+}
+.case-ui .point-cut .cut-tools .button { padding:6px 11px }
+.point-cut .cut-tools .button[aria-expanded] { margin-left:auto }
+.point-cut [role=switch] { gap:7px;padding:0;border:0;background:none;color:var(--ink) }
+.point-cut [role=switch] i {
+  background:#96a5bc;display:block;width:30px;height:18px;padding:3px;border-radius:20px;
+}
+.point-cut [role=switch] i:after {
+  display:block;content:'';width:12px;height:12px;border-radius:50%;background:#fff;
+}
+.point-cut [role=switch][aria-checked=true] i { background:var(--accent) }
+.point-cut [role=switch][aria-checked=true] i:after { transform:translateX(12px) }
+.point-cut .cut-edit { margin-block:10px 6px }
+.case-ui .point-cut .cut-edit~.case-hint {
+  display:block;overflow:hidden;white-space:normal;overflow-wrap:anywhere;
+  min-height:1.6em;font-size:14px;line-height:1.6;
+}
+.case-ui .point-cut .cut-edit~.cut-preview {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  white-space:normal;
+}
+.point-cut .marked-field[data-measuring] textarea { pointer-events:none }
+.case-ui .point-cut .marked-field[data-measuring] .marked-mirror { pointer-events:auto;user-select:text }
+.case-ui .point-cut .marked-mirror mark {
+  background:#f0f2f5;box-shadow:none;border-bottom:1px dashed #8594a7;
+  border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;
+}
+/* Native text is sufficient for a plain cut. A partially tagged draft needs
+   the mirror to paint each glyph in the ink appropriate for its own fill. */
+@media(forced-colors:none) {
+  .case-ui .point-cut .marked-field:has(mark[data-label-base]) textarea {
+    color:transparent;caret-color:var(--accent);
+  }
+  .case-ui .point-cut .marked-field:has(mark[data-label-base]) textarea::selection {
+    background:rgba(75,146,255,.34);color:transparent;
+  }
+  .case-ui .point-cut .marked-field:has(mark[data-label-base]) :is(.marked-mirror,mark,.cut-shade) {
+    color:var(--ink);
+  }
+  .case-ui .point-cut .marked-field .marked-mirror mark[data-label-base] {
+    background:var(--mark-fill);color:var(--mark-ink);border-color:transparent;
+  }
+}
+.point-cut .marked-mirror mark[data-label-base]::before {
+  content:attr(data-number) " · " attr(data-label);color:var(--mark-color,var(--accent));
+}
+.case-ui .point-cut .marked-mirror mark[data-located] {
+  background:#f0f2f5;
+  outline:2px solid var(--accent);outline-offset:1px;box-shadow:none;
+}
+.case-ui .point-cut .marked-field :is(.marked-mirror,textarea.case-source) { font-size:clamp(16px,2.75cqi,20px);line-height:2.65 }
+.case-ui .point-cut .marked-mirror mark::before { top:-14px }
+.case-ui .point-cut .marked-mirror mark+mark:after {
+  content:'';position:absolute;top:0;height:1.4em;left:-1px;width:2px;background:var(--doc-paper);
+}
+.point-cut .cut-shade {
+  background:#d1e6ff;box-shadow:inset 0 -2px #2b5ec3;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;
+}
+.point-cut .cut-shade[data-cursor] { border-inline-start:0;box-shadow:inset 2px 0 #2b5ec3,inset 0 -2px #2b5ec3 }
+.point-cut .cut-auto { background:#98c2fc }
+.point-cut .cut-shade[data-invalid] { background:#ffdcdc;box-shadow:inset 0 -2px #c43340 }
+.panes-cut:has(.point-cut[data-expanded])>.original-pane { grid-column:1/-1 }
+.panes-cut:has(.point-cut[data-expanded])>:is(.pane-separator,.annotation-pane) { display:none }
+.point-cut .cut-rows { max-height:clamp(12rem,45vh,32rem);overflow:auto;font:500 17px/1.9 var(--doc-font) }
+@container point-reader (max-width:370px) {
+  .case-ui .point-cut .cut-tools { gap:4px 8px }
+  .case-ui .point-cut .cut-tools .button,.point-cut [role=switch],.point-cut .cut-counts { font-size:13px }
+  .case-ui .point-cut .cut-tools .button { padding:5px 7px }
+  .point-cut [role=switch] { gap:4px }
+  .point-cut .cut-counts { gap:4px 9px }
+  .point-cut .cut-counts:has(.ink-control) span:nth-child(2) { display:none }
+  .point-cut .ink-control>button { min-height:30px;padding:4px 7px;font-size:13px }
+  .point-cut .cut-rows button { font-size:16px;gap:6px;padding-inline:5px }
+  .point-cut .cut-rows small { font-size:12px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .point-cut [role=switch] i:after { transition:transform .15s }
+  .point-cut .cut-rows { animation:cut-show .16s ease-out }
+  .point-cut .marked-mirror mark[data-located] { animation:cut-edge .35s ease-out }
+  @keyframes cut-edge { from { box-shadow:inset 0 -4px #5383cf } to { box-shadow:inset 0 -1px transparent } }
+  @keyframes cut-show { from { transform:translateY(-4px) } }
+}

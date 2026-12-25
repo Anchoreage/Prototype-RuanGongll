@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,runBrowserCheck,selectTheme,themes} from './session.mjs';
-import {labelKey} from './support/labels.mjs';
+import {chooseLabel,labelKey} from './support/labels.mjs';
 import {checkLayout,screenshot,settled} from './support/layout.mjs';
 
 await runBrowserCheck(async ({account,pageFor})=>{
@@ -25,7 +25,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
       },example.text.slice(start,end));
       await original.dispatchEvent(mobile?'touchend':'mouseup');
       if(mobile)await button(p,'标注所选文字').tap();
-      await labelKey(p,code).click();
+      await chooseLabel(p,code);
     }
     await button(p,'进入复核修订').click();
     await button(p,'返回标注').waitFor();

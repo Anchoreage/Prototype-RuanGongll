@@ -2,6 +2,7 @@ import React from 'react';
 import {isPropositionLabel,tagDescription} from './data';
 import {exampleHint,labelPath} from './labelGuidance';
 import {labelBase} from './annotationRules';
+import {useTheme} from './ThemeSwitch';
 import {LABEL_KEYS} from './useAnnotationKeys';
 import './guideLearning.css';
 
@@ -26,14 +27,16 @@ function Tag({tag,guide}){
 }
 
 export default function GuideLearning({guide}){
+  const modern=useTheme().theme==='legaltech';
   return <section className="guide-learning" aria-label="练习指引">
     <div>
       <h3>怎样标注</h3>
-      <p>在原文中拖选文字，按 1–4 或点击对应按钮保存一级标签。需要细分时，直接点选子类。点选已标注的文字可以调整边界。</p>
+      {modern?<p>依次点首字和末字切割命题，也可以拖选。开启连续切割后，只需点下一段的末字。点命题后选标签或按 1–4 单次标注。先选标签可连续刷标，再点同一标签或按 Esc 停止。展开命题可逐行标注，收回后可重切和拆分。</p>:
+        <p>在原文中拖选文字，按 1–4 或点击对应按钮保存一级标签。需要细分时，直接点选子类。点选已标注的文字可以调整边界。</p>}
       <details><summary>裁判理由怎样切割</summary>
         <p>先按句号、分号分段，再审查逗号内外的子句。性质相同且没有明显支持或反对关系的连续子句可合并，性质不同或存在明显推理关系时分开编号。</p>
         <p>带双引号的内容整体处理。“因此”“理由如下”等过渡语与后面的第一个要素一起切割。非论证成分通常按句号切割，判决依据和态度声明例外。</p>
-        <p>拖选会自动带上紧邻且未被占用的句末标点。请将标点和对应文字标在一起。</p>
+        <p>{modern?'开启智能标点时，切割会':'拖选会'}自动带上紧邻且未被占用的句末标点。请将标点和对应文字标在一起。</p>
       </details>
     </div>
     {[true,false].map(proposition=>{

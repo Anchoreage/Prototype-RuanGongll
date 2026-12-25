@@ -15,10 +15,11 @@ export function seedChapter(index){
   return {props,rels:lesson.final.rels.slice(0,index-2)};
 }
 
-export function lessonState(index,version,removed,canRedo){
+export function lessonState(index,version,removed,canRedo,pointCut=false){
   const {props:actual,rels}=version;
   const next=props.findIndex(p=>!actual.some(a=>a.start===p.start && a.end===p.end));
-  if(next>=0)return {instruction:'选中“'+sentences[next]+'”，点击「加入所选片段」。每句切为一段。'};
+  if(next>=0)return {instruction:pointCut?'切出“'+sentences[next]+'”。点首尾两字，连续切割时只点末字。':
+    '选中“'+sentences[next]+'”，点击「加入所选片段」。每句切为一段。'};
   if(index===0)return {done:true,instruction:'三段原文都已切好。'};
   const wrong=actual.findIndex((p,i)=>p.label!==props[i].label);
   if(wrong!==-1)return {instruction:wrong===2?'选中 p3，再点 SM。它表达的是本案应当如何处理。':
