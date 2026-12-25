@@ -24,6 +24,8 @@ import GraphEditor from './GraphEditor';
 import ArgumentRoles from './ArgumentRoles.jsx';
 import Icon from './Icon';
 import TeachingFeedback from './TeachingFeedback';
+import LectureLaunch from './LectureLaunch';
+import {Figures,VersionView} from './VersionEditor';
 import DraftConflict from './DraftConflict';
 import {CopyNotice,TextEditor} from './TemporaryText';
 import {cutGaps} from './textEdits';
@@ -85,10 +87,7 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
         remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setReload(n=>n+1);setConflict(null);}}/>}
       <section className="panel case-box teach-detail-title">{attempt?.status==='draft' && back}<div className="case-bar"><h1>{standard.title}</h1>{standard.managedByMe?<span>我发布的任务</span>:<Status value={taskStatus(standard)}/>}</div>
         <Instructions standard={standard}/>
-        {standard.managedByMe && <>
-          <details><summary>查看题面原文</summary><p className="case-original">{standard.text}</p></details>
-          <div className="case-actions"><button className="button primary" onClick={()=>onAssign(id)}>分派此版本</button></div>
-        </>}
+        {standard.managedByMe && <PublishedTask key={standard.id} standard={standard} token={token} onAssign={onAssign} onExit={onExit}/>}
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : !standard.managedByMe && <p>{standard.claimRestriction}</p>)}
       </section>
       {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
@@ -98,6 +97,50 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
          busy={busy||!!conflict} save={(data,auto)=>update('attempt',data,data.submit?'作业已提交并锁定。':'',auto)}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;
+}
+
+export function PublishedGraph({lesson}) {
+  const {props,rels,guide,text,elementReasons={},relationReasons={}}=lesson;
+  const numbers=numbering(props,rels);
+  const notes=[...props,...rels].filter(n=>elementReasons[n.id]||relationReasons[n.id]);
+  return <>
+    <Figures guide={guide} props={props} rels={rels}/>
+    <VersionView version={lesson} text={text}/>
+    {!!notes.length && <section><h3>教学解析 / 讲评提示</h3>
+      <dl className="case-meta">{notes.map(({id})=><React.Fragment key={id}>
+        <dt>{numbers[id]}</dt><dd>{elementReasons[id]||relationReasons[id]}</dd>
+      </React.Fragment>)}</dl>
+    </section>}
+  </>;
+}
+
+function PublishedTask({standard,token,onAssign,onExit}) {
+  const [lesson,setLesson]=useState(null),[error,setError]=useState('');
+  const [preview,setPreview]=useState(false);
+  const {id}=standard;
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    caseRequest('/teaching/standards/'+encodeURIComponent(id)+'/lesson',token,'GET',undefined,ctrl.signal)
+      .then(data=>{if(!ctrl.signal.aborted)setLesson(data.lesson);})
+      .catch(e=>{
+        if(ctrl.signal.aborted)return;
+        if(e.status===401)onExit();else setError(e.message);
+      });
+    return ()=>ctrl.abort();
+  },[id,token]);
+  return <>
+    <details><summary>查看题面原文</summary><p className="case-original">{standard.text}</p></details>
+    <div className="case-actions">
+      <button className="button primary" onClick={()=>onAssign(id)}>分派此版本</button>
+      {lesson && <LectureLaunch lesson={lesson} token={token} label="演示此图（课堂讲解）"/>}
+      <a className="teach-link" href={'#teaching/progress-'+encodeURIComponent(id)}>查看分派进度</a>
+      {error?<span className="case-error" role="alert">{error}</span>:!lesson && <span role="status">正在读取标准论证图…</span>}
+    </div>
+    {lesson && <details onToggle={e=>setPreview(e.currentTarget.open)}>
+      <summary>查看标准论证图与要点</summary>
+      {preview && <PublishedGraph lesson={lesson}/>}
+    </details>}
+  </>;
 }
 
 function Instructions({standard}){

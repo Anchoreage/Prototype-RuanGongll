@@ -192,9 +192,14 @@ function importMany(db,input,user) {
   }
   return {candidates:[...candidates.values()],created,existing};
 }
+function lessonView(s) {
+  const {id,title,version,text,guide}=s;
+  return {stored:true,id,title,version,text,guide,props:s.final.props,rels:s.final.rels,
+    elementReasons:s.elementReasons||{},relationReasons:s.relationReasons||{}};
+}
 function frozenView(s) {
-  const {id,title,type,version,publishedAt,teacherName,text,guide,instructions,metadata,source,sourceUrl,provenance,approach}=s;
-  return {id,title,type,version,publishedAt,teacherName,text,guide,instructions,metadata,source,sourceResult:s.sourceResult,sourceUrl,provenance,approach,props:s.final.props,rels:s.final.rels};
+  const {type,publishedAt,teacherName,instructions,metadata,source,sourceUrl,provenance,approach}=s;
+  return {...lessonView(s),type,publishedAt,teacherName,instructions,metadata,source,sourceResult:s.sourceResult,sourceUrl,provenance,approach};
 }
 function versionById(db,id,user) {
   const row=db.prepare('SELECT data FROM teaching_standards WHERE id=?').get(id);
@@ -203,14 +208,31 @@ function versionById(db,id,user) {
   if (s.teacherId!==user.id) fail(404,'标准版本不存在');
   return s;
 }
+// Keep explanations on stable node IDs even when cuts or relations are renumbered.
+function reasons(input,previous,nodes,prefix) {
+  const ids=new Set(nodes.map(n=>n.id));
+  if (input===undefined) return Object.fromEntries(Object.entries(previous||{}).filter(([id])=>ids.has(id)));
+  if (!object(input)) fail(400,'教学解析须为文本字段');
+  const numbers=new Map(nodes.map((node,i)=>[prefix+(i+1),node.id]));
+  const result={};
+  for (const [key,value] of Object.entries(input)) {
+    const id=ids.has(key) ? key : numbers.get(key);
+    if (!id || typeof value!=='string' || value.length>1000) fail(400,'教学解析须对应当前条目且每条不超过 1000 字');
+    if (value.trim()) result[id]=value.trim();
+  }
+  return result;
+}
 function candidateAction(db,c,action,input,user) {
   if (input.revision!==c.revision) fail(409,'候选已更新，请核对最新版本后重试');
   if (action==='save') {
     const title=string(input.title??c.title,'标准名称',500);
     const instructions=optional(input.instructions??c.instructions,'作答说明',5000);
     const answer=annotation(c,{props:input.props??c.props,rels:input.rels??c.rels},false);
-    const updated={title,instructions,...answer};
-    if (digest(updated)!==digest({title:c.title,instructions:c.instructions,props:c.props,rels:c.rels})) {
+    const updated={title,instructions,...answer,
+      elementReasons:reasons(input.elementReasons,c.elementReasons,answer.props,'p'),
+      relationReasons:reasons(input.relationReasons,c.relationReasons,answer.rels,'r')};
+    const previous=Object.fromEntries(Object.keys(updated).map(key=>[key,c[key]]));
+    if (digest(updated)!==digest(previous)) {
       Object.assign(c,updated,{status:'draft',revision:c.revision+1});
       saveCandidate(db,c);
     }
@@ -224,6 +246,7 @@ function candidateAction(db,c,action,input,user) {
   const version=c.versions.length+1, id=randomUUID(), publishedAt=now();
   const {title,type,text,guide,instructions,metadata,source,sourceUrl,provenance,approach}=c;
   const s={id,version,title,type,text,guide,instructions,metadata,source,sourceUrl,provenance,approach,final,
+    elementReasons:c.elementReasons||{},relationReasons:c.relationReasons||{},
     sourceMembers:c.sourceMembers,sourceResult:c.sourceResult,teacherId:user.id,teacherName:user.displayName,confirmed:true,publishedAt,
     access:releaseAccess(input.access),candidateId:c.id,candidateRevision:c.revision};
   db.prepare('INSERT INTO teaching_standards(id,case_id,final_version,data) VALUES(?,NULL,?,?)').run(id,version,JSON.stringify(s));
@@ -253,6 +276,85 @@ function assign(db,user,input) {
   }
   return {created,existing:versions.length*ids.length-created};
 }
+function score({elements,relations}) {
+  return {
+    boundary:elements.expected ? elements.boundaryCorrect/elements.expected : null,
+    label:elements.expected ? elements.labelCorrect/elements.expected : null,
+    relation:relations.expected ? relations.correct/relations.expected : null
+  };
+}
+
+// Extra items have no standard number. Compare their source positions instead
+// of student-local IDs, including the endpoints of nested expressions.
+function extraKey(kind,node,endpoints) {
+  function position(p) {
+    const {start,end}=p.originalRange??p;
+    return '['+start+','+end+']'+(p.originalRange===null?digest(p.text):'');
+  }
+  const ref=kind==='element' ? position(node)+node.label :
+    node.expression.replace(/\bp\d+\b/g,n=>position(endpoints.get(n)));
+  return 'extra:'+kind+':'+ref;
+}
+
+function countMistakes(feedback,mistakes) {
+  const seen=new Set();
+  const spans={expected:new Map(),actual:new Map()};
+  for (const row of feedback.elements) {
+    for (const side of ['expected','actual']) if (row[side]) spans[side].set(row[side].number,row[side]);
+  }
+  for (const [kind,rows] of [['element',feedback.elements],['relation',feedback.relations]]) {
+    for (const {status,expected,actual} of rows) {
+      if (status==='correct') continue;
+      const node=expected||actual;
+      const endpoints=spans[expected?'expected':'actual'];
+      const key=expected ? node.number : extraKey(kind,node,endpoints);
+      // Each percentage counts students, even if one repeats an extra relation.
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!mistakes.has(key)) {
+        const detail=kind==='element' ? {label:node.label,excerpt:node.text.slice(0,64)} :
+          {expression:node.expression,excerpt:(node.expression.match(/\bp\d+\b/g)||[]).slice(0,3)
+            .map(n=>endpoints.get(n)?.text.slice(0,22)).join(' · ')};
+        mistakes.set(key,{kind,key,...detail,sampleError:status,wrongCount:0});
+      }
+      mistakes.get(key).wrongCount++;
+    }
+  }
+}
+
+function analytics(db,s) {
+  const submitted=db.prepare(`SELECT json_extract(data,'$.feedback') AS feedback FROM teaching_attempts
+    WHERE standard_id=? AND json_extract(data,'$.status')='submitted'`).iterate(s.id);
+  let submittedCount=0;
+  const totals={boundary:0,label:0,relation:0},counts={boundary:0,label:0,relation:0};
+  const mistakes=new Map();
+  for (const row of submitted) {
+    submittedCount++;
+    const feedback=JSON.parse(row.feedback);
+    if (!feedback?.summary) continue;
+    for (const [metric,value] of Object.entries(score(feedback.summary))) {
+      if (value!==null) {totals[metric]+=value;counts[metric]++;}
+    }
+    countMistakes(feedback,mistakes);
+  }
+  const averages={};
+  for (const key of Object.keys(totals)) averages[key]=counts[key]?totals[key]/counts[key]:null;
+  const topMistakes=[...mistakes.values()].sort((a,b)=>b.wrongCount-a.wrongCount).slice(0,8)
+    .map(item=>({...item,totalSubmitted:submittedCount}));
+  return {submittedCount,averages,topMistakes};
+}
+
+function submittedAttempt(db,s,userId) {
+  const row=db.prepare(`SELECT u.id,u.username,u.display AS displayName,a.data FROM teaching_attempts a
+    JOIN users u ON u.id=a.user_id
+    WHERE a.standard_id=? AND a.user_id=? AND json_extract(a.data,'$.status')='submitted'`).get(s.id,userId);
+  if (!row) fail(404,'该学生尚未提交答卷');
+  const {data,...student}=row;
+  const {id,title,version,text,guide}=s;
+  return {student,standard:{id,title,version,text,guide},attempt:JSON.parse(data),
+    standardAnswer:{props:s.final.props,rels:s.final.rels}};
+}
+
 function progress(db,user) {
   const owned=db.prepare("SELECT data FROM teaching_standards WHERE json_extract(data,'$.teacherId')=? ORDER BY rowid").all(user.id);
   const claims=selfClaims(db,user.id);
@@ -262,9 +364,11 @@ function progress(db,user) {
   });
   const assignments=db.prepare(`SELECT x.standard_id AS standardId,x.user_id AS userId,x.assigned_at AS assignedAt,
     COALESCE(json_extract(a.data,'$.status'),'assigned') AS status,
-    json_extract(a.data,'$.updatedAt') AS updatedAt,json_extract(a.data,'$.submittedAt') AS submittedAt
+    json_extract(a.data,'$.updatedAt') AS updatedAt,json_extract(a.data,'$.submittedAt') AS submittedAt,
+    CASE WHEN json_extract(a.data,'$.status')='submitted' THEN json_extract(a.data,'$.feedback.summary') END AS summary
     FROM teaching_assignments x LEFT JOIN teaching_attempts a ON a.standard_id=x.standard_id AND a.user_id=x.user_id
-    WHERE x.assigned_by=? ORDER BY x.rowid`).all(user.id);
+    WHERE x.assigned_by=? ORDER BY x.rowid`).all(user.id)
+    .map(({summary,...row})=>summary ? {...row,score:score(JSON.parse(summary))} : row);
   // Keep promoted students in historical progress even when hidden from the picker.
   const students=db.prepare(`SELECT id,username,display AS displayName,can_create,admin
     FROM users WHERE id<>? AND ${eligibleStudent} ORDER BY display,username`).all(user.id)
@@ -276,13 +380,19 @@ function progress(db,user) {
   return {standards,students,inactiveStudents,assignments};
 }
 export function classroomRequest(db,method,path,input,user) {
-  const [section,id,action,versionId]=path;
+  const [section,id,action,targetId]=path;
   if (path.length===1 && method==='GET' && section==='catalog') {
     return {items:SAMPLE_CANDIDATES.map(c=>({id:c.id,title:c.title,type:c.type,source:c.source.title,sourceUrl:c.source.url}))};
   }
   if (path.length===1 && section==='import' && method==='POST') return importMany(db,input,user);
   if (path.length===1 && section==='assign' && method==='POST') return assign(db,user,input);
   if (path.length===1 && section==='progress' && method==='GET') return progress(db,user);
+  if (section==='standards' && method==='GET' && id) {
+    const s=versionById(db,id,user);
+    if (path.length===3 && action==='lesson') return {lesson:lessonView(s)};
+    if (path.length===3 && action==='analytics') return analytics(db,s);
+    if (path.length===4 && action==='attempts') return submittedAttempt(db,s,targetId);
+  }
   if (section!=='candidates') fail(404,'教学管理接口不存在');
   if (path.length===1 && method==='GET') {
     const rows=db.prepare('SELECT data FROM teaching_candidates WHERE teacher_id=? ORDER BY rowid').all(user.id);
@@ -291,8 +401,8 @@ export function classroomRequest(db,method,path,input,user) {
   const c=loadCandidate(db,id??'',user);
   if (path.length===2 && method==='GET') return {candidate:candidateDetail(c)};
   if (path.length===3 && method==='POST') return candidateAction(db,c,action,input,user);
-  if (path.length===4 && action==='versions' && method==='GET' && c.versions.some(v=>v.id===versionId)) {
-    return {version:frozenView(versionById(db,versionId,user))};
+  if (path.length===4 && action==='versions' && method==='GET' && c.versions.some(v=>v.id===targetId)) {
+    return {version:frozenView(versionById(db,targetId,user))};
   }
   fail(404,'教学管理接口不存在');
 }

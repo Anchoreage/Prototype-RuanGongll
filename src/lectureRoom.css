@@ -51,7 +51,11 @@ dialog.lesson {
 }
 .lesson-tools { padding-block:12px;padding-block:clamp(10px,2.35dvh,28px) }
 .lesson-tools>div { border:1px solid var(--edge);border-radius:var(--radius);flex:none }
-.lesson-tools>button { margin-left:auto }
+.lesson-tools .lesson-pens { margin-left:auto; border:0; gap:4px }
+.lesson .lesson-pens button { padding-inline:.65em }
+.lesson .lesson-pens .lesson-draw svg { color:#db2626 }
+.lesson .lesson-pens .lesson-draw[aria-pressed=true] svg { color:inherit }
+.lesson .lesson-pens .lesson-draw[aria-pressed=true] { background:#bf2026; border-color:#bf2026; color:white }
 .lesson .lesson-tools .lesson-back { margin-left:0;color:var(--green);border-color:var(--edge) }
 .lesson-context { font-size:clamp(15px,1.4vw,24px);text-wrap:balance }
 .lesson .lesson-tools button[aria-pressed=true],.lesson .lesson-footer .lesson-action:not(:disabled) {
@@ -66,7 +70,13 @@ dialog.lesson {
   background:radial-gradient(circle clamp(92px,12vw,250px) at var(--spot-x,50%) var(--spot-y,50%),transparent 80%,#0008 103%);
 }
 .lesson-surface[data-spot=true] {cursor:crosshair}
-.lesson-board {height:100%;overflow:auto;overscroll-behavior:none;display:flex}
+.lesson-board {height:100%;overflow:auto;overscroll-behavior:none}
+.lesson-sheet {position:relative;display:flex;min-height:100%}
+.lesson-ink {
+  position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none;
+  fill:none;stroke:#e3222c;stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round;
+}
+.lesson-ink[data-active=true] { pointer-events:auto;touch-action:none;user-select:none;cursor:crosshair }
 .lesson-proof {
   display:grid;grid-template-columns:minmax(0,1fr) clamp(92px,8.2vw,152px) minmax(0,1fr);
   column-gap:calc(var(--wire) * 2);align-items:center;width:100%;margin:auto;
@@ -146,9 +156,18 @@ dialog.lesson {
 }
 .lesson .lesson-track button[aria-current] {color:var(--green)}
 .lesson .lesson-track button[aria-current]::after { background:var(--green);border-color:var(--green);transform:scale(1.28) }
-.lesson[data-projecting=true] .lesson-head {min-height:46px}
-.lesson[data-projecting=true] .lesson-tools,.lesson[data-projecting=true] .lesson-footer {padding-block:8px}
-.lesson[data-projecting=true] .lesson-proof {--copy:clamp(22px,1.95vw,40px)}
+.lesson-room.is-projecting { grid-template-rows:auto minmax(0,1fr) auto }
+.lesson-room.is-projecting .lesson-head { display:none }
+.lesson-room.is-projecting .lesson-tools { padding-block:7px;padding-inline-end:calc(var(--gap) + 116px) }
+.lesson-room.is-projecting .lesson-footer { padding-block:7px;justify-content:center;border:0 }
+.lesson-room.is-projecting .lesson-proof { --copy:clamp(22px,1.95vw,40px);padding-block:2dvh }
+.lesson-count { color:var(--muted);font:600 14px/1.5 var(--mono);white-space:nowrap }
+.lesson .lesson-exit {
+  display:inline-flex;align-items:center;gap:5px;position:absolute;right:var(--gap);top:9px;z-index:2;
+  border-radius:24px;border:1px solid var(--border);background:var(--sheet);color:var(--muted);
+  font:600 14px/1.4 var(--read);padding:8px 12px;cursor:pointer;box-shadow:0 2px 8px #0001
+}
+.lesson .lesson-exit:hover { color:var(--strong);background:var(--green-soft) }
 .lesson-joint[data-relation=A] {background:var(--surface);color:var(--red)}
 
 
@@ -170,20 +189,22 @@ dialog.lesson {
 }
 @media(max-width:940px){
   .lesson :is(.lesson-footer,.lesson-tools,.lesson-head) {gap:8px}
+  .lesson .lesson-pens button span { display:none }
+  .lesson .lesson-pens button { padding-inline:9px }
   .lesson .lesson-footer>button { min-width:0;padding-inline:12px }
   .lesson .lesson-proof {--wire:3vw;padding-inline:3vw}
   .lesson .lesson-track button {flex-basis:30px}
   .lesson-map-info {font-size:13px}
 }
 @media(max-width:720px) {
-  .lesson .lesson-head strong svg,.lesson-head button:last-child span,.lesson-guess kbd,.lesson .lesson-tools button>svg {display:none}
+  .lesson .lesson-head strong svg,.lesson-head button:last-child span,.lesson-guess kbd {display:none}
   .lesson .lesson-tools {flex-wrap:wrap}
   .lesson-map-info,.lesson-context {order:3;width:100%}
   .lesson .lesson-head {flex-wrap:wrap;padding-block:6px;gap:4px}
   .lesson .lesson-head>span {order:5;border:0;padding:0;flex-basis:100%;font-size:13px;color:var(--muted)}
   .lesson .lesson-head strong {margin-right:auto;font-size:16px}
   .lesson .lesson-head button {min-height:36px;padding-inline:8px}
-  .lesson .lesson-proof,.lesson[data-projecting=true] .lesson-proof {
+  .lesson .lesson-proof,.lesson-room.is-projecting .lesson-proof {
     grid-template-columns:minmax(0,1fr);gap:20px;--space:8px;--label:14px;--copy:17px;padding:16px 20px
   }
   .lesson .lesson-citations {margin-bottom:-14px}
@@ -201,11 +222,24 @@ dialog.lesson {
   .lesson-footer .lesson-track {grid-column:1/-1;grid-row:1}
   .lesson .lesson-track button {flex-basis:26px;min-height:32px;padding-top:18px}
   .lesson .lesson-tools button {padding-inline:9px}
+  .lesson .lesson-pens {gap:0}
+  .lesson .lesson-pens button {padding-inline:7px}
+  .lesson-room.is-projecting .lesson-footer { display:flex;gap:10px }
+  .lesson-room.is-projecting .lesson-footer>button { padding-inline:8px }
   .lesson-surface[data-spot=true] {touch-action:none}
 }
+@media(max-width:520px) {
+  .lesson .lesson-tools {padding-inline:10px;gap:4px}
+  .lesson-room.is-projecting .lesson-tools .lesson-back {order:3}
+  .lesson-room.is-projecting .lesson-tools {padding-inline-end:98px}
+  .lesson .lesson-tools:has(.lesson-back)>div:first-child button[aria-pressed=true],
+  .lesson-room.is-projecting .lesson-tools>div:first-child button[aria-pressed=true] {display:none}
+  .lesson .lesson-exit {right:8px;font-size:13px;padding-inline:8px}
+}
 @media(max-width:370px) {
-  .lesson .lesson-tools:has(.lesson-back) {gap:4px}
-  .lesson .lesson-tools:has(.lesson-back) button {padding-inline:3px;font-size:13px}
+  .lesson .lesson-tools button {padding-inline:5px;font-size:13px}
+  .lesson-room.is-projecting .lesson-footer {gap:5px}
+  .lesson-room.is-projecting .lesson-footer>button {padding-inline:5px}
 }
 
 
@@ -229,7 +263,7 @@ dialog.lesson {
 @media(max-width:360px) {
   .lesson .lesson-tools button {padding-inline:6px}
   .lesson .lesson-footer>button {font-size:13px}
-  .lesson .lesson-proof,.lesson[data-projecting=true] .lesson-proof {--copy:16px;padding:8px 14px}
+  .lesson .lesson-proof,.lesson-room.is-projecting .lesson-proof {--copy:16px;padding:8px 14px}
   .lesson .lesson-proof .lesson-statement {padding:6px 10px}
 }
 

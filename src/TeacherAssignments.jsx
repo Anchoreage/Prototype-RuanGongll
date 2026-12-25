@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {releaseLabel} from './PublicationControls';
 import {caseRequest} from './CaseApi';
 import {Completion,Drawer,Pages,Status} from './TeachingUI';
+import TeachingFeedback from './TeachingFeedback';
 import {containsTerm,pageOf,progressGroups,progressNames,progressRows,progressTotals} from './teachingProgress';
 
 export function SelectMany({title,items,selected,setSelected,label,placeholder}) {
@@ -40,7 +41,69 @@ function ProgressSummary({rows}) {
   </div>;
 }
 
-function ProgressDrawer({group,field,onClose}) {
+const accuracy={boundary:'边界',label:'要素',relation:'关系'};
+const errorLabels={boundary:'边界差异',label:'标签差异',missing:'漏标',extra:'多标'};
+const percent=value=>value==null?'—':Number((value*100).toFixed(1))+'%';
+
+function Score({score}) {
+  return score && <small className="teach-score">{Object.entries(accuracy).map(([key,name])=>
+    <span key={key}>{name} <b>{percent(score[key])}</b></span>)}</small>;
+}
+
+function useTeacherReport(standardId,resource,token,onExit) {
+  const [result,setResult]=useState({});
+  const path='/teaching/standards/'+encodeURIComponent(standardId)+'/'+resource;
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    caseRequest(path,token,'GET',undefined,ctrl.signal).then(data=>{
+      if(!ctrl.signal.aborted)setResult({data});
+    }).catch(e=>{
+      if(ctrl.signal.aborted)return;
+      if(e.status===401)onExit();else setResult({error:e.message});
+    });
+    return ()=>ctrl.abort();
+  },[path,token]);
+  return result;
+}
+
+function ClassAnalytics({standardId,token,onExit}) {
+  const {data,error}=useTeacherReport(standardId,'analytics',token,onExit);
+  return <section className="case-subpanel teach-analytics">
+    <h3>班级学情与高频错题</h3>
+    {error?<p className="case-error" role="alert">{error}</p>:!data?<p role="status">正在读取学情…</p>:
+      !data.submittedCount?<p className="case-hint">暂无已提交的答卷。</p>:<>
+        <small>共 {data.submittedCount} 份已提交答卷，含定向分派与自行领取。</small>
+        {Object.entries(accuracy).map(([key,name])=><div className="teach-completion" key={key}>
+          <span>{name}平均准确率</span>
+          <progress aria-label={name+'平均准确率'} aria-valuetext={data.averages[key]==null?'无对应标准条目':undefined}
+            max="1" value={data.averages[key]??0}/>
+          <strong>{percent(data.averages[key])}</strong>
+        </div>)}
+        {data.topMistakes.length?<ol>{data.topMistakes.map(m=><li key={m.key}>
+          <div><b>{m.sampleError==='extra'?(m.kind==='element'?'多标要素':'多标关系'):m.key} · {m.label||m.expression}</b>
+            <small title={m.excerpt}>{m.excerpt}</small></div>
+          <div><strong>{percent(m.wrongCount/m.totalSubmitted)}</strong>
+            <small>{m.wrongCount} 人{m.sampleError!=='extra' && <> · {m.wrongCount>1?'如':''}{errorLabels[m.sampleError]}</>}</small></div>
+        </li>)}</ol>:<p className="case-hint">所有答卷均与标准一致。</p>}
+      </>}
+  </section>;
+}
+
+function AnswerDrawer({row,token,onExit,onClose}) {
+  const {data,error}=useTeacherReport(row.standardId,'attempts/'+encodeURIComponent(row.userId),token,onExit);
+  const {standard,attempt,standardAnswer}=data||{};
+  return <Drawer title={'查看答卷 · '+studentName(row)} onClose={onClose}>
+    <div className="case-detail teach-answer-review">
+      {error?<p className="case-error" role="alert">{error}</p>:!data?<p role="status">正在读取答卷…</p>:<>
+        <h3>{standard.title} · 版本 {standard.version}</h3>
+        <TeachingFeedback subjectLabel="学生提交" guide={standard.guide} feedback={attempt.feedback}
+          text={standard.text} answerText={attempt.text??standard.text} expectedGraph={standardAnswer} actualGraph={attempt}/>
+      </>}
+    </div>
+  </Drawer>;
+}
+
+function ProgressDrawer({group,field,token,onExit,onReview,onClose}) {
   const [page,setPage]=useState(1);
   const byVersion=field==='standardId',first=group.items[0];
   const info=pageOf(group.items,page);
@@ -51,18 +114,22 @@ function ProgressDrawer({group,field,onClose}) {
     </div>
     <div className="teach-progress-line"><Completion totals={group.totals}/>
       <p>已提交 {group.totals.submitted} / {group.totals.total} 项</p></div>
-    <p className="case-hint">显示{byVersion?'这个版本':'该学生'}的所有定向分派。这里只显示进度，不展示答卷内容。</p>
+    {byVersion && <ClassAnalytics standardId={first.standardId} token={token} onExit={onExit}/>}
+    <h3>定向分派明细</h3>
     <ul className="case-list">{info.items.map(a=><li key={a.standardId+a.userId}>
       <div><strong>{byVersion?studentName(a):standardName(a)}</strong>
       <small>分派于 {new Date(a.assignedAt).toLocaleString('zh-CN',{hour12:false})}</small>
-      {a.status!=='assigned' && <small>{a.status==='submitted'?'提交于':'更新于'} {recorded(a)}</small>}</div>
-      <Status value={a.status}/>
+      {a.status!=='assigned' && <small>{a.status==='submitted'?'提交于':'更新于'} {recorded(a)}</small>}
+      <Score score={a.score}/></div>
+      <div className="case-actions"><Status value={a.status}/>
+        {a.status==='submitted' && <button className="teach-link" onClick={()=>onReview(a)}>查看答卷</button>}
+      </div>
     </li>)}</ul>
     <Pages name="进度详情" info={info} onPage={setPage}/>
   </Drawer>;
 }
 
-function ProgressList({rows,actorId}) {
+function ProgressList({rows,actorId,token,onExit}) {
   const preference='teaching-progress-view:'+actorId;
   const [view,setView]=useState(()=>{
     try{
@@ -72,6 +139,7 @@ function ProgressList({rows,actorId}) {
     return 'standardId';
   });
   const [page,setPage]=useState(1),[opened,setOpened]=useState(null);
+  const [review,setReview]=useState(null);
   const [term,setTerm]=useState(''),[status,setStatus]=useState('');
   const detail=view==='details',byVersion=view==='standardId';
   const matched=rows.filter(a=>(!status || status===a.status) &&
@@ -106,9 +174,10 @@ function ProgressList({rows,actorId}) {
       <tbody>{detail ? info.items.map(a=><tr key={a.standardId+a.userId}>
         <td data-label="学生"><b>{studentName(a)}</b>{a.student?.username!==studentName(a) && <small>　{a.student?.username}</small>}</td>
         <td data-label="教学任务">{standardName(a)}</td>
-        <td data-label="进度"><Status value={a.status}/></td>
+        <td data-label="进度"><Status value={a.status}/><Score score={a.score}/></td>
         <td data-label="最近记录">{recorded(a)}</td>
-        <td><button className="teach-link" onClick={()=>setOpened({field:'userId',id:a.userId})}>学生详情</button></td>
+        <td><button className="teach-link" onClick={()=>setOpened({field:'userId',id:a.userId})}>学生详情</button>
+          {a.status==='submitted' && <button className="teach-link" onClick={()=>setReview(a)}>查看答卷</button>}</td>
       </tr>) : info.items.map(({id,items,totals})=><tr key={id}>
         <td data-label={byVersion?'教学任务':'学生'}><b>{byVersion?standardName(items[0]):studentName(items[0])}</b>
           {!byVersion && items[0].student?.username!==studentName(items[0]) && <small>　{items[0].student?.username}</small>}</td>
@@ -119,7 +188,9 @@ function ProgressList({rows,actorId}) {
       </tr>)}</tbody>
     </table></div> : <p className="teach-empty">暂无符合条件的分派记录。</p>}
     <Pages name="学生作业进度" info={info} onPage={setPage}/>
-    {drawer && <ProgressDrawer group={drawer} field={opened.field} onClose={()=>setOpened(null)}/>}
+    {drawer && <ProgressDrawer group={drawer} field={opened.field} token={token} onExit={onExit}
+      onReview={setReview} onClose={()=>setOpened(null)}/>}
+    {review && <AnswerDrawer row={review} token={token} onExit={onExit} onClose={()=>setReview(null)}/>}
   </section>;
 }
 
@@ -208,6 +279,7 @@ export default function TeacherAssignments({actorId,token,onExit,initialStandard
           <span className="case-hint">{standardIds.length} 个标准版本 × {userIds.length} 名学生</span></div>
       </fieldset>}
     </section>
-    {data && <ProgressList key={actorId} actorId={actorId} rows={rows}/>}
+    {focus && !rows.length && <ClassAnalytics key={focus.id} standardId={focus.id} token={token} onExit={onExit}/>}
+    {data && <ProgressList key={actorId} actorId={actorId} rows={rows} token={token} onExit={onExit}/>}
   </div>;
 }

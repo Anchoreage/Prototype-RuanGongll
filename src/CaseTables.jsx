@@ -144,6 +144,7 @@ export function TeacherOverview({standards,candidates,go}) {
     ['final','已交作业',count('submitted'),progress]
   ];
   return <Overview metrics={metrics} actions={<div className="case-actions">
+    <button className="button" onClick={()=>go('teaching/new')}><Icon name="plus"/>新建教学任务</button>
     <button className="button" onClick={()=>go('lecture')}><Icon name="projector"/>开始课堂讲解</button>
     <button className="button primary" onClick={progress}><Icon name="users"/>任务分派与进度</button>
   </div>}>

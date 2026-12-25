@@ -91,6 +91,22 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .teach-tabs button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
 .teach-switch { gap:4px; }
 .teaching-space .candidate-tools { gap:4px; }
+.teach-reasons { border-block:1px solid var(--border); padding-block:8px; }
+.teach-reasons summary,.teach-detail-title summary { font-weight:600; }
+.teach-reason-fields { max-height:52dvh; overflow:auto; margin-top:12px; padding:4px 8px 4px 4px; }
+.case-ui .teach-reason-fields label { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:center; gap:18px; padding-block:10px; }
+.teach-reason-fields label+label { border-top:1px solid var(--border); }
+.teach-reason-fields label span { overflow-wrap:anywhere; }
+.teach-reason-fields b { color:var(--accent); }
+.teach-reason-fields h3:not(:first-child) { margin-top:16px; }
+.teach-reason-fields textarea { resize:vertical; min-height:4em; }
+.teach-comparison td[data-label="教师标准"] p+small:last-child {
+  display:block; white-space:pre-line; margin-top:6px; padding:5px 9px;
+  border-left:2px solid var(--accent-line); background:var(--green-soft); color:var(--ink);
+}
+@media(max-width:720px) {
+  .case-ui .teach-reason-fields label { grid-template-columns:minmax(0,1fr); gap:6px; }
+}
 .candidate-tools .practice-history .icon-button { width:38px; height:38px; }
 @media(max-width:380px) {
   .candidate-tools .teach-switch button { padding-inline:4px; }
@@ -110,6 +126,21 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .teach-summary strong { font:600 22px/1.45 var(--ui-font); color:var(--ink); }
 .teach-summary strong small { font:400 14px/1.5 system-ui,sans-serif; color:var(--muted); }
 .teach-completion { display:flex; align-items:center; gap:9px; }
+.teach-progress td[data-label="完成率"],.teach-completion strong { white-space:nowrap; }
+.teach-drawer:has(> .teach-drawer-content > .teach-answer-review) { width:min(1200px,100%); }
+.teach-answer-review { min-width:0; }
+.teaching-space .teach-score { display:block; margin-top:4px; font-variant-numeric:tabular-nums; }
+.teach-score span { display:inline-block; white-space:nowrap; margin-right:10px; }
+.teach-score b { color:var(--ink); }
+.teach-analytics { background:var(--surface); grid-template-columns:minmax(0,1fr); }
+.teach-analytics .teach-completion progress { flex:1; min-width:0; }
+.teach-analytics .teach-completion strong { width:4em; text-align:right; }
+.teach-analytics ol { margin:0; padding:0; list-style:none; }
+.teach-analytics li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; border-top:1px solid var(--border); padding:9px 0; }
+.teach-analytics li:last-child { padding-bottom:0; }
+.teach-analytics li small { display:block; }
+.teach-analytics li div:last-child { color:var(--red); text-align:right; }
+.teach-analytics li div:first-child small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .teach-completion progress { appearance:none; height:7px; border:none; border-radius:min(6px,var(--radius)); width:72px; background:var(--subtle); accent-color:var(--success); overflow:hidden; }
 .teach-completion progress::-webkit-progress-bar { background:var(--subtle); }
 .teach-completion progress::-webkit-progress-value { background:var(--success); }

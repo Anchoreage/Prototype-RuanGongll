@@ -78,6 +78,23 @@ function ownAttempt(db,id,user) {
   const row=db.prepare('SELECT data FROM teaching_attempts WHERE standard_id=? AND user_id=?').get(id,user.id);
   return row ? JSON.parse(row.data) : null;
 }
+function submittedFeedback(s,answer,copy) {
+  const feedback=compareWorkingCopy(s,answer,copy);
+  for (const row of feedback.elements) {
+    const note=row.expected && s.elementReasons?.[row.expected.id];
+    if (note) row.hint=note;
+  }
+  // Several identity relations can be graded as one group. Keep all their notes.
+  for (const row of feedback.relations) {
+    if (!row.expected || !s.relationReasons) continue;
+    const notes=row.expected.number.split('、').map(number=>{
+      const relation=s.final.rels[Number(number.slice(1))-1];
+      return s.relationReasons[relation.id];
+    }).filter(Boolean);
+    if (notes.length) row.hint=notes.join('\n');
+  }
+  return feedback;
+}
 export function teachingRequest(db,method,path,input,user) {
   if (path.length===1 && method==='GET') {
     const rows=db.prepare(`SELECT s.data AS standard, a.data AS attempt, x.user_id AS recipient FROM teaching_standards s
@@ -142,7 +159,7 @@ export function teachingRequest(db,method,path,input,user) {
     attempt.status='submitted';
     attempt.phase='annotate';
     attempt.submittedAt=at;
-    attempt.feedback=compareWorkingCopy(s,answer,copy);
+    attempt.feedback=submittedFeedback(s,answer,copy);
   }
   db.prepare('UPDATE teaching_attempts SET data=? WHERE standard_id=? AND user_id=?')
     .run(JSON.stringify(attempt),s.id,user.id);

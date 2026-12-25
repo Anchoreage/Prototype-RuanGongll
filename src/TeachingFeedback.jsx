@@ -101,10 +101,10 @@ function Context({positions,text,guide,name,relation}) {
   </>;
 }
 
-function Location({row,relation,text,answerText,guide,reference,onClose}) {
+function Location({row,relation,text,answerText,guide,reference,subjectLabel,onClose}) {
   return <Drawer title={relation?'关系端点定位':'要素原文定位'} onClose={onClose}>
     <p className={'teaching-status '+row.status}>{statusName[row.status]}</p>
-    {Object.entries({expected:reference,actual:'我的提交'}).map(([side,name])=>{
+    {Object.entries({expected:reference,actual:subjectLabel}).map(([side,name])=>{
       const node=row[side];
       if(!node)return null;
       const positions=relation?node.endpoints:[node];
@@ -150,7 +150,7 @@ function AnswerCell({node,relation,guide,differences,hint,term}) {
   </>;
 }
 
-function Comparison({title,rows,relation=false,filter,term,onLocate,guide,reference,sameSource}) {
+function Comparison({title,rows,relation=false,filter,term,onLocate,guide,reference,subjectLabel,sameSource}) {
   const [page,setPage]=useState(1);
   const visible=rows.filter(r=>{
     if(filter==='differences' ? r.status==='correct' : (filter && r.status!==filter))return false;
@@ -169,7 +169,7 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
       </small>
     </div>
     {info.total ? <div className="teaching-table"><table aria-label={title}>
-      <thead><tr><th scope="col">核对结果</th><th scope="col">{reference}</th><th scope="col">我的提交</th><th scope="col">原文</th></tr></thead>
+      <thead><tr><th scope="col">核对结果</th><th scope="col">{reference}</th><th scope="col">{subjectLabel}</th><th scope="col">原文</th></tr></thead>
       <tbody>{info.items.map((r,i)=>{
         const number=(r.expected||r.actual).number;
         const differences=relation?[]:boundaryDifferences(r,sameSource);
@@ -178,7 +178,7 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
           <th scope="row"><span className={'teaching-status '+r.status}>{statusName[r.status]}</span></th>
           <td data-label={reference}><AnswerCell node={r.expected} relation={relation} guide={guide} term={term}
             differences={differences.filter(d=>d.side==='expected')} hint={r.hint}/></td>
-          <td data-label="我的提交"><AnswerCell node={r.actual} relation={relation} guide={guide} term={term}
+          <td data-label={subjectLabel}><AnswerCell node={r.actual} relation={relation} guide={guide} term={term}
             differences={differences.filter(d=>d.side==='actual')} hint={r.expected?labelNote:r.hint}/></td>
           <td><button className="teach-link" aria-label={'定位'+(r.expected?'标准':'提交')+' '+number}
             onClick={()=>onLocate({row:r,relation})}>{relation?'定位端点':'定位原文'}</button></td>
@@ -189,7 +189,7 @@ function Comparison({title,rows,relation=false,filter,term,onLocate,guide,refere
   </section>;
 }
 
-export default function TeachingFeedback({feedback,text,answerText,guide,expectedGraph,actualGraph}) {
+export default function TeachingFeedback({feedback,text,answerText,guide,expectedGraph,actualGraph,subjectLabel='我的提交'}) {
   const {elements,relations}=feedback.summary;
   return <section className="panel case-box teach-feedback">
     <h2>逐项反馈</h2>
@@ -201,13 +201,13 @@ export default function TeachingFeedback({feedback,text,answerText,guide,expecte
       <div><span>关系正确</span><strong>{relations.correct} <small>/ {relations.expected} 条</small></strong>
         <small>漏标 {relations.missing} 条 · 多标 {relations.extra} 条</small></div>
     </div>
-    <p className="case-hint">教师标准含 {elements.expected} 个要素、{relations.expected} 条关系。你提交了 {elements.actual} 个要素、{relations.actual} 条关系。两侧按各自的原文顺序编号。</p>
+    <p className="case-hint">教师标准含 {elements.expected} 个要素、{relations.expected} 条关系。{subjectLabel}含 {elements.actual} 个要素、{relations.actual} 条关系。两侧按各自的原文顺序编号。</p>
     <FeedbackComparison feedback={feedback} guide={guide} text={text} answerText={answerText}
-      expectedGraph={expectedGraph} actualGraph={actualGraph}/>
+      expectedGraph={expectedGraph} actualGraph={actualGraph} subjectLabel={subjectLabel}/>
   </section>;
 }
 
-export function FeedbackComparison({feedback,text,answerText=text,guide,reference='教师标准',expectedGraph,actualGraph}) {
+export function FeedbackComparison({feedback,text,answerText=text,guide,reference='教师标准',expectedGraph,actualGraph,subjectLabel='我的提交'}) {
   const [filter,setFilter]=useState(''),[term,setTerm]=useState(''),[located,setLocated]=useState(null);
   const relations=useMemo(()=>feedback.relations.map(row=>({...row,
     expected:withEndpoints(row.expected,feedback.elements,'expected',guide),
@@ -215,12 +215,12 @@ export function FeedbackComparison({feedback,text,answerText=text,guide,referenc
   })),[feedback.relations,feedback.elements,guide]);
   const all=[...feedback.elements,...feedback.relations];
   const key=JSON.stringify([filter,term]);
-  const shared={filter,term,onLocate:setLocated,reference,guide,sameSource:text===answerText};
+  const shared={filter,term,onLocate:setLocated,reference,subjectLabel,guide,sameSource:text===answerText};
   return <>
     {(actualGraph || expectedGraph) && <section className="feedback-diagrams">
-      <h3>论证图对照<small>（我的提交 vs {reference}）</small></h3>
+      <h3>论证图对照<small>（{subjectLabel} vs {reference}）</small></h3>
       <div className="feedback-graph-grid">
-        <DiagramSide name="我的提交" graph={actualGraph} guide={guide}/>
+        <DiagramSide name={subjectLabel} graph={actualGraph} guide={guide}/>
         <DiagramSide name={reference} graph={expectedGraph} guide={guide}/>
       </div>
     </section>}
@@ -240,6 +240,6 @@ export function FeedbackComparison({feedback,text,answerText=text,guide,referenc
     <Comparison key={'elements'+key} title="要素逐项对照" rows={feedback.elements} {...shared}/>
     <Comparison key={'relations'+key} title="关系逐项对照" rows={relations} {...shared} relation/>
     {located && <Location {...located} text={text} answerText={answerText}
-      guide={guide} reference={reference} onClose={()=>setLocated(null)}/>}
+      guide={guide} reference={reference} subjectLabel={subjectLabel} onClose={()=>setLocated(null)}/>}
   </>;
 }

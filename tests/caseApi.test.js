@@ -516,3 +516,132 @@ test('候选导入逐案核校，按版本分派，学生只能看到自己被�
   await get('/standards/'+v1,other,404);
   await get(cPath+'/versions/'+v1,other,404);
 });
+
+async function teachingReview(t) {
+  const dataDir=mkdtempSync(join(tmpdir(),'teaching-review-'));
+  const api=createCaseApi({dataDir});
+  t.after(()=>{api.close();rmSync(dataDir,{recursive:true,force:true});});
+  const request=client(api);
+  const teacher=await newAccount(request,'publisher');
+  const student=await newAccount(request,'student');
+  const grant=user=>request('/users/'+user.id,{method:'PATCH',token:teacher.token,data:{isTeacher:true}});
+  await grant(teacher);
+  const post=(path,user,data,status=200)=>request(path,{method:'POST',token:user.token,data,status});
+  const get=(path,user=teacher,status=200)=>request(path,{token:user.token,status});
+  const links=[{id:'first',type:'S',sources:['p1'],target:'p3'},{id:'second',type:'S',sources:['p2'],target:'p4'}];
+  const record={title:'课堂练习',type:'普通文书',source:'自编',text,props,rels:links};
+  const {candidates}=await post('/teaching/import',teacher,{records:[record]});
+  const candidate='/teaching/candidates/'+candidates[0].id;
+  const save=(revision,data,status)=>post(candidate+'/save',teacher,{revision,...data},status);
+  const publish=revision=>post(candidate+'/publish',teacher,{revision,confirmed:true,access:'open'});
+  return {teacher,student,account:name=>newAccount(request,name),get,post,grant,save,publish,candidate,links};
+}
+
+test('学情汇总包含自领提交，分派进度只计定向作业，答卷与讲解限发布教师且绝不读取草稿',async t=>{
+  const {teacher,student,account,get,post,grant,publish,links}=await teachingReview(t);
+  const other=await account('otherTeacher'),writer=await account('writer'),self=await account('selfClaim');
+  await grant(other);
+  const {standard:{id}}=await publish(1);
+  const task='/standards/'+id,manage='/teaching'+task;
+  await post('/teaching/assign',teacher,{standardIds:[id],userIds:[student.id,writer.id]});
+  const claim=async who=>(await post(task+'/claim',who,{})).attempt.revision;
+  const draft=await post(task+'/attempt',writer,{revision:await claim(writer),text:'私密草稿'+text,
+    props:[{id:'private-cut',start:0,end:4,label:'SF'}],rels:[],submit:false});
+  assert.equal(draft.attempt.status,'draft');
+  for (const userId of [writer.id,student.id,'unknown']) {
+    assert.deepEqual(await get(manage+'/attempts/'+userId,teacher,404),{error:'该学生尚未提交答卷'});
+  }
+  assert.deepEqual(await get(manage+'/analytics'),{submittedCount:0,averages:{boundary:null,label:null,relation:null},topMistakes:[]});
+  const mine=props.map((p,i)=>i===9?{...p,label:'SM'}:p);
+  const submitted=await post(task+'/attempt',student,{revision:await claim(student),props:mine,rels:links.slice(0,1),submit:true});
+  await post(task+'/attempt',self,{revision:await claim(self),props:[props[0]],rels:[],submit:true});
+  for (const route of ['/analytics','/attempts/'+student.id,'/lesson']) {
+    await get(manage+route,student,403);
+    await get(manage+route,other,404);
+  }
+  const report=await get(manage+'/analytics');
+  assert.equal(report.submittedCount,2);
+  assert.deepEqual(report.averages,{boundary:.55,label:.5,relation:.25});
+  assert.equal(report.topMistakes.length,8);
+  assert.deepEqual(report.topMistakes.slice(0,2).map(m=>[m.kind,m.key,m.wrongCount,m.totalSubmitted]),
+    [['element','p10',2,2],['relation','r2',2,2]]);
+  assert.equal(report.topMistakes[1].expression,'S(p2, p4)');
+  assert.ok(report.topMistakes.every(m=>m.excerpt && m.sampleError));
+  const {assignments}=await get('/teaching/progress');
+  assert.equal(assignments.length,2);
+  assert.deepEqual(assignments[0].score,{boundary:1,label:.9,relation:.5});
+  assert.ok(!Object.hasOwn(assignments[1],'score'));
+  assert.doesNotMatch(JSON.stringify({report,assignments}),/私密草稿|private-cut/);
+  const review=await get(manage+'/attempts/'+student.id);
+  assert.deepEqual(review.student,{id:student.id,username:student.username,displayName:student.displayName});
+  assert.deepEqual(review.attempt,submitted.attempt);
+  assert.deepEqual(review.standardAnswer,submitted.standardAnswer);
+  assert.deepEqual(Object.keys(review.standard).sort(),['guide','id','text','title','version']);
+  assert.equal((await get(manage+'/attempts/'+self.id)).attempt.status,'submitted');
+  await get(manage+'/attempts/'+writer.id,teacher,404);
+});
+
+test('教学解析逐项校验并随版本冻结，提交后才显示标准条目的讲评提示',async t=>{
+  const {teacher,student,get,post,save,publish,candidate}=await teachingReview(t);
+  for (const elementReasons of [null,[],{p1:false},{p1:'字'.repeat(1001)},{absent:'错误节点'}]) {
+    await save(1,{elementReasons},400);
+  }
+  await save(1,{relationReasons:{first:123}},400);
+  const notes={elementReasons:{p1:'事实说明',p2:'待核对的依据'},relationReasons:{first:'支持方向'}};
+  const {candidate:saved}=await save(1,notes);
+  assert.equal(saved.revision,2);
+  assert.deepEqual((await get(candidate)).candidate.relationReasons,notes.relationReasons);
+  const released=await publish(saved.revision);
+  const task='/standards/'+released.standard.id,lessonPath='/teaching'+task+'/lesson';
+  const {lesson}=await get(lessonPath);
+  assert.equal(lesson.stored,true);
+  assert.equal(lesson.version,1);
+  assert.deepEqual(lesson.elementReasons,notes.elementReasons);
+  assert.deepEqual(lesson.relationReasons,notes.relationReasons);
+  assert.deepEqual(lesson.props,props);
+  assert.deepEqual(lesson.rels,saved.rels);
+  const updated=await save(released.candidate.revision,{elementReasons:{p1:'新版讲评'}});
+  const next=await publish(updated.candidate.revision);
+  assert.deepEqual((await get(lessonPath)).lesson,lesson);
+  assert.deepEqual((await get(candidate+'/versions/'+lesson.id)).version.elementReasons,notes.elementReasons);
+  assert.equal((await get('/teaching/standards/'+next.standard.id+'/lesson')).lesson.elementReasons.p1,'新版讲评');
+  const claimed=await post(task+'/claim',student,{});
+  const answer={props:[{...props[0],id:'mine'}],rels:[]};
+  const draft=await post(task+'/attempt',student,{...answer,revision:claimed.attempt.revision,submit:false});
+  for (const response of [claimed,draft,await get(task,student),await get('/standards',student)]) {
+    assert.doesNotMatch(JSON.stringify(response),/事实说明|支持方向|standardAnswer|elementReasons|relationReasons/);
+  }
+  const submitted=await post(task+'/attempt',student,{...answer,revision:draft.attempt.revision,submit:true});
+  const feedback=submitted.attempt.feedback;
+  assert.equal(feedback.elements[0].hint,'事实说明');
+  assert.equal(feedback.elements[1].hint,'待核对的依据');
+  assert.equal(feedback.relations[0].hint,'支持方向');
+  assert.equal((await get(task,student)).attempt.feedback.relations[0].hint,'支持方向');
+  assert.doesNotMatch(JSON.stringify(submitted),/新版讲评|elementReasons|relationReasons/);
+});
+
+test('同一组解析完整保留，题面无关系时不虚构准确率，多标按原文位置汇总',async t=>{
+  const {student,account,get,post,save,publish,links}=await teachingReview(t);
+  const same=[{id:'left',type:'I',sources:['p1','p2']},{id:'right',type:'I',sources:['p2','p3']}];
+  const {candidate}=await save(1,{rels:same,relationReasons:{r1:'第一组',r2:'第二组'},elementReasons:{p1:'字'.repeat(1000)}});
+  const first=await publish(candidate.revision);
+  async function submit(id,answer,actor=student) {
+    const task='/standards/'+id;
+    const {attempt}=await post(task+'/claim',actor,{});
+    return (await post(task+'/attempt',actor,{...answer,revision:attempt.revision,submit:true})).attempt.feedback;
+  }
+  const feedback=await submit(first.standard.id,{props,rels:same});
+  assert.equal(feedback.relations.length,1);
+  assert.equal(feedback.relations[0].hint,'第一组\n第二组');
+  const revised=await save(first.candidate.revision,{rels:[]});
+  assert.deepEqual(revised.candidate.relationReasons,{});
+  assert.deepEqual(revised.candidate.elementReasons,candidate.elementReasons);
+  const {standard:{id}}=await publish(revised.candidate.revision);
+  await submit(id,{props:[props[0],{...props[1],end:3},{id:'extra',start:3,end:4,label:'SM'},...props.slice(2)],rels:[links[0]]});
+  await submit(id,{props,rels:[links[0]]},await account('anotherStudent'));
+  const report=await get('/teaching/standards/'+id+'/analytics');
+  assert.deepEqual(report.averages,{boundary:.95,label:.95,relation:null});
+  assert.deepEqual(report.topMistakes.map(m=>[m.kind,m.sampleError,m.wrongCount]),
+    [['relation','extra',2],['element','boundary',1],['element','extra',1]]);
+  assert.equal(new Set(report.topMistakes.map(m=>m.key)).size,3);
+});
