@@ -1,12 +1,12 @@
+import {markAnswer} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,closeLogin,field,login,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectIdentity} from './session.mjs';
+import {button,captureEvidence,closeLogin,field,login,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectIdentity,assertStudioTheme} from './session.mjs';
 
 const desktop={width:1586,height:992},mobile={width:390,height:844};
 
 async function rendered(page) {
-  assert.equal(await page.locator('html').getAttribute('data-theme'),'classic');
-  assert.equal(await button(page,'切换展示主题，当前为经典原版').count(),await page.locator('.studio.has-case').count()?0:1);
+  await assertStudioTheme(page);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 }
 
@@ -18,7 +18,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
     Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Disabled','SecurityError');}});
   });
   await guest.reload();
-  await button(guest,'切换展示主题，当前为经典原版').waitFor();
+  await button(guest.locator('.lt-hero'),'注册').waitFor();
   await rendered(guest);
   await button(guest.locator('.lt-hero'),'注册').click();
   const registration=guest.getByRole('form',{name:'注册账号'});
@@ -74,16 +74,13 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await prepare('融资租赁合同纠纷二审民事判决书',student,owner,'elementReview');
   const review=await prepare('买卖合同纠纷一审民事判决书',owner,teacher,'review');
 
-  async function classicPage(actor,hash){
+  async function studioPage(actor,hash){
     const p=await pageFor(actor,hash);
     await p.emulateMedia({reducedMotion:'reduce'});
-    const theme=button(p,'切换展示主题，当前为现代法科');
-    await theme.click();
-    await p.getByRole('menuitemradio',{name:/经典原版/}).click();
-    await button(p,'切换展示主题，当前为经典原版').waitFor();
+    await assertStudioTheme(p);
     return p;
   }
-  const p=await classicPage(owner,'overview');
+  const p=await studioPage(owner,'overview');
   await p.setViewportSize(desktop);
   const dashboard=p.getByRole('heading',{name:'工作概览',exact:true});
   await dashboard.waitFor();
@@ -94,12 +91,12 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await button(p,'创建案件').waitFor();
   const amounts=await cards.allTextContents();
   assert.deepEqual(amounts,['5','2','6','0']);
-  assert.equal(await p.locator('.dashboard .button.primary').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(36, 84, 71)');
+  assert.equal(await p.locator('.dashboard .button.primary').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(30, 58, 95)');
   await p.evaluate(()=>localStorage.setItem('argument-appearance-v1','future'));
   await p.reload();
   await dashboard.waitFor();
   await rendered(p);
-  await captureEvidence(p.locator('body'),'经典原版工作概览');
+  await captureEvidence(p.locator('body'),'统一工作台工作概览');
   await p.setViewportSize(mobile);
   await button(p,'切换导航').click();
   await p.getByRole('dialog').waitFor();
@@ -123,7 +120,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await relations(9).waitFor();
   const dirty=p.locator('.save-state.dirty');
   await dirty.waitFor();
-  await captureEvidence(p.locator('.case-focus'),'经典原版标注');
+  await captureEvidence(p.locator('.case-focus'),'统一工作台标注');
   const path='/cases/'+draft.id;
   assert.equal(new URL(p.url()).hash,'#cases/'+draft.id);
   await p.setViewportSize(mobile);
@@ -162,7 +159,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   assert.equal(await button(p,'用户与身份管理').count(),0);
 
   // Verify review and teaching state in separate sessions.
-  const t=await classicPage(teacher,'teaching/manage');
+  const t=await studioPage(teacher,'teaching/manage');
   await button(t,'分派与进度').waitFor();
   await rendered(t);
   await selectIdentity(t,'researcher');
@@ -175,16 +172,15 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   assert.equal(await button(t,'采用版本 A').getAttribute('aria-pressed'),'true');
   assert.equal((await api('/cases/'+review.id,teacher)).case.revision,review.revision);
 
-  const s=await classicPage(student,'teaching/'+ids[0]);
-  const original=field(s,'裁判理由原文');
+  const s=await studioPage(student,'teaching/'+ids[0]);
+  const original=s.getByRole('region',{name:'标注原文'});
   await original.waitFor();
   await rendered(s);
   assert.equal(await button(s,'用户与身份管理').count(),0);
-  await original.evaluate((el,end)=>{el.focus();el.setSelectionRange(0,end);},spans[0].end);
-  await button(s,'加入所选片段').click();
-  assert.equal(await s.locator('.marked-mirror mark').textContent(),example.text.slice(0,spans[0].end));
+  await markAnswer(s,spans[0]);
+  assert.equal(await original.locator('mark[data-number]').textContent(),example.text.slice(0,spans[0].end));
   assert.equal((await api(task,student)).attempt.revision,attempt.revision);
   await rendered(t);
   await rendered(p);
-  console.log('PASS  经典界面、历史偏好兼容、移动入口、访客与角色隔离、案件和作业草稿保护');
+  console.log('PASS  统一工作台、历史偏好兼容、移动入口、访客与角色隔离、案件和作业草稿保护');
 });

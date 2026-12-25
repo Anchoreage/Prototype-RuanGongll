@@ -3,7 +3,7 @@ import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
-import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
+import {runBrowserCheck,caseAction,button,field,captureEvidence,promoteLead} from './session.mjs';
 import {validateCaseReference} from '../../src/caseReference.js';
 import {DEFAULT_GUIDE} from '../../src/data.js';
 
@@ -22,6 +22,12 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
 
   const editor=p.locator('.teaching-editor');
   const error=editor.getByRole('alert');
+  await field(p,'新版本号').fill('bad version');
+  await button(p,'发布新版本').click();
+  await error.filter({hasText:'版本号限'}).waitFor();
+  assert.equal(await p.getByRole('dialog').count(),0);
+  await field(p,'新版本号').fill('v2.0');
+  await field(p,'版本说明').fill('细化履约事实和证据支持。');
   for(const [code,name,parent] of [['FACT','履约事实','SF'],['PAID','已付款','FACT'],['E','证据支持','S']]){
     if(code==='E')await field(p,'扩展类别').selectOption('relation');
     await field(p,'继承规则').selectOption(parent);
@@ -36,6 +42,10 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       });
     }
     await field(p,'新增代码').fill(code);await field(p,'新增名称').fill(name);
+    if(code==='FACT'){
+      await field(editor,'定义').first().fill('履行合同义务的事实');
+      await field(editor,'示例').first().fill('甲已付款。');
+    }
     await button(p,'加入新版本').click();
     await p.getByText('已加入 '+code+' · '+name+'。发布后可用于新任务。',{exact:true}).waitFor();
     assert.equal(await error.count(),0);
@@ -46,6 +56,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       await summary.getByText('收起编辑').waitFor();
       const fact=group.locator('details').filter({hasText:'从新版本移除 FACT'});
       await fact.locator('summary').click();
+      assert.equal(await fact.locator('textarea').inputValue(),'履行合同义务的事实');
       const parentOptions=await fact.getByRole('combobox').evaluate(el=>Array.from(el.options,o=>o.value));
       assert.deepEqual(parentOptions,DEFAULT_GUIDE.tags.map(t=>t.code),'已有下级的标签只能挂在一级标签下');
       assert.equal(await field(p,'继承规则').locator('option[value="PAID"]').count(),0);
@@ -55,10 +66,45 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       await summary.getByText('展开编辑').waitFor();
     }
   }
+  const labels=editor.locator('.guide-group').filter({hasText:'二级与三级标签'});
+  await labels.locator(':scope > summary').click();
+  const paid=labels.locator('details').filter({hasText:'从新版本移除 PAID'});
+  await paid.locator('summary').click();
+  await button(paid,'从新版本移除 PAID').click();
+  await button(p.getByRole('dialog',{name:'确认移除规则项'}),'取消').click();
+  assert.ok(await paid.isVisible());
+  const modified=labels.locator('details').filter({hasText:'从新版本移除 GM-I'});
+  await modified.locator('summary').click();
+  await modified.locator('textarea').fill('说明法律条文的适用条件。');
+  const removed=labels.locator('details').filter({hasText:'从新版本移除 GM-O'});
+  await removed.locator('summary').click();
+  await button(removed,'从新版本移除 GM-O').click();
+  await button(p.getByRole('dialog',{name:'确认移除规则项'}),'确认移除').click();
+  assert.equal(await removed.count(),0);
+  await labels.locator(':scope > summary').click();
   await captureEvidence(editor,'自定义指南');
   await button(p,'发布新版本').click();
+  const preview=p.getByRole('dialog',{name:'确认发布新版本指南'});
+  await preview.getByText('新增项（3）').waitFor();
+  await preview.getByText('修改项（1）').waitFor();
+  await preview.getByText('移除项（1）').waitFor();
+  assert.match(await preview.innerText(),/细化履约事实和证据支持。/);
+  assert.match(await preview.innerText(),/履行合同义务的事实/);
+  assert.equal((await api('/guides',t)).guides.length,1);
+  await captureEvidence(preview,'发布指南变更摘要');
+  await button(preview,'取消').click();
+  await button(p,'发布新版本').click();
+  await button(preview,'确认发布').click();
   await p.getByText(/已发布 v2.0/).waitFor();
   await button(p,'返回案件列表').click();await button(p,'创建案件').click();
+  await button(p,'使用课程真实案例').click();
+  assert.ok(await field(p,'文书来源').inputValue());
+  await field(p,'裁判理由').fill('新的裁判理由。');
+  await button(p,'从粘贴全文提取裁判理由').click();
+  await button(p,'清空旧文书来源与基本信息').click();
+  assert.equal(await field(p,'文书来源').inputValue(),'');
+  assert.equal(await field(p,'案号').inputValue(),'');
+  assert.equal(await field(p,'裁判理由').inputValue(),'新的裁判理由。');
   await field(p,'案件名称').fill('版本冻结验证');await field(p,'裁判理由').fill('甲已付款。债务已清偿。');
   async function create(version){
     await button(p,'下一步，分派人员').click();
@@ -87,14 +133,14 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await act(a,'cuts',{spans,submit:true});await act(t,'unify',{spans});
   const q=await pageFor(a,'cases');await q.locator('[data-open-case]').click();
   await assignLabel(q,1,'PAID');await assignLabel(q,2,'SM');
-  await button(q,'提交要素标注').click();
+  await caseAction(q,'提交要素标注');
   await propMark(q,1).waitFor({state:'detached'});
   revision=(await api(path,t)).case.revision;
   await act(t,'approve-elements',{});
   await button(q,'刷新案件').click();
   await linkNodes(q,'p1','p2','E');
   await q.locator('.case-list code').filter({hasText:'E(p1, p2)'}).waitFor();
-  await button(q,'提交独立标注').click();await q.getByText(/独立标注已提交/).first().waitFor();
+  await caseAction(q,'提交独立标注');await q.getByText(/独立标注已提交/).first().waitFor();
   revision=(await api(path,t)).case.revision;
   await act(t,'finalize',{sourceUserId:a.id,reason:'冻结版本检查'});
   const detailURL=p.url();

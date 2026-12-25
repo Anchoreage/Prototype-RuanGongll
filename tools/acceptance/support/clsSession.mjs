@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button,checkEntrySizes,closeLogin,login,openLogin,runBrowserCheck,selectTheme} from '../session.mjs';
+import {button,checkEntrySizes,closeLogin,login,openLogin,runBrowserCheck} from '../session.mjs';
 import {checkLayout,screenshot,settled} from './layout.mjs';
 
 await runBrowserCheck(async({pageFor,account})=>{
@@ -67,8 +67,6 @@ await runBrowserCheck(async({pageFor,account})=>{
   await Promise.all([check(1024,768),check(390,844)]);
   await Promise.all([check(1365,920),check(320,640)]);
   const entry=await pageFor(null,'overview',{viewport:{width:320,height:700}});
-  await checkEntrySizes(entry,'login',[[320,700]]);
-  await selectTheme(entry,'blueprint','法理蓝图');
   await checkEntrySizes(entry,'login',[[1440,900],[1280,720],[320,700]]);
   const main=entry.locator('.studio-body>main');
   for(const origin of ['hero','right']){

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,runBrowserCheck} from './session.mjs';
 import {chooseLabel,labelKey} from './support/labels.mjs';
 import {checkLayout,screenshot,settled} from './support/layout.mjs';
 
@@ -29,12 +29,12 @@ await runBrowserCheck(async ({account,pageFor})=>{
     }
     await button(p,'进入复核修订').click();
     await button(p,'返回标注').waitFor();
-    for(const [key,name] of themes){
+    {
+      const name='现代法科';
       const label=name+'-'+width+'x'+height;
-      await selectTheme(p,key,name);
       await button(p.locator('.practice-list-head'),'新建').click();
       await checkLayout(p,label);
-      if(key==='legaltech')await screenshot(p,'练习主标签-'+label);
+      await screenshot(p,'练习主标签-'+label);
       async function visible(codes){
         // Checking positions before clicking avoids Playwright scrolling to the label.
         const clipped=await board.evaluate((el,codes)=>{
@@ -57,7 +57,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
       await settled(p);
       assert.equal(await labelKey(p,'GM-L').getAttribute('aria-pressed'),'true');
       await visible(['GM-L']);
-      if(key==='legaltech')await screenshot(p,'练习复核选中p1-'+label);
+      await screenshot(p,'练习复核选中p1-'+label);
       const item=await p.locator('.practice-item').first().boundingBox();
       const list=await p.locator('.practice-props').boundingBox();
       const footer=await p.locator('.version-summary').boundingBox();

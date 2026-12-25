@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
+import {runBrowserCheck,caseAction,button,field,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const owner=await account('试标负责人'),a=await account('试标甲'),b=await account('试标乙');
@@ -60,7 +60,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await captureEvidence(p.locator('dialog[open]'),'试标校准抽屉');
   await saveNote(note);
   assert.equal(await field(p,'边界审查意见').inputValue(),boundary);
-  await button(p,'确认统一边界').click();
+  await caseAction(p,'确认统一边界');
   await p.getByText('统一边界已确认。',{exact:true}).waitFor();
   await act(a,'elements',{props});
   await act(b,'elements',{props:other});
@@ -99,9 +99,9 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(await field(stale,'裁定理由').inputValue(),'较早打开的裁定。');
   assert.equal((await read(owner)).calibrations.length,3,'版本冲突不得自动按最新版本重试');
   await stale.close();
-  await button(p,'确认定稿并锁定').click();
+  await caseAction(p,'确认定稿并锁定');
   await p.getByRole('heading',{name:'定稿与导出'}).waitFor();
-  await p.locator('summary').filter({hasText:'独立提交对照'}).click();
+  await p.getByText('历次独立提交对照（只读存档）',{exact:true}).click();
   await p.locator('summary').filter({hasText:'校准意见（3）'}).click();
   await p.getByText(note,{exact:true}).waitFor();
   const completed=await read(a);
@@ -124,6 +124,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(p,'加入新版本').click();
   await captureEvidence(p.locator('body'),'review-pilot');
   await button(p,'发布新版本').click();
+  await button(p.getByRole('dialog',{name:'确认发布新版本指南'}),'确认发布').click();
   await p.getByText(/已发布 pilot-v2/).waitFor();
   await p.getByText('pilot-v2 已采纳').waitFor();
   assert.equal((await read(a)).adoptedGuides[0].version,'pilot-v2');

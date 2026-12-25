@@ -4,7 +4,7 @@ import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,login,runBrowserCheck,selectTheme,themes,checkRelationDraft} from './session.mjs';
+import {button,captureEvidence,field,login,runBrowserCheck,checkRelationDraft} from './session.mjs';
 
 // Select the actual DOM text. Saved highlights split the next selection
 // across text nodes, so translate the case offsets each time.
@@ -329,8 +329,8 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await p.locator('.practice-progress input').count(),0);
   assert.equal(await p.locator('.workflow-steps li').count(),2);
   await p.setViewportSize({width:375,height:812});
-  for(const [key,name] of themes){
-    await selectTheme(p,key,name);
+  {
+    const name='现代法科';
     await button(p,'查看指南').click();
     const guide=p.getByRole('dialog',{name:/标注指南/});
     await guide.getByText(/GM 一般规范判断 → GM-L 法律条文.*按 4/).waitFor();
@@ -340,9 +340,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
     await button(guide,'继续练习').click();
     await p.getByRole('region',{name:'标注原文'}).waitFor();
   }
-  await selectTheme(p,'classic','经典原版');
   await p.setViewportSize({width:1280,height:720});
   assert.equal(await field(p,'演示角色').count(),0);
+  await button(p,'显示论证图').click();
   await p.locator('.workbench .graph-editor').waitFor();
   assert.equal(await p.locator('.workbench .graph-editor').count(),1);
   assert.equal(await p.locator('.graph-panel').count(),0);
@@ -370,10 +370,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await markFact(p,example.props[6],false,'tablet');
   for(const span of example.props.slice(7,9))await markFact(p,span);
   await button(p.locator('.practice-list-head'),'新建').click();
-  assert.ok(await labelKey(p,'SF').isDisabled());
+  assert.ok(await labelKey(p,'SF').isEnabled(),'已有命题时可开启格式刷');
   assert.equal(await p.locator('.label-description').count(),0);
-  for(const [key,name] of themes){
-    await selectTheme(p,key,name);
+  {
+    const name='现代法科';
     const visible=await p.locator('.practice-props').evaluate(list=>{
       const bounds=list.getBoundingClientRect();
       return [...list.children].filter(item=>{
@@ -383,7 +383,6 @@ await runBrowserCheck(async ({account,pageFor})=>{
     });
     assert.ok(visible>=4,name+' 投影首屏至少完整显示 4 个要素，实际 '+visible);
   }
-  await selectTheme(p,'legaltech','现代法科');
   await captureEvidence(p.locator('body'),'独立练习要素列表');
   await revise.click();
   assert.equal(await p.locator('.practice-props .unit-locate').count(),5);
@@ -508,8 +507,8 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(location,'关闭详情').click();
   await captureEvidence(summary,'个人学习反馈');
   await p.setViewportSize({width:375,height:812});
-  for(const [key,name] of themes){
-    await selectTheme(p,key,name);
+  {
+    const name='现代法科';
     const table=p.locator('.practice-feedback');
     assert.ok(await table.evaluate(el=>[el,...el.querySelectorAll('tbody tr,td,.teaching-table')].every(n=>{
       const box=n.getBoundingClientRect();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {assignLabel,labelKey} from './support/labels.mjs';
-import {button,field,captureEvidence,runBrowserCheck,promoteLead,login,currentIdentity} from './session.mjs';
+import {button,field,captureEvidence,runBrowserCheck,caseAction,promoteLead,login,currentIdentity} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('裁定复核'),a=await account('审查甲'),b=await account('审查乙'),c=await account('审查丙');
@@ -35,7 +35,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function post(name,action) {
     const [response]=await Promise.all([
       page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api'+path+'/'+action),
-      button(page,name).click()
+      caseAction(page,name)
     ]);
     const result=await response.json();
     assert.ok(response.ok(),name+' '+(result.error||response.status()));
@@ -46,7 +46,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const open=async title=>button(page,'查看 '+title+' 详情').click();
   const back=async()=>button(page,'返回对照').click();
   const pair=async()=>button(page,'两稿细查').click();
-  const all=async()=>button(page,'全员对照').click();
+  const all=async()=>button(page,'全员裁定').click();
   const table=page.getByRole('table',{name:'独立提交对照'});
   await queue.waitFor();
   const original=page.getByRole('region',{name:'差异原文定位'});
@@ -71,11 +71,10 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     assert.deepEqual(result,{lines:[0,1,2,3,4],clipped:[]},where+' 原文定位应显示完整五行');
   }
   await page.setViewportSize({width:1280,height:800});
-  await page.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','avantgarde'));
   await page.reload();
   await open('p1');
-  await page.locator('html[data-theme="avantgarde"] .rv-original').waitFor();
-  await checkVisibleLines('先锋主题首屏');
+  await page.locator('html[data-theme="legaltech"] .rv-original').waitFor();
+  await checkVisibleLines('1280 宽首屏');
   await original.evaluate(box=>{box.scrollTop=1.5*parseFloat(getComputedStyle(box).lineHeight);});
   await page.waitForFunction(()=>{
     const box=document.querySelector('.rv-original');
@@ -85,10 +84,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await checkVisibleLines('手动滚动停止后');
   await back();await open('p4');
   await checkVisibleLines('定位长片段后');
-  await captureEvidence(page.locator('.rv-original-frame'),'先锋法理裁定原文定位');
+  await captureEvidence(page.locator('.rv-original-frame'),'裁定原文定位');
   await original.evaluate(box=>{box.scrollTop=box.scrollHeight;});
   await checkVisibleLines('末行');
-  await page.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','legaltech'));
   await page.setViewportSize({width:1365,height:920});
   await page.reload();
   await queue.waitFor();
@@ -327,6 +325,15 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual(support,directed(support.id,'S',joint.id,p3));
   assert.deepEqual(attack,directed(attack.id,'A',p4,support.id));
   assert.deepEqual((await api(path,teacher)).case.final,item.final);
+  await page.locator('dd').filter({hasText:/^逐项裁定$/}).waitFor();
+  await page.getByText('历次独立提交对照（只读存档）',{exact:true}).click();
+  await table.getByRole('columnheader',{name:/标注员 B/}).waitFor();
+  await page.getByRole('combobox',{name:/右侧稿件/}).selectOption(c.id);
+  await table.getByRole('columnheader',{name:/标注员 C/}).waitFor();
+  await captureEvidence(table,'定稿后独立提交对照');
+  const authorView=(await api(path,a)).case;
+  assert.equal(authorView.itemized,true);
+  assert.equal(authorView.itemDecision,undefined);
   const practice=await pageFor(null,'review');
   await button(practice.locator('.lt-hero'),'登录').waitFor();
   assert.equal(await practice.getByRole('heading',{name:'复核清单'}).count(),0);

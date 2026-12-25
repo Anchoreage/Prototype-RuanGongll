@@ -19,7 +19,6 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await post(reviewer,'approve-elements',{});
   await post(writer,'annotations',{props:sample.props,rels:sample.rels.slice(0,2),submit:false});
   const p=await pageFor(writer,'cases');
-  await p.evaluate(()=>localStorage.setItem('argument-showcase-theme-v1','legaltech'));
   await p.reload();
   await p.locator('[data-open-case]').click();
   const editor=p.locator('.graph-editor'),canvas=editor.locator('.graph-editor-scroll');

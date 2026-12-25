@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
-import {button,field,login,openLogin,root,runBrowserCheck,selectIdentity,identityOptions} from './session.mjs';
+import {button,field,login,openLogin,root,runBrowserCheck,selectIdentity,identityOptions,assertStudioTheme} from './session.mjs';
 
 const secret=()=>randomBytes(16).toString('base64url');
 async function check(page,name) {
@@ -12,12 +12,6 @@ async function check(page,name) {
   });
   assert.ok(overflow<=1,name+' 横向溢出 '+overflow);
   if(process.env.QA_EVIDENCE_DIR)await page.screenshot({path:join(process.env.QA_EVIDENCE_DIR,name+'.png'),animations:'disabled'});
-}
-async function selectTheme(page,name) {
-  await page.emulateMedia({reducedMotion:'reduce'});
-  await page.getByRole('button',{name:/切换展示主题/}).click();
-  await page.getByRole('menuitemradio',{name:new RegExp(name)}).click();
-  await button(page,'切换展示主题，当前为'+name).waitFor();
 }
 async function confirmPassword(p,currentField,oldPassword,newPassword) {
   await field(p,currentField).fill(oldPassword);
@@ -36,7 +30,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
   await button(adminLogin,'登录').click();
   await selectIdentity(admin,'admin');
   await admin.getByText('受保护',{exact:true}).waitFor();
-  for(const [index,theme] of ['经典原版','现代法科','法理蓝图','先锋法理'].entries()){
+  for(const [index,width] of [1280,390,320,1024].entries()){
     const person=await account('learner'+index);
     const p=await pageFor(person,'overview');
     const nav=p.getByRole('navigation',{name:'主导航'});
@@ -45,22 +39,23 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     for(const name of ['我创建的','裁定中心','一致性分析','用户与身份管理']){
       assert.equal(await button(nav,name).count(),0,'纯学生不应看到'+name);
     }
-    await p.setViewportSize({width:[1280,390,320,1024][index],height:[860,844,700,920][index]});
-    await selectTheme(p,theme);
+    await p.setViewportSize({width,height:[860,844,700,920][index]});
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await assertStudioTheme(p);
     await button(p,person.username).click();
     const dialog=p.getByRole('dialog',{name:'账号信息'});
     const display='研习学员 '+(index+1);
     await field(dialog,'显示名称').fill(display);
     await field(dialog,'班级或单位').fill('软件工程二班');
     await field(dialog,'个人简介').fill('练习从裁判理由中识别命题和推理关系。');
-    await check(p,theme+'个人资料');
+    await check(p,width+'个人资料');
     await button(dialog,'保存资料').click();
     await button(p,display).waitFor();
     await p.reload();
     await button(p,display).click();
     assert.equal(await field(dialog,'班级或单位').inputValue(),'软件工程二班');
     await dialog.getByRole('tab',{name:'修改密码'}).click();
-    await check(p,theme+'修改密码');
+    await check(p,width+'修改密码');
     const passwordRequests=[];
     const trackPassword=r=>{if(r.url().endsWith('/api/me/password'))passwordRequests.push(r.method());};
     p.on('request',trackPassword);
@@ -75,7 +70,8 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await p.reload();
     await button(p,display).waitFor();
 
-    await selectTheme(admin,theme);
+    await admin.emulateMedia({reducedMotion:'reduce'});
+    await assertStudioTheme(admin);
     await button(admin,'刷新列表').click();
     const row=admin.getByRole('row').filter({hasText:person.username});
     await row.getByText(display,{exact:true}).waitFor();
@@ -97,7 +93,7 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await p.reload();
     await field(p,'临时密码').waitFor();
     assert.equal(await button(p,'用户与身份管理').count(),0);
-    await check(p,theme+'重置后换密');
+    await check(p,width+'重置后换密');
     const final=secret();
     await confirmPassword(p,'临时密码',temporary,final);
     await button(p,display).waitFor();
@@ -107,9 +103,9 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await button(admin,'确认停用').click();
     await row.getByText('已停用',{exact:true}).waitFor();
     assert.equal(await button(row,'重置密码').count(),0);
-    await check(admin,theme+'用户与身份管理');
+    await check(admin,width+'用户与身份管理');
     await admin.setViewportSize({width:390,height:844});
-    await check(admin,theme+'手机账号管理');
+    await check(admin,width+'手机账号管理');
     await button(row,'恢复账号').click();
     await p.reload();
     await login(p,person.username,final);
@@ -135,5 +131,5 @@ await runBrowserCheck(async({pageFor,data,account,api})=>{
     await admin.setViewportSize({width:1365,height:920});
     await p.close();
   }
-  console.log('PASS  学生导航与读取失败换号，四主题资料、改密校验、双击重置防重、强制换密、停用与恢复');
+  console.log('PASS  学生导航与读取失败换号，多尺寸资料、改密校验、双击重置防重、强制换密、停用与恢复');
 });

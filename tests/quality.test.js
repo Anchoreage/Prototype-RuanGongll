@@ -7,7 +7,7 @@ import {qualitySummary} from '../src/qualityMetrics.js';
 function database(t,...cases) {
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
-  db.exec('CREATE TABLE cases (id TEXT PRIMARY KEY,data TEXT NOT NULL)');
+  db.exec("CREATE TABLE cases (id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE users(id TEXT PRIMARY KEY, display TEXT); INSERT INTO users VALUES('author-1','甲'),('author-2','乙')");
   const insert=db.prepare('INSERT INTO cases VALUES(?,?)');
   for (const c of cases) insert.run(c.id,JSON.stringify(c));
   return db;
@@ -65,19 +65,37 @@ test('同伴与定稿两种口径独立，只统计已定稿案件。按北京�
   assert.equal(report.cases[0].elementReviewed,false);
   const detail=report.cases[1];
   assert.deepEqual(detail.returns,{cuts:1,labels:1,relations:1});
-  assert.deepEqual(detail.peer[0].cuts.leftOnly,['[0, 1)']);
+  assert.deepEqual(detail.peer[0].cuts.leftOnly,['[0, 1)「p」']);
   assert.match(detail.peer[0].labels.rightOnly[0],/p2 SM/);
   assert.deepEqual(detail.peer[0].relations.rightOnly,['r1 S(p3, p1)']);
-  assert.doesNotMatch(JSON.stringify(report),/private-|author-1|author-2/);
+  assert.doesNotMatch(JSON.stringify(report),/private-/);
+  assert.doesNotMatch(JSON.stringify(report.cases),/author-1|author-2/);
+  assert.deepEqual(report.memberStats[1],{userId:'author-2',displayName:'乙',cases:1,returns:2,
+    cuts:{matched:5,left:5,right:6,score:10/11},labels:{matched:5,left:6,right:6,score:5/6},
+    relations:{matched:0,left:1,right:1,score:0}});
+  assert.equal(report.soloPilot.memberStats.length,1);
+  assert.deepEqual(report.ruleDisputes,[{kind:'relation',code:'S',count:2},
+    {kind:'label',code:'SF',count:1},{kind:'label',code:'SM',count:1}]);
 });
 
-test('仅有负责人身份的创建者可看所建案件的团队汇总，裁定职责不授予跨稿统计，标注者仅可比本人',t=>{
+test('创建者可看团队画像，裁定者可看匿名跨稿对照，标注者仅可比本人',t=>{
   const c=fixture();
   c.reviewerIds=['review','other-reviewer'];
   const db=database(t,c);
   assert.equal(qualityReport(db,owner).peer.pairs,1);
-  for(const id of ['review','other-reviewer','owner']) assert.deepEqual(qualityReport(db,{id}).cases,[]);
-  assert.deepEqual(qualityReport(db,{id:'review',canCreate:true}).cases,[]);
+  assert.deepEqual(qualityReport(db,{id:'owner'}).cases,[]);
+  for(const id of ['review','other-reviewer']){
+    const reviewed=qualityReport(db,{id});
+    assert.equal(reviewed.cases[0].scope,'review');
+    assert.equal(reviewed.peer.pairs,1);
+    assert.equal(reviewed.final.pairs,2);
+    assert.deepEqual(reviewed.cases[0].submissions.map(s=>s.name),['标注员 A','标注员 B']);
+    assert.doesNotMatch(JSON.stringify(reviewed),/private-|author-|甲|乙|memberStats|ruleDisputes/);
+  }
+  const external=qualityReport(db,{id:'review',canCreate:true});
+  assert.equal(external.cases[0].scope,'review');
+  assert.deepEqual(external.memberStats,[]);
+  assert.deepEqual(external.ruleDisputes,[]);
   assert.deepEqual(qualityReport(db,{id:'unrelated',canCreate:true,isAdmin:true}).cases,[]);
   const mine=qualityReport(db,{id:'author-1'});
   assert.equal(mine.peer.cases,0);
@@ -88,6 +106,24 @@ test('仅有负责人身份的创建者可看所建案件的团队汇总，裁�
   assert.equal(mine.cases[0].submissions.length,1);
   assert.doesNotMatch(JSON.stringify(mine),/private-|author-2|p2 SM|S\(p3, p1\)/);
   assert.equal(qualityReport(db,{id:'author-2'}).final.metrics.relations.score,0);
+});
+
+test('画像按成员累计分母及被退回轮次，排行不受示例上限影响，摘录不含整篇原文或控制符',t=>{
+  const first=fixture(),second=fixture('B'),outside={...fixture('C'),creatorId:'else',reviewerId:'owner'};
+  second.text='双方\n约定\u0000本案所涉合同由双方共同履行。保密尾段';
+  second.cuts['author-1'].spans=[{start:0,end:second.text.length}];
+  second.elements['author-2'].props.forEach(p=>p.label='SM');
+  const report=qualityReport(database(t,first,second,outside),owner);
+  const stats=report.memberStats.find(m=>m.userId==='author-1');
+  assert.equal(stats.cases,2);
+  assert.equal(stats.returns,4);
+  assert.deepEqual(stats.cuts,{matched:6,left:7,right:12,score:12/19});
+  assert.equal(report.ruleDisputes[0].count,7);
+  const pairs=report.cases.find(c=>c.id==='B').final;
+  assert.match(pairs[0].cuts.leftOnly[0],/「双方 约定 本案.*…」/);
+  assert.equal(pairs[1].labels.leftOnly.length,3);
+  assert.doesNotMatch(JSON.stringify(report),/保密尾段|\\u0000|private-/);
+  assert.ok(!JSON.stringify(report).includes(first.text));
 });
 
 test('两份空关系不虚增一致率，草稿和非定稿引用的版本不能混入统计',t=>{

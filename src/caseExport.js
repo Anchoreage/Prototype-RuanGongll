@@ -22,6 +22,7 @@ export function finalRecord(snapshot) {
   if (snapshot.reference) for (const id of finalParticipants(snapshot.reference)) sourceMembers.add(id);
   return {schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
     ...(snapshot.creatorId ? {creatorId:snapshot.creatorId} : {}),sourceMembers:[...sourceMembers],
+    ...(Array.isArray(snapshot.participantDirectory)?{participants:snapshot.participantDirectory}:{}),
     ...(snapshot.reviewerIds?{reviewerIds:snapshot.reviewerIds}:{}),
     ...(snapshot.formerMemberIds?{formerMemberIds:snapshot.formerMemberIds}:{}),
     ...(snapshot.memberHistory?{memberHistory:snapshot.memberHistory}:{}),

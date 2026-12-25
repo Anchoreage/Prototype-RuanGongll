@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {unzipSync,strFromU8} from 'fflate';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {validateCaseReference} from '../../src/caseReference.js';
-import {button,field,captureEvidence,runBrowserCheck,promoteLead} from './session.mjs';
+import {button,field,captureEvidence,runBrowserCheck,caseAction,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async({account,api,pageFor})=>{
   const reviewer=await account('流程验收·裁定'),a=await account('流程验收·甲'),b=await account('流程验收·乙');
@@ -26,7 +26,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   const t=await pageFor(reviewer,'manage');
   await t.locator('[data-open-case]').click();await button(t,'采用版本 A').click();
   await field(t,'裁定理由').fill('对照修订版指南表 10 与图示，采纳甲的完整关系，保留 p11 对 p13 的支持。此案为自动化流程验收样例。');
-  await button(t,'确认定稿并锁定').click();
+  await caseAction(t,'确认定稿并锁定');
   await t.getByRole('heading',{name:'定稿与导出'}).waitFor();
   await captureEvidence(t.locator('.case-figures'),'课程案例两张论证图');
   const dl=t.waitForEvent('download');
@@ -34,6 +34,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   const bytes=await readFile(await(await dl).path());
   const zip=unzipSync(bytes),record=JSON.parse(strFromU8(zip['result.json']));
   assert.equal(validateCaseReference(record),null);
+  assert.deepEqual(new Set(record.participants.map(p=>p.userId)),new Set([reviewer.id,a.id,b.id]));
   assert.deepEqual(record.final.props,props);assert.deepEqual(record.final.rels,rels);
   assert.equal(record.argumentRoles.length,13);
   assert.equal(Object.keys(zip).filter(k=>k.endsWith('.svg')).length,2);

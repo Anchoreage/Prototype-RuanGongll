@@ -91,6 +91,18 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.equal(c.reference,undefined);
   const path='/cases/'+c.id;
   const read=async user=>(await request(path,{token:user.token})).case;
+  const listed=async user=>(await request('/cases',{token:user.token})).cases[0];
+  async function progress(...flags){
+    const item=await listed(a);
+    assert.equal(item.guideVersion,'v1.2');
+    assert.deepEqual(item.participantProgress,{
+      annotators:[a,b].map(({id,displayName},i)=>({userId:id,displayName,submitted:flags[i]})),
+      reviewers:[{userId:reviewer.id,displayName:reviewer.displayName}]
+    });
+    assert.equal(item.participantDirectory,undefined);
+  }
+  await progress(false,false);
+  for(const user of [b,reviewer])assert.equal((await listed(user)).participantProgress,undefined);
   async function change(user,action,payload={},status=200) {
     const result=await request(path+'/'+action,{method:'POST',token:user.token,data:{revision:c.revision,...payload},status});
     if(result.case)c=result.case;
@@ -116,10 +128,12 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.deepEqual((await read(reviewer)).cuts,{});
   assert.deepEqual((await read(peer)).cuts,{});
   await change(a,'cuts',{spans,submit:true});
+  await progress(true,false);
   assert.equal((await request('/me',{token:a.token})).user.pending.research,0);
   await change(b,'cuts',{spans:revised,submit:true});
   assert.equal((await request('/me',{token:reviewer.token})).user.pending.research,1);
   assert.equal(c.stage,'unify');
+  await progress(true,true);
   assert.equal(c.agreement,0.8);
   await change(a,'unify',{spans},403);
   await change(reviewer,'unify',{spans},409);
@@ -138,6 +152,7 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   await change(reviewer,'unify',{spans,reason:'补录遗漏的首段'});
   assert.equal(c.boundaryDecision.round,2);
   assert.equal(c.stage,'elements');
+  await progress(false,false);
   await change(a,'annotations',{props,rels,submit:true},409);
   await change(a,'elements',{props,rels,submit:true},400);
   await change(a,'elements',{props:props.slice(0,2),submit:true},400);
@@ -149,6 +164,7 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   const bProps=[{...props[0],label:'SM'},...props.slice(1)];
   await change(b,'elements',{props:bProps,submit:true});
   assert.equal(c.stage,'elementReview');
+  await progress(true,true);
   await change(b,'approve-elements',{},403);
   await change(reviewer,'return-elements',{targets:[a.id],reason:''},400);
   await change(reviewer,'return-elements',{targets:[a.id],reason:'核对第一个要素'});
@@ -163,6 +179,7 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.equal(c.elementDecision.round,2);
   assert.equal(c.elementDecision.submittedVersions.length,2);
   assert.equal(c.stage,'annotate');
+  await progress(false,false);
   await change(a,'annotations',{props:bProps,rels:[],submit:false},400);
   await change(a,'annotations',{props:props.slice(1),rels:[],submit:true},400);
   await change(a,'annotations',{props:[{...props[0],label:'AS'},...props.slice(1)],rels,submit:true},400);
@@ -174,6 +191,9 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.deepEqual(c.annotations[a.id].rels[1].sources,['p2']);
   await change(b,'annotations',{props:[{...props[0],label:'SM'},...props.slice(1)],rels:[],submit:true});
   assert.equal(c.stage,'review');
+  await progress(true,true);
+  assert.equal((await read(a)).participantDirectory,undefined);
+  assert.equal((await read(a)).annotations[b.id],undefined);
   await change(reviewer,'return-annotations',{targets:[b.id],reason:'检查关系方向'});
   assert.equal(c.stage,'annotate');
   assert.equal((await read(b)).annotations[b.id].feedback,'检查关系方向');
@@ -192,6 +212,24 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.equal(final.reviewerName,reviewer.displayName);
   assert.deepEqual(final.rels,before.annotations[a.id].rels);
   assert.equal(final.submittedVersions.length,2);
+  await progress(true,true);
+  const leadView=await read(a);
+  assert.deepEqual(leadView.annotations[b.id].props,bProps);
+  assert.equal(leadView.annotations[b.id].feedback,undefined);
+  assert.equal((await read(b)).annotations[a.id],undefined);
+  assert.deepEqual(leadView.participantDirectory,[
+    {userId:a.id,displayName:a.displayName,username:a.username,roles:['creator','annotator']},
+    {userId:b.id,displayName:b.displayName,username:b.username,roles:['annotator']},
+    {userId:reviewer.id,displayName:reviewer.displayName,username:reviewer.username,roles:['reviewer']}
+  ]);
+  const report=await request('/quality',{token:a.token});
+  assert.deepEqual(report.memberStats.map(m=>m.displayName),[a.displayName,b.displayName]);
+  assert.ok(report.ruleDisputes.some(r=>r.code==='SM'));
+  const self=await request('/quality/self',{token:reviewer.token});
+  assert.equal(self.cases[0].scope,'review');
+  assert.equal(self.peer.pairs,1);
+  assert.equal(self.memberStats,undefined);
+  assert.ok(!JSON.stringify(self).includes(a.id));
   assert.deepEqual(c.reference,reference);
   assert.equal((await read(b)).reference,undefined);
   assert.deepEqual((await read(b)).final,final);
@@ -214,11 +252,12 @@ test('裁定草稿按裁定者和轮次私有保存，人员变更、退回和�
   let db;
   t.after(()=>{db?.close();api.close();rmSync(dataDir,{recursive:true,force:true});});
   const lead=await newAccount(request,'lead'),peer=await newAccount(request,'peer');
+  const former=await newAccount(request,'former-reviewer');
   const a=await newAccount(request,'author-a'),b=await newAccount(request,'author-b');
   await request('/users/'+lead.id,{method:'PATCH',token:lead.token,data:{canCreate:true}});
   const post=(path,user,data,status=200)=>request(path,{method:'POST',token:user.token,data,status});
   let c=(await post('/cases',lead,{title:'裁定草稿',type:'普通文书',text,
-    annotatorIds:[a.id,b.id],reviewerIds:[lead.id,peer.id]})).case;
+    annotatorIds:[a.id,b.id],reviewerIds:[lead.id,peer.id,former.id]})).case;
   const path='/cases/'+c.id;
   const read=async user=>(await request(path,{token:user.token})).case;
   db=new DatabaseSync(join(dataDir,'workspace.sqlite'),{readOnly:true});
@@ -278,6 +317,12 @@ test('裁定草稿按裁定者和轮次私有保存，人员变更、退回和�
   await change(lead,'finalize',{sourceUserId:a.id,reason:'核对通过'});
   assert.equal(stored().reviewDrafts,undefined);
   assert.equal((await read(peer)).reviewDraft,undefined);
+  const directory=new Map(c.participantDirectory.map(p=>[p.userId,p]));
+  assert.equal(directory.size,5);
+  assert.deepEqual(directory.get(lead.id).roles,['creator','reviewer']);
+  assert.deepEqual(directory.get(peer.id).roles,['reviewer']);
+  assert.deepEqual(directory.get(former.id).roles,['former']);
+  assert.deepEqual((await request('/quality/self',{token:former.token})).cases,[]);
 });
 
 test('single version is reviewed manually and the reviewer may create an independent final annotation',()=>{

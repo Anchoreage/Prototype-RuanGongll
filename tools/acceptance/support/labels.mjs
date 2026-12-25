@@ -10,3 +10,14 @@ export async function assignLabel(page,index,label){
   await propMark(page,index).click();
   await chooseLabel(page,label);
 }
+
+// The unified answer editor labels native selections directly.
+export async function markAnswer(page,{start,end},label='SF'){
+  const paper=page.getByRole('region',{name:'标注原文'});
+  await paper.evaluate((el,{start,end})=>{
+    getSelection().setBaseAndExtent(el.firstChild,start,el.firstChild,end);
+  },{start,end});
+  await paper.dispatchEvent('mouseup');
+  await paper.locator('[data-selection-preview]').waitFor();
+  await chooseLabel(page,label);
+}

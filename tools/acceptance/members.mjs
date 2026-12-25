@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {button,field,runBrowserCheck,captureEvidence,promoteLead} from './session.mjs';
+import {button,field,runBrowserCheck,caseAction,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async({api,account,pageFor})=>{
   const owner=await account('组长'),a=await account('甲'),b=await account('乙'),added=await account('丙');
@@ -38,11 +38,14 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   assert.deepEqual(assigned.reviewerIds,[first.id,second.id]);
   const r=await open(second);
   await button(r,'采用标注员 A 的切割').click();
-  await button(r,'确认统一边界').click();
+  await caseAction(r,'确认统一边界');
   await r.getByText('统一边界已确认。',{exact:true}).waitFor();
   await action(a,'elements',{props,submit:true});
   const old=await open(b);
+  await button(leader,'收起信息').click();
   await button(leader,'刷新案件').click();
+  await leader.getByText('等待要素复核',{exact:true}).waitFor();
+  await button(leader,'案件信息').click();
   await leader.getByText('边界裁定记录',{exact:true}).waitFor();
   await button(leader,'调整参与人').click();
   await field(leader,'标注员 乙').uncheck();
@@ -70,12 +73,14 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await button(r,'刷新案件').click();
   await button(r,'采用版本 A').click();
   await field(r,'裁定理由').fill('已复核新一轮独立提交');
-  await button(r,'确认定稿并锁定').click();
+  await caseAction(r,'确认定稿并锁定');
   await r.getByRole('heading',{name:'定稿与导出'}).waitFor();
   const done=(await api(path,owner)).case;
   assert.equal(done.boundaryDecision.reviewerId,first.id);
   assert.equal(done.final.reviewerId,second.id);
   assert.ok(done.sourceMembers.includes(b.id));
+  assert.deepEqual(done.participantDirectory.find(p=>p.userId===b.id).roles,['former']);
+  await button(leader,'收起信息').click();
   await button(leader,'刷新案件').click();
   await leader.getByRole('heading',{name:'定稿与导出'}).waitFor();
   assert.equal(await button(leader,'调整参与人').count(),0);

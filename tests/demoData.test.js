@@ -54,7 +54,11 @@ test('空库单次载入可展示各阶段待办、分歧、成果、反馈和�
   assert.deepEqual(reviewed.annotatorIds.map(id=>reviewed.annotations[id].rels.length),[3,1]);
   assert.equal(validateCaseReference(finalRecord(await detail('final'))),null);
   const {peer}=await request('quality',admin);
-  assert.deepEqual((await request('quality/self',admin)).cases,[]);
+  const self=await request('quality/self',admin);
+  assert.deepEqual(self.cases.map(c=>c.scope),['review']);
+  assert.equal(self.peer.pairs,1);
+  assert.equal(self.memberStats,undefined);
+  assert.equal(self.ruleDisputes,undefined);
   assert.equal(peer.metrics.cuts.score,.96);
   assert.equal(peer.metrics.relations.score,18/19);
   const {standards}=await request('standards',admin);

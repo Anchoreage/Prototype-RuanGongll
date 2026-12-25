@@ -1,8 +1,8 @@
-import {assignLabel,propMark} from './support/labels.mjs';
+import {assignLabel,propMark,markAnswer} from './support/labels.mjs';
 import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {button,field,runBrowserCheck,captureEvidence,selectIdentity} from './session.mjs';
+import {button,field,runBrowserCheck,caseAction,captureEvidence,selectIdentity} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('复核教师'),a=await account('练习甲'),b=await account('练习乙');
@@ -33,7 +33,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     await button(p,'载入服务器版本').click();
     await conflict.waitFor({state:'detached'});
     assert.ok(await button(p,save).isEnabled());
-    assert.match(await p.locator('.case-spans').innerText(),/双方已签字/);
+    assert.match(await p.locator('.case-spans,.practice-props').first().innerText(),/双方已签字/);
   }
   async function open(actor){
     const p=await pageFor(actor,'cases');
@@ -49,8 +49,10 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual((await api(path,a)).case.cuts[a.id].spans,[spans[0]]);
   assert.deepEqual((await api(path,b)).case.cuts[b.id].spans,[spans[1]]);
   await add(y,spans[1]);
-  x.once('dialog',d=>{assert.match(d.message(),/1 处非空白原文未切割/);return d.accept();});
   await button(x,'提交独立切割').click();
+  const dialog=x.getByRole('dialog',{name:'确认提交独立切割'});
+  assert.match(await dialog.innerText(),/1 处非空白原文未切割/);
+  await button(dialog,'确认提交').click();
   await x.getByText(/你的切割已提交/).waitFor();
   await button(y,'刷新案件').click();
   await y.getByText('草稿版本冲突',{exact:true}).waitFor();
@@ -129,7 +131,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await field(review,'裁定理由').fill('确认重标');
   await field(review,'专家复核意见（选填，随定稿导出）').fill('事实判断');
   await changeReviewers(reviewerIds);
-  await button(review,'确认定稿并锁定').click();
+  await caseAction(review,'确认定稿并锁定');
   const relabeled=await backup(review);
   assert.equal(relabeled.props[0].label,'SF');
   assert.equal(relabeled.expertOpinion,'事实判断');
@@ -142,7 +144,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await field(review,'裁定理由').inputValue(),'');
   await button(review,'以此版本重标').first().click();
   await assignLabel(review,1,'SF');
-  await button(review,'逐项裁定').click();
+  await button(review,'全员裁定').click();
   await field(review,'裁定理由').fill('逐项稿和重标稿分别保留');
   await changeReviewers([t.id]);
   await button(review,'刷新案件').click();
@@ -168,9 +170,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     await selectIdentity(p,'student');
     await button(p,'我的作业').click();
     await button(p,'继续作业').click();
-    await field(p,'裁判理由原文').waitFor();
+    await p.getByRole('region',{name:'标注原文'}).waitFor();
   }
-  await add(x,spans[0]);await add(y,spans[1]);
+  await markAnswer(x,spans[0]);await markAnswer(y,spans[1]);
   await button(x,'保存作业草稿').click();await x.getByText('作业草稿已保存。').waitFor();
   await button(y,'保存作业草稿').click();
   await verifyConflict(y,'保存作业草稿','作业冲突');

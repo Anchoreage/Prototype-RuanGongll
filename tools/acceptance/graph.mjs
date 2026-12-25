@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {buildGraphFigures} from '../../src/caseGraph.js';
-import {captureEvidence,runBrowserCheck,button,checkRelationDraft} from './session.mjs';
+import {captureEvidence,runBrowserCheck,caseAction,button,checkRelationDraft} from './session.mjs';
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const reviewer=await account('图核验裁定者'), a=await account('图核验甲'), b=await account('图核验乙');
@@ -77,12 +77,12 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await button(editor,'重置布局').click();
   assert.equal(await at(),original);
   await button(editor,'返回连线').click();
-  await button(p,'提交独立标注').click();
+  await caseAction(p,'提交独立标注');
   await p.getByText(/独立标注已提交/).first().waitFor();
   const t=await pageFor(reviewer,'cases');
   await t.locator('[data-open-case]').click();await button(t,'采用版本 A').click();
   await t.getByLabel('裁定理由',{exact:true}).fill('课程图编辑验收，保留甲的端点修改');
-  await button(t,'确认定稿并锁定').click();
+  await caseAction(t,'确认定稿并锁定');
   await button(t.locator('.diagram-view').first(),'放大').click();
   await button(t.locator('.diagram-view').first(),'125%').waitFor();
   const dl=t.waitForEvent('download');await button(t,'下载定稿成果包').click();

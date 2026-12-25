@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {GUIDE_EXAMPLE} from '../../../src/data.js';
-import {button,field,login,openLogin,root,runBrowserCheck,themes} from '../session.mjs';
+import {button,field,login,openLogin,root,runBrowserCheck} from '../session.mjs';
 import {checkLayout,controls,screenshot,settled} from './layout.mjs';
 import {labelKey} from './labels.mjs';
 
@@ -96,10 +96,8 @@ async function refresh(p,study,width){
   await p.context().close();
 }
 
-async function failure(p,theme,width){
-  const name='登录反馈-'+theme+'-'+width;
-  await p.addInitScript(key=>localStorage.setItem('argument-showcase-theme-v1',key),theme);
-  await p.reload();
+async function failure(p,width){
+  const name='登录反馈-legaltech-'+width;
   const gate=Promise.withResolvers();
   await p.route('**/api/status',async r=>{await gate.promise;await r.continue();});
   await p.route('**/api/login',slow);
@@ -127,6 +125,6 @@ await runBrowserCheck(async({pageFor,data})=>{
       open('review').then(p=>notice(p,true,width)),open('work').then(p=>notice(p,false,width)),
       open('quality').then(p=>refresh(p,false,width)),open('teaching').then(p=>refresh(p,true,width))
     ]);
-    await Promise.all(themes.map(async([key])=>failure(await pageFor(null,'overview',options(width,height)),key,width)));
+    await failure(await pageFor(null,'overview',options(width,height)),width);
   }
 },{deviceScaleFactor:1});

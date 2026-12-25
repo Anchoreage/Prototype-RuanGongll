@@ -2,7 +2,7 @@ import {assignLabel,propMark} from './support/labels.mjs';
 import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
+import {runBrowserCheck,caseAction,button,field,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const reviewer=await account('要素裁定人'), a=await account('要素甲'), b=await account('要素乙');
@@ -18,7 +18,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function post(p,name,route) {
     const [response]=await Promise.all([
       p.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api'+route),
-      button(p,name).click()
+      caseAction(p,name)
     ]);
     const result=await response.json();
     assert.ok(response.ok(),name+' '+(result.error||response.status()));
@@ -202,7 +202,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.match(await x.locator('main').innerText(),/S\(p1, p2\)/);
   assert.match(await x.locator('main').innerText(),/S\(p2, p1\)/);
   await captureEvidence(x.getByRole('table',{name:'我的提交与定稿对照'}).locator('../..'),'我的提交与定稿对照');
-  // Check a wrapped source in all three themes. Only the textarea may
+  // Check a wrapped source. Only the textarea may
   // paint glyphs, and both layers must wrap at the same positions.
   const sample=(await api('/cases',reviewer,{title:example.title,type:'普通裁判文书',
     text:example.text,annotatorIds:[a.id],reviewerId:reviewer.id})).case;
@@ -211,41 +211,33 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const cutPage=await pageFor(a,'cases/'+sample.id);
   const sourceField=field(cutPage,'裁判理由原文');
   await sourceField.waitFor();
-  for(const [theme,name] of [['classic','经典原版'],['legaltech','现代法科'],['blueprint','法理蓝图'],['avantgarde','先锋法理']]){
-    await cutPage.evaluate(t=>localStorage.setItem('argument-showcase-theme-v1',t),theme);
-    await cutPage.reload();
-    await sourceField.waitFor();
-    assert.equal(await cutPage.locator('html').getAttribute('data-theme'),theme);
-    for(const [width,height] of [[1440,900],[390,844]]){
-      await cutPage.setViewportSize({width,height});
-      if(width===1440){
-        const complete=await cutPage.locator('.panes-cut .case-spans').evaluate(list=>{
-          const last=list.lastElementChild.getBoundingClientRect();
-          return list.scrollTop===0 && last.bottom<=list.getBoundingClientRect().bottom+1;
-        });
-        assert.ok(complete,name+' 首次展示五段切割结果时应完整显示末段操作');
-      }
-      await button(cutPage,'定位片段 5').click();
-      assert.equal(await cutPage.locator('.marked-mirror mark[data-located]').getAttribute('data-number'),'p5');
-      if(theme==='avantgarde'){
-        assert.equal(await sourceField.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
-        assert.equal(await button(cutPage,'移除片段 5').evaluate(el=>getComputedStyle(el).boxShadow),'none');
-      }
-      const aligned=await sourceField.evaluate(input=>{
-        const mirror=input.previousElementSibling;
-        const box=el=>el.getBoundingClientRect();
-        const css=el=>getComputedStyle(el);
-        const metrics=['fontFamily','fontSize','fontWeight','lineHeight','padding','whiteSpace','letterSpacing','wordBreak'];
-        return metrics.every(key=>css(input)[key]===css(mirror)[key]) &&
-          [mirror,...mirror.querySelectorAll('mark')].every(el=>css(el).color==='rgba(0, 0, 0, 0)') &&
-          css(input).resize==='none' && box(input).x===box(mirror).x && box(input).y===box(mirror).y &&
-          input.clientWidth===mirror.clientWidth && Math.abs(input.scrollHeight-mirror.scrollHeight)<=1;
+  const name='现代法科';
+  assert.equal(await cutPage.locator('html').getAttribute('data-theme'),'legaltech');
+  for(const [width,height] of [[1440,900],[390,844]]){
+    await cutPage.setViewportSize({width,height});
+    if(width===1440){
+      const complete=await cutPage.locator('.panes-cut .case-spans').evaluate(list=>{
+        const last=list.lastElementChild.getBoundingClientRect();
+        return list.scrollTop===0 && last.bottom<=list.getBoundingClientRect().bottom+1;
       });
-      assert.ok(aligned,name+' '+width+'px 原文和高亮层必须重合且只显示一层文字');
-      assert.deepEqual(await sourceField.evaluate(el=>[el.selectionStart,el.selectionEnd]),[spans[4].start,spans[4].end]);
-      if(width===1440) await captureEvidence(cutPage.locator('.panes-cut'),name+'原文切割');
+      assert.ok(complete,name+' 首次展示五段切割结果时应完整显示末段操作');
     }
+    await button(cutPage,'定位片段 5').click();
+    assert.equal(await cutPage.locator('.marked-mirror mark[data-located]').getAttribute('data-number'),'p5');
+    const aligned=await sourceField.evaluate(input=>{
+      const mirror=input.previousElementSibling;
+      const box=el=>el.getBoundingClientRect();
+      const css=el=>getComputedStyle(el);
+      const metrics=['fontFamily','fontSize','fontWeight','lineHeight','padding','whiteSpace','letterSpacing','wordBreak'];
+      return metrics.every(key=>css(input)[key]===css(mirror)[key]) &&
+        [mirror,...mirror.querySelectorAll('mark')].every(el=>css(el).color==='rgba(0, 0, 0, 0)') &&
+        css(input).resize==='none' && box(input).x===box(mirror).x && box(input).y===box(mirror).y &&
+        input.clientWidth===mirror.clientWidth && Math.abs(input.scrollHeight-mirror.scrollHeight)<=1;
+    });
+    assert.ok(aligned,name+' '+width+'px 原文和高亮层必须重合且只显示一层文字');
+    assert.deepEqual(await sourceField.evaluate(el=>[el.selectionStart,el.selectionEnd]),[spans[4].start,spans[4].end]);
+    if(width===1440) await captureEvidence(cutPage.locator('.panes-cut'),name+'原文切割');
   }
-  console.log('PASS  四主题原文高亮、窄屏与桌面换行及片段定位');
+  console.log('PASS  原文高亮、窄屏与桌面换行及片段定位');
   console.log('PASS  文书范围重选、两人切割、要素草稿与定向退回、关系提交、定稿和个人对照');
 });

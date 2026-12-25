@@ -4,6 +4,7 @@ import {caseRequest,STAGES} from './CaseApi';
 import {DEFAULT_GUIDE,tagDescription} from './data';
 import {guideSnapshot} from './guideSchema';
 import {downloadJSON} from './downloadJSON.js';
+import Dialog from './Dialog';
 
 export function useGuides(token,onExpired){
   const [published,setGuides]=useState(null);
@@ -82,8 +83,50 @@ function Definition({entry,group,guide,change,remove}){
 
 function blank(guide){return {...guideSnapshot(guide),basedOn:guide.version,version:'',notes:''};}
 
+const ruleGroups={tags:'一级标签',subtypes:'子标签',relations:'关系'};
+const ruleFields={name:'名称',parent:'上级标签',base:'基础规则',description:'定义',example:'示例',symbol:'图元'};
+
+export function guideDiff(base,next){
+  const previous=guideSnapshot(base),current=guideSnapshot(next);
+  const added=[],modified=[],removed=[];
+  for(const group of Object.keys(ruleGroups)){
+    const before=new Map(previous[group].map(entry=>[entry.code,entry]));
+    for(const entry of current[group]){
+      const old=before.get(entry.code);
+      if(!old)added.push({group,entry});
+      else{
+        const fields=Object.keys(ruleFields).filter(key=>old[key]!==entry[key]);
+        if(fields.length)modified.push({group,entry,old,fields});
+        before.delete(entry.code);
+      }
+    }
+    for(const entry of before.values())removed.push({group,entry});
+  }
+  return {added,modified,removed};
+}
+
+function ChangeSummary({base,snapshot,diff}){
+  return <div className="case-detail" style={{overflowWrap:'anywhere'}}>
+    <h3>变更摘要</h3>
+    <p>{base.version} → <strong>{snapshot.version}</strong> · {base.name!==snapshot.name && base.name+' → '}{snapshot.name}</p>
+    <p className="case-original">版本说明　{snapshot.notes||'未填写'}</p>
+    {Object.entries({added:'新增项',modified:'修改项',removed:'移除项'}).map(([key,title])=>
+      <section key={key}>
+        <h3>{title}（{diff[key].length}）</h3>
+        {!!diff[key].length && <ul>{diff[key].map(({group,entry,old,fields})=>
+          <li key={group+entry.code}>{ruleGroups[group]} <strong>{entry.code}</strong> · {entry.name}
+            {fields?fields.map(field=><div key={field}>{ruleFields[field]}　{old[field]||'空'} → {entry[field]||'空'}</div>)
+              : <div className="case-hint">{[entry.parent?'上级 '+entry.parent:entry.base?'沿用 '+entry.base:'',entry.description,entry.example].filter(Boolean).join(' · ')}</div>}
+          </li>)}</ul>}
+      </section>)}
+  </div>;
+}
+
 export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',onExpired,initialGuide=DEFAULT_GUIDE,onPublished}){
   const {guides,setGuides,error,setError}=useGuides(token,onExpired);
+  // Keep the exact editing baseline. The published v1.2 JSON omits the
+  // built-in subtype notes, so replacing it after GET /guides creates false edits.
+  const [base,setBase]=useState(initialGuide);
   const [draft,setDraft]=useState(()=>blank(initialGuide));
   const [sources,setSources]=useState([]);
   const [selected,setSelected]=useState([]);
@@ -96,13 +139,15 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
   const notes=pilot?.calibrations?.filter(n=>n.guideVersion===draft.basedOn)||[];
   const history=sources.filter(s=>s.version===draft.basedOn);
   const [code,setCode]=useState(''),[name,setName]=useState(''),[parent,setParent]=useState('SF');
+  const [description,setDescription]=useState(''),[example,setExample]=useState('');
+  const [removal,setRemoval]=useState(null),[preview,setPreview]=useState(null);
   const [relation,setRelation]=useState(false);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
-  const base=guides.find(g=>g.version===draft.basedOn)||initialGuide;
   const parents=[...draft.tags,...draft.subtypes.filter(t=>draft.tags.some(p=>p.code===t.parent))];
   const selectedParent=relation||parents.some(t=>t.code===parent)?parent:'SF';
   const alertRef=useRef(null);
-  const dirty=Boolean(code||name||selected.length||JSON.stringify(draft)!==JSON.stringify(blank(base)));
+  const adding=Boolean(code||name||description||example);
+  const dirty=adding||selected.length>0||JSON.stringify(draft)!==JSON.stringify(blank(base));
   const allowDiscard=useUnsavedChanges(dirty,'新指南尚未发布，确定放弃未保存的修改吗？',busy&&'正在发布新指南，请稍候。');
   useEffect(()=>{
     if(error){
@@ -115,32 +160,49 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
        !patch.subtypes.some(t=>t.code===parent && draft.tags.some(p=>p.code===t.parent)))setParent('SF');
     setError('');setMessage('');setDraft({...draft,...patch});
   }
+  function clearEntry(){
+    setCode('');setName('');setDescription('');setExample('');
+  }
   function add(){
     const group=relation?'relations':'subtypes';
     setError('');
-    const entry={code:code.trim(),name:name.trim(),...(relation?{base:selectedParent}:{parent:selectedParent})};
+    const entry={code:code.trim(),name:name.trim(),description:description.trim(),example:example.trim(),
+      ...(relation?{base:selectedParent}:{parent:selectedParent})};
     const list=[...draft[group],entry];
     try{
       guideSnapshot({...draft,[group]:list,version:'preview'});
-      edit({[group]:list});setCode('');setName('');setMessage('已加入 '+entry.code+' · '+entry.name+'。发布后可用于新任务。');
+      edit({[group]:list});clearEntry();setMessage('已加入 '+entry.code+' · '+entry.name+'。发布后可用于新任务。');
     }catch(e){setError(e.message);}
   }
   function remove(group,entry){
     if(group==='subtypes' && draft.subtypes.some(t=>t.parent===entry.code)){
       setError('请先调整此标签的下级标签。');return;
     }
+    setRemoval({group,entry});
+  }
+  function confirmRemoval(){
+    const {group,entry}=removal;
     edit({[group]:draft[group].filter(t=>t!==entry)});
+    setRemoval(null);
+  }
+  function reviewPublication(){
+    if(adding){setError('请先加入正在编辑的扩展项，或清空新增项的内容。');return;}
+    setError('');setMessage('');
+    try{
+      const snapshot=guideSnapshot(draft);
+      setPreview({snapshot,diff:guideDiff(base,snapshot)});
+    }catch(e){setError(e.message);}
   }
   async function publish(){
-    if(code||name){setError('请先加入正在编辑的扩展项，或清空新增代码与名称。');return;}
+    if(!preview||busy)return;
     setError('');setMessage('');setBusy(true);
     try{
       const adoption=selected.length?{caseId:pilot.id,revision:pilot.revision,revisions:selected}:undefined;
-      const {guide}=await caseRequest('/guides',token,'POST',{...guideSnapshot(draft),basedOn:draft.basedOn,adoption});
+      const {guide}=await caseRequest('/guides',token,'POST',{...preview.snapshot,basedOn:draft.basedOn,adoption});
       setGuides([guides[0],guide,...guides.slice(1)]);
-      setDraft(blank(guide));setMessage('已发布 '+guide.version+'，可在创建案件或批量分派时选用。');
+      setBase(guide);setDraft(blank(guide));setMessage('已发布 '+guide.version+'，可在创建案件或批量分派时选用。');
       onPublished?.(guide,selected);setSelected([]);
-    }catch(e){if(e.status===401)onExpired();else setError(e.message);}finally{setBusy(false);}
+    }catch(e){if(e.status===401)onExpired();else setError(e.message);}finally{setBusy(false);setPreview(null);}
   }
   return <section className="panel case-box">
     <div className="case-bar"><h1>案件标注指南</h1><button className="button" disabled={busy} onClick={onBack}>{backLabel}</button></div>
@@ -149,8 +211,9 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
       <div className="case-people">
         <Select guides={guides} title="基础版本" value={draft.basedOn} onChange={v=>{
           if(!allowDiscard())return;
-          setCode('');setName('');setSelected([]);
-          edit(blank(guides.find(g=>g.version===v)));setParent(relation?'S':'SF');
+          clearEntry();setSelected([]);
+          const next=v===initialGuide.version?initialGuide:guides.find(g=>g.version===v);
+          setBase(next);edit(blank(next));setParent(relation?'S':'SF');
         }}/>
         <label>新版本号<input aria-label="新版本号" placeholder="例如 v1.3" maxLength={60} value={draft.version} onChange={e=>edit({version:e.target.value})}/></label>
       </div>
@@ -187,6 +250,10 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
           <label>新增代码<input maxLength={20} value={code} placeholder={relation?'例如 E':'例如 SF-E'} onChange={e=>{setError('');setCode(e.target.value.toUpperCase());}}/></label>
           <label>新增名称<input value={name} maxLength={100} onChange={e=>{setError('');setName(e.target.value);}}/></label>
         </div>
+        <div className="case-columns">
+          <label>定义<input placeholder="可选" maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+          <label>示例<input placeholder="可选" maxLength={1000} value={example} onChange={e=>setExample(e.target.value)}/></label>
+        </div>
         <div className="case-actions"><button className="button" disabled={!code||!name} onClick={add}>加入新版本</button></div>
       </div>
       {[['tags','一级标签'],['subtypes','二级与三级标签'],['relations','论证关系']].map(([group,title])=>
@@ -197,7 +264,22 @@ export function GuideLibrary({token,pilot,onBack,backLabel='返回案件列表',
         </details>)}
       {error && <p className="case-error" ref={alertRef} tabIndex={-1} role="alert">{error}</p>}
       {message && <p className="case-success" role="status">{message}</p>}
-      <div className="case-actions"><button type="button" className="button primary" disabled={busy||!draft.version} onClick={publish}>发布新版本</button></div>
+      <div className="case-actions"><button type="button" className="button primary" disabled={busy||!draft.version} onClick={reviewPublication}>发布新版本</button></div>
     </fieldset>
+    {removal && <Dialog title="确认移除规则项" onClose={()=>setRemoval(null)}>
+      <p>从新版本移除 {removal.entry.code} · {removal.entry.name}？已发布版本及已有案件不受影响。</p>
+      <div className="dialog-actions">
+        <button type="button" className="button" onClick={()=>setRemoval(null)}>取消</button>
+        <button type="button" className="button primary" onClick={confirmRemoval}>确认移除</button>
+      </div>
+    </Dialog>}
+    {preview && <Dialog title="确认发布新版本指南" busy={busy} onClose={()=>setPreview(null)}>
+      <ChangeSummary base={base} {...preview}/>
+      {!!selected.length && <p>采纳 {selected.length} 条校准意见。</p>}
+      <div className="dialog-actions">
+        <button type="button" className="button" disabled={busy} onClick={()=>setPreview(null)}>取消</button>
+        <button type="button" className="button primary" disabled={busy} onClick={publish}>{busy?'发布中…':'确认发布'}</button>
+      </div>
+    </Dialog>}
   </section>;
 }

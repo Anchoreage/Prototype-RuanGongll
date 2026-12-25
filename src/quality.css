@@ -34,6 +34,13 @@
 .quality-track.labels span { background:var(--status-done); }
 .quality-track.relations span { background:var(--amber); }
 .quality-report .quality-list { gap:8px; }
+.quality-profile .quality-table tbody th { white-space:normal; overflow-wrap:anywhere; }
+.quality-profile .case-hint { margin:0; }
+.quality-rules { list-style:none; display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:0; }
+.quality-rules li { display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--border);
+  border-radius:6px; background:var(--subtle); overflow-wrap:anywhere; }
+.quality-rules span { color:var(--muted); font-size:13px; }
+.quality-rules strong { color:var(--brand); white-space:nowrap; }
 .quality-case { border-top:1px solid var(--border); padding:4px 0; min-width:0; overflow-wrap:anywhere; }
 .quality-case summary { display:flex; align-items:center; gap:12px; line-height:1.7; }
 .quality-case summary::before { content:''; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; width:7px; height:7px; flex-shrink:0; transform:rotate(-45deg); }

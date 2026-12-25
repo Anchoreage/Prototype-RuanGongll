@@ -260,7 +260,7 @@ export default function CaseWorkspace({token,user,identity,onUser,onExit,practic
             <button className="button" disabled={busy || !queue.length} onClick={()=>load('next')}>下一条<Icon name="arrow"/></button>
           </div>}
         </div>
-        {info.total ? <CaseRows items={info.items} user={user} busy={busy} onOpen={open} sort={sort} onSort={setSort}/>
+        {info.total ? <CaseRows items={info.items} user={user} lead={lead} busy={busy} onOpen={open} sort={sort} onSort={setSort}/>
           : <p className="table-empty">{emptyCases(listRoute,filters,scope.length)}</p>}
         <Pages name="案件" info={info} onPage={setCurrent}/>
         <div className="case-bar">

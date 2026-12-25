@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,dialogThemes,explore,field,openLogin,promoteLead,runBrowserCheck,selectTheme,themes} from './session.mjs';
+import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,explore,field,openLogin,promoteLead,runBrowserCheck,assertStudioTheme} from './session.mjs';
 import {checkLayout,controls} from './support/layout.mjs';
 
 await runBrowserCheck(async({pageFor})=>{
@@ -131,9 +131,9 @@ await runBrowserCheck(async({account,api,pageFor})=>{
     await bookmark.setViewportSize({width,height});
     await pick('放映');
     await field(bookmark,'讲解案例').selectOption(key);
-    await button(lesson,'结束放映').waitFor();
+    await button(lesson,'退出放映').waitFor();
     assert.equal(new URL(bookmark.url()).hash,'#'+route);
-    await pick('结束放映');
+    await pick('退出放映');
     const first=key==='printing'?/签收了编号/:/原告已依约提供劳务/;
     async function checkLesson(tab){
       await tab.locator('.lesson-leaves').getByText(first).waitFor();
@@ -157,21 +157,14 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(bookmark,'退出讲解').click();
   await bookmark.close();
   const p=await pageFor(null,'overview');
-  await selectTheme(p,'classic','经典原版');
+  await assertStudioTheme(p);
   const login=await openLogin(p);
   assert.equal(await field(login,'显示名称').count(),0,'空库也只显示登录表单');
   await field(login,'用户名').fill('课堂演示');
-  for(const [key,name] of dialogThemes){
-    await selectTheme(p,key,name,login);
-    assert.equal(await field(login,'用户名').inputValue(),'课堂演示');
-  }
+  assert.equal(await field(login,'用户名').inputValue(),'课堂演示');
   await closeLogin(p);
-  for(const [key,name] of themes){
-    await selectTheme(p,key,name);
-    await checkEntrySizes(p);
-  }
+  await checkEntrySizes(p);
   await p.setViewportSize({width:1365,height:920});
-  await selectTheme(p,'legaltech','现代法科');
   await explore(p);
   const main=p.locator('.studio-body>main');
   const top=await main.evaluate(el=>el.scrollTop);
@@ -193,11 +186,11 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await action('揭晓匹配依据').waitFor();
   await captureEvidence(room,'课堂讲解');
   await p.keyboard.press('p');
-  assert.equal(await action('聚光笔').getAttribute('aria-pressed'),'true');
+  assert.equal(await action('聚光灯').getAttribute('aria-pressed'),'true');
   await p.keyboard.press('Escape');
-  assert.equal(await action('聚光笔').getAttribute('aria-pressed'),'false');
+  assert.equal(await action('聚光灯').getAttribute('aria-pressed'),'false');
   await action('放映').click();
-  await action('结束放映').click();
+  await action('退出放映').click();
   await action('放映').waitFor();
   await action('第 6 步').click();
   await captureEvidence(room,'课堂讲解第六步');
@@ -310,5 +303,5 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await button(q,'关系 9').waitFor();
   await q.locator('.save-state.dirty').waitFor();
   assert.equal((await api(path,writer)).case.revision,item.revision);
-  console.log('PASS  课堂讲解、聚光笔、案例切换、从登录转到第二屏注册、手机布局与路由、只读展示当前稿、折叠恢复');
+  console.log('PASS  课堂讲解、聚光灯、案例切换、从登录转到第二屏注册、手机布局与路由、只读展示当前稿、折叠恢复');
 });

@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {unzipSync,strFromU8} from 'fflate';
 import assert from 'node:assert/strict';
-import {button,captureEvidence,field,runBrowserCheck,selectTheme,promoteLead} from './session.mjs';
+import {button,captureEvidence,field,runBrowserCheck,assertStudioTheme,promoteLead} from './session.mjs';
 import {validateCaseReference} from '../../src/caseReference.js';
 
 // Synthetic load test. First and last UI selections exercise range visibility,
@@ -31,26 +31,21 @@ for(const pages of [2,10])await runBrowserCheck(async({account,api,pageFor})=>{
   const spans=Array.from(text.matchAll(/[^。\s][^。]*。/gu),m=>({start:m.index,end:m.index+m[0].length}));
   assert.equal(spans.length,30*pages);
   const p=await pageFor(a,'cases');
-  await selectTheme(p,'classic','经典原版');
+  await assertStudioTheme(p);
   await p.locator('[data-open-case]').click();
   const source=field(p,'裁判理由原文');
-  const dossier=p.locator('.classic-dossier-spine');
-  const at=percent=>dossier.getByText(percent+'%',{exact:true}).waitFor();
-  await at(0);
+  await source.waitFor();
+  assert.ok(await source.evaluate(el=>el.scrollHeight>el.clientHeight));
   await source.evaluate(el=>el.scrollTop=Math.ceil((el.scrollHeight-el.clientHeight)/2));
-  await at(50);
-  await captureEvidence(p.locator('.classic-dossier'),'卷宗阅读进度-'+pages+'页');
-  await source.evaluate(el=>el.scrollTop=el.scrollHeight);
-  await at(100);
+  assert.ok(await source.evaluate(el=>Math.abs(el.scrollTop/(el.scrollHeight-el.clientHeight)-.5)<.01));
+  await captureEvidence(p.locator('.panes-cut'),'长文阅读-'+pages+'页');
   await source.evaluate(el=>el.scrollTop=0);
-  await at(0);
   for(const span of [spans[0],spans.at(-1)]){
     await source.evaluate((el,{start,end})=>{el.focus();el.setSelectionRange(start,end);},span);
     await button(p,'加入所选片段').click();
   }
   await button(p,'定位片段 2').click();
   assert.ok(await source.evaluate(el=>el.scrollTop>0 && el.selectionEnd===el.value.length));
-  await at(100);
   const path='/cases/'+item.id;
   let revision=item.revision;
   const act=async(actor,action,body)=>{

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {assignLabel,propMark} from './support/labels.mjs';
-import {button,captureEvidence,field,promoteLead,promoteTeacher,runBrowserCheck,checkRelationDraft} from './session.mjs';
+import {button,captureEvidence,field,promoteLead,promoteTeacher,runBrowserCheck,caseAction,checkRelationDraft} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const teacher=await account('核校教师'),student=await account('学生');
@@ -23,6 +23,8 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(t,'重做').click();
   assert.equal(await t.locator('.case-spans li').count(),3);
   await button(t,'校正标签与关系').click();
+  const expand=button(t,'展开要素与关系栏');
+  if(await expand.isVisible())await expand.click();
   await assignLabel(t,1,'SM');
   assert.equal(await propMark(t,1).getAttribute('data-label'),'SM');
   await button(t,'选择图中关系修改').click();
@@ -41,6 +43,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await t.locator('.case-spans li').count(),4);
   assert.ok(await button(t,'保存候选校正').isDisabled());
   await button(t,'校正标签与关系').click();
+  if(await expand.isVisible())await expand.click();
   await assignLabel(t,1,'SM');
   await button(t,'保存候选校正').click();
   await t.getByText('已保存候选校正。',{exact:true}).waitFor();
@@ -114,7 +117,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await p.locator('.overview-numbers button').first().click();
   await button(p,'查看任务').click();
   await button(p,'领取作业').click();
-  await field(p,'裁判理由原文').waitFor();
+  await p.getByRole('region',{name:'标注原文'}).waitFor();
   await todo.click();
   await button(p,'查看全部').click();
   await button(p,'继续作业').waitFor();
@@ -162,8 +165,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await button(a,'终点左移一字').click();
   await button(a,'确认调整').click();
   assert.match(await a.locator('.cut-gap').innerText(),/第 1、2 段之间「。」/);
-  a.once('dialog',dialog=>dialog.accept());
-  await button(a,'提交独立切割').click();
+  await caseAction(a,'提交独立切割');
   await a.getByRole('heading',{name:'等待边界裁定'}).waitFor();
   const r=await open(teacher);
   await r.getByRole('heading',{name:'审查切割结果'}).waitFor();
@@ -177,6 +179,6 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(await r.locator('.cut-gap').count(),0);
   assert.ok(await confirm.isEnabled());
   const unified=r.waitForResponse(res=>res.url().endsWith('/cases/'+c.id+'/unify') && res.ok());
-  await confirm.click();await unified;
+  await caseAction(r,'确认统一边界');await unified;
   console.log('PASS  片段引用定位与撤销、窄屏关系入口、教学待办流转、漏切标点定位与补齐');
 });

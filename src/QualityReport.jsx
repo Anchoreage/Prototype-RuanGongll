@@ -12,12 +12,13 @@ import './quality.css';
 const fields=Object.keys(dimensions);
 const percentage=score=>score==null?'—':(score*100).toFixed(1)+'%';
 const modes={peer:'标注员之间',final:'提交稿与定稿'};
+const scopes={team:'团队',review:'我裁定的',self:'本人'};
 const differs=m=>m?.score!=null && m.matched*2!==m.left+m.right;
 const blank={title:'',guide:'',type:'',start:'',end:'',difference:''};
 
 function matches(c,mode,filters) {
   const {title,guide,type,start,end,difference}=filters;
-  if(mode==='peer' && c.scope!=='team')return false;
+  if(mode==='peer' && c.scope==='self')return false;
   if(!c.title.toLowerCase().includes(title.trim().toLowerCase()) || (guide && guide!==c.guideVersion) || (type && type!==c.type))return false;
   if((start && c.date<start) || (end && c.date>end))return false;
   return !difference || c[mode].some(pair=>differs(pair[difference]));
@@ -52,7 +53,8 @@ function Trend({summary}) {
     })}</div>
     <div className="quality-table quality-months"><table><caption>按定稿月份查看变化</caption>
       <thead><tr><th scope="col">月份</th><th scope="col">案件 / 对照</th>{fields.map(key=><th key={key} scope="col">{dimensions[key]}</th>)}</tr></thead>
-      <tbody>{info.items.map(row=><tr key={row.month}><th scope="row">{row.month}</th>
+      <tbody>{!info.total && <tr><td colSpan={fields.length+2}>所选范围暂无月度数据。</td></tr>}
+      {info.items.map(row=><tr key={row.month}><th scope="row">{row.month}</th>
         <td data-label="案件 / 对照">{row.cases} 案 / {row.pairs} 对</td>
         {fields.map(key=>{
           const metric=row.metrics[key];
@@ -67,6 +69,32 @@ function Trend({summary}) {
     </table></div>
     <Pages name="定稿月份" info={info} onPage={setPage}/>
   </>;
+}
+
+function TeamProfile({stats,outcome}) {
+  const {memberStats,ruleDisputes}=stats;
+  return <section className="panel case-box quality-profile">
+    <p className="case-hint">我创建的全部{outcomeNames[outcome]} · 按提交稿与定稿对照汇总，不随上方筛选变化。</p>
+    {!!memberStats?.length && <>
+      <h2>成员质量画像</h2>
+      <div className="quality-table"><table aria-label="成员质量画像">
+        <thead><tr><th scope="col">标注员</th><th scope="col">案件数</th>
+          {fields.map(key=><th key={key} scope="col">{dimensions[key]}一致率</th>)}<th scope="col">退回次数</th></tr></thead>
+        <tbody>{memberStats.map(member=><tr key={member.userId}>
+          <th scope="row">{member.displayName}</th><td data-label="案件数">{member.cases}</td>
+          {fields.map(key=><td key={key} data-label={dimensions[key]+'一致率'}>{percentage(member[key].score)}</td>)}
+          <td data-label="退回次数">{member.returns}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </>}
+    {!!ruleDisputes?.length && <>
+      <h2>高频分歧规则排行</h2>
+      <p className="case-hint">两侧未匹配的标签和关系各计一次，最多显示前 10 项。</p>
+      <ol className="quality-rules">{ruleDisputes.map(({kind,code,count})=>
+        <li key={kind+code}><span>{kind==='label'?'标签':'关系'}</span> {code} <strong>{count} 次</strong></li>)}
+      </ol>
+    </>}
+  </section>;
 }
 
 function Comparison({pair}) {
@@ -95,11 +123,11 @@ function CaseRow({item,mode}) {
   return <details className="quality-case">
     <summary>
       <span className="quality-case-name"><b>{item.title}</b>
-        <small>{item.date} · {item.guideVersion} · {resultLabel(item)} · {item.scope==='team'?'团队':'本人'}</small>
+        <small>{item.date} · {item.guideVersion} · {resultLabel(item)} · {scopes[item.scope]}</small>
       </span>
       <span className={differences.length?'quality-different':''}>{differences.length?differences.join('、')+'有分歧':pairs.length?'未发现分歧':'无同伴样本'}</span>
     </summary>
-    <p>{item.type} · 定稿 v{item.version} · {item.choice==='accept'?'采用提交稿':'裁定者重标'} · {item.elementReviewed?'已完成要素复核':'旧案沿用标注稿标签'}</p>
+    <p>{item.type} · 定稿 v{item.version} · {item.choice==='accept'?'采用提交稿':item.itemized?'逐项裁定':'裁定者重标'} · {item.elementReviewed?'已完成要素复核':'旧案沿用标注稿标签'}</p>
     <p className="case-hint">退回记录　切割 {item.returns.cuts} 轮 · 要素 {item.returns.labels} 轮 · 关系 {item.returns.relations} 轮</p>
     {item.submissions.map(s=><p className="case-hint" key={s.name}>{s.name}　切割 {s.cutVersion?'v'+s.cutVersion:'—'} · 要素 {s.elementVersion?'v'+s.elementVersion:'—'} · 标注 v{s.version}</p>)}
     {pairs.length ? pairs.map((pair,i)=><Comparison key={i} pair={pair}/>) : <p>切换到“提交稿与定稿”查看个人对照。</p>}
@@ -125,7 +153,10 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
   const all=data?.cases || [];
   const cases=all.filter(c=>c.outcome===outcome);
   const team=cases.some(c=>c.scope==='team');
-  const mode=team?(selection || (cases.some(c=>c.peer.length)?'peer':'final')):'final';
+  const canCompare=team || cases.some(c=>c.scope==='review' && c.peer.length);
+  const mode=canCompare && selection ? selection : team && cases.some(c=>c.peer.length)?'peer':'final';
+  const stats=outcome==='formal'?data:data?.[{'team-pilot':'teamPilot','solo-pilot':'soloPilot',single:'single'}[outcome]];
+  const showProfile=lead && !!(stats?.memberStats?.length || stats?.ruleDisputes?.length);
   const filtered=cases.filter(c=>matches(c,mode,filters));
   const info=pageOf(filtered,page);
   const summary=qualitySummary(filtered,mode);
@@ -150,7 +181,7 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
     <RefreshError message={error} hasData={!!data} onDismiss={()=>setError('')}/>
     {busy&&!data&&<p role="status">正在核对已提交版本…</p>}
     {data && !all.length && <section className="panel case-box"><h2>一致性与分歧</h2>
-      <p>{lead?'暂无可统计的已定稿案件。案件完成裁定后，可在这里查看对照结果。':'尚无可对照的个人标注。你参与标注的案件定稿后，可以在这里查看提交稿与定稿的差异。'}</p></section>}
+      <p>暂无可统计的已定稿案件。你参与标注或裁定的案件定稿后，可在这里查看对照结果。</p></section>}
     {!!all.length && <>
       <section className="panel case-box quality-criteria">
         <div className="case-bar">
@@ -159,7 +190,7 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
           }}/>
         </div>
         <div className="case-bar"><h2 className="quality-wide">一致性与分歧</h2>
-          <div className="quality-modes">{Object.keys(modes).filter(key=>team||key!=='peer').map(key=>
+          <div className="quality-modes">{Object.keys(modes).filter(key=>canCompare||key!=='peer').map(key=>
             <button key={key} aria-pressed={mode===key} onClick={()=>{setSelection(key);setPage(1);}}>{modes[key]}</button>)}
           </div>
         </div>
@@ -182,7 +213,7 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
         </div>
         {!filtered.length && <p role="status">{filters.end && filters.start>filters.end?'定稿起日不能晚于止日。':'没有符合筛选条件的案件。'}</p>}
       </section>
-      {!!filtered.length && <section className="panel case-box quality-overview">
+      {(!!filtered.length || showProfile) && <section className="panel case-box quality-overview">
         <div className="case-bar quality-wide"><h2>一致率概览</h2><small>更新于 {new Date(data.generatedAt).toLocaleString('zh-CN',{hour12:false})}</small></div>
         <Trend key={JSON.stringify([mode,filters])} summary={summary}/>
         <details><summary>统计口径与样本范围</summary>
@@ -192,6 +223,7 @@ export default function QualityReport({token,onExit,onBack,backLabel,lead}) {
           </div>
           {data.methods.map(line=><p key={line}>{line}</p>)}</details>
       </section>}
+      {showProfile && <TeamProfile stats={stats} outcome={outcome}/>}
     </>}
     {!!filtered.length && <section className="panel case-box quality-list"><h2>逐案核对与典型分歧</h2>
       {info.items.map(item=><CaseRow key={item.id+'-'+mode} item={item} mode={mode}/>)}

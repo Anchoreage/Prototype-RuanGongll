@@ -5,7 +5,7 @@ import {activeUserIds} from './userDirectory.js';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
-import { apply, fail, member, newCase, summary, view } from './cases.js';
+import { apply, fail, member, newCase, reviewers, summary, view } from './cases.js';
 import { teachingSchema, teachingRequest, publishStandard, casePublication } from './teaching.js';
 import { assertPrivateDataDirectory } from './privateStorage.js';
 import { initializeClassroom, classroomRequest } from './classroom.js';
@@ -98,6 +98,38 @@ function sessionInfo(db,result) {
   }
   return {...result,user:{...user,pending}};
 }
+function participantProgress(c,userMap) {
+  const stageMap=['cut','unify'].includes(c.stage)?c.cuts:
+    ['elements','elementReview'].includes(c.stage)?c.elements:c.annotations;
+  const person=userId=>({userId,displayName:userMap.get(userId)||userId});
+  return {
+    annotators:c.annotatorIds.map(id=>({...person(id),submitted:Boolean(stageMap?.[id]?.submitted)})),
+    reviewers:reviewers(c).map(person)
+  };
+}
+
+function participantDirectory(db,c) {
+  // Only resolve IDs from this case, never from an imported reference.
+  const roles=new Map();
+  function add(id,role) {
+    if(!id)return;
+    if(!roles.has(id))roles.set(id,new Set());
+    roles.get(id).add(role);
+  }
+  add(c.creatorId,'creator');
+  for(const id of c.annotatorIds)add(id,'annotator');
+  for(const id of reviewers(c))add(id,'reviewer');
+  for(const id of c.formerMemberIds||[])add(id,'former');
+  for(const {userId} of c.final.submittedVersions||[])add(userId,'annotator');
+  const people=db.prepare('SELECT id,display,username FROM users WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify([...roles.keys()]));
+  const accounts=new Map(people.map(p=>[p.id,p]));
+  return [...roles].map(([userId,assigned])=>{
+    const person=accounts.get(userId);
+    return {userId,displayName:person?.display||userId,username:person?.username||'',roles:[...assigned]};
+  });
+}
+
 function handle(db,method,p,input,header,address,query) {
   const route=p.join('/');
   if (method==='GET' && route==='status') return accountStatus(db);
@@ -125,11 +157,14 @@ function handle(db,method,p,input,header,address,query) {
   if (p[0]==='standards') return teachingRequest(db,method,p,input,user);
   if (p[0]!=='cases') fail(404,'接口不存在');
   if (p.length===1 && method==='GET') {
+    let userMap;
     return {cases:db.prepare('SELECT data FROM cases ORDER BY rowid DESC').all()
       .map(r=>JSON.parse(r.data)).filter(c=>member(c,user.id)).map(c=>{
-        const pendingSourceReports=user.canCreate && user.id===c.creatorId ?
-          c.sourceReports?.filter(r=>!r.resolution).length : 0;
+        const created=user.canCreate && user.id===c.creatorId;
+        if(created)userMap??=new Map(db.prepare('SELECT id,display FROM users').all().map(u=>[u.id,u.display]));
+        const pendingSourceReports=created ? c.sourceReports?.filter(r=>!r.resolution).length : 0;
         return {...summary(c),...(pendingSourceReports?{pendingSourceReports}:{}),
+          ...(created?{participantProgress:participantProgress(c,userMap)}:{}),
           todo:caseTodo({...c,pendingSourceReports},user),guideVersion:c.guide.version};
       })};
   }
@@ -158,7 +193,7 @@ function handle(db,method,p,input,header,address,query) {
     ...(c.purpose==='team-pilot'?{adoptedGuides:adoptedGuides(db,c,user)}:{}),teachingStandard:casePublication(db,c,user),
     ...(c.sourceOrigin||c.supersededBy ?
       {sourceAccess:{previous:canOpen(c.sourceOrigin?.caseId),next:canOpen(c.supersededBy)}} : {}),
-    ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c)} : {})}});
+    ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c),participantDirectory:participantDirectory(db,c)} : {})}});
   if (method==='GET' && p.length===2) return detail(get());
   if (method==='GET' && p.length===3 && p[2]==='adopted-guide')
     return {guide:adoptedGuide(db,get(),user,query.get('version'))};

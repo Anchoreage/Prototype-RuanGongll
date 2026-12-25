@@ -38,7 +38,21 @@ function OpenTitle({title,onOpen,disabled}) {
   </button>;
 }
 
-export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
+const badge={display:'inline-block',padding:'2px 6px',borderRadius:4,background:'var(--subtle)'};
+function Participants({progress}) {
+  if(!progress)return '—';
+  return <div style={{whiteSpace:'normal',overflowWrap:'anywhere',maxWidth:'24em'}}>
+    <div className="case-actions" style={{gap:4}}>
+      {progress.annotators.map(a=><small key={a.userId} style={a.submitted?{...badge,background:'var(--green-soft)',color:'var(--green)'}:badge}>
+        {a.displayName} {a.submitted?'✓':'待交'}
+      </small>)}
+    </div>
+    <small className="case-hint">裁定者　{progress.reviewers.map(r=>r.displayName).join('、')||'待分配'}</small>
+  </div>;
+}
+
+export function CaseRows({items,user,onOpen,busy,compact=false,lead=user.canCreate,sort,onSort}) {
+  const showProgress=lead && !compact && items.some(c=>c.participantProgress);
   function heading(key,title) {
     if(compact)return <th scope="col">{title}</th>;
     const active=sort.key===key;
@@ -48,12 +62,15 @@ export function CaseRows({items,user,onOpen,busy,compact=false,sort,onSort}) {
   }
   return <div className="studio-table"><table aria-label={compact?'待办案件':'案件列表'}>
     <thead><tr>{heading('title','案件名称')}{!compact && heading('type','案例类型')}{heading('stage','当前阶段')}
+      {showProgress && <th scope="col">参与人与进度</th>}
       <th scope="col">我的职责</th>{!compact && heading('createdAt','创建日期')}<th scope="col">操作</th>
     </tr></thead>
     <tbody>{items.map(c=><tr key={c.id}>
-      <td><OpenTitle title={c.title} disabled={busy} onOpen={()=>onOpen(c.id)}/><small className="case-hint">{resultLabel(c)}</small></td>
+      <td><OpenTitle title={c.title} disabled={busy} onOpen={()=>onOpen(c.id)}/><small className="case-hint">{resultLabel(c)}</small>
+        {!compact && c.guideVersion && <> <small style={badge}>指南 {c.guideVersion}</small></>}</td>
       {!compact && <td>{c.type}</td>}
       <td><Stage item={c}/></td>
+      {showProgress && <td><Participants progress={c.participantProgress}/></td>}
       <td>{caseRole(c,user.id)}</td>
       {!compact && <td>{String(c.createdAt??'').slice(0,10)}</td>}
       <td><button className="link-action" data-open-case={c.id} disabled={busy} onClick={()=>onOpen(c.id)}>{action(c)}<Icon name="arrow" size={17}/></button></td>

@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {GUIDE_EXAMPLE as sample} from '../../../src/data.js';
 import {titles} from '../../../src/identities.js';
-import {root,runBrowserCheck,themes} from '../session.mjs';
+import {root,runBrowserCheck} from '../session.mjs';
 import {installLayoutObserver,checkLayout,screenshot} from './layout.mjs';
 
 // @stage distinguishes a concrete document from a list route such as cases/review.
@@ -77,8 +77,8 @@ function profiles(full){
     add(390,844,'legaltech',true);
   }else{
     for(const [width,height] of [[1365,920],[390,844],[320,640]]){
-      for(const [theme] of themes)add(width,height,theme);
-      if(width!==320)for(const theme of ['legaltech','avantgarde'])add(width,height,theme,true);
+      add(width,height);
+      if(width!==320)add(width,height,'legaltech',true);
     }
     add(844,390);
     add(1024,768);
@@ -93,14 +93,13 @@ async function measure({browser,base},{role,key,route,id,token},{width,height,th
   let page;
   try{
     await ctx.addInitScript(installLayoutObserver);
-    await ctx.addInitScript(({base,role,id,token,theme})=>{
+    await ctx.addInitScript(({base,role,id,token})=>{
       if(location.origin!==base || window!==window.top)return;
-      localStorage.setItem('argument-showcase-theme-v1',theme);
       if(role!=='visitor'){
         localStorage.setItem('workspace.identity.v1.'+id,role);
         sessionStorage.setItem('case-account-session',token);
       }
-    },{base,role,id,token,theme});
+    },{base,role,id,token});
     await ctx.route('**/*',async intercept=>{
       const {origin,protocol,pathname}=new URL(intercept.request().url());
       if(origin!==base && !['data:','blob:'].includes(protocol))return intercept.abort();

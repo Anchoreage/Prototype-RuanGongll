@@ -164,6 +164,8 @@ export function view(c,user) {
     ? sourceReports : sourceReports.filter(r=>r.reporterId===user.id);
   visible.reviewerIds=reviewers(c);
   const reviewer=reviewers(c).includes(user.id);
+  const finalLead=c.stage==='final' && user.canCreate && c.creatorId===user.id;
+  if(itemDecision && c.stage==='final')visible.itemized=true;
   const inspect=inspectsPilot(c,user);
   if(inspect)visible.pilotCutRounds=pilotCutRounds(c);
   if(!inspect && c.stage!=='final')delete visible.calibrations;
@@ -187,7 +189,17 @@ export function view(c,user) {
   const own=map=>Object.hasOwn(map,user.id)?{[user.id]:map[user.id]}:{};
   const personalHistory=(key,list=[])=>list.filter(h=>h.targets.includes(user.id))
     .map(h=>({...h,targets:[user.id],[key]:own(h[key]),...(h.anchors?{anchors:own(h.anchors)}:{})}));
-  return {...visible, cuts:own(c.cuts),annotations:own(c.annotations),elements:own(c.elements||{}),
+  // Finalized leads may audit the independent submissions. Keep all other
+  // draft, feedback and history permissions unchanged.
+  const annotations=own(c.annotations);
+  if(finalLead)for(const id of c.annotatorIds){
+    const version=c.annotations[id];
+    if(id!==user.id && version?.submitted){
+      const {props,rels,at,submitted,version:number}=version;
+      annotations[id]={props,rels,at,submitted,version:number};
+    }
+  }
+  return {...visible, cuts:own(c.cuts),annotations,elements:own(c.elements||{}),
     elementHistory:personalHistory('elements',c.elementHistory),
     annotationHistory:personalHistory('annotations',c.annotationHistory),
     history:c.history.map(h=>({...h,cuts:own(h.cuts)})),

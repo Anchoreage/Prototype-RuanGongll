@@ -12,6 +12,24 @@ import Icon from './Icon';
 const defaultType='普通裁判文书';
 const stages=['核对文书','选择指南与人员','确认分派'];
 
+function hasDetails(doc) {
+  return doc.source?.trim() || Object.values(doc.metadata||{}).some(value=>value?.trim());
+}
+
+// Keep the warning local to each edited document. Reverting the text or
+// loading a fresh file with its own metadata clears the warning.
+export function trackDocumentEdit(previous,next) {
+  if(previous===next)return next;
+  if(!hasDetails(next) || next.text===next.metadataText){
+    return next.metadataText===undefined?next:{...next,metadataText:undefined};
+  }
+  // Extracting a range from a replacement judgment must not acknowledge
+  // the previous source. Only a fresh range selection can skip the notice.
+  if(next.metadataText!==undefined || !previous?.text || previous.text===next.text || !hasDetails(previous))return next;
+  if(next.text && next.original?.includes(next.text))return next;
+  return {...next,metadataText:previous.text};
+}
+
 function Confirmation({docs,users,groups,guideVersion}){
   const names=new Map(users.map(u=>[u.id,(u.displayName||u.username)+'（'+u.username+'）']));
   return <>
@@ -48,6 +66,13 @@ export default function CreateCase({users,token,batch,onCreate,onCancel,onExpire
   // Keep the idempotency key for retries and back/forward navigation.
   const change=set=>next=>{setChanged(true);set(next);setRequestId(makeId());setError('');};
   const update=change(setDocs);
+  function editDocuments(next){
+    const previous=new Map(docs.map(doc=>[doc.key,doc]));
+    update(next.map(doc=>trackDocumentEdit(previous.get(doc.key),doc)));
+  }
+  function resolveDetails(doc,clear){
+    update(docs.map(d=>d===doc?{...d,metadataText:undefined,...(clear?{metadata:{},source:''}:{})}:d));
+  }
   const teams=byType?[...counts.keys()].map(key=>[key,groups.get(key)||team]):[['',team]];
   async function read(files) {
     setBusy(true);setError('');
@@ -86,15 +111,23 @@ export default function CreateCase({users,token,batch,onCreate,onCancel,onExpire
             <div className="case-actions"><label className="button case-file"><Icon name="upload"/>选择多份文书{input}</label><span className="case-hint">支持 TXT、DOCX、文字版 PDF、定稿 JSON 或 ZIP。</span></div>
           </div>
           <p className="case-hint">已选 {docs.length} 份文书。可继续添加，展开文书核对类型与裁判理由。</p>
-          <DocumentPreviewList docs={docs} onChange={update}/>
+          <DocumentPreviewList docs={docs} onChange={editDocuments}/>
         </> : <>
           <div className="case-actions">
             <label className="button case-file"><Icon name="upload"/>从文书导入{input}</label>
             <button type="button" className="button" onClick={()=>update([{...COURSE_CASE,type:defaultType}])}>使用课程真实案例</button>
             <span className="case-hint">支持 TXT、DOCX、PDF、定稿 ZIP 和 JSON，也可直接粘贴原文。</span>
           </div>
-          <DocumentFields doc={docs[0]} onChange={next=>update([next])} single/>
+          <DocumentFields doc={docs[0]} onChange={next=>editDocuments([next])} single/>
         </>)}
+        {step===0 && docs.filter(doc=>doc.metadataText!==undefined).map(doc=>
+          <div key={doc.key||'single'} className="case-warning" role="status">
+            {batch && <strong>{doc.title}　</strong>}裁判理由已更改，文书来源与基本信息可能仍属于旧文书，请核对。
+            <div className="case-actions">
+              <button type="button" className="button" onClick={()=>resolveDetails(doc,true)}>清空旧文书来源与基本信息</button>
+              <button type="button" className="case-link" onClick={()=>resolveDetails(doc,false)}>已核对，保留信息</button>
+            </div>
+          </div>)}
         {step===1 && <>
           <GuideSelector token={token} onExpired={onExpired} value={guideVersion} onChange={change(setGuideVersion)}/>
           {batch && <label className="teaching-confirm"><input type="checkbox" checked={byType} onChange={e=>change(setByType)(e.target.checked)}/>按案例类型分派</label>}

@@ -15,6 +15,14 @@ const approved = {stage:'final', id:'example',title:example.title,type:'普通�
     choice:'accept',sourceUserId:'A',submittedVersions:['A','B'].map((userId,i)=>({userId,version:5+i,at:provenance.at})),
     reason:'核对原文',props:example.props,rels:example.rels}};
 
+test('参与人目录仅在有数组时写入定稿，旧格式和回导校验仍兼容',()=>{
+  const participantDirectory=[{userId:'A',username:'alice',displayName:'甲',roles:['annotator']}];
+  const record=finalRecord({...approved,participantDirectory});
+  assert.deepEqual(record.participants,participantDirectory);
+  assert.equal(validateCaseReference(record),null);
+  assert.equal(finalRecord(approved).participants,undefined);
+  assert.equal(finalRecord({...approved,participantDirectory:{}}).participants,undefined);
+});
 test('定稿导出避免隐藏文件名、重复扩展名和路径字符',()=>{
   assert.equal(exportFilename(' .zip ','测试案件','ZIP'),'测试案件.zip');
   assert.equal(exportFilename('..','.zip','JSON'),'案件定稿.json');

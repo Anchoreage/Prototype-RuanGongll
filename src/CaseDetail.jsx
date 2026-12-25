@@ -19,6 +19,23 @@ import DraftConflict from './DraftConflict';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
 
+function SubmissionArchive({item,authors}) {
+  const [open,setOpen]=useState(false);
+  const [left,setLeft]=useState(authors[0]),[right,setRight]=useState(authors[1]);
+  const label=id=>authorName(item.annotatorIds.indexOf(id))+' · v'+item.annotations[id].version;
+  return <details className="case-subpanel" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>历次独立提交对照（只读存档）</summary>
+    {authors.length>2 && <div className="case-columns">
+      {[[left,setLeft,right],[right,setRight,left]].map(([id,setId,other],i)=>
+        <label key={i}>{i?'右侧稿件':'左侧稿件'}<select value={id} onChange={e=>setId(e.target.value)}>
+          {authors.map(a=><option key={a} value={a} disabled={a===other}>{label(a)}</option>)}
+        </select></label>)}
+    </div>}
+    {open && <CaseComparison key={left+'-'+right} title="独立提交对照" guide={item.guide} text={item.text}
+      reference={item.annotations[left]} submitted={item.annotations[right]} referenceTitle={label(left)} submittedTitle={label(right)}/>}
+  </details>;
+}
+
 function FinalCase({item, user, busy, onDownload}) {
   const [name,setName]=useState(item.title);
   const [exporting,setExporting]=useState(null);
@@ -28,7 +45,9 @@ function FinalCase({item, user, busy, onDownload}) {
   }
   const result=item.final;
   const referenceError=useMemo(()=>item.reference ? validateCaseReference(item.reference) : null,[item.reference]);
-  const choice=result.choice==='accept' ? '采用'+authorName(item.annotatorIds.indexOf(result.sourceUserId))+' 的版本' : '裁定者重新标注';
+  const choice=result.choice==='accept' ? '采用'+authorName(item.annotatorIds.indexOf(result.sourceUserId))+' 的版本'
+    : item.itemDecision || item.itemized ? '逐项裁定' : '裁定者重新标注';
+  const authors=item.annotatorIds.filter(id=>item.annotations?.[id]?.submitted);
   return <section className="panel case-box">
     <div className="case-bar"><h2>定稿与导出</h2>
       {!!result.rels.length && <LectureLaunch lesson={{stored:true,title:item.title,props:result.props,rels:result.rels,text:item.text,guide:item.guide}}/>}</div>
@@ -38,6 +57,7 @@ function FinalCase({item, user, busy, onDownload}) {
     {result.expertOpinion && <p>专家复核意见　{result.expertOpinion}</p>}
     {item.annotations?.[user.id] ? <CaseComparison guide={item.guide} title="我的提交与定稿对照" text={item.text}
       reference={result} submitted={item.annotations[user.id]}/> : <VersionView guide={item.guide} version={result} text={item.text}/>}
+    {authors.length>=2 && <SubmissionArchive item={item} authors={authors}/>}
     <Figures guide={item.guide} props={result.props} rels={result.rels}/>
     <label>导出文件名<input aria-label="导出文件名" value={name} onChange={e=>setName(e.target.value)} placeholder={item.title}/></label>
     <div className="case-actions">
@@ -286,7 +306,11 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         {!!Object.keys(item.metadata||{}).length && <details><summary>文书信息与来源</summary><dl className="case-meta">{Object.entries(item.metadata).filter(([,v])=>v).map(([k,v])=><React.Fragment key={k}><dt>{k==='source'?'来源':k}</dt><dd>{v}</dd></React.Fragment>)}</dl></details>}
         {item.history?.map(h=><details key={h.round}><summary>第 {h.round} 轮切割退回记录</summary>
           <p>{h.reviewerName||h.reviewerId} · {new Date(h.at).toLocaleString('zh-CN')}　{h.reason}</p></details>)}
-        {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta"><dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd><dt>一致性</dt><dd>{item.agreement==null?'无同伴样本':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd><dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
+        {item.boundaryDecision && <details><summary>边界裁定记录</summary><dl className="case-meta">
+          <dt>裁定者</dt><dd>{item.boundaryDecision.reviewerName}</dd>
+          {item.boundaryDecision.at && <><dt>裁定时间</dt><dd>{new Date(item.boundaryDecision.at).toLocaleString('zh-CN')}</dd></>}
+          <dt>一致性</dt><dd>{item.agreement==null?'无同伴样本':(item.agreement*100).toFixed(1)+'%'} · {item.boundaryDecision.method}</dd>
+          <dt>审查意见</dt><dd>{item.boundaryDecision.reason||'未备注'}</dd></dl></details>}
         {item.elementDecision && <details><summary>要素复核记录</summary>
           <p>第 {item.elementDecision.round} 轮 · {item.elementDecision.reviewerName} · {new Date(item.elementDecision.at).toLocaleString('zh-CN')}</p>
           <p>{item.elementDecision.reason||'已通过'}</p></details>}
@@ -309,7 +333,7 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['annotate','review'].includes(item.stage) ? <CaseAnnotation key={[item.stage,item.round,item.elementRound,item.annotationRound].join('-')} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : <><FinalCase item={item} user={user} busy={busy} onDownload={download}/>
-         {user.isTeacher && (user.id===item.creatorId || caseRole(item,user.id)==='裁定者') &&
+         {user.isTeacher && (user.id===item.creatorId || item.reviewerIds.includes(user.id)) &&
            <a className="button" href={'#publications/'+item.id}>以教师身份核对教学标准</a>}</>}
       </fieldset>
       </CaseControls>

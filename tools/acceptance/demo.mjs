@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {button,captureEvidence,checkEntry,checkEntrySizes,field,root,runBrowserCheck,selectTheme,themes,selectIdentity,currentIdentity,identityMenu} from './session.mjs';
+import {button,captureEvidence,checkEntry,checkEntrySizes,field,root,runBrowserCheck,selectIdentity,currentIdentity,identityMenu} from './session.mjs';
 
 async function checkIdentityMenu(page){
   const toggle=button(page,'切换身份'),menu=identityMenu(page);
@@ -34,12 +34,8 @@ await runBrowserCheck(async({data,pageFor})=>{
   execFileSync(process.execPath,['tools/demo-data.mjs'],{cwd:root,env:{...process.env,CASE_DATA_DIR:data}});
   const page=await pageFor(null,'overview');
   await page.emulateMedia({reducedMotion:'reduce'});
-  for(const [key,name] of themes){
-    await selectTheme(page,key,name);
-    await checkEntrySizes(page,'demo');
-  }
+  await checkEntrySizes(page,'demo');
   await page.setViewportSize({width:1280,height:720});
-  await selectTheme(page,'legaltech','现代法科');
   await checkEntry(page,'demo');
   await captureEvidence(page,'课程演示登录');
   const card=page.locator('.case-auth');
@@ -71,7 +67,7 @@ await runBrowserCheck(async({data,pageFor})=>{
   await button(page,'图节点 r3').waitFor();
   await page.setViewportSize({width:390,height:844});
   const graph=page.locator('.graph-editor');
-  await page.getByRole('tab',{name:'论证图'}).waitFor();
+  await page.getByRole('tab',{name:'论证图'}).click();
   await button(graph,'图节点 r3').click();
   await button(graph,'图节点 p5').click();
   await button(graph,'S 支持').waitFor();

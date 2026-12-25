@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowserCheck,button,field,captureEvidence,promoteLead} from './session.mjs';
+import {runBrowserCheck,caseAction,button,field,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const owner=await account('队列创建者'),a=await account('队列甲'),b=await account('队列乙'),r=await account('队列复核');
@@ -44,7 +44,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     await p.getByRole('heading',{name:title,exact:true}).waitFor();
     await field(p,'裁判理由原文').evaluate(el=>{el.focus();el.setSelectionRange(0,el.value.length);});
     await button(p,'加入所选片段').click();
-    await button(p,'提交独立切割').click();
+    await caseAction(p,'提交独立切割');
     await p.getByText('独立切割已提交。',{exact:true}).waitFor();
   }
   await button(p,'下一条').click();

@@ -92,7 +92,7 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   assert.equal(await button(editor,'吸附对齐').getAttribute('aria-pressed'),'false');
   await button(editor,'重置布局').waitFor();
   await surface.press('l');
-  await button(editor,'指南标准图').click();
+  await button(editor,'规范图示').click();
   await editor.getByRole('img',{name:'论证图 1'}).waitFor();
   await button(editor,'下一幅论证图').click();
   await editor.getByRole('img',{name:'论证图 2'}).waitFor();
@@ -106,71 +106,68 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await node('r1').waitFor();
   const tab=name=>p.getByRole('tab',{name,exact:true});
   const header=p.locator('.case-focus-bar');
-  for(const theme of ['classic','legaltech','blueprint','avantgarde']){
-    await p.setViewportSize({width:1440,height:850});
-    await p.evaluate(theme=>localStorage.setItem('argument-showcase-theme-v1',theme),theme);
-    await p.reload();
-    await node('r1').waitFor();
-    assert.equal(await p.locator('html').getAttribute('data-theme'),theme);
-    assert.ok((await header.boundingBox()).height<70,'保存、提交和下一条应在同一行');
+  await p.setViewportSize({width:1440,height:850});
+  await p.reload();
+  await node('r1').waitFor();
+  assert.equal(await p.locator('html').getAttribute('data-theme'),'legaltech');
+  assert.ok((await header.boundingBox()).height<70,'保存、提交和下一条应在同一行');
 
-    for(const [width,height] of [[320,640],[390,844]]){
-      await p.setViewportSize({width,height});
-      await tab('论证图').waitFor();
-      await p.waitForFunction(()=>document.querySelector('.graph-editor-scroll')?.clientWidth<400);
-      await p.waitForFunction(()=>document.querySelector('[data-graph-node]')?.getBoundingClientRect().width>65);
-      assert.ok((await node('p4').boundingBox()).width>65,'编辑时必须能看清并点选节点');
-      await button(editor,'适应画布').click();
-      await p.waitForFunction(()=>{
-        const box=document.querySelector('.graph-editor-scroll');
-        return box?.clientWidth>0 && box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
-      });
-      await surface.press('0');
-      await button(editor,'100%').waitFor();
-      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
-      const tools=editor.getByRole('group',{name:'图上关系工具'});
-      assert.ok(await tools.getByText('连线',{exact:true}).isVisible());
-      assert.ok(await tools.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight<=54),'窄屏工具条应完整显示在一行');
-      if(theme==='classic' && width===320)await captureEvidence(tools,'320宽连线工具');
-      assert.equal(await p.getByRole('tabpanel').count(),1);
-      assert.ok((await header.boundingBox()).height<110);
-      const steps=p.locator('.case-focus .workflow-steps');
-      if(height<=740)assert.ok(await steps.isHidden());
-      else assert.ok((await steps.boundingBox()).height<45);
-      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    }
-    if(theme==='classic')await captureEvidence(p.locator('.case-focus'),'手机关系标注');
-    await node('p4').click();
-    await p.locator('.pane-excerpt').click();
-    await p.locator('mark[data-number="p4"][aria-current]').waitFor();
-    await tab('要素').click();
-    await p.locator('.case-unit[aria-current] b').getByText('p4',{exact:true}).waitFor();
-    await tab('论证图').click();
-    assert.equal(await node('p4').getAttribute('aria-pressed'),'true');
-    await node('p5').click();
-    assert.ok(await button(editor,'J 组合').isVisible());
-    await button(editor,'取消图上操作').click();
-    await button(editor,'从列表连线').press('Enter');
-    await p.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='筛选端点');
-    await p.keyboard.type('p4');
-    await p.keyboard.press('Tab');
-    await p.keyboard.press('Enter');
-    await tab('论证图').click();
-    assert.equal(await node('p4').getAttribute('aria-pressed'),'true','键盘筛选后应能直接选中端点');
-    await button(editor,'取消图上操作').click();
-    await button(editor,'指南标准图').click();
-    await editor.getByText('● S 支持',{exact:true}).waitFor();
-    await tab('原文').click();
-    await p.setViewportSize({width:375,height:812});
-    await tab('论证图').click();
+  for(const [width,height] of [[320,640],[390,844]]){
+    await p.setViewportSize({width,height});
+    await tab('论证图').waitFor();
+    await p.waitForFunction(()=>document.querySelector('.graph-editor-scroll')?.clientWidth<400);
+    await p.waitForFunction(()=>document.querySelector('[data-graph-node]')?.getBoundingClientRect().width>65);
+    assert.ok((await node('p4').boundingBox()).width>65,'编辑时必须能看清并点选节点');
+    await button(editor,'适应画布').click();
     await p.waitForFunction(()=>{
-      const box=document.querySelector('.diagram-view.ge-embedded figure');
-      return box?.clientWidth>0 && box.querySelector('img').clientWidth>50 &&
-        box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
+      const box=document.querySelector('.graph-editor-scroll');
+      return box?.clientWidth>0 && box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
     });
+    await surface.press('0');
+    await button(editor,'100%').waitFor();
+    assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
+    const tools=editor.getByRole('group',{name:'图上关系工具'});
+    assert.ok(await tools.getByText('连线',{exact:true}).isVisible());
+    assert.ok(await tools.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight<=54),'窄屏工具条应完整显示在一行');
+    if(width===320)await captureEvidence(tools,'320宽连线工具');
+    assert.equal(await p.getByRole('tabpanel').count(),1);
+    assert.ok((await header.boundingBox()).height<110);
+    const steps=p.locator('.case-focus .workflow-steps');
+    if(height<=740)assert.ok(await steps.isHidden());
+    else assert.ok((await steps.boundingBox()).height<45);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
+  await captureEvidence(p.locator('.case-focus'),'手机关系标注');
+  await node('p4').click();
+  await p.locator('.pane-excerpt').click();
+  await p.locator('mark[data-number="p4"][aria-current]').waitFor();
+  await tab('要素').click();
+  await p.locator('.case-unit[aria-current] b').getByText('p4',{exact:true}).waitFor();
+  await tab('论证图').click();
+  assert.equal(await node('p4').getAttribute('aria-pressed'),'true');
+  await node('p5').click();
+  assert.ok(await button(editor,'J 组合').isVisible());
+  await button(editor,'取消图上操作').click();
+  await button(editor,'从列表连线').press('Enter');
+  await p.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='筛选端点');
+  await p.keyboard.type('p4');
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Enter');
+  await tab('论证图').click();
+  assert.equal(await node('p4').getAttribute('aria-pressed'),'true','键盘筛选后应能直接选中端点');
+  await button(editor,'取消图上操作').click();
+  await button(editor,'规范图示').click();
+  await editor.getByText('● S 支持',{exact:true}).waitFor();
+  await tab('原文').click();
+  await p.setViewportSize({width:375,height:812});
+  await tab('论证图').click();
+  await p.waitForFunction(()=>{
+    const box=document.querySelector('.diagram-view.ge-embedded figure');
+    return box?.clientWidth>0 && box.querySelector('img').clientWidth>50 &&
+      box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+1;
+  });
   const snapshot=(await api(path,writer)).case;
   assert.deepEqual(snapshot.annotations[writer.id].rels,sample.rels);
   assert.equal(snapshot.revision,current.revision+1);
-  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅标准图、全屏及四主题手机页签保留选中端点');
+  console.log('PASS  悬停预览、上下游追踪、键盘操作、缩放、小地图、多幅规范图示、全屏及手机页签保留选中端点');
 });
