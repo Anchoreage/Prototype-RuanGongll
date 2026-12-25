@@ -1,7 +1,9 @@
 import React,{useLayoutEffect,useRef} from 'react';
 
-function Recovery({onClose,onBack}){
+function Recovery({error,onClose,onBack}){
   const dialog=useRef(null);
+  const network=error?.name==='ChunkLoadError' ||
+    /fetch|network|loading chunk|dynamically imported module/i.test(String(error?.message || ''));
   useLayoutEffect(()=>{
     const popup=dialog.current;
     if(!popup)return;
@@ -10,7 +12,13 @@ function Recovery({onClose,onBack}){
   },[]);
   const content=<>
     <h2>{onClose?'无法打开课堂讲解':'页面暂时无法显示'}</h2>
-    <p>请检查网络或本地服务。重新加载会打开当前链接，未保存的修改可能丢失。</p>
+    {network ? <p>请检查网络或本地服务。重新加载会打开当前链接，未保存的修改可能丢失。</p> : <>
+      <p>页面渲染出现异常，当前页面暂时无法显示。重新加载后，未保存的修改可能丢失。</p>
+      <details style={{fontSize:13,overflowWrap:'anywhere'}}>
+        <summary>错误详情</summary>
+        {error?.message || String(error)}
+      </details>
+    </>}
     <div className="recovery-actions">
       {onClose && <button type="button" className="button" onClick={onClose}>返回原页面</button>}
       {onBack && <button type="button" className="button" onClick={onBack}>返回案件列表</button>}
@@ -25,21 +33,21 @@ function Recovery({onClose,onBack}){
 // React.lazy caches a rejected import. Reloading also requests the current
 // entry document if the server no longer has the previous build's chunks.
 export default class ErrorBoundary extends React.Component {
-  state={failed:false};
+  state={failed:false,error:null};
 
-  static getDerivedStateFromError(){
-    return {failed:true};
+  static getDerivedStateFromError(error){
+    return {failed:true,error};
   }
 
   componentDidUpdate(previous){
     if(this.state.failed && previous.resetKey!==this.props.resetKey){
-      this.setState({failed:false});
+      this.setState({failed:false,error:null});
     }
   }
 
   render(){
     return this.state.failed
-      ? <Recovery onClose={this.props.onClose} onBack={this.props.onBack}/>
+      ? <Recovery error={this.state.error} onClose={this.props.onClose} onBack={this.props.onBack}/>
       : this.props.children;
   }
 }

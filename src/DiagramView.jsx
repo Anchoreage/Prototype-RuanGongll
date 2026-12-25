@@ -11,9 +11,17 @@ export function useDiagramFigures(props,rels,guide){
   return useMemo(()=>rels.length?buildGraphFigures(props,rels,guide,diagramInk[theme]):[],[props,rels,guide,theme]);
 }
 
+export function fitZoom(zoom,width,height,{clientWidth,clientHeight}) {
+  if(clientWidth<=4 || clientHeight<=4 || !width || !height)return null;
+  const next=Math.min((clientWidth-4)/width,(clientHeight-4)/height,1.5);
+  const delta=Math.abs(next-zoom);
+  // Ignore subpixel drift only for fits. Focus restoration needs exact zoom.
+  return delta<.001 && delta*Math.max(width,height)<1 ? zoom : next;
+}
+
 // The scroll position is physical. Content bounds and node positions stay in
 // unscaled diagram coordinates, also when a pane is resized or maximized.
-export function usePanZoom() {
+export function usePanZoom({observeFrame=false}={}) {
   const viewport=useRef(null),pointer=useRef(null),anchor=useRef(null);
   const fitted=useRef(false);
   const [zoom,setZoom]=useState(1);
@@ -21,15 +29,20 @@ export function usePanZoom() {
   const measure=()=>{
     const box=viewport.current;
     if(!box)return;
-    const width=box.clientWidth,height=box.clientHeight,x=box.scrollLeft,y=box.scrollTop;
+    // Preview scrollbars change the available space, not the pane's size.
+    // GraphCanvas needs the actual scrollport for its layout and minimap.
+    const width=observeFrame?box.offsetWidth:box.clientWidth;
+    const height=observeFrame?box.offsetHeight:box.clientHeight;
+    const x=box.scrollLeft,y=box.scrollTop;
     setView(old=>old.width===width && old.height===height && old.x===x && old.y===y?old:{width,height,x,y});
   };
   useLayoutEffect(()=>{
     const box=viewport.current;
     const observer=new ResizeObserver(measure);
-    observer.observe(box);measure();
+    observer.observe(box,{box:observeFrame?'border-box':'content-box'});
+    measure();
     return ()=>observer.disconnect();
-  },[]);
+  },[observeFrame]);
   function scale(next,reset=false,at) {
     fitted.current=false;
     const box=viewport.current;
@@ -50,7 +63,6 @@ export function usePanZoom() {
       const plane=box.firstElementChild.getBoundingClientRect(),rect=box.getBoundingClientRect();
       box.scrollBy(plane.left-rect.left+a.u*zoom-a.x,plane.top-rect.top+a.v*zoom-a.y);
     }
-    measure();
   },[zoom]);
   useLayoutEffect(()=>{
     const box=viewport.current;
@@ -65,8 +77,10 @@ export function usePanZoom() {
   },[zoom]);
   function fit(width,height) {
     const box=viewport.current;
-    if(!box || box.clientWidth<=4 || box.clientHeight<=4 || !width || !height)return;
-    scale(Math.min((box.clientWidth-4)/width,(box.clientHeight-4)/height,1.5),true);
+    if(!box)return;
+    const next=fitZoom(zoom,width,height,box);
+    if(next===null)return;
+    scale(next,true);
     fitted.current=true;
   }
   function keyboard(e,bounds) {
@@ -110,7 +124,7 @@ export function usePanZoom() {
 
 export default function DiagramView({figure,index,embedded=false}) {
   const root=useRef(null);
-  const {controls,pan,zoom,keyboard,fit,view}=usePanZoom();
+  const {controls,pan,zoom,keyboard,fit,view}=usePanZoom({observeFrame:true});
   const {full,button}=useGraphFullscreen(root);
   // Embedded figures are height-constrained. Standalone ones derive their
   // height from the image, so only refit those when their width changes.
