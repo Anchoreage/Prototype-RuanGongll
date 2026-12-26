@@ -46,6 +46,11 @@ await runBrowserCheck(async({account,pageFor})=>{
     const initial=await layout(prose);
     assert.equal(initial.paragraphs.join(''),text);
     assert.equal(initial.paragraphs.length,4);
+    const cutColors=[
+      ['rgb(0, 106, 128)','rgb(254, 255, 239)'],
+      ['rgb(40, 50, 59)','rgb(254, 255, 239)'],
+      ['rgb(247, 195, 135)','rgb(40, 50, 59)']
+    ];
     async function unchanged(step,count){
       const after=await layout(prose);
       assert.deepEqual(after.paragraphs,initial.paragraphs,step+' 原文和自然段');
@@ -55,8 +60,18 @@ await runBrowserCheck(async({account,pageFor})=>{
         assert.ok(Math.abs(x-left)<.5 && Math.abs(y-top)<.5,
           width+' '+step+' 第 '+i+' 字「'+text[i]+'」由 '+[left,top]+' 移至 '+[x,y]);
       }
-      if(count!=null)assert.ok(await marks.evaluateAll(items=>items.every(m=>getComputedStyle(m).outlineStyle!=='dashed')),
-        step+' 切割时不围片段画虚线');
+      if(count!=null){
+        const actual=await marks.evaluateAll(items=>items.map(el=>{
+          const css=getComputedStyle(el);
+          return [el.dataset.propositionId,css.backgroundColor,css.color,css.outlineStyle];
+        }));
+        const ids=[...new Set(actual.map(([id])=>id))];
+        assert.equal(ids.length,count);
+        for(const [id,bg,fg,outline] of actual){
+          assert.notEqual(outline,'dashed',step+' 切割时不围片段画虚线');
+          assert.deepEqual([bg,fg],cutColors[ids.indexOf(id)%3],step+' 按命题顺序轮色，跨段保持同色');
+        }
+      }
     }
     await choose('cut');
     await at(a);await at(b-1);await unchanged('段中起切',1);

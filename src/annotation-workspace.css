@@ -81,7 +81,7 @@
 .aw-entry .aw-num{font:12px/20px var(--mono);color:var(--muted);min-width:25px;flex:none}
 .aw-entry .aw-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .aw-entry strong{color:var(--tone);font:600 12px/20px var(--ui-font);text-align:right}
-.aw-entry[aria-current=true]{outline:1px dashed #617184;outline-offset:-4px}
+.aw-studio .aw-entry[aria-current=true]{background:#f0f1f3;outline:none}
 .aw-entry[aria-current=true] .aw-num{color:var(--navy);font-weight:650}
 .aw-entry[aria-current=true] .aw-summary{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
 @container browser (max-width:209px){
@@ -96,11 +96,12 @@
   .aw-nav header{padding-left:12px;padding-right:6px}
 }
 @container browser (max-width:128px){
-  .aw-studio .aw-entry{padding-inline:11px;align-items:center;flex-wrap:nowrap}
+  .aw-studio .aw-entry{padding-inline:9px;gap:4px;align-items:center;flex-wrap:nowrap}
   .aw-studio .aw-entry .aw-summary{display:none}
   .aw-studio[data-mode=graph] .aw-entry[aria-current=true]{flex-wrap:wrap}
   .aw-studio[data-mode=graph] .aw-entry[aria-current=true] .aw-summary{display:block;line-height:1.5}
-  .aw-studio .aw-entry .aw-num,.aw-studio .aw-entry strong{font-size:12px}
+  .aw-studio .aw-entry .aw-num{font-size:16px;font-weight:600}
+  .aw-studio .aw-entry strong{font-size:15px}
   .aw-entry:after{left:8px;right:8px}
   .aw-list p{padding-inline:6px;font-size:12px}
 }
@@ -113,9 +114,9 @@
 .aw-studio [data-ink=GF],.aw-studio [data-ink=I]{--tone:#92610e;--light:#fff2d2;--stroke:#e0ac4d;--brand:#ac7318}
 .aw-studio [data-ink=J]{--tone:#16776e;--light:#dcf6ef;--brand:#147368}
 .aw-studio [data-ink=M]{--tone:#7149ae;--light:#eee5fc;--brand:#7651bb}
-.aw-studio[data-mode=label] [data-ink=SF]{--tone:#173e82;--brand:var(--tone)}
-.aw-studio[data-mode=label] [data-ink=SM]{--tone:#ad2937;--brand:var(--tone)}
-.aw-studio[data-mode=label] [data-ink=GM]{--tone:#55258b;--brand:var(--tone)}
+.aw-studio:is([data-mode=label],[data-mode=cut]) [data-ink=SF]{--tone:#173e82;--brand:var(--tone)}
+.aw-studio:is([data-mode=label],[data-mode=cut]) [data-ink=SM]{--tone:#ad2937;--brand:var(--tone)}
+.aw-studio:is([data-mode=label],[data-mode=cut]) [data-ink=GM]{--tone:#55258b;--brand:var(--tone)}
 /* A document scrolls inside the canvas. No tool state reflows its text. */
 .aw-center{position:relative;flex:1;min-width:0;container:page / inline-size;background:var(--gray)}
 @media(hover:hover){

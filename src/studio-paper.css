@@ -44,7 +44,11 @@
 .aw-prose[data-mode=label] mark:is([aria-current],:focus-visible) {
   outline:1.5px dashed #48566a; outline-offset:1px; border-radius:2px;
 }
-.aw-prose[data-mode=cut] mark { background:transparent; border-bottom:1px solid #aebed0; border-radius:0; }
+/* A proposition spanning several paragraphs keeps one shade throughout. */
+.aw-prose[data-mode=cut] mark { color:#feffef; border-bottom:1px solid transparent; border-radius:0; }
+.aw-prose mark[data-cut-shade="0"] { background:#006a80; }
+.aw-prose mark[data-cut-shade="1"] { background:#28323b; }
+.aw-prose mark[data-cut-shade="2"] { background:#f7c387; color:#28323b; }
 /* Markers share the paper's coordinate system, not the inline text's width. */
 .aw-boundary {
   position:absolute; z-index:1; transform:translateX(-50%); width:clamp(6px,.43em,11px);
@@ -85,6 +89,7 @@
 .aw-prose[data-cancel] .aw-boundary[data-shared]:hover::before { width:3px; }
 .aw-cut-line,.aw-cut-anchor {
   position:absolute; z-index:2; pointer-events:none; width:1px; background:#000;
+  box-shadow:0 0 0 1px #feffefc9;
 }
 .aw-cut-line svg,.aw-cut-anchor svg {
   position:absolute; left:50%; bottom:calc(100% + 1px); color:#132846; stroke-width:2;

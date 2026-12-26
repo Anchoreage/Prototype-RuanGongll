@@ -65,12 +65,12 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
           const chosen=p.id===current,summary=text.slice(p.start,p.end);
           return <button className="aw-entry" key={p.id} data-number={nums[p.id]}
             ref={chosen?selected:null} aria-current={chosen||undefined}
-            data-ink={cut?'':labelBase(p.label,guide)}
+            data-ink={labelBase(p.label,guide)}
             onPointerMove={e=>{if(graph && e.pointerType!=='touch')onPreview(p.id);}}
             onFocus={e=>{if(graph && e.target.matches(':focus-visible'))onPreview(p.id);}}
             onClick={()=>onLocate(p.id)}>
             <span className="aw-num">{nums[p.id]}</span><span className="aw-summary">{summary}</span>
-            {!cut && <strong>{p.label || '—'}</strong>}
+            <strong>{p.label || '—'}</strong>
           </button>;
         })}
         {!rows.length && <p>{props.length?'没有待标命题':'尚未切割'}</p>}

@@ -311,16 +311,16 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter',' ','Escape'].includes(key))return;
     e.preventDefault();
     if(key==='Escape'||key==='Enter'||key===' '){
-      if(!e.repeat){clear();onNotice('');}
+      if(!e.repeat){clear();if(key==='Escape')onNotice('');}
       return;
     }
     if(press.current)return;
     // Switch to the committed edge even when the first arrow hits a limit.
     if(selection.follow)setSelection({id:target.id,edge});
-    const allowed=i=>!studioBoundary(session,moving,i).error;
     let next;
     if(key==='ArrowUp' || key==='ArrowDown'){
-      next=adjacentRow(prose.current,offset,edge==='start'?'left':'right',key==='ArrowUp'?-1:1,selection.column,allowed);
+      next=adjacentRow(prose.current,offset,edge==='start'?'left':'right',key==='ArrowUp'?-1:1,
+        selection.column,i=>!studioBoundary(session,moving,i).error);
     }else{
       const forward=key==='ArrowRight'||key==='Home';
       let i=key==='Home'?-1:key==='End'?text.length:offset;
@@ -329,10 +329,11 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
         i=forward?afterGlyph(text,i):beforeGap(text,i);
         if(i<0 || i>=text.length)return;
       }while(/\s/u.test(text[i]) || insideNumber(text,edge==='start'?i:afterGlyph(text,i)));
-      if(allowed(i))next={offset:i};
+      next={offset:i};
     }
     if(!next || next.offset===offset)return;
     const edit=studioBoundary(session,moving,next.offset);
+    if(edit.error){onNotice(edit.error);return;}
     if(!edit.kind || !onEdit(edit,target.id))return;
     showRange(content.current,surfaceRange(prose.current,next.offset,afterGlyph(text,next.offset)));
     // Closing a gap makes the previous proposition's end the shared line.
@@ -388,6 +389,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const cancelAction=cancelling?{role:'button',tabIndex:first?0:-1,'aria-label':'取消切割 '+label}:null;
     return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:first?0:-1} data-index={index} data-start={p.start}
       data-number={number} data-proposition-id={p.id} data-ink={ink} data-label={mode==='label'?p.label:undefined}
+      data-cut-shade={mode==='cut'?index%3:undefined}
       aria-label={cancelling?number:label}
       aria-current={selected||undefined}>
       <span {...cancelAction}>{text.slice(start,end)}</span>
