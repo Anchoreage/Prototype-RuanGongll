@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DEFAULT_GUIDE,GUIDE_EXAMPLE} from '../src/data.js';
-import {previewEdit} from '../src/editSession.js';
-import {studioBoundary,studioCut} from '../src/studioCuts.js';
+import {openSession,previewEdit,revise} from '../src/editSession.js';
+import {cutPreview,studioBoundary,studioCut} from '../src/studioCuts.js';
 
 function change(doc,edit){
   assert.ok(!edit.error,edit.error);
@@ -11,10 +11,10 @@ function change(doc,edit){
   return {...doc,...result.after};
 }
 
-test('空稿从各段末字顺次切出原文含标点的全部 13 段',()=>{
+test('空稿逐段点击首字和末字，切出原文含标点的全部 13 段',()=>{
   let doc={text:GUIDE_EXAMPLE.text,props:[],rels:[],guide:DEFAULT_GUIDE};
   for(const [i,p] of GUIDE_EXAMPLE.props.entries()){
-    doc=change(doc,studioCut(doc,p.end-(i%2?2:1)));
+    doc=change(doc,studioCut(doc,p.start,p.end-(i%2?2:1)));
     const {start,end,label}=doc.props[i];
     assert.deepEqual([start,end,label],[p.start,p.end,'']);
   }
@@ -22,16 +22,32 @@ test('空稿从各段末字顺次切出原文含标点的全部 13 段',()=>{
   assert.equal(new Set(doc.props.map(p=>p.id)).size,13);
 });
 
-test('局部拖选不吞掉空白区间，允许补切首段与未带标点的末段，金额不可拆开',()=>{
+test('两点之间只切所选原文，允许补切首段与未带标点的末段，金额不可拆开',()=>{
   let doc={text:'甲、乙。\r\n𠮷欠11,000元。丙丁',props:[],rels:[],guide:DEFAULT_GUIDE};
   const {text}=doc;
-  doc=change(doc,studioCut(doc,null,{start:text.indexOf('𠮷'),end:text.indexOf('元')+1}));
-  assert.ok(studioCut(doc,text.indexOf('1')).error);
-  assert.ok(studioCut(doc,null,{start:0,end:text.length}).error);
-  doc=change(doc,studioCut(doc,text.indexOf('乙')));
-  doc=change(doc,studioCut(doc,text.length-1));
-  doc=change(doc,studioCut(doc,0));
+  assert.ok(studioCut(doc,0).error);
+  doc=change(doc,studioCut(doc,text.indexOf('𠮷'),text.indexOf('元')));
+  assert.ok(studioCut(doc,text.indexOf('𠮷'),text.indexOf('1')).error);
+  assert.ok(studioCut(doc,0,text.length-1).error);
+  doc=change(doc,studioCut(doc,0,text.indexOf('乙')));
+  doc=change(doc,studioCut(doc,text.length-1,text.indexOf('丙')));
+  doc=change(doc,studioCut(doc,0,0));
   assert.deepEqual(doc.props.map(p=>text.slice(p.start,p.end)),['甲','、乙。','𠮷欠11,000元。','丙丁']);
+});
+
+test('在已切片段内点选首尾，保留两侧原文，焦点落在所选一段，撤销一次完整恢复',()=>{
+  const text='甲乙丙丁戊己';
+  const doc={text,props:[{start:0,end:6,label:'SF',id:'p'}],guide:DEFAULT_GUIDE};
+  for(const [a,b,parts] of [[0,1,['甲乙','丙丁戊己']],[2,3,['甲乙','丙丁','戊己']],[4,5,['甲乙丙丁','戊己']]]){
+    const edit=studioCut(doc,a,b);
+    const history=revise(openSession(doc),s=>change(s,edit));
+    const {props}=history.present;
+    assert.deepEqual(props.map(p=>text.slice(p.start,p.end)),parts);
+    assert.ok(props.every(p=>!p.label));
+    assert.equal(props.find(p=>p.id===edit.id).start,a);
+    assert.equal(revise(history,'undo').present,doc);
+  }
+  assert.ok(studioCut(doc,0,5).unchanged);
 });
 
 test('移界保留命题、标签与嵌套关系，越界、切断金额与拆分被引用片段均被拒绝',()=>{
@@ -45,15 +61,16 @@ test('移界保留命题、标签与嵌套关系，越界、切断金额与拆�
   assert.equal(moved.rels,doc.rels);
   assert.ok(studioBoundary(doc,edge,doc.props[6].start).error);
   assert.ok(studioBoundary(doc,{target:doc.props[6],edge:'end'},doc.text.indexOf('11000')).error);
-  assert.ok(previewEdit(doc,studioCut(doc,99)).error);
+  assert.ok(previewEdit(doc,studioCut(doc,target.start,99)).error);
 });
 
 test('切割时补句号，手动调界能精确移到句号之前再移回',()=>{
   const doc={text:'甲乙。丙丁',props:[],rels:[],guide:DEFAULT_GUIDE};
-  const cut=change(doc,studioCut(doc,1));
+  const cut=change(doc,studioCut(doc,0,1));
   assert.equal(cut.props[0].end,3);
   const moved=change(cut,studioBoundary(cut,{target:cut.props[0],edge:'end'},1));
   assert.equal(moved.props[0].end,2);
+  assert.equal(cutPreview(moved,1,1).range.end,2,'拆分预览不能越过手动设置的终点吸附标点');
   const restored=change(moved,studioBoundary(moved,{target:moved.props[0],edge:'end'},2));
   assert.deepEqual(restored.props,cut.props);
 });

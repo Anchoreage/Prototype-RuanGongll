@@ -37,7 +37,9 @@ await runBrowserCheck(async({account,pageFor})=>{
       assert.equal(await mode('cut').getAttribute('aria-pressed'),'true');
       const [first,second,third,fourth,fifth]=sample.props;
       await choose('cut');
-      await at(first.end-2);await at(second.end-2);
+      for(const item of [first,second]){
+        await at(item.start);await at(item.end-2);
+      }
       assert.deepEqual(await marks.allTextContents(),[segment(first),segment(second)]);
       assert.equal(await progress(),'已切 2 段');
       assert.equal(await mark(1).evaluate(el=>getComputedStyle(el).borderBottomStyle),'solid');
@@ -61,9 +63,11 @@ await runBrowserCheck(async({account,pageFor})=>{
         assert.equal(await mark(1).getAttribute('aria-current'),'true');
       }
       await press(mode('cut'));
-      await at(third.end-2);
-      assert.equal(await mark(3).textContent(),segment(third),'切回正文后继续上一段');
+      await at(third.start);await at(third.end-2);
+      assert.equal(await mark(3).textContent(),segment(third),'切回正文后可以继续切割');
       const comma=sample.text.indexOf('，');
+      await at(first.start);
+      assert.equal(await marks.count(),3,'已有片段上点起点不应立刻拆分');
       await at(comma-1);
       assert.equal(await mark(1).textContent(),sample.text.slice(0,comma+1));
       assert.equal(await mark(2).textContent(),sample.text.slice(comma+1,first.end));
@@ -83,7 +87,7 @@ await runBrowserCheck(async({account,pageFor})=>{
       await choose('GF');await press(mark(2));
       await choose('GM');await press(mark(3));
       await press(mode('cut'));
-      await at(fourth.end-2);
+      await at(fourth.start);await at(fourth.end-2);
       const id=await mark(4).getAttribute('data-proposition-id');
       await press(mode('label'));
       await choose('SF');await press(mark(4));
@@ -123,13 +127,19 @@ await runBrowserCheck(async({account,pageFor})=>{
       await screenshot(p,'点击切割-'+width);
       if(!mobile){
         await press(mode('cut'));
-        await at(fifth.end-2);
-        await mark(2).press('Enter');
-        assert.equal(await marks.count(),5,'键盘定位不应误切单字');
+        await at(fifth.start);await at(fifth.end-2);
+        await prose.press('Home');
+        await p.keyboard.press('Enter');
+        assert.equal(await marks.count(),5,'键盘选起点不应误切单字');
+        assert.ok(await prose.locator('.aw-cut-anchor').isVisible());
+        await p.keyboard.press('Escape');
+        assert.ok(await prose.locator('.aw-cut-anchor').isHidden());
+        assert.equal(await tool('cut').getAttribute('aria-pressed'),'true','取消起点后继续使用剪刀');
         await p.keyboard.press('Escape');
         await mark(2).press('Enter');
         assert.equal(await mark(2).getAttribute('aria-current'),'true');
         await choose('cut');
+        await at(fifth.end);
         await prose.focus();
         await p.keyboard.press('End');
         await p.keyboard.press('ArrowLeft');

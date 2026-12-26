@@ -4,7 +4,8 @@ import {labelBase} from './annotationRules';
 import {COURSE_CASE} from './courseCase';
 import {makeId} from './makeId';
 import {cutPreview,studioBoundary,studioCut} from './studioCuts';
-import {hitOffset,selectionOffsets,surfaceRange} from './textPointer';
+import {hitOffset,surfaceRange} from './textPointer';
+import {ToolIcon} from './StudioTools';
 import './studio-paper.css';
 
 // The course document is stored as one continuous string. Keep its four
@@ -32,25 +33,68 @@ function paperRuns(text,props){
   return groups;
 }
 
-export default function StudioPaper({ref,content,session,title,nums,mode,tool,focusId,onPin,onEdit,onNotice,zoom}){
+// Keep the guide and the fixed first click out of document flow so neither
+// can move a glyph or change any UTF-16 positions in the original.
+function placeMarker(root,node,text,offset,edge,scroll){
+  if(/[\uDC00-\uDFFF]/.test(text[offset]))offset--;
+  const end=offset+(text.codePointAt(offset)>65535?2:1);
+  const range=surfaceRange(root,offset,end);
+  if(scroll)showRange(scroll,range);
+  const rect=range?.getClientRects()[0];
+  if(!rect?.width){node.hidden=true;return;}
+  const base=root.getBoundingClientRect();
+  node.style.left=Math.round(rect[edge]-base.left)+'px';
+  node.style.top=rect.top-base.top+'px';
+  node.style.height=rect.height+'px';
+  node.hidden=false;
+}
+
+export default function StudioPaper({ref,content,session,title,nums,mode,tool,focusId,cutStart,setCutStart,onPin,onEdit,onNotice,zoom}){
   const {text,props,guide,submitted}=session;
   const groups=useMemo(()=>paperRuns(text,props),[text,props]);
   const prose=useRef(null),line=useRef(null),press=useRef(null),caret=useRef(null);
+  const anchor=useRef(null);
   const [pending,setPending]=useState(null);
   const cutting=mode==='cut' && !submitted;
   const adjusting=cutting && tool==='adjust';
   const scissors=cutting && tool==='cut';
   const moving=adjusting && pending;
 
-  function hideLine(){if(line.current)line.current.hidden=true;}
+  function hideLine(){
+    line.current.hidden=true;
+    if(cutStart!=null)placeMarker(prose.current,anchor.current,text,cutStart,'left');
+  }
   function clear(){
     press.current=null;
     caret.current=null;
-    hideLine();
+    line.current.hidden=true;
+    anchor.current.hidden=true;
+    setCutStart(null);
     setPending(null);
   }
-  useLayoutEffect(clear,[mode,tool,props,submitted]);
-  useLayoutEffect(hideLine,[zoom]);
+  useLayoutEffect(clear,[mode,tool,text,props,submitted]);
+  useLayoutEffect(()=>{
+    hideLine();
+    if(cutStart==null)return;
+    const root=prose.current;
+    // Waiting for a click lets touch scrolling pass without cancelling.
+    function outside(e){if(!root.contains(e.target))clear();}
+    // The first ResizeObserver notification can arrive after the user has
+    // already moved the scissors. Only a real reflow invalidates that preview.
+    let {width,height}=root.getBoundingClientRect();
+    const observer=new ResizeObserver(([{contentRect:rect}])=>{
+      if(width===rect.width && height===rect.height)return;
+      width=rect.width;
+      height=rect.height;
+      hideLine();
+    });
+    observer.observe(root);
+    document.addEventListener('click',outside,true);
+    return ()=>{
+      observer.disconnect();
+      document.removeEventListener('click',outside,true);
+    };
+  },[cutStart,zoom]);
   useImperativeHandle(ref,()=>({
     clear,
     reveal(id){
@@ -64,9 +108,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(edit.unchanged){clear();return;}
     if(onEdit(edit,id))clear();
   }
-  function cut(offset,selection){
-    const edit=studioCut(session,offset,selection);
-    commit(edit,edit.id??edit.ids?.[0]);
+  function cut(offset){
+    if(offset==null || /\s/u.test(text[offset])){clear();return;}
+    if(cutStart==null){
+      onPin(null);
+      onNotice('');
+      setCutStart(offset);
+      return;
+    }
+    const edit=studioCut(session,cutStart,offset);
+    clear();
+    if(edit.error)onNotice(edit.error);
+    else if(!edit.unchanged)onEdit(edit,edit.id);
   }
   function chooseEdge(target,edge){
     hideLine();
@@ -82,10 +135,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       commit(studioBoundary(session,pending,offset),pending.target.id);
       return;
     }
-    if(scissors){
-      if(offset!=null)cut(offset);
-      return;
-    }
+    if(scissors){cut(offset);return;}
     if(!target){onNotice(cutting?'请选择已切片段。':'请先切割这段原文。');return;}
     if(mode==='label'){
       commit({kind:'labels',ids:[target.id],label:tool==='erase'?'':tool},target.id);
@@ -105,33 +155,25 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     }
   }
 
-  // Position the indicator without changing the text. A live drag cannot alter
-  // native selection offsets or split surrogate pairs in the DOM.
   function preview(offset,keyboard=false,part=moving){
-    if(offset==null){hideLine();return;}
-    if(/[\uDC00-\uDFFF]/.test(text[offset]))offset--;
-    const end=offset+(text.codePointAt(offset)>65535?2:1);
-    const range=surfaceRange(prose.current,offset,end);
-    if(keyboard)showRange(content.current,range);
-    const rect=range?.getClientRects()[0];
-    if(!rect || !rect.width){hideLine();return;}
-    const base=prose.current.getBoundingClientRect();
-    const node=line.current;
-    node.hidden=false;
-    node.style.left=(part?.edge==='start'?rect.left:rect.right)-base.left+'px';
-    node.style.top=rect.top-base.top+'px';
-    node.style.height=rect.height+'px';
-  }
-  function pointerPreview(offset,part=moving){
-    if(offset==null){hideLine();return;}
+    if(offset==null || (scissors && /\s/u.test(text[offset]))){hideLine();return;}
+    let edge='left';
     if(part){
       const result=studioBoundary(session,part,offset);
       if(!result.kind){hideLine();return;}
-      preview(part.edge==='start'?result.range.start:(result.offset??result.range.end)-1,false,part);
-    }else{
-      const {range}=cutPreview(session,offset);
-      preview(range.error?null:range.end-1);
+      if(part.edge==='start')offset=result.range.start;
+      else {edge='right';offset=(result.offset??result.range.end)-1;}
+    }else if(cutStart!=null){
+      const {range}=cutPreview(session,cutStart,offset);
+      const reverse=offset<cutStart;
+      const start=range?.start??Math.min(offset,cutStart);
+      const last=range?range.end-1:Math.max(offset,cutStart);
+      placeMarker(prose.current,anchor.current,text,reverse?last:start,reverse?'right':'left');
+      offset=reverse?start:last;
+      edge=reverse?'left':'right';
     }
+    line.current.toggleAttribute('data-pointer',!keyboard);
+    placeMarker(prose.current,line.current,text,offset,edge,keyboard?content.current:null);
   }
   function point(e,drag=false){
     const root=prose.current;
@@ -163,8 +205,10 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
         onPin(held.target.id);
         setPending({target:held.target,edge:held.edge});
       }
-      pointerPreview(point(e,true),held);
-    }else if(!e.buttons && e.pointerType!=='touch' && (scissors||moving))pointerPreview(point(e));
+      preview(point(e,true),false,held);
+    }else if(scissors && held?.pid===e.pointerId && e.buttons){
+      if(Math.hypot(held.x-e.clientX,held.y-e.clientY)>6)held.moved=true;
+    }else if(!e.buttons && e.pointerType!=='touch' && (scissors||moving))preview(point(e));
   }
   function release(e){
     const held=press.current;
@@ -177,15 +221,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       if(offset!=null)commit(studioBoundary(session,held,offset),held.target.id);
       return;
     }
-    if(scissors && e.pointerType!=='touch'){
-      const selection=selectionOffsets(prose.current);
-      if(selection && Math.hypot(held.x-e.clientX,held.y-e.clientY)>4){
-        window.getSelection().removeAllRanges();
-        cut(null,selection);
-        return;
-      }
-    }
-    if(e.pointerType==='mouse' && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6)return;
+    if(held.moved || ((scissors || e.pointerType==='mouse') && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6))return;
     activate(held.target,held.offset,held.edge);
   }
   function key(e){
@@ -194,13 +230,13 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(e.key==='Enter'||e.key===' '){
       e.preventDefault();
       if(e.repeat)return;
-      const i=caret.current;
-      if(i==null && scissors){caret.current=target?.start??0;preview(caret.current,true);return;}
+      const i=caret.current??(scissors?target?.start??cutStart??0:null);
+      if(scissors)caret.current=i;
       activate(i==null?target:props.find(p=>p.start<=i && i<p.end),i);
       return;
     }
     if(!(scissors||moving))return;
-    let i=caret.current??(moving?pending.target[pending.edge]-(pending.edge==='end'?1:0):target?.start??0);
+    let i=caret.current??cutStart??(moving?pending.target[pending.edge]-(pending.edge==='end'?1:0):target?.start??0);
     if(e.key==='ArrowRight')i=Math.min(text.length-1,i+(text.codePointAt(i)>65535?2:1));
     else if(e.key==='ArrowLeft')i=Math.max(0,i-1);
     else if(e.key==='Home')i=0;
@@ -244,7 +280,12 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
           if(e.detail===0 && !scissors)activate(props[e.target.closest('mark')?.dataset.index],null);
         }} onBlur={()=>{caret.current=null;hideLine();}}>
         {groups.map((runs,i)=><p key={i}>{runs.map(fragment)}</p>)}
-        <span ref={line} hidden className="aw-cut-line" aria-hidden="true"/>
+        <span ref={anchor} hidden className="aw-cut-anchor" aria-hidden="true">
+          {scissors && <ToolIcon name="cut" size={15}/>}
+        </span>
+        <span ref={line} hidden className="aw-cut-line" aria-hidden="true">
+          {scissors && <ToolIcon name="cut" size={15}/>}
+        </span>
       </div>
     </article>
   </section>;

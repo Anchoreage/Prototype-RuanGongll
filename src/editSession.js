@@ -70,12 +70,16 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
     const index=props.indexOf(target);
     const right=kind==='divide'?props[index+1]:null;
     if(kind==='divide' && (!right || target.end!==right.start))return {error:'两段没有共享分界，请单独调整边界。'};
-    const leftRange={start:target.start,end:edit.offset};
-    const rightRange={start:edit.offset,end:right?.end??target.end};
-    const error=rangeError(text,leftRange)||rangeError(text,rightRange);
-    if(error)return {error};
-    const pieces=right ? [{...target,...leftRange},{...right,...rightRange}]
-      : [leftRange,rightRange].map((piece,i)=>guide?{...piece,id:edit.ids?.[i],label:''}:piece);
+    const offsets=right?[edit.offset]:edit.offsets??[edit.offset];
+    const bounds=[target.start,...offsets,right?.end??target.end];
+    const pieces=[];
+    for(let i=0;i<bounds.length-1;i++){
+      const piece={start:bounds[i],end:bounds[i+1]};
+      const error=rangeError(text,piece);
+      if(error)return {error};
+      if(right)pieces.push({...props[index+i],...piece});
+      else pieces.push(guide?{...piece,id:edit.ids?.[i],label:''}:piece);
+    }
     next=[...props.slice(0,index),...pieces,...props.slice(index+(right?2:1))];
   }else if(kind==='add'||kind==='adjust'||kind==='merge'){
     if(kind!=='add'&&!target)return {error:'请选择要调整的片段。'};

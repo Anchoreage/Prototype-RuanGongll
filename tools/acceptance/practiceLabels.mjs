@@ -16,10 +16,12 @@ await runBrowserCheck(async ({account,pageFor})=>{
     await p.locator('.login-welcome').waitFor({state:'hidden'});
     await press(mode('cut'));
     await choose('cut');
-    for(const {end} of example.props.slice(0,2)){
-      const point=await glyph(prose,end-1);
-      if(mobile)await p.touchscreen.tap(...point);
-      else await p.mouse.click(...point);
+    for(const {start,end} of example.props.slice(0,2)){
+      for(const offset of [start,end-1]){
+        const point=await glyph(prose,offset);
+        if(mobile)await p.touchscreen.tap(...point);
+        else await p.mouse.click(...point);
+      }
     }
     assert.equal(await marks.count(),2);
     await press(mode('label'));

@@ -36,6 +36,9 @@ await runBrowserCheck(async ({pageFor,account})=>{
     await shot('01-空稿');
     await mode('cut').click();await choose('cut');
     for(const [i,item] of example.props.entries()){
+      const before=await record();
+      await p.mouse.click(...await glyph(prose,item.start));
+      assert.deepEqual(await record(),before,'仅选起点不创建或保存草稿');
       // A character immediately before punctuation should include the stop.
       await p.mouse.click(...await glyph(prose,item.end-(i%2?1:2)));
       const {props}=(await record()).attempt;
@@ -43,7 +46,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
       assert.deepEqual([props[i].start,props[i].end,props[i].label],[item.start,item.end,''],item.id);
     }
     assert.deepEqual(await marks.allTextContents(),example.props.map(x=>example.text.slice(x.start,x.end)));
-    console.log('PASS  正式空稿逐段切割、自动带入标点与 13 项 UTF-16 位置');
+    console.log('PASS  空稿逐段两点切割、首点不保存、自动带入标点与 13 项 UTF-16 位置');
     await choose('adjust');
     assert.equal(await prose.locator('.aw-boundary[data-edge=end]').count(),12);
     await shot('02-切割');

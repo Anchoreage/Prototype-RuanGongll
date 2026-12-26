@@ -16,7 +16,7 @@ import './annotation-workspace.css';
 const modes={cut:'cut',proposition:'label',relation:'graph'};
 const titles={cut:'切割工具',label:'标注工具',graph:'关系工具'};
 const defaults={cut:'cut',label:'SF',graph:'S'};
-const hints={cut:'点击段尾切割，或拖选原文',merge:'依次点击相邻两段',adjust:'拖动界线，或点界线后点新的段尾'};
+const hints={cut:'点首字，再点末字',merge:'依次点击相邻两段',adjust:'拖动界线，或点界线后点新的段尾'};
 
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback,onRestart,onRecords,onSave,notify,notice}){
   const {state,change,undo,redo,canUndo,canRedo,recordId}=workspace;
@@ -31,6 +31,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   const mode=modes[tab],graph=mode==='graph';
   const root=useRef(null),paper=useRef(null),leaveGraph=useRef(null);
   const [tool,setTool]=useState(locked?'select':defaults[mode]);
+  const [cutStart,setCutStart]=useState(null);
   const [side,setSide]=useState('');
   const [zoom,setScale]=useState({paper:100,graph:100});
   const [compact,setCompact]=useState(false);
@@ -109,6 +110,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     setSide('');
     if(next===mode)return;
     if(graph && !draft.ready())return;
+    paper.current?.clear();
     draft.reset();
     pin(null);
     setTab(next==='graph'?'relation':next==='label'?'proposition':'cut');
@@ -135,6 +137,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     if(side){setSide('');return;}
     if(graph && draft.pending){draft.cancel();return;}
     paper.current?.clear();
+    if(cutStart!=null)return;
     draft.reset();
     pin(null);
     setTool('select');
@@ -167,7 +170,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   const problem=workspace.storageError || error?.error || draft.error || structureError;
   const target=draft.op.from;
   const hint=graph?(target?nums[target]+' → 选择第二个节点':tool==='erase'?'点击连线或关系节点擦除':
-    tool==='select'?'选择关系，或拖动节点调整位置':'依次点击两个节点，或拖动连线'):hints[tool];
+    tool==='select'?'选择关系，或拖动节点调整位置':'依次点击两个节点，或拖动连线'):
+    cutStart!=null?'点末字，点空白取消':hints[tool];
   const message=problem || notice || (locked?'已提交 · 只读':draft.notice || hint ||
     (workspace.savedAt?'本机已保存':'仅存当前浏览器'));
   return <div className="aw-studio" ref={root} data-mode={mode} data-side={side}>
@@ -180,7 +184,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
         onPreview={id=>preview(id,'list')} open={side==='browse'} onClose={()=>setSide('')}/>
       <div className="aw-center" style={graph?undefined:{'--cursor':toolCursor(tool,guide)}}>
         {graph?<PracticeGraph {...graphProps}/>:
-          <StudioPaper {...{content,session,title,nums,mode,tool,focusId}} ref={paper} zoom={level}
+          <StudioPaper {...{content,session,title,nums,mode,tool,focusId,cutStart,setCutStart}} ref={paper} zoom={level}
             onPin={pin} onEdit={edit} onNotice={notify}/>}
       </div>
       {(!locked||graph) && <aside className="aw-dock aw-palette" aria-label="工具面板">

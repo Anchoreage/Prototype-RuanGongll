@@ -157,7 +157,7 @@ function App(){
     event.preventDefault();
     if(!workspace.switchPractice({guide:state.guide,name:new FormData(event.currentTarget).get('name')}))return;
     go('work');
-    notify('新练习已开始。点击段尾切割，或拖选原文。');
+    notify('新练习已开始。点首字，再点末字。');
   }
   function save(){
     if(workspace.save())notify('草稿已保存在当前浏览器，请用此账号续做。');

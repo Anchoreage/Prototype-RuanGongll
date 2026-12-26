@@ -27,12 +27,10 @@ async function notice(p,practice,width){
     const list=studio.locator('.aw-nav > header');
     const listBox=width>900?await readBox(list):null;
     const {start,end}=GUIDE_EXAMPLE.props[1];
-    await p.mouse.move(...await glyph(prose,start,.2));
-    await p.mouse.down();
-    await p.mouse.move(...await glyph(prose,end-1,.8),{steps:12});
-    await p.mouse.up();
+    await p.mouse.click(...await glyph(prose,start,.2));
+    await p.mouse.click(...await glyph(prose,end-1,.8));
     assert.equal(await marks.textContent(),GUIDE_EXAMPLE.text.slice(start,end));
-    assert.equal((await readBox(prose))[1],top,'拖选后原文首行位置保持不变');
+    assert.equal((await readBox(prose))[1],top,'两点切割后原文首行位置保持不变');
     await mode('label').click();
     if(listBox)assert.deepEqual(await readBox(list),listBox,'激活标签板不应移动要素列表');
     await screenshot(p,name+'-原文选区');

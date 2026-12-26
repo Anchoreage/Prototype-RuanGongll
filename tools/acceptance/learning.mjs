@@ -15,9 +15,9 @@ async function option(p,name){
   if(name)await button(studio,name).click();
 }
 
-// Drag just the requested sentence, leaving gaps in this partial exercise.
+// Cut just the requested sentence, leaving gaps in this partial exercise.
 // Recompute glyph positions after every edit as line breaks can change.
-async function drag(p,{start,end}){
+async function cut(p,{start,end}){
   const {prose}=practiceEditor(p);
   await prose.evaluate((el,offset)=>{
     const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
@@ -31,11 +31,8 @@ async function drag(p,{start,end}){
       return;
     }
   },start);
-  const a=await glyph(prose,start,.2),b=await glyph(prose,end-1,.8);
-  await p.mouse.move(...a);
-  await p.mouse.down();
-  await p.mouse.move(...b,{steps:8});
-  await p.mouse.up();
+  await p.mouse.click(...await glyph(prose,start,.2));
+  await p.mouse.click(...await glyph(prose,end-1,.8));
 }
 async function markFact(p,span,label='SF'){
   const {studio,marks,mode,choose}=practiceEditor(p);
@@ -43,7 +40,7 @@ async function markFact(p,span,label='SF'){
   await p.locator('.login-welcome').waitFor({state:'hidden'});
   await mode('cut').click();
   await choose('cut');
-  await drag(p,span);
+  await cut(p,span);
   const mark=marks.and(p.locator('[data-start="'+span.start+'"]'));
   assert.equal(await mark.textContent(),sentence(span));
   await mode('label').click();
@@ -662,10 +659,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const span=example.props[1];
   await studio.waitFor();
   await p.locator('.login-welcome').waitFor({state:'hidden'});
-  await drag(p,{start:span.end-1,end:span.end});
+  await cut(p,{start:span.end-1,end:span.end});
   await studio.getByText(/标点或空白/).waitFor();
   assert.equal(await marks.count(),0);
-  await drag(p,span);
+  await cut(p,span);
   await mode('label').click();
   const mark=marks.first();
   await mark.press('4');

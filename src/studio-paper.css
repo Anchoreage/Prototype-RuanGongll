@@ -33,8 +33,7 @@
   font:inherit; color:inherit; white-space:pre-wrap;
 }
 .aw-prose p+p { margin-top:.6em; }
-.aw-prose[data-cutting],.aw-prose[data-cutting] * { user-select:text; -webkit-user-select:text; }
-.aw-prose[data-cutting] ::selection { background:#ffe6be; color:#111; }
+.aw-prose[data-cutting]:has(.aw-cut-line[data-pointer]:not([hidden])) { --cursor:none; }
 .aw-prose:focus-visible { outline:1px dashed #617184; outline-offset:4px; }
 .aw-prose mark {
   position:relative; padding:.09em 0; color:inherit; background:var(--light);
@@ -74,8 +73,18 @@
   box-shadow:0 0 0 2px white,0 0 0 3px currentColor; bottom:4%;
 }
 .aw-prose[data-adjust] mark[data-source] { outline:1px dashed #aa6328; }
-.aw-cut-line { position:absolute; pointer-events:none; width:2px; background:#2960b8; }
-.aw-prose[data-adjust] .aw-cut-line { background:#bf5300; }
+.aw-cut-line,.aw-cut-anchor {
+  position:absolute; z-index:2; pointer-events:none; width:1px; background:#000;
+}
+.aw-cut-line svg,.aw-cut-anchor svg {
+  position:absolute; left:50%; bottom:calc(100% + 1px); color:#132846; stroke-width:2;
+  width:min(.8em,16px); height:min(.8em,16px); transform:translateX(-50%) rotate(90deg);
+}
+.aw-cut-anchor:has(+ .aw-cut-line:not([hidden])) svg { display:none; }
+.aw-cut-anchor:has(+ .aw-cut-line:not([hidden]))::before {
+  content:""; position:absolute; top:-2px; left:-2px; width:5px; height:2px; background:#000;
+}
+.aw-prose[data-adjust] .aw-cut-line { width:2px; background:#bf5300; }
 @media(hover:hover) {
   .aw-prose[data-mode=label] mark:not([aria-current]):hover { outline:1px dashed #7696bf; outline-offset:1px; }
 }

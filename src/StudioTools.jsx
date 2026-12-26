@@ -27,6 +27,8 @@ const cutting=['select','cut','merge','adjust'];
 const colors={SF:'#3069d6',SM:'#cc4155',GF:'#ac7318',GM:'#8842c9'};
 
 export function toolCursor(tool,guide){
+  // The paper draws scissors snapped to the actual glyph boundary.
+  if(tool==='cut')return 'default';
   if(tool==='select')return 'pointer';
   const pen=!names[tool],path=paths[pen?'pen':tool];
   const color=colors[labelBase(tool,guide)]||'#1a416e';

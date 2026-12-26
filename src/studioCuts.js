@@ -1,19 +1,29 @@
-import {candidate,cutOperation,pick} from './cutSelection.js';
+import {cutOperation,pick} from './cutSelection.js';
+import {makeId} from './makeId.js';
 
-// A click supplies the last character of the next cut in this particular
-// gap. A drag instead supplies both ends, so partial exercises stay partial.
-export function cutPreview({text,props},offset){
-  const target=props.find(p=>p.start<=offset && offset<p.end);
-  const start=target?.start??props.findLast(p=>p.end<=offset)?.end??0;
-  const step={target,anchor:start,split:!!target};
-  return {step,range:candidate(text,props,step,offset,true)};
+// Both clicks point at glyphs, including the last one. Never infer the
+// starting position from an earlier cut or an unrelated gap.
+export function cutPreview({text,props},anchor,offset){
+  const target=props.find(p=>p.start<=anchor && anchor<p.end);
+  if(target && (offset<target.start || offset>=target.end)){
+    return {error:'拆分时请在同一片段内点选首尾。'};
+  }
+  // Respect a manually shortened end even if punctuation follows it.
+  const range=target?pick(text.slice(0,target.end),anchor,offset):pick(text,anchor,offset,props);
+  if(range.error)return {error:range.error};
+  return {range,target};
 }
 
-export function studioCut(session,offset,selection){
-  const {range,step}=selection
-    ?{step:{},range:pick(session.text,selection.start,selection.end-1,session.props)}
-    :cutPreview(session,offset);
-  return range.error?{error:range.error}:cutOperation(step,range);
+export function studioCut(session,anchor,offset){
+  const result=cutPreview(session,anchor,offset);
+  const {range,target}=result;
+  if(!range)return result;
+  if(!target)return cutOperation({},range);
+  // An interior selection keeps both flanks in the same undoable operation.
+  const offsets=[range.start,range.end].filter(i=>i>target.start && i<target.end);
+  if(!offsets.length)return {unchanged:true};
+  const ids=Array.from({length:offsets.length+1},makeId);
+  return {kind:'split',target,offsets,ids,id:ids[range.start===target.start?0:1]};
 }
 
 // A shared edge belongs to both neighbours. An edge against an uncut
