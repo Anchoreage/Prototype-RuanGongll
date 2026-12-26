@@ -47,10 +47,18 @@ await runBrowserCheck(async ({pageFor,account})=>{
     }
     assert.deepEqual(await marks.allTextContents(),example.props.map(x=>example.text.slice(x.start,x.end)));
     console.log('PASS  空稿逐段两点切割、首点不保存、自动带入标点与 13 项 UTF-16 位置');
-    await choose('adjust');
-    assert.equal(await prose.locator('.aw-boundary[data-edge=end]').count(),12);
+    const checkBoundaries=async()=>{
+      assert.equal(await prose.locator('.aw-boundary[data-edge=start]:visible').count(),1);
+      assert.equal(await prose.locator('.aw-boundary[data-edge=end]:visible').count(),13);
+      assert.equal(await prose.locator('.aw-boundary[data-shared=true]:visible').count(),12);
+    };
+    for(const code of ['cut','select','cancel','adjust']){
+      await choose(code);
+      await checkBoundaries();
+    }
     await shot('02-切割');
     await mode('label').click();
+    await checkBoundaries();
     for(const [i,item] of example.props.entries()){
       if(i===0 || example.props[i-1].label!==item.label)await choose(item.label);
       await marks.nth(i).click();
@@ -127,6 +135,11 @@ await runBrowserCheck(async ({pageFor,account})=>{
     const complete=await record();
     assert.deepEqual(complete.attempt.props,labeled);
     assert.deepEqual(projection(complete.attempt),reference);
+    await choose('cancel');
+    await p.mouse.click(...await glyph(prose,99));
+    assert.deepEqual(await record(),complete,'不可取消被引用的 p5');
+    await boundary.click();
+    assert.deepEqual(await record(),complete,'不可合并被引用的 p5 和 p6');
     await mode('label').click();await choose('erase');await marks.nth(4).click();
     assert.deepEqual(await record(),complete,'依赖已建立时不可直接擦除 p5');
     assert.match(await studio.getByRole('alert').innerText(),/r1/);
@@ -168,6 +181,9 @@ await runBrowserCheck(async ({pageFor,account})=>{
     assert.ok(submitted.attempt.submitted);
     await button(p,'回看原始标注').click();await studio.waitFor();
     assert.equal(await button(studio,'撤销').count(),0);
+    await mode('cut').click();
+    await checkBoundaries();
+    assert.equal(await tool('cancel').count(),0);
     await mode('label').click();await marks.first().click();
     await mode('graph').click();await node('r1').click();
     assert.deepEqual(await record(),submitted,'回看已提交记录必须只读');

@@ -8,7 +8,6 @@ const paths={
   select:'M3 2.5 21 11l-8.3 2.1L9 21z',
   erase:'M4 15 15 3l7 7-10 11H8l-5-5z M7 12l8 7M12 21h9',
   cut:'M9 6a3.2 3.2 0 1 1-6.4 0A3.2 3.2 0 0 1 9 6 M9 18a3.2 3.2 0 1 1-6.4 0A3.2 3.2 0 0 1 9 18 M8 8l13 13 M8 16 21 3',
-  merge:'M3 12h7m-4-4 4 4-4 4M21 12h-7m4 4-4 4 4 4',
   adjust:'M12 3v18M2 12h7l-3-3m3 3-3 3M22 12h-7l3-3m-3 3 3 3',
   pen:'M3 21l1-5L17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1 M14 6l4 4M4 16l4 4',
   graph:'M9 4.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0M10 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M6 8v8M9 6l6 3M10 17l5.8-5',
@@ -22,13 +21,13 @@ export function ToolIcon({name,size=19}){
   </svg>:<Icon name={name} size={size}/>;
 }
 
-const names={select:'选择',cut:'切割',merge:'合并',adjust:'调整边界',erase:'擦除'};
-const cutting=['select','cut','merge','adjust'];
+const names={select:'选择',cut:'切割',cancel:'取消',adjust:'调整边界',erase:'擦除'};
+const cutting=['select','cut','cancel','adjust'];
 const colors={SF:'#3069d6',SM:'#cc4155',GF:'#ac7318',GM:'#8842c9'};
 
 export function toolCursor(tool,guide){
   // The paper draws scissors snapped to the actual glyph boundary.
-  if(tool==='cut')return 'default';
+  if(tool==='cut'||tool==='cancel')return 'default';
   if(tool==='select')return 'pointer';
   const pen=!names[tool],path=paths[pen?'pen':tool];
   const color=colors[labelBase(tool,guide)]||'#1a416e';
@@ -40,7 +39,7 @@ export function toolCursor(tool,guide){
 
 function Control({code,tool,onPick,mini}){
   return <button type="button" className="aw-tool" data-tool={code} aria-label={names[code]}
-    aria-pressed={tool===code} onClick={()=>onPick(code)}><ToolIcon name={code}/><span>{mini && code==='adjust'?'调界':names[code]}</span></button>;
+    aria-pressed={tool===code} onClick={()=>onPick(code)}><ToolIcon name={code==='cancel'?'erase':code}/><span>{mini && code==='adjust'?'调界':names[code]}</span></button>;
 }
 
 export function CommonTools({tool,onPick,cut=false}){

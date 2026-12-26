@@ -111,9 +111,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await screenshot(p,'调整边界');
   await at(comma+1);
   assert.deepEqual(await marks.allTextContents(),[first.slice(0,comma+2),first.slice(comma+2)]);
-  await choose('merge');
-  await marks.last().click();await marks.first().click();
+  await choose('cancel');
+  await marks.first().locator('.aw-boundary[data-edge=end][data-shared=true]').click();
   assert.equal(await marks.textContent(),first);
+  assert.equal(await prose.textContent(),sample.text);
   await click('撤销');
   assert.equal(await marks.first().textContent(),first.slice(0,comma+2));
   await click('撤销');
@@ -133,7 +134,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await records.waitFor({state:'hidden'});
   await mode('cut').click();
   await choose('select');
-  await marks.click();
+  await at(2);
   await click('移除片段 p1');
   assert.equal(await marks.count(),0);
   await option('练习记录');

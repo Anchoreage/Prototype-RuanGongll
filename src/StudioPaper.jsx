@@ -58,6 +58,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   const cutting=mode==='cut' && !submitted;
   const adjusting=cutting && tool==='adjust';
   const scissors=cutting && tool==='cut';
+  const cancelling=cutting && tool==='cancel';
   const moving=adjusting && pending;
 
   function hideLine(){
@@ -136,16 +137,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       return;
     }
     if(scissors){cut(offset);return;}
+    if(cancelling){
+      if(!target)return;
+      if(!edge)commit({kind:'remove',target},null);
+      else if(edge==='end' && target.end===props[props.indexOf(target)+1]?.start){
+        const id=makeId();
+        commit({kind:'merge',target,id},id);
+      }
+      return;
+    }
     if(!target){onNotice(cutting?'请选择已切片段。':'请先切割这段原文。');return;}
     if(mode==='label'){
       commit({kind:'labels',ids:[target.id],label:tool==='erase'?'':tool},target.id);
-    }else if(tool==='merge'){
-      if(!pending){onPin(target.id);setPending({target});onNotice('再点相邻的另一段。');return;}
-      if(target===pending.target){clear();return;}
-      const i=props.indexOf(target),j=props.indexOf(pending.target);
-      if(Math.abs(i-j)!==1){onNotice('请点相邻的片段。');return;}
-      const id=makeId();
-      commit({kind:'merge',target:props[Math.min(i,j)],id},id);
     }else if(adjusting){
       const i=props.indexOf(target);
       if(target.end<text.length)chooseEdge(target,'end');
@@ -193,12 +196,15 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const index=hit.closest('mark')?.dataset.index;
     const target=props[index];
     const edge=handle?.dataset.edge;
+    // Inline end markers also occupy some line spacing. A miss in that
+    // space must never be interpreted as cancelling the adjacent text.
+    if(cancelling && !edge && (!target || point(e)==null))return;
     press.current={pid:e.pointerId,x:e.clientX,y:e.clientY,offset:scissors||moving?point(e):null,target,edge};
-    if(handle)handle.setPointerCapture(e.pointerId);
+    if(adjusting && handle)handle.setPointerCapture(e.pointerId);
   }
   function move(e){
     const held=press.current;
-    if(held?.edge && held.pid===e.pointerId){
+    if(adjusting && held?.edge && held.pid===e.pointerId){
       if(!held.dragged && Math.hypot(held.x-e.clientX,held.y-e.clientY)<4)return;
       if(!held.dragged){
         held.dragged=true;
@@ -206,7 +212,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
         setPending({target:held.target,edge:held.edge});
       }
       preview(point(e,true),false,held);
-    }else if(scissors && held?.pid===e.pointerId && e.buttons){
+    }else if((scissors || cancelling) && held?.pid===e.pointerId && e.buttons){
       if(Math.hypot(held.x-e.clientX,held.y-e.clientY)>6)held.moved=true;
     }else if(!e.buttons && e.pointerType!=='touch' && (scissors||moving))preview(point(e));
   }
@@ -221,18 +227,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       if(offset!=null)commit(studioBoundary(session,held,offset),held.target.id);
       return;
     }
-    if(held.moved || ((scissors || e.pointerType==='mouse') && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6))return;
+    if(held.moved || ((scissors || cancelling || e.pointerType==='mouse') && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6))return;
     activate(held.target,held.offset,held.edge);
   }
   function key(e){
     if(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing)return;
-    const target=props[e.target.dataset.index];
+    const target=props[e.target.closest('mark')?.dataset.index];
     if(e.key==='Enter'||e.key===' '){
       e.preventDefault();
       if(e.repeat)return;
       const i=caret.current??(scissors?target?.start??cutStart??0:null);
       if(scissors)caret.current=i;
-      activate(i==null?target:props.find(p=>p.start<=i && i<p.end),i);
+      activate(i==null?target:props.find(p=>p.start<=i && i<p.end),i,e.target.dataset.edge);
       return;
     }
     if(!(scissors||moving))return;
@@ -248,11 +254,16 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     preview(i,true);
   }
 
-  function handle(target,edge){
-    if(!adjusting)return null;
-    const caption='调整 '+nums[target.id]+(edge==='start'?' 起点':' 终点');
-    return <span className="aw-boundary" data-edge={edge} title={caption} aria-hidden="true"
-      data-current={pending?.target===target && pending.edge===edge||undefined}/>;
+  function handle(target,edge,next){
+    const shared=next?.start===target.end;
+    const merge=cancelling && shared;
+    const number=nums[target.id];
+    const caption=merge?'合并 '+number+' 和 '+nums[next.id]:
+      adjusting?'调整 '+number+(edge==='start'?' 起点':' 终点'):undefined;
+    return <span className="aw-boundary" data-edge={edge} data-shared={shared||undefined}
+      data-caption={edge==='end'?number:undefined} title={caption}
+      role={merge?'button':undefined} tabIndex={merge?0:undefined} aria-label={merge?caption:undefined}
+      aria-hidden={merge?undefined:true} data-current={pending?.target===target && pending.edge===edge||undefined}/>;
   }
   function fragment(run){
     if(typeof run==='string')return run;
@@ -260,12 +271,20 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const number=nums[p.id];
     const ink=mode==='label' && p.label?labelBase(p.label,guide):'';
     const selected=focusId===p.id;
-    return <mark key={p.id} role="button" tabIndex={0} data-index={index} data-start={p.start}
+    const start=p.start!==props[index-1]?.end && handle(p,'start');
+    const first=start && body?body.slice(0,body.codePointAt(0)>65535?2:1):'';
+    const label=[number,mode==='label'?p.label||'待标':'',body+tail].filter(Boolean).join(' ');
+    const cancelAction=cancelling?{role:'button',tabIndex:0,'aria-label':'取消切割 '+label}:null;
+    return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:0} data-index={index} data-start={p.start}
       data-number={number} data-proposition-id={p.id} data-ink={ink} data-label={mode==='label'?p.label:undefined}
-      aria-label={[number,mode==='label'?p.label||'待标':'',body+tail].filter(Boolean).join(' ')}
+      aria-label={cancelling?number:label}
       aria-current={selected||undefined} data-source={pending?.target===p||undefined}>
-      {p.start>(props[index-1]?.end??0) && handle(p,'start')}{body}<span className="aw-tail" data-caption={number}>
-        {tail}{p.end<text.length && handle(p,'end')}</span>
+      {body && <span {...cancelAction}>
+        {first && <span className="aw-edge-text">{start}{first}</span>}{body.slice(first.length)}
+      </span>}
+      <span className="aw-edge-text">
+        {!body && start}<span {...(!body && cancelAction)}>{tail}</span>{handle(p,'end',props[index+1])}
+      </span>
     </mark>;
   }
   return <section ref={content} className="aw-paper-view" aria-label="裁判文书">
@@ -274,10 +293,11 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       <h2>裁判理由</h2>
       <div className="aw-prose" ref={prose} aria-label="标注原文" role="region" tabIndex={0}
         data-mode={mode} data-adjust={adjusting||undefined} data-cutting={scissors||undefined}
+        data-cancel={cancelling||undefined}
         onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerLeave={hideLine}
         onPointerCancel={()=>{if(press.current?.dragged)clear();else press.current=null;}} onKeyDown={key}
         onClick={e=>{
-          if(e.detail===0 && !scissors)activate(props[e.target.closest('mark')?.dataset.index],null);
+          if(e.detail===0 && !scissors)activate(props[e.target.closest('mark')?.dataset.index],null,e.target.dataset.edge);
         }} onBlur={()=>{caret.current=null;hideLine();}}>
         {groups.map((runs,i)=><p key={i}>{runs.map(fragment)}</p>)}
         <span ref={anchor} hidden className="aw-cut-anchor" aria-hidden="true">
