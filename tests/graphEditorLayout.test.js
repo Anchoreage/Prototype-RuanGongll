@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../src/data.js';
 import {graphEditorNodes} from '../src/graphEditing.js';
-import {findGraphNodes,reasoningContext,alignedPoint,editorLayout,editorPath,placedLayout,traceNodes} from '../src/graphEditorLayout.js';
+import {findGraphNodes,reasoningContext,alignedPoint,editorLayout,editorPath,placedLayout,traceNodes,workspaceFrame} from '../src/graphEditorLayout.js';
 
 const nodes=graphEditorNodes(sample.props,sample.rels);
 
@@ -34,6 +34,24 @@ test('移动节点吸附到最近的同轴坐标，关闭吸附或恢复布局�
   assert.equal(placed.points.get('P8'),base.points.get('P8'));
   assert.deepEqual(placed.edges,base.edges);
   assert.deepEqual(placedLayout(base,new Map()),base);
+});
+
+test('工作区在四边扩展，移动不改变布局基准或其他节点',()=>{
+  const view={width:680,height:540};
+  const base=editorLayout(nodes,view.width/1.4,true,true);
+  const positions=new Map([['P4',{x:-.7,y:-350}],['P7',{x:1.6,y:base.height+1500}]]);
+  const {points}=placedLayout(base,positions,true);
+  const frame=workspaceFrame(base,points,view);
+  for(const [id,pos] of positions){
+    const {x,y,hw,hh}=points.get(id);
+    assert.equal(x,pos.x*base.width);
+    assert.equal(y,pos.y);
+    assert.ok(x-hw+frame.offsetX>0 && x+hw+frame.offsetX<frame.width);
+    assert.ok(y-hh+frame.offset>0 && y+hh+frame.offset<frame.height);
+  }
+  assert.equal(points.get('P2'),base.points.get('P2'));
+  const fixed=placedLayout(base,positions);
+  assert.ok(fixed.points.get('P4').x>0 && fixed.points.get('P7').x<base.width);
 });
 
 test('上下游分别追踪，旁支不串联，论证环不会反复遍历',()=>{

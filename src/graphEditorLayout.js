@@ -38,8 +38,10 @@ function parts(nodes) {
 
 // A long chain that would overflow a pane reads from top to bottom instead.
 // Transpose the ranked lanes as well as the ports, keeping labels horizontal.
-function project(group,available,vertical){
-  const sx=vertical?(available<500?0.36:0.41):clamp(available/group.width,1.1,1.46);
+function project(group,available,vertical,workspace){
+  // The workspace reserves the second line even when excerpts are hidden.
+  const rowScale=workspace ? 0.45 : available<500 ? 0.36 : 0.41;
+  const sx=vertical?rowScale:clamp(available/group.width,1.1,1.46);
   // On a vertical branch, each 62-unit lane must fit the widest label
   // and leave at least 12 units between its box and the next one.
   const sy=vertical?Math.max(1.7,...Array.from(group.positions.values(),p=>(p.hw+9)/31)):1.45;
@@ -50,20 +52,20 @@ function project(group,available,vertical){
     map:(p,left,top)=>vertical?{x:left+p.y*sy,y:top+p.x*sx}:{x:left+p.x*sx,y:top+p.y*sy},
     // Before transposition hh includes the full port fan. Keep that span
     // plus the rounded end caps inside the rotated box, even for large joins.
-    size:p=>vertical?{hw:Math.max(43,p.hw+3,p.hh*sy+p.hw*sx),hh:p.hw*sx}:{hw:p.hw*sx,hh:p.hh*sy}
+    size:p=>vertical?{hw:Math.max(workspace?47:43,p.hw+3,p.hh*sy+p.hw*sx),hh:p.hw*sx}:{hw:p.hw*sx,hh:p.hh*sy}
   };
 }
 
-export function editorLayout(nodes,viewportWidth,adaptive=true) {
+export function editorLayout(nodes,viewportWidth,adaptive=true,workspace=false) {
   const {groups,loose,byId}=parts(nodes);
-  const available=Math.max(viewportWidth,310,...nodes.map(n=>nodeCaption(n).length*10+30));
+  const available=Math.max(viewportWidth,workspace?200:310,...nodes.map(n=>nodeCaption(n).length*10+30));
   const points=new Map(),edges=[];
   const rows=[];
   let width=available;
   for(const group of groups){
-    let block=project(group,available,false);
+    let block=project(group,available,false,workspace);
     if(adaptive && block.width>available){
-      const vertical=project(group,available,true);
+      const vertical=project(group,available,true,workspace);
       if(vertical.width<block.width)block=vertical;
     }
     // Pack adjacent independent components when there is enough space.
@@ -93,7 +95,7 @@ export function editorLayout(nodes,viewportWidth,adaptive=true) {
   }
   // Collect unconnected propositions in one balanced grid in source order.
   if(loose.length){
-    const cell=Math.max(100,...loose.map(n=>nodeCaption(n).length*9+28));
+    const cell=Math.max(workspace?108:100,...loose.map(n=>nodeCaption(n).length*9+28));
     const capacity=Math.max(1,Math.min(6,Math.floor(available/cell)));
     const nRows=Math.ceil(loose.length/capacity);
     const count=Math.ceil(loose.length/nRows);
@@ -101,25 +103,41 @@ export function editorLayout(nodes,viewportWidth,adaptive=true) {
     loose.forEach((node,i)=>{
       const row=Math.floor(i/count),n=Math.min(count,loose.length-row*count);
       const x=width/2+(i%count-(n-1)/2)*pitch;
-      points.set(node.id,{node,x,y:top+36+row*58,hw:Math.max(43,nodeCaption(node).length*4.5+9),hh:18});
+      points.set(node.id,{node,x,y:top+36+row*58,hw:Math.max(workspace?47:43,nodeCaption(node).length*4.5+9),hh:18});
     });
     top+=nRows*58+16;
   }
   return {points,edges,width,height:top+8};
 }
 
-export function placedLayout(base,positions) {
+export function placedLayout(base,positions,free=false) {
   const points=new Map(base.points);
   let height=base.height;
   for (const [id,p] of positions) {
     const point=points.get(id);
     if (!point || !Number.isFinite(p?.x) || !Number.isFinite(p.y)) continue;
-    const x=clamp(p.x*base.width,point.hw+6,base.width-point.hw-6);
-    const y=clamp(p.y,point.hh+6,base.height+800);
+    const x=free?p.x*base.width:clamp(p.x*base.width,point.hw+6,base.width-point.hw-6);
+    const y=free?p.y:clamp(p.y,point.hh+6,base.height+800);
     points.set(id,{...point,x,y,moved:true});
     height=Math.max(height,y+46);
   }
   return {...base,points,height};
+}
+
+// The workspace has a movable viewport over the layout. Keep the original
+// coordinate system even when a node crosses the top or left of the grid.
+export function workspaceFrame(base,points,view){
+  let left=0,top=0,right=base.width,bottom=base.height;
+  for(const {x,y,hw,hh} of points.values()){
+    left=Math.min(left,x-hw);
+    top=Math.min(top,y-hh);
+    right=Math.max(right,x+hw);
+    bottom=Math.max(bottom,y+hh);
+  }
+  // Extend in whole steps to avoid accumulating fractional scroll rounding.
+  const offsetX=view.width+Math.ceil(-left/100)*100;
+  const offset=view.height+Math.ceil(-top/100)*100;
+  return {offsetX,offset,width:offsetX+right+view.width,height:offset+bottom+view.height};
 }
 
 export function alignedPoint(points,id,x,y,threshold) {

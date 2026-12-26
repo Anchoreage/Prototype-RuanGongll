@@ -98,15 +98,29 @@ await runBrowserCheck(async ({pageFor,account})=>{
         await settled(p);
         assert.ok((await row(3).boundingBox()).height>normalHeight,'查看长命题展开全文');
         assert.equal(await row(3).getAttribute('aria-current'),'true');
+        assert.equal(await node('p3').getAttribute('data-preview'),'true');
+        assert.notEqual(await node('p3').getAttribute('aria-current'),'true','悬浮预览不固定选择');
         assert.equal(await node('p7').getAttribute('aria-pressed'),'true');
         await shot('04-连线中查看p3');
         await row(4).click();
         await settled(p);
         assert.equal(await row(4).getAttribute('aria-current'),'true','选择时不能把 p4 挤走');
         assert.equal(await node('p4').getAttribute('aria-current'),'true','左侧反向定位');
+        await shot('05-左栏定位p4');
+        const dash=id=>node(id).evaluate(el=>getComputedStyle(el.querySelector(':scope > rect')).strokeDasharray);
+        for(const [target,id] of [[row(5),'p5'],[node('p3'),'p3']]){
+          await target.hover();
+          await settled(p);
+          assert.equal(await node(id).getAttribute('data-preview'),'true',id+' 悬浮预览');
+          assert.notEqual(await node(id).getAttribute('aria-current'),'true');
+          assert.notEqual(await dash(id),'none','预览节点使用虚线');
+          assert.equal(await node('p4').getAttribute('aria-current'),'true','预览不替换固定选择');
+          assert.equal(await dash('p4'),'none','固定选中保留实线');
+          assert.equal(await node('p7').getAttribute('aria-pressed'),'true','起点不随预览改变');
+        }
+        await shot('05a-固定p4同时预览p3');
         assert.equal(await tool('S').getAttribute('aria-pressed'),'true','保持支持工具');
         assert.deepEqual(await record(),before,'查看不能保存或替换标注');
-        await shot('05-左栏定位p4');
       }
       await node(end).click();
       const {attempt}=await record();
@@ -117,7 +131,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
         await button(studio,'重做').click();
         assert.deepEqual(projection((await record()).attempt),reference.slice(0,i+1));
         await button(studio,'显示命题文字').click();
-        console.log('PASS  p7 起点 → 悬停 p3 → 左栏查看 p4 → 仍正确连接 p8，撤销一次仅删除 r4');
+        console.log('PASS  p7 起点 → 固定 p4 → 左栏和图中悬浮预览 → 仍正确连接 p8，撤销一次仅删除 r4');
       }
     }
     await checkLayout(p,'完整论证图');

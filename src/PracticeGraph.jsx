@@ -11,18 +11,18 @@ import './practice-graph.css';
 function nodeLabel(node,hw,excerpt){
   const code=node.kind==='prop'?node.label:node.type;
   const width=Math.min(hw*2-35,Math.max(30,code.length*8+10));
-  const y=excerpt?-6:0;
+  const y=excerpt?-7:0;
   const available=hw*2-10;
   return <g className="aw-node-label" data-ink={node.base} aria-hidden="true">
     <text x={9-hw} y={y+4}>{node.number}</text>
     <rect x={hw-width-7} y={y-7} width={width} height="14" rx="3"/>
     <text className="aw-node-code" x={hw-width/2-7} y={y+4} textAnchor="middle">{code}</text>
-    {excerpt && <text className="aw-node-excerpt" y="10" textAnchor="middle"
+    {excerpt && <text className="aw-node-excerpt" y="12" textAnchor="middle"
       textLength={excerpt.length*11>available?available:undefined} lengthAdjust="spacingAndGlyphs">{excerpt}</text>}
   </g>;
 }
 
-export default function PracticeGraph({draft,session,layoutKey,focusId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
+export default function PracticeGraph({draft,session,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
   const {nodes,byId,op,readOnly}=draft;
   const {guide,text}=session;
   const drawing=!readOnly && !!relationBase(tool,guide);
@@ -65,7 +65,8 @@ export default function PracticeGraph({draft,session,layoutKey,focusId,revealId,
       }
     }}>
     {nodes.length?<GraphCanvas key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide}
-      draft={draft} disabled={readOnly} focusId={focusId} revealId={revealId??null} selected={active}
+      draft={draft} disabled={readOnly} focusId={focusId} previewId={previewId} revealId={revealId??null} selected={active}
+      workspaceScale={1.4}
       editingId={op.id} moving={moving} snap creating={drawing} choice={{group}}
       snippets={!compact} renderLabel={nodeLabel} zoomPercent={zoom} onZoomChange={setZoom}
       onConnect={connect} onPick={pick} onPreview={onPreview} onPickEdge={!drawing && !draft.pending?pick:null}/>

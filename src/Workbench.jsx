@@ -164,7 +164,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     setError({error:message});
   }
   const level=graph?zoom.graph:zoom.paper;
-  const graphProps={draft,session,focusId,revealId,tool,setTool:choose,compact,zoom:level,setZoom,
+  const graphProps={draft,session,focusId:pinned,previewId:glance?.id,revealId,tool,setTool:choose,compact,zoom:level,setZoom,
     layoutKey:'practice:'+actorId+':'+state.startedAt+':formal',openTools:showTools,
     closeTools:()=>setSide(''),onPin:pin,onPreview:id=>preview(id,'graph')};
   const problem=workspace.storageError || error?.error || draft.error || structureError;
