@@ -1,4 +1,6 @@
 .case-ui .tutorial { gap:12px }
+/* Retain the remaining-text button’s height after the last cut. */
+.tutorial .reading-progress { min-height:22px }
 .tutorial h1 small { color:var(--muted);font:500 15px var(--ui-font);margin-left:10px }
 .lesson-chapters { display:grid;grid-template-columns:repeat(6,1fr);gap:4px;border-bottom:1px solid var(--border) }
 .lesson-chapters button {

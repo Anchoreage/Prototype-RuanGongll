@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowserCheck,promoteLead,button,field,linkNodes} from './session.mjs';
+import {runBrowserCheck,promoteLead,button,linkNodes} from './session.mjs';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
 import {assignLabel} from './support/labels.mjs';
 import {observeLayout,checkLayout,screenshot,controls,settled} from './support/layout.mjs';
@@ -53,7 +53,12 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
         assert.ok(await more.evaluate(el=>el===document.activeElement));
       }
       if(stage==='cuts'){
-        await field(p,'裁判理由原文').evaluate((el,end)=>{el.focus();el.setSelectionRange(0,end);},spans[0].end);
+        const source=p.getByRole('region',{name:'标注原文'});
+        await source.evaluate((el,end)=>{
+          getSelection().setBaseAndExtent(el.firstChild,0,el.firstChild,end);
+        },spans[0].end);
+        await source.dispatchEvent('mouseup');
+        assert.equal(await source.locator('[data-selection-preview]').textContent(),sample.text.slice(0,spans[0].end));
         await button(p,'加入所选片段').click();
       }else if(stage==='elements')await assignLabel(p,1,'SF');
       else await linkNodes(p,'p4','p5','J');

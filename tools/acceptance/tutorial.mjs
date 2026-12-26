@@ -1,37 +1,62 @@
 import assert from 'node:assert/strict';
-import {button,field,captureEvidence,linkNodes,runBrowserCheck} from './session.mjs';
+import {button,captureEvidence,linkNodes,runBrowserCheck} from './session.mjs';
 import {assignLabel} from './support/labels.mjs';
 import {checkLayout,controls,screenshot,settled} from './support/layout.mjs';
 import {lesson} from '../../src/lessonProgress.js';
 
 async function cutExample(p){
   const add=button(p,'加入所选片段');
+  const source=p.getByRole('region',{name:'标注原文'});
+  const actions=p.locator('.tutorial .cut-actions');
   // Compare layout positions independently of focus scrolling and the theme's hover lift.
-  const offset=()=>add.evaluate(el=>{
+  const offset=locator=>locator.evaluate(el=>{
     let top=0;
     for(let node=el;node;node=node.offsetParent)top+=node.offsetTop;
     return top;
   });
-  await add.waitFor();
+  await source.waitFor();
   await p.locator('.login-welcome').waitFor({state:'detached'});
   await settled(p);
-  const top=await offset();
-  const source=field(p,'裁判理由原文');
+  // PracticePaper only mounts the add button during an active selection.
+  const cut=button(p.locator('.tutorial .reader-tools'),'切割');
+  const positions=()=>Promise.all([cut,source,actions].map(offset));
+  const initial=await positions();
+  let buttonTop;
   for(const {start,end} of lesson.final.props){
-    // Chromium 151 leaves Shift+Right at [0,0] in the read-only field.
-    // Set the native range and notify React via a key that preserves it.
-    await source.evaluate((el,{start,end})=>{
+    // Each confirmed sentence becomes a mark. The remaining text is a
+    // native text node; read the selected offsets before keyup consumes it.
+    const selected=await source.evaluate((el,length)=>{
       el.focus();
-      el.setSelectionRange(start,end,'forward');
-    },{start,end});
+      const range=getSelection();
+      range.setBaseAndExtent(el.lastChild,0,el.lastChild,length);
+      const before=document.createRange();
+      before.selectNodeContents(el);
+      before.setEnd(range.anchorNode,range.anchorOffset);
+      const first=before.toString().length;
+      return [first,first+range.toString().length];
+    },end-start);
+    assert.deepEqual(selected,[start,end]);
     await source.press('Shift');
-    assert.deepEqual(await source.evaluate(el=>[el.selectionStart,el.selectionEnd]),[start,end]);
+    assert.equal(await source.locator('[data-selection-preview]').textContent(),lesson.text.slice(start,end));
     await p.getByText('将加入「'+lesson.text.slice(start,end)+'」',{exact:true}).waitFor();
-    assert.equal(await offset(),top,'选中文字不能推移加入按钮');
+    assert.deepEqual(await positions(),initial,'选中文字不能推移原文或切割操作栏');
+    buttonTop??=await offset(add);
+    assert.equal(await offset(add),buttonTop,'选中文字不能推移加入按钮');
     await add.click();
   }
   await settled(p);
-  assert.equal(await offset(),top,'完成切割不能推移加入按钮');
+  const complete=await positions();
+  assert.deepEqual(complete,initial,'完成切割不能推移切割按钮、原文或操作栏');
+  // Completion removes the remaining-text control. Verify both layouts
+  // against the same state, including after undoing and redoing the last cut.
+  await button(p,'撤销').click();
+  await settled(p);
+  assert.equal(await source.locator('mark').count(),2);
+  assert.deepEqual(await positions(),initial,'撤销后原文及切割操作栏应复位');
+  await button(p,'重做').click();
+  await settled(p);
+  assert.equal(await source.locator('mark').count(),3);
+  assert.deepEqual(await positions(),complete,'重做后原文及切割操作栏应复位');
 }
 
 async function checkCuts(p,width){
@@ -72,8 +97,9 @@ async function checkCuts(p,width){
   assert.ok(await more.evaluate(el=>document.activeElement===el));
   await more.click();
   await button(popup,'移动共享分界').click();
-  await p.getByRole('dialog',{name:'移动共享分界'}).waitFor();
-  await button(p,'取消').click();
+  const boundary=p.getByRole('dialog',{name:'移动共享分界'});
+  await boundary.waitFor();
+  await button(boundary,'取消').click();
   await button(p,'调整片段 2 的边界').click();
   await button(p,'取消调整').click();
   await button(p,'片段 3 的更多操作').click();
