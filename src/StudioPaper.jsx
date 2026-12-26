@@ -97,7 +97,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const target=props.find(p=>p.id===selection.id);
     return target?{target,edge:selection.edge}:null;
   },[adjusting,selection,props]);
-  const dragOffset=moving?selection.dragOffset:undefined;
+  const previewOffset=moving?selection.previewOffset:undefined;
 
   function hideLine(){
     line.current.hidden=true;
@@ -125,9 +125,9 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     };
   },[groups,zoom]);
   useLayoutEffect(()=>{
-    // Only an actual pointer drag previews an uncommitted position.
-    if(props.length)placeBoundaries(prose.current,dragOffset!=null);
-  },[dragOffset]);
+    // Mouse placement is a preview. Keyboard steps update the saved ranges.
+    if(props.length)placeBoundaries(prose.current,previewOffset!=null);
+  },[previewOffset]);
   useLayoutEffect(clear,[mode,tool,text,submitted]);
   useLayoutEffect(()=>{
     hideLine();
@@ -182,11 +182,11 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   }
   function chooseEdge(target,edge){
     hideLine();
-    if(moving?.target===target && moving.edge===edge){clear();return;}
+    if(moving?.target===target && moving.edge===edge && selection.follow){clear();return;}
     // A mark can disappear from its paragraph when its edge crosses a wrap.
     prose.current.focus({preventScroll:true});
     onPin(target.id);
-    setSelection({id:target.id,edge});
+    setSelection({id:target.id,edge,follow:true});
     onNotice('');
   }
   function activate(target,offset,edge,exact=false){
@@ -266,6 +266,13 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     press.current={pid:e.pointerId,x:e.clientX,y:e.clientY,...at,target,edge};
     if(adjusting && handle)handle.setPointerCapture(e.pointerId);
   }
+  function previewEdge(part,offset,follow=false){
+    const {target,edge}=part;
+    const result=offset==null?null:studioBoundary(session,part,offset);
+    let i;
+    if(result?.kind)i=edge==='start'?result.range.start:beforeGap(text,result.offset??result.range.end);
+    if(i!==previewOffset)setSelection({id:target.id,edge,follow,previewOffset:i});
+  }
   function move(e){
     const held=press.current;
     if(adjusting && held?.edge && held.pid===e.pointerId){
@@ -275,16 +282,13 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
         onPin(held.target.id);
         setSelection({id:held.target.id,edge:held.edge});
       }
-      const offset=point(e,true);
-      if(offset==null)return;
-      const result=studioBoundary(session,held,offset);
-      if(result.error)return;
-      const i=result.unchanged?edgeOffset(text,held):held.edge==='start'?result.range.start:
-        beforeGap(text,result.offset??result.range.end);
-      if(i!==dragOffset)setSelection({id:held.target.id,edge:held.edge,dragOffset:i});
+      previewEdge(held,point(e,true));
     }else if((scissors || cancelling) && held?.pid===e.pointerId && e.buttons){
       if(Math.hypot(held.x-e.clientX,held.y-e.clientY)>6)held.moved=true;
-    }else if(scissors && !e.buttons && e.pointerType!=='touch')preview(scissorPoint(e).offset);
+    }else if(!e.buttons && e.pointerType!=='touch'){
+      if(scissors)preview(scissorPoint(e).offset);
+      else if(moving && selection.follow)previewEdge(moving,point(e),true);
+    }
   }
   function release(e){
     const held=press.current;
@@ -311,6 +315,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       return;
     }
     if(press.current)return;
+    // Switch to the committed edge even when the first arrow hits a limit.
+    if(selection.follow)setSelection({id:target.id,edge});
     const allowed=i=>!studioBoundary(session,moving,i).error;
     let next;
     if(key==='ArrowUp' || key==='ArrowDown'){
@@ -369,7 +375,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     return <span className="aw-boundary" data-edge={edge} data-shared={shared||undefined}
       data-caption={edge==='end'?number:undefined} title={caption}
       role={merge?'button':undefined} tabIndex={merge?0:undefined} aria-label={merge?caption:undefined}
-      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?dragOffset:undefined}/>;
+      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?previewOffset:undefined}/>;
   }
   function fragment(run){
     if(typeof run==='string')return run;

@@ -23,7 +23,7 @@ export function ToolIcon({name,size=19}){
 
 const names={select:'选择',cut:'切割',cancel:'取消',adjust:'调整边界',erase:'擦除'};
 const cutting=['select','cut','cancel','adjust'];
-const colors={SF:'#3069d6',SM:'#cc4155',GF:'#ac7318',GM:'#8842c9'};
+const colors={SF:'#173e82',SM:'#ad2937',GF:'#ac7318',GM:'#55258b'};
 
 export function toolCursor(tool,guide){
   // The paper draws scissors snapped to the actual glyph boundary.

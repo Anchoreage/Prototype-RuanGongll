@@ -74,10 +74,15 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await end.click();
   const activeEdge=prose.locator('.aw-boundary[data-current]');
   const history=[];
-  async function hoverElsewhere(offset){
+  async function hoverElsewhere(offset,follow){
     const before=await activeEdge.boundingBox(),text=await marks.textContent();
     await p.mouse.move(...await glyph(prose,offset));
-    assert.deepEqual(await activeEdge.boundingBox(),before,'单纯移动鼠标不能带走选中的线');
+    const edge=await activeEdge.boundingBox();
+    if(follow){
+      const [x,y]=await glyph(prose,offset,1);
+      assert.ok(Math.abs(edge.x+edge.width/2-x)<1 && Math.abs(edge.y+edge.height/2-y)<1,
+        '鼠标点线后悬停预览到目标字末尾');
+    }else assert.deepEqual(edge,before,'键盘调界落定后悬停不能带走选中的线');
     assert.equal(await marks.textContent(),text,'悬停不改变切割范围');
     assert.ok(await line.isHidden(),'悬停时不另画第二条线');
   }
@@ -97,9 +102,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
       key+' 命题末字与选中线一致');
   }
   assert.ok(await length()>normal,'选中的边界应变长');
-  await hoverElsewhere(3);
+  await hoverElsewhere(3,true);
+  // The first arrow steps from the saved edge, ignoring the mouse preview.
   await moveEdge('ArrowLeft',left,row);
-  await hoverElsewhere(first.length-1);
+  await hoverElsewhere(first.length-1,false);
   await moveEdge('ArrowRight',right,row);
   await moveEdge('ArrowUp',right,y,(right-left)*.6);
   await moveEdge('ArrowDown',right,row);
@@ -108,6 +114,11 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await activeEdge.count(),0,'Esc 退出选中');
   assert.equal(await length(),normal,'退出选中后界线恢复原长');
   assert.equal(await marks.textContent(),sample.text.slice(0,last),'Esc 保留已落定的修改');
+  const savedEdge=await end.boundingBox();
+  await end.click();
+  await hoverElsewhere(3,true);
+  await p.keyboard.press('Escape');
+  assert.deepEqual(await end.boundingBox(),savedEdge,'重新点线可跟随鼠标，取消预览后回到键盘落定处');
   const [afterX,afterY]=await glyph(prose,last,0);
   assert.ok(Math.abs(afterX-left)<.5 && Math.abs(afterY-row)<.5,'调界不能挤动原文');
   for(const previous of history.reverse()){
@@ -117,7 +128,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await click('撤销');
   assert.equal(await marks.count(),0,'悬停和退出选中不产生额外撤销记录');
   await choose('cut');
-  console.log('PASS  调界悬停不跟随、四方向按键直接落定、Esc 退出选中、逐步撤销');
+  console.log('PASS  鼠标点线跟随预览、方向键直接落定并停止跟随、重新点选恢复预览、逐步撤销');
 
   await p.setViewportSize({width:320,height:640});
   await prose.focus();

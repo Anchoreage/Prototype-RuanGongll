@@ -113,6 +113,9 @@
 .aw-studio [data-ink=GF],.aw-studio [data-ink=I]{--tone:#92610e;--light:#fff2d2;--stroke:#e0ac4d;--brand:#ac7318}
 .aw-studio [data-ink=J]{--tone:#16776e;--light:#dcf6ef;--brand:#147368}
 .aw-studio [data-ink=M]{--tone:#7149ae;--light:#eee5fc;--brand:#7651bb}
+.aw-studio[data-mode=label] [data-ink=SF]{--tone:#173e82;--brand:var(--tone)}
+.aw-studio[data-mode=label] [data-ink=SM]{--tone:#ad2937;--brand:var(--tone)}
+.aw-studio[data-mode=label] [data-ink=GM]{--tone:#55258b;--brand:var(--tone)}
 /* A document scrolls inside the canvas. No tool state reflows its text. */
 .aw-center{position:relative;flex:1;min-width:0;container:page / inline-size;background:var(--gray)}
 @media(hover:hover){
