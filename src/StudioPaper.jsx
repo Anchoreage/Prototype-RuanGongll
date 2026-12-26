@@ -389,7 +389,6 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const cancelAction=cancelling?{role:'button',tabIndex:first?0:-1,'aria-label':'取消切割 '+label}:null;
     return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:first?0:-1} data-index={index} data-start={p.start}
       data-number={number} data-proposition-id={p.id} data-ink={ink} data-label={mode==='label'?p.label:undefined}
-      data-cut-shade={mode==='cut'?index%3:undefined}
       aria-label={cancelling?number:label}
       aria-current={selected||undefined}>
       <span {...cancelAction}>{text.slice(start,end)}</span>

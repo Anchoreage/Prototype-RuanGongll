@@ -116,8 +116,7 @@ await runBrowserCheck(async({account,pageFor})=>{
       await press(mode('cut'));
       await at(fourth.start);await at(fourth.end-2);
       assert.deepEqual(await marks.evaluateAll(items=>items.map(m=>getComputedStyle(m).backgroundColor)),
-        ['rgb(0, 106, 128)','rgb(40, 50, 59)','rgb(247, 195, 135)','rgb(0, 106, 128)'],
-        '切割底色每三条命题循环，不受已有要素类型影响');
+        Array(4).fill('rgb(238, 240, 242)'),'切割底色统一为淡灰，不受已有要素类型影响');
       const id=await mark(4).getAttribute('data-proposition-id');
       await press(mode('label'));
       await choose('SF');await press(mark(4));

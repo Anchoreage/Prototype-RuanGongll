@@ -46,11 +46,20 @@ await runBrowserCheck(async({account,pageFor})=>{
     const initial=await layout(prose);
     assert.equal(initial.paragraphs.join(''),text);
     assert.equal(initial.paragraphs.length,4);
-    const cutColors=[
-      ['rgb(0, 106, 128)','rgb(254, 255, 239)'],
-      ['rgb(40, 50, 59)','rgb(254, 255, 239)'],
-      ['rgb(247, 195, 135)','rgb(40, 50, 59)']
-    ];
+    const textColor=await prose.evaluate(el=>getComputedStyle(el).color);
+    async function checkBoundaries(step){
+      const lines=await prose.locator('.aw-boundary:visible').evaluateAll(items=>items.map(el=>{
+        const line=getComputedStyle(el,'::before');
+        return [line.backgroundImage,parseFloat(line.width),parseFloat(line.height)];
+      }));
+      assert.equal(lines.length,4,step+' 两个独立片段的首尾切割线均可见');
+      for(const [gradient,w,h] of lines){
+        assert.ok(w>0 && h>0,step+' 切割线有可见尺寸');
+        assert.match(gradient,/linear-gradient\(/,step+' 切割线渐变');
+        assert.ok(gradient.includes('rgb(40, 50, 59)'),step+' 深灰切割线');
+        assert.ok(gradient.includes('rgb(255, 255, 255)'),step+' 纯白高光');
+      }
+    }
     async function unchanged(step,count){
       const after=await layout(prose);
       assert.deepEqual(after.paragraphs,initial.paragraphs,step+' 原文和自然段');
@@ -65,11 +74,10 @@ await runBrowserCheck(async({account,pageFor})=>{
           const css=getComputedStyle(el);
           return [el.dataset.propositionId,css.backgroundColor,css.color,css.outlineStyle];
         }));
-        const ids=[...new Set(actual.map(([id])=>id))];
-        assert.equal(ids.length,count);
-        for(const [id,bg,fg,outline] of actual){
+        assert.equal(new Set(actual.map(([id])=>id)).size,count);
+        for(const [,bg,fg,outline] of actual){
           assert.notEqual(outline,'dashed',step+' 切割时不围片段画虚线');
-          assert.deepEqual([bg,fg],cutColors[ids.indexOf(id)%3],step+' 按命题顺序轮色，跨段保持同色');
+          assert.deepEqual([bg,fg],['rgb(238, 240, 242)',textColor],step+' 统一淡灰底并保留原文字色');
         }
       }
     }
@@ -82,7 +90,12 @@ await runBrowserCheck(async({account,pageFor})=>{
     await screenshot(p,'切割原文排版-'+width);
     await at(c+2);await unchanged('取消片段',1);
     await undo();await unchanged('撤销取消',2);
+    await checkBoundaries('切割');
     await press(mode('label'));await unchanged('要素标注');
+    await choose('SF');await at(a+1);
+    assert.equal(await marks.first().getAttribute('data-label'),'SF');
+    await checkBoundaries('要素标注');
+    await undo();
     await press(mode('cut'));await unchanged('切回切割',2);
     await at(b);await at(c-1);await unchanged('补切空档',3);
     await choose('cancel');
