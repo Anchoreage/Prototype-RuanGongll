@@ -3,8 +3,8 @@ import {showRange} from './AnnotationSource';
 import {labelBase} from './annotationRules';
 import {COURSE_CASE} from './courseCase';
 import {makeId} from './makeId';
-import {cutPreview,studioBoundary,studioCut} from './studioCuts';
-import {hitOffset,surfaceRange} from './textPointer';
+import {studioBoundary,studioCut} from './studioCuts';
+import {hitGlyph,hitOffset,surfaceRange} from './textPointer';
 import {ToolIcon} from './StudioTools';
 import './studio-paper.css';
 
@@ -12,25 +12,41 @@ import './studio-paper.css';
 // reading paragraphs purely visual; an annotation can span a paragraph break.
 const paragraphs=['本案中，','根据原告提交','原告主张另有'].map(s=>COURSE_CASE.text.indexOf(s));
 function paperRuns(text,props){
-  const groups=[[]];
-  const breaks=text===COURSE_CASE.text?paragraphs:[];
-  function gap(start,end){
-    for(const offset of breaks){
-      if(start>offset || offset>end)continue;
-      if(offset>start)groups.at(-1).push(text.slice(start,offset));
-      groups.push([]);
-      start=offset;
+  const ends=text===COURSE_CASE.text?[...paragraphs,text.length]:[text.length];
+  let cursor=0,index=0;
+  return ends.map(limit=>{
+    const runs=[];
+    while(index<props.length && props[index].start<limit){
+      const target=props[index];
+      const start=Math.max(cursor,target.start),end=Math.min(limit,target.end);
+      if(start>cursor)runs.push(text.slice(cursor,start));
+      runs.push({target,index,start,end});
+      cursor=end;
+      if(end!==target.end)break;
+      index++;
     }
-    if(start<end)groups.at(-1).push(text.slice(start,end));
-  }
-  props.forEach((target,index)=>{
-    gap(props[index-1]?.end??0,target.start);
-    const raw=text.slice(target.start,target.end);
-    const last=raw.match(/.[。！？，；：、”]*$/u)?.index??raw.length;
-    groups.at(-1).push({target,index,body:raw.slice(0,last),tail:raw.slice(last)});
+    if(cursor<limit)runs.push(text.slice(cursor,limit));
+    cursor=limit;
+    return runs;
   });
-  gap(props.at(-1)?.end??0,text.length);
-  return groups;
+}
+
+// Read the actual line boxes before writing positions. Neither the rule nor
+// its number participates in wrapping, justification or paragraph layout.
+function placeBoundaries(root){
+  const base=root.getBoundingClientRect();
+  const positions=[];
+  for(const node of root.querySelectorAll('.aw-boundary')){
+    const rects=node.parentElement.firstElementChild.getClientRects();
+    const start=node.dataset.edge==='start';
+    const rect=rects[start?0:rects.length-1];
+    if(rect)positions.push({node,x:(start?rect.left:rect.right)-base.left,y:rect.top-base.top,h:rect.height});
+  }
+  for(const {node,x,y,h} of positions){
+    node.style.left=x+'px';
+    node.style.top=y+'px';
+    node.style.height=h+'px';
+  }
 }
 
 // Keep the guide and the fixed first click out of document flow so neither
@@ -49,8 +65,13 @@ function placeMarker(root,node,text,offset,edge,scroll){
   node.hidden=false;
 }
 
-export default function StudioPaper({ref,content,session,title,nums,mode,tool,focusId,cutStart,setCutStart,onPin,onEdit,onNotice,zoom}){
+function beforeGap(text,gap){
+  return gap-(/[\uDC00-\uDFFF]/.test(text[gap-1])?2:1);
+}
+
+export default function StudioPaper({ref,content,session,title,nums,mode,tool,focusId,cutStart:firstClick,setCutStart,onPin,onEdit,onNotice,zoom}){
   const {text,props,guide,submitted}=session;
+  const {offset:cutStart,exact:startAtGap}=firstClick??{};
   const groups=useMemo(()=>paperRuns(text,props),[text,props]);
   const prose=useRef(null),line=useRef(null),press=useRef(null),caret=useRef(null);
   const anchor=useRef(null);
@@ -73,6 +94,19 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     setCutStart(null);
     setPending(null);
   }
+  useLayoutEffect(()=>{
+    if(!props.length)return;
+    const root=prose.current;
+    const layout=()=>placeBoundaries(root);
+    layout();
+    const observer=new ResizeObserver(layout);
+    observer.observe(root);
+    document.fonts.addEventListener('loadingdone',layout);
+    return ()=>{
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone',layout);
+    };
+  },[groups,zoom]);
   useLayoutEffect(clear,[mode,tool,text,props,submitted]);
   useLayoutEffect(()=>{
     hideLine();
@@ -109,15 +143,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(edit.unchanged){clear();return;}
     if(onEdit(edit,id))clear();
   }
-  function cut(offset){
+  function cut(offset,exact){
     if(offset==null || /\s/u.test(text[offset])){clear();return;}
     if(cutStart==null){
       onPin(null);
       onNotice('');
-      setCutStart(offset);
+      setCutStart({offset,exact});
       return;
     }
-    const edit=studioCut(session,cutStart,offset);
+    // A gap stays fixed when the second click is to its left. A glyph,
+    // on the other hand, is part of the selection in either direction.
+    const start=startAtGap && offset<cutStart?beforeGap(text,cutStart):cutStart;
+    const edit=studioCut(session,start,offset,!exact && !startAtGap);
     clear();
     if(edit.error)onNotice(edit.error);
     else if(!edit.unchanged)onEdit(edit,edit.id);
@@ -129,14 +166,14 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     setPending({target,edge});
     onNotice(edge==='start'?'点新的段首字。':'点新的段尾字。');
   }
-  function activate(target,offset,edge){
+  function activate(target,offset,edge,exact=false){
     if(submitted || tool==='select'){onPin(target?.id??null);return;}
     if(adjusting && edge){chooseEdge(target,edge);return;}
     if(moving && offset!=null){
       commit(studioBoundary(session,pending,offset),pending.target.id);
       return;
     }
-    if(scissors){cut(offset);return;}
+    if(scissors){cut(offset,exact);return;}
     if(cancelling){
       if(!target)return;
       if(!edge)commit({kind:'remove',target},null);
@@ -167,16 +204,26 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       if(part.edge==='start')offset=result.range.start;
       else {edge='right';offset=(result.offset??result.range.end)-1;}
     }else if(cutStart!=null){
-      const {range}=cutPreview(session,cutStart,offset);
+      // Resolve punctuation only on commit, never while pointing.
       const reverse=offset<cutStart;
-      const start=range?.start??Math.min(offset,cutStart);
-      const last=range?range.end-1:Math.max(offset,cutStart);
-      placeMarker(prose.current,anchor.current,text,reverse?last:start,reverse?'right':'left');
-      offset=reverse?start:last;
+      placeMarker(prose.current,anchor.current,text,cutStart,reverse && !startAtGap?'right':'left');
       edge=reverse?'left':'right';
     }
     line.current.toggleAttribute('data-pointer',!keyboard);
     placeMarker(prose.current,line.current,text,offset,edge,keyboard?content.current:null);
+  }
+  function scissorPoint(e){
+    const hit=hitGlyph(prose.current,e.clientX,e.clientY);
+    if(!hit)return {offset:null};
+    const {offset,rect}=hit;
+    const next=offset+(text.codePointAt(offset)>65535?2:1);
+    const near=Math.min(5,rect.width*.26);
+    // Accept either side of the seam. The glyph centre keeps smart punctuation.
+    const gap=e.clientX-rect.left<=near?offset:rect.right-e.clientX<=near?next:null;
+    if(gap && /\p{P}/u.test(text.charAt(gap))){
+      return {offset:cutStart!=null && cutStart<gap?beforeGap(text,gap):gap,exact:true};
+    }
+    return {offset};
   }
   function point(e,drag=false){
     const root=prose.current;
@@ -196,10 +243,9 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const index=hit.closest('mark')?.dataset.index;
     const target=props[index];
     const edge=handle?.dataset.edge;
-    // Inline end markers also occupy some line spacing. A miss in that
-    // space must never be interpreted as cancelling the adjacent text.
     if(cancelling && !edge && (!target || point(e)==null))return;
-    press.current={pid:e.pointerId,x:e.clientX,y:e.clientY,offset:scissors||moving?point(e):null,target,edge};
+    const at=scissors?scissorPoint(e):{offset:moving?point(e):null};
+    press.current={pid:e.pointerId,x:e.clientX,y:e.clientY,...at,target,edge};
     if(adjusting && handle)handle.setPointerCapture(e.pointerId);
   }
   function move(e){
@@ -214,7 +260,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       preview(point(e,true),false,held);
     }else if((scissors || cancelling) && held?.pid===e.pointerId && e.buttons){
       if(Math.hypot(held.x-e.clientX,held.y-e.clientY)>6)held.moved=true;
-    }else if(!e.buttons && e.pointerType!=='touch' && (scissors||moving))preview(point(e));
+    }else if(!e.buttons && e.pointerType!=='touch' && (scissors||moving))preview(scissors?scissorPoint(e).offset:point(e));
   }
   function release(e){
     const held=press.current;
@@ -228,7 +274,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       return;
     }
     if(held.moved || ((scissors || cancelling || e.pointerType==='mouse') && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6))return;
-    activate(held.target,held.offset,held.edge);
+    activate(held.target,held.offset,held.edge,held.exact);
   }
   function key(e){
     if(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing)return;
@@ -267,24 +313,20 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   }
   function fragment(run){
     if(typeof run==='string')return run;
-    const {target:p,index,body,tail}=run;
+    const {target:p,index,start,end}=run;
     const number=nums[p.id];
     const ink=mode==='label' && p.label?labelBase(p.label,guide):'';
     const selected=focusId===p.id;
-    const start=p.start!==props[index-1]?.end && handle(p,'start');
-    const first=start && body?body.slice(0,body.codePointAt(0)>65535?2:1):'';
-    const label=[number,mode==='label'?p.label||'待标':'',body+tail].filter(Boolean).join(' ');
-    const cancelAction=cancelling?{role:'button',tabIndex:0,'aria-label':'取消切割 '+label}:null;
-    return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:0} data-index={index} data-start={p.start}
+    const first=start===p.start;
+    const label=[number,mode==='label'?p.label||'待标':'',text.slice(p.start,p.end)].filter(Boolean).join(' ');
+    const cancelAction=cancelling?{role:'button',tabIndex:first?0:-1,'aria-label':'取消切割 '+label}:null;
+    return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:first?0:-1} data-index={index} data-start={p.start}
       data-number={number} data-proposition-id={p.id} data-ink={ink} data-label={mode==='label'?p.label:undefined}
       aria-label={cancelling?number:label}
       aria-current={selected||undefined} data-source={pending?.target===p||undefined}>
-      {body && <span {...cancelAction}>
-        {first && <span className="aw-edge-text">{start}{first}</span>}{body.slice(first.length)}
-      </span>}
-      <span className="aw-edge-text">
-        {!body && start}<span {...(!body && cancelAction)}>{tail}</span>{handle(p,'end',props[index+1])}
-      </span>
+      <span {...cancelAction}>{text.slice(start,end)}</span>
+      {first && p.start!==props[index-1]?.end && handle(p,'start')}
+      {end===p.end && handle(p,'end',props[index+1])}
     </mark>;
   }
   return <section ref={content} className="aw-paper-view" aria-label="裁判文书">

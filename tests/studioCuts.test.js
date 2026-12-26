@@ -64,6 +64,15 @@ test('移界保留命题、标签与嵌套关系，越界、切断金额与拆�
   assert.ok(previewEdit(doc,studioCut(doc,target.start,99)).error);
 });
 
+test('剪刀预览停在末字后，点字时补标点，点字缝时保留精确终点',()=>{
+  for(const stop of ['。','，']){
+    const doc={text:'甲𠮷'+stop+'丙丁',props:[],rels:[],guide:DEFAULT_GUIDE};
+    assert.equal(cutPreview(doc,0,1).range.end,3);
+    assert.equal(change(doc,studioCut(doc,0,1)).props[0].end,4);
+    assert.equal(change(doc,studioCut(doc,0,1,false)).props[0].end,3);
+  }
+});
+
 test('切割时补句号，手动调界能精确移到句号之前再移回',()=>{
   const doc={text:'甲乙。丙丁',props:[],rels:[],guide:DEFAULT_GUIDE};
   const cut=change(doc,studioCut(doc,0,1));

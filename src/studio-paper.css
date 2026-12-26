@@ -36,52 +36,43 @@
 .aw-prose[data-cutting]:has(.aw-cut-line[data-pointer]:not([hidden])) { --cursor:none; }
 .aw-prose:focus-visible { outline:1px dashed #617184; outline-offset:4px; }
 .aw-prose mark {
-  position:relative; padding:.09em 0; color:inherit; background:var(--light);
+  padding:0; color:inherit; background:var(--light);
   border-radius:4px; border-bottom:1px solid var(--stroke);
   cursor:var(--cursor,pointer);
 }
-.aw-prose mark+mark { margin-inline-start:.12em; }
-.aw-edge-text { display:inline-block; white-space:nowrap; text-indent:0; }
 .aw-prose[data-mode=label] mark[data-ink=""] { background:#fff; color:#111; border-bottom-color:transparent; }
-.aw-prose mark:is([aria-current],[data-source],:focus-visible) {
+.aw-prose[data-mode=label] mark:is([aria-current],:focus-visible) {
   outline:1.5px dashed #48566a; outline-offset:1px; border-radius:2px;
 }
 .aw-prose[data-mode=cut] mark { background:transparent; border-bottom:1px solid #aebed0; border-radius:0; }
-/* The number and the rule share one hit area. Keep its size constant across
-   tools and keep it together with the last glyph even at a line wrap. */
+/* Markers share the paper's coordinate system, not the inline text's width. */
 .aw-boundary {
-  display:inline-block; position:relative; overflow:hidden; min-width:1.14em; height:1.96em; vertical-align:-.61em;
-  text-indent:0; text-align:center; text-align-last:center; color:#b6530d; pointer-events:none; border-radius:4px;
+  position:absolute; z-index:1; transform:translateX(-50%); width:clamp(6px,.43em,11px);
+  color:#b6530d; pointer-events:none; text-indent:0; line-height:1;
 }
-.aw-boundary[data-edge=start] { min-width:.55em; }
 .aw-boundary::before {
-  content:""; position:absolute; left:50%; transform:translateX(-50%); background:currentColor;
-  width:2px; top:35%; bottom:4%; border-radius:2px;
+  content:""; position:absolute; left:50%; transform:translateX(-50%);
+  width:2px; top:8%; bottom:5%; background:currentColor; border-radius:1px;
 }
-.aw-boundary[data-edge=start]::before { top:22%; }
 .aw-boundary[data-caption]::after {
-  display:block; content:attr(data-caption); padding-inline:.19em; color:#85400f;
-  font:600 .58em/1 var(--ui-font); letter-spacing:0;
+  content:attr(data-caption); position:absolute; left:50%; transform:translateX(-50%); bottom:100%;
+  color:#85400f; font:600 .54em/1 var(--ui-font); letter-spacing:0; white-space:nowrap;
 }
 .aw-prose[data-mode=label] .aw-boundary { color:var(--tone); }
-.aw-prose[data-mode=label] .aw-boundary::before { width:1px; bottom:13%; opacity:.55; }
+.aw-prose[data-mode=label] .aw-boundary::before { width:1px; opacity:.55; }
 .aw-prose[data-mode=label] .aw-boundary::after { color:inherit; }
 .aw-prose[data-cancel] mark { cursor:pointer; }
 .aw-prose[data-cancel] .aw-boundary { pointer-events:auto; cursor:default; }
 .aw-prose[data-cancel] .aw-boundary[data-shared] { cursor:pointer; }
 .aw-prose[data-adjust] .aw-boundary {
   pointer-events:auto; cursor:ew-resize; touch-action:none;
-  background:radial-gradient(circle at 50% 90%,currentColor .16em,transparent .19em);
+  background:radial-gradient(circle at 50% 90%,currentColor .14em,transparent .17em);
 }
-.aw-prose[data-adjust] .aw-boundary::before { bottom:10%; }
 .aw-prose[data-adjust]:has(.aw-boundary[data-current]) .aw-boundary { pointer-events:none; }
-.aw-boundary:is([data-current],:focus-visible),.aw-prose[data-adjust] .aw-boundary:hover {
-  color:#a33f00; background-color:#ffebd7;
-}
+.aw-prose[data-mode=cut] mark:is([aria-current],[data-source],:focus-visible) { border-bottom-color:#b6530d; }
 .aw-boundary:is([data-current],:focus-visible)::before,
 .aw-prose[data-adjust] .aw-boundary:hover::before,
 .aw-prose[data-cancel] .aw-boundary[data-shared]:hover::before { width:3px; }
-.aw-prose[data-adjust] mark[data-source] { outline:1px dashed #aa6328; }
 .aw-cut-line,.aw-cut-anchor {
   position:absolute; z-index:2; pointer-events:none; width:1px; background:#000;
 }
@@ -95,8 +86,8 @@
 }
 .aw-prose[data-adjust] .aw-cut-line { width:2px; background:#bf5300; }
 @media(hover:hover) {
-  .aw-prose[data-cancel] mark:hover:not(:has(.aw-boundary:hover)) { outline:1px dashed #b13c32; outline-offset:1px; }
-  .aw-prose[data-cancel] .aw-boundary[data-shared]:hover { color:#b13c32; background:#ffe6db; }
+  .aw-prose[data-cancel] mark:hover:not(:has(.aw-boundary:hover)) { border-bottom-color:#b13c32; }
+  .aw-prose[data-cancel] .aw-boundary[data-shared]:hover { color:#b13c32; }
   .aw-prose[data-mode=label] mark:not([aria-current]):hover { outline:1px dashed #7696bf; outline-offset:1px; }
 }
 @media(min-height:850px) and (min-width:1500px){

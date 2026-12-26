@@ -3,19 +3,19 @@ import {makeId} from './makeId.js';
 
 // Both clicks point at glyphs, including the last one. Never infer the
 // starting position from an earlier cut or an unrelated gap.
-export function cutPreview({text,props},anchor,offset){
+export function cutPreview({text,props},anchor,offset,smart=false){
   const target=props.find(p=>p.start<=anchor && anchor<p.end);
   if(target && (offset<target.start || offset>=target.end)){
     return {error:'拆分时请在同一片段内点选首尾。'};
   }
   // Respect a manually shortened end even if punctuation follows it.
-  const range=target?pick(text.slice(0,target.end),anchor,offset):pick(text,anchor,offset,props);
+  const range=target?pick(text.slice(0,target.end),anchor,offset,[],smart):pick(text,anchor,offset,props,smart);
   if(range.error)return {error:range.error};
   return {range,target};
 }
 
-export function studioCut(session,anchor,offset){
-  const result=cutPreview(session,anchor,offset);
+export function studioCut(session,anchor,offset,smart=true){
+  const result=cutPreview(session,anchor,offset,smart);
   const {range,target}=result;
   if(!range)return result;
   if(!target)return cutOperation({},range);

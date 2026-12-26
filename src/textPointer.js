@@ -14,24 +14,28 @@ function glyphAt(node,offset,x,y){
     range.setEnd(node,end);
     for(const r of range.getClientRects()){
       if(r.width && x>=r.left && x<=r.right && y>=r.top-3 && y<=r.bottom+3){
-        return from;
+        return {index:from,rect:r};
       }
     }
   }
   return null;
 }
 
-export function hitOffset(root,x,y){
+export function hitGlyph(root,x,y){
   const caret=document.caretPositionFromPoint?.(x,y);
   const range=caret?null:document.caretRangeFromPoint?.(x,y);
   const node=caret?.offsetNode??range?.startContainer;
   if(!node || !root.contains(node))return null;
-  const index=glyphAt(node,caret?.offset??range.startOffset,x,y);
-  if(index==null)return null;
+  const glyph=glyphAt(node,caret?.offset??range.startOffset,x,y);
+  if(!glyph)return null;
   const prefix=document.createRange();
   prefix.selectNodeContents(root);
-  prefix.setEnd(node,index);
-  return prefix.toString().length;
+  prefix.setEnd(node,glyph.index);
+  return {offset:prefix.toString().length,rect:glyph.rect};
+}
+
+export function hitOffset(root,x,y){
+  return hitGlyph(root,x,y)?.offset??null;
 }
 
 // Convert offsets back into a native range without wrapping every character.

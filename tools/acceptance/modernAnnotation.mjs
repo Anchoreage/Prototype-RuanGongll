@@ -174,7 +174,7 @@ await runBrowserCheck(async({account,pageFor})=>{
         await p.keyboard.press('End');
         await p.keyboard.press('ArrowLeft');
         await p.keyboard.press('Enter');
-        assert.equal(await mark(6).textContent(),sample.text.slice(fifth.end));
+        assert.equal((await marks.allTextContents()).slice(5).join(''),sample.text.slice(fifth.end));
         await press(mode('label'));
         for(const [i,code] of ['SF','SM','GF','GM'].entries()){
           await p.keyboard.press(String(i+1));

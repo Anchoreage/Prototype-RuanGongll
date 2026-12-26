@@ -43,7 +43,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await line.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)');
   assert.ok(icon.width<=16 && icon.y+icon.height<=guide.y,'剪刀位于黑线上方');
   assert.ok(Math.abs(guide.x+guide.width/2-icon.x-icon.width/2)<1,'刀口对准黑线');
-  assert.ok(Math.abs(guide.x-(await glyph(prose,first.length-1,1))[0])<1,'终点落在自动补入的句号后方');
+  assert.ok(Math.abs(guide.x-(await glyph(prose,first.length-1,0))[0])<1,'预览停在句号前，确认后才自动补入句号');
   await at(first.length-2);
   assert.equal(await marks.textContent(),first,'点到末字自动补上句号');
   assert.ok(await anchor.isHidden(),'切割完成后清除起点');
@@ -58,7 +58,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await click('撤销');
   const split=sample.props[3].start;
   await cut(split-6,split+5);
-  assert.equal(await marks.textContent(),sample.text.slice(split-6,split+6),'两点可跨自然段切割');
+  assert.equal((await marks.allTextContents()).join(''),sample.text.slice(split-6,split+6),'两点可跨自然段切割');
   await click('撤销');
   console.log('PASS  两点切割、拖选无效、点击缩进或标题取消、跨段与一次撤销');
 
@@ -68,7 +68,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.keyboard.press('Enter');
   await p.keyboard.press('End');
   await p.keyboard.press('Enter');
-  assert.equal(await marks.textContent(),sample.text);
+  assert.equal((await marks.allTextContents()).join(''),sample.text);
   assert.ok(await studio.locator('.aw-paper-view').evaluate(el=>el.scrollHeight>el.clientHeight && el.clientHeight>200));
   await checkLayout(p,'窄屏跨段切割');
   await screenshot(p,'窄屏跨段切割');
