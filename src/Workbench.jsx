@@ -6,7 +6,7 @@ import Icon from './Icon';
 import {Drawer} from './SharedUI';
 import Workflow from './Workflow';
 import {PracticeTime} from './PracticeRecords';
-import GuideLearning from './GuideLearning';
+import {GuideContents} from './GuideLibrary';
 import FreeEditor from './FreeEditor';
 
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback,onRestart,onRecords,onSave,notify,notice}) {
@@ -76,11 +76,8 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
       </>}/>
     {guideOpen && <Drawer title={'标注指南 · '+guide.version} onClose={()=>setGuideOpen(false)}>
       <div className="case-ui case-detail">
-        <div>
-          <h3>{guide.name}</h3>
-          <p className="case-hint">版本 {guide.version} · 来源 {guide.sourceName||'内置课程指南'}</p>
-        </div>
-        <GuideLearning guide={guide}/>
+        <p className="case-hint">依次点首字和末字切割（自动补句末标点），或拖选原文；点命题后选标签或按 1–4 标注，展开命题可逐行查看。</p>
+        <GuideContents guide={guide}/>
       </div>
       <div className="case-ui case-actions teach-drawer-actions">
         <button type="button" className="button" onClick={()=>{setGuideOpen(false);onGuide();}}>打开完整指南页<Icon name="arrow" size={16}/></button>

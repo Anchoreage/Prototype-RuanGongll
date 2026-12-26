@@ -1,4 +1,3 @@
-import {sourceRange} from './sourceRanges';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {labelBase} from './annotationRules.js';
 import {SourceActionsSlot} from './CaseControls';
@@ -85,46 +84,6 @@ export function MarkedText({text,spans,focusId,related,selected,onLocate,guide})
   </div>;
 }
 export default MarkedText;
-
-// A read-only textarea supplies the browser's native selection semantics. A
-// non-interactive backdrop uses its client box (excluding the scrollbar), not
-// its outer width, so resizing cannot shift a highlighted boundary.
-export function SelectableText({text,spans,inputRef,mirrorRef,onLocate,onSelect,current,gap,guide,slice,events}) {
-  useLayoutEffect(()=>{
-    const field=inputRef.current, mirror=mirrorRef.current;
-    function sync() {
-      // The mirror sets the content height. Only match the usable width,
-      // which can shrink by the native scrollbar on long documents.
-      const scrollbar=field.offsetWidth-field.clientWidth;
-      mirror.style.width='calc(100% - '+scrollbar+'px)';
-      mirror.scrollTop=field.scrollTop;
-      mirror.scrollLeft=field.scrollLeft;
-    }
-    sync();
-    const observer=new ResizeObserver(sync);
-    observer.observe(field);
-    return ()=>observer.disconnect();
-  },[inputRef,mirrorRef,text]);
-  function pick(e) {
-    const {selectionStart,selectionEnd}=e.currentTarget;
-    if(selectionStart!==selectionEnd || e.shiftKey)return;
-    const {start}=sourceRange(text,selectionStart,selectionEnd);
-    const index=spans.findIndex(s=>s.start<=start && start<s.end);
-    if(index!==-1)onLocate(index);
-  }
-  return <label>裁判理由原文
-    <span className="marked-field">
-      <span aria-hidden="true" ref={mirrorRef} className="marked-prose marked-mirror">
-        <Runs text={text} spans={spans} current={current} gap={gap} guide={guide} slice={slice}/>{text.endsWith('\n')?'\u200b':null}
-      </span>
-      <textarea aria-label="裁判理由原文" className="case-source" rows={10} ref={inputRef}
-        readOnly value={text} onClick={pick} onSelect={onSelect} {...events} onScroll={e=>{
-          mirrorRef.current.scrollTop=e.currentTarget.scrollTop;
-          mirrorRef.current.scrollLeft=e.currentTarget.scrollLeft;
-        }}/>
-    </span>
-  </label>;
-}
 
 // Positions are cumulative percentages of the available space, excluding the
 // separator handles. Keep the third pane stable while moving the first handle.

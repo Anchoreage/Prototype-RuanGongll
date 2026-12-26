@@ -25,7 +25,8 @@ export function GuideRules({guide}){
 export function GuideContents({guide}){
   return <>
     <h3>{guide.name}</h3>
-    {guide.publishedBy && <p>{guide.publishedBy} · {new Date(guide.publishedAt).toLocaleString('zh-CN')} · 基于 {guide.basedOn}</p>}
+    {guide.publishedBy ? <p>{guide.publishedBy} · {new Date(guide.publishedAt).toLocaleString('zh-CN')} · 基于 {guide.basedOn}</p>
+      : <p className="case-hint">版本 {guide.version} · 来源 {guide.sourceName||'内置课程指南'}</p>}
     {guide.notes && <p className="case-original">{guide.notes}</p>}
     <dl className="case-meta">
       {[...guide.tags,...guide.subtypes,...guide.relations].map((t,i)=><React.Fragment key={i}>

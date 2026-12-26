@@ -1,11 +1,38 @@
 import React,{useState,useLayoutEffect,useRef,useImperativeHandle} from 'react';
 import {ReadingTools,PropositionRows,useReadingView,showRange} from './AnnotationSource';
+import {labelBase} from './annotationRules';
 import {candidate,cutOperation} from './cutSelection';
 import {hitOffset,surfaceRange} from './textPointer';
 import {previewEdit} from './editSession';
 import Icon from './Icon';
 
+const spanKey=p=>p.id??p.start;
 function charSize(text,i){return text.codePointAt(i)>65535?2:1;}
+
+export function PaperText({session,nums,current,selected,preview,gap,editable}){
+  const {text,guide,props}=session;
+  function run(start,end){
+    if(gap && start<=gap.start && gap.end<=end){
+      return <>{text.slice(start,gap.start)}<span data-cut-gap="">{gap.value}</span>{text.slice(gap.end,end)}</>;
+    }
+    if(!preview || end<=preview.start || start>=preview.end)return text.slice(start,end);
+    const left=Math.max(start,preview.start),right=Math.min(end,preview.end);
+    return <>{text.slice(start,left)}<span className="draft-selection" data-selection-preview="true">{text.slice(left,right)}</span>{text.slice(right,end)}</>;
+  }
+  return <>{props.map((p,i)=>{
+    const key=spanKey(p);
+    const number=nums?.[p.id]??'p'+(i+1);
+    const label=p.label||'';
+    return <React.Fragment key={key}>
+      {run(props[i-1]?.end??0,p.start)}
+      <mark data-proposition-id={p.id} data-number={number} data-start={p.start}
+        data-label={label} data-label-base={label?labelBase(label,guide):undefined}
+        role={editable?'button':undefined} tabIndex={editable?0:undefined}
+        aria-current={current===p||undefined} aria-pressed={editable && selected?selected.has(key):undefined}
+        title={number+(label?' · '+label:guide?' · 待标':'')}>{run(p.start,p.end)}</mark>
+    </React.Fragment>;
+  })}{run(props.at(-1)?.end??0,text.length)}</>;
+}
 
 // The browser paints transient selections over the real document. No extra
 // characters or nodes are inserted into the user's copyable text.
@@ -36,14 +63,16 @@ function usePreview(ref,text,point,range,caret,autoStart){
 }
 
 export default function PracticePaper({ref,content,session,current,selected,onLocate,reset,apply,adjust,
-  onDrag,dragged,children,editable,adjusting,selecting,details}){
-  const {text,props:spans,guide,rels}=session;
+  onDrag,dragged,children,editable=true,adjusting=false,selecting=false,details,
+  autoSplit=null,actionExtra=null,onConfirmSelection=null,onAnnotate=null,scrollCache=null}){
+  const {text,props:spans,guide,rels=[]}=session;
   const [step,setStep]=useState(null);
   const [hover,setHover]=useState(null);
   const [caret,setCaret]=useState(null);
   const [warning,warn]=useState('');
   const touch=useRef(null);
-  const view=useReadingView(content,{text,spans,focusId:current?.id});
+  const focusKey=current?spanKey(current):null;
+  const view=useReadingView(content,{text,spans,focusId:focusKey,scrollCache});
   const {expanded}=view;
   const cutting=editable && !expanded;
   // Selecting a row is a single assignment. Pause any pending cut so a click
@@ -60,7 +89,12 @@ export default function PracticePaper({ref,content,session,current,selected,onLo
   function stop(){
     clear();reset();
   }
-  useImperativeHandle(ref,()=>({clear,smart:true,expanded,start(){stop();view.toggle(false);}}));
+  useImperativeHandle(ref,()=>({
+    clear,smart:true,expanded,
+    start(){stop();view.toggle(false);},
+    collapse(){view.toggle(false);},
+    showGap(g){stop();view.showGap(g);}
+  }));
   useLayoutEffect(()=>{
     if(!editable || step?.target && current!==step.target)clear();
   },[editable,current]);
@@ -80,7 +114,7 @@ export default function PracticePaper({ref,content,session,current,selected,onLo
     const hit=spans.find(p=>p.start<=i && i<p.end);
     if(!step?.target && hit && point==null){
       clear();
-      onLocate(hit.id,event);return;
+      onLocate(spanKey(hit),event);return;
     }
     if(!cutting)return;
     if(point==null){
@@ -106,13 +140,19 @@ export default function PracticePaper({ref,content,session,current,selected,onLo
   function key(e){
     if(!cutting || e.altKey || e.isComposing || e.shiftKey || e.ctrlKey || e.metaKey)return;
     const k=e.key;
+    if(k==='Enter' && !e.repeat && selecting && onConfirmSelection){
+      e.preventDefault();
+      onConfirmSelection();
+      return;
+    }
     let i=caret??point??0;
     if(k==='Enter'||k===' '){
       e.preventDefault();
       if(e.repeat)return;
-      if(caret==null && !step?.target && point==null && e.target.dataset.propositionId){
+      const keyAttr=e.target.dataset.propositionId??(e.target.dataset.start!=null?Number(e.target.dataset.start):null);
+      if(caret==null && !step?.target && point==null && keyAttr!=null){
         clear();
-        onLocate(e.target.dataset.propositionId,e);
+        onLocate(keyAttr,e);
       }else clickAt(i,e);
       return;
     }
@@ -150,25 +190,31 @@ export default function PracticePaper({ref,content,session,current,selected,onLo
     step?.split?'点左段末字拆分，两段需重新标注。':
     point!=null?'起点「'+String.fromCodePoint(text.codePointAt(point))+'」 · 点末字'+(range?.extra?'，将补「'+range.extra+'」':''):
     step?.target?'重切 · 重新点选首尾，保留标签及引用。':
-    view.gaps.length?'点首字再点末字切割，或拖选原文（自动补句末标点）。':'点击任意命题，在右侧选择标签。');
+    view.gaps.length?'点首字再点末字切割，或拖选原文（自动补句末标点）。':
+    guide?'点击任意命题可查看或标注。':'原文已切完，点击片段可调整边界、重切或拆分。');
+  const singleSelected=current && !expanded && !step?.target && (!selected || selected.size===1);
   return <section className="practice-original annotation-source">
-    {!adjusting && <ReadingTools spans={spans} view={view} showMarked disabled={!!step?.target}
+    {!adjusting && <ReadingTools spans={spans} view={view} showMarked={Boolean(guide)} disabled={!!step?.target}
       onToggle={()=>{setHover(null);warn('');}} onLocate={stop}>
       <button type="button" aria-pressed={cutting && !step?.target && !paused} onClick={paused?resume:()=>{stop();view.toggle(false);}}>
         <Icon name="scissors" size={16}/>切割</button>
+      {autoSplit && <button type="button" disabled={expanded || !!step?.target || autoSplit.disabled}
+        title="只切分未切正文，保留已有片段，可一次撤销" onClick={()=>{stop();autoSplit.onClick();}}>
+        按标点预分句</button>}
     </ReadingTools>}
     <div ref={content} className="case-content annotation-paper" data-list={expanded||undefined}
       tabIndex={0} role="region" aria-label={expanded?'已切命题列表':'标注原文'}
       {...(expanded?{}:events)}>
-      {expanded?<PropositionRows {...{text,spans,guide,selected,onLocate}} focusId={current?.id}/>:children}
+      {expanded?<PropositionRows {...{text,spans,guide,selected,onLocate}} hideLabels={!guide} focusId={focusKey}/>:children}
     </div>
     {!adjusting && <div className="cut-actions">
-      {current && !expanded && !step?.target && selected.size===1?<>
+      {actionExtra ? actionExtra : singleSelected ? <>
         <button type="button" onClick={adjust}>调整边界</button>
         <button type="button" onClick={()=>revise(false)}>重切</button>
         <button type="button" disabled={referenced||current.end-current.start<2}
           title={referenced?'已有关系引用，请先调整关系':'点左段末字，保留两侧文字'} onClick={()=>revise(true)}>拆分</button>
-      </>:<span role="status" className={warning||range?.error?'cut-warning':''}>{message}</span>}
+      </> : <span role="status" className={warning||range?.error?'cut-warning':''}>{message}</span>}
+      {expanded && onAnnotate && <button type="button" onClick={onAnnotate}>标注已切命题</button>}
       {paused?<button type="button" onClick={resume}>继续切割</button>:
        (step||selecting||current) && <button type="button" onClick={stop}>取消</button>}
     </div>}

@@ -9,10 +9,6 @@
 .boundary-shift .button { min-width:34px;min-height:34px;padding:4px;font-size:17px }
 .boundary-actions { justify-content:flex-end }
 .boundary-actions .button { padding:7px 10px }
-.practice-original:has(.boundary-editor) .case-content { min-height:9em }
-.practice-original:has(.boundary-editor) { overflow:auto }
-.practice-original header .case-link { min-height:30px;font-size:14px }
-.practice-original .practice-intro { padding:8px 13px;font-size:13px;color:var(--muted);border-top:1px solid var(--border);line-height:1.5 }
 .practice-shell [inert] { opacity:.55 }
 .cut-preview { display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 .boundary-context {
@@ -21,7 +17,6 @@
   max-height:28dvh;overflow:auto;color:var(--muted);background:var(--subtle);
 }
 .boundary-context mark { background:var(--green-soft);color:var(--ink);font-weight:600;border-radius:3px;padding:0 2px }
-.cut-boundary .case-source { display:block;width:100%;max-height:30vh;resize:vertical }
 .cut-boundary .boundary-editor { padding-inline:0;border-top:0 }
 dialog.cut-repartition[open] { display:grid;gap:14px }
 .boundary-text {

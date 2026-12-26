@@ -19,7 +19,7 @@ html[data-theme=legaltech] [data-label-base=GM] {
   --mark-color:#783cb9; --mark-soft:#efe6fe;
   --mark-fill:var(--fill-GM,var(--mark-color)); --mark-ink:var(--ink-GM,#fff);
 }
-.annotation-source { container:reader / inline-size;min-width:0;min-height:0 }
+.annotation-source { container:reader / inline-size;display:flex;flex-direction:column;min-width:0;min-height:0 }
 .reader-tools {
   position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
   flex-wrap:wrap;gap:5px 14px;flex:none;min-width:0;
@@ -61,45 +61,53 @@ html[data-theme=legaltech] [data-label-base=GM] {
   .panes-labels .reading-progress .remaining { font-size:12px }
   .panes-labels .reader-modes .fold-lines { margin-left:0 }
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-source .annotation-paper {
+html[data-theme=legaltech] .case-ui .annotation-source .annotation-paper {
   position:relative;max-height:none;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;
   padding:17px 18px 12px 26px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;
   font:500 clamp(17px,3.3cqi,22px)/2.55 var(--doc-font);text-align:start;
   background:linear-gradient(to right,transparent 13px,#b6524545 13px 14px,transparent 14px),var(--doc-paper);
   color:#10223d;scroll-padding-block:24px;touch-action:pan-y pinch-zoom;
 }
-html[data-theme=legaltech] .case-ui .version-editor .annotation-source .annotation-paper[data-list] {
+html[data-theme=legaltech] .case-ui .annotation-source .annotation-paper[data-list] {
   background:var(--doc-paper);padding:3px 12px;line-height:1.85;white-space:normal;
 }
+.panes-cut .practice-original {
+  border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--surface);
+}
+.panes-cut .practice-original .annotation-paper {
+  min-height:12rem;max-height:clamp(16rem,55vh,36rem);
+}
+.panes-cut:has(.annotation-paper[data-list])>.original-pane { grid-column:1/-1 }
+.panes-cut:has(.annotation-paper[data-list])>:is(.pane-separator,.annotation-pane) { display:none }
 /* All themes share one text geometry. Put captions in the leading above the
    line so cutting or labeling earlier text never moves a later hit target. */
-.case-ui .version-editor .annotation-paper {
+.case-ui .annotation-paper {
   font-kerning:none;font-variant-ligatures:none;
 }
-html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number],
+html[data-theme] .case-ui .annotation-paper mark[data-number],
 .annotation-paper .line-paint {
   position:relative;display:inline;white-space:pre-wrap;box-decoration-break:clone;-webkit-box-decoration-break:clone;
   padding:.09em 0;margin:0;background:var(--mark-fill,var(--type-soft,var(--subtle)));color:var(--mark-ink,var(--ink));border-radius:3px;
   box-shadow:none;outline:none;transition:none;cursor:pointer;
 }
-html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number][data-label=""],
+html[data-theme] .case-ui .annotation-paper mark[data-number][data-label=""],
 .annotation-paper .proposition-line[data-label=""] .line-paint {
   background:#f0f2f5;color:#1b2e43;border-bottom:1px dashed #65778d;
 }
-html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]::before {
+html[data-theme] .case-ui .annotation-paper mark[data-number]::before {
   content:attr(data-number) '  ' attr(data-label);position:absolute;top:auto;bottom:calc(100% + 2px);
   left:0;right:auto;color:#fff;background:var(--mark-color,var(--type-ink,var(--accent)));
   font:650 11px/1.32 var(--ui-font);white-space:pre;
   min-width:16px;padding:0 4px;border-radius:3px;pointer-events:auto;
 }
-html[data-theme] .case-ui :is(.point-cut,.version-editor) :is(.annotation-paper,.marked-mirror) mark[data-number][data-compact]::before {
+html[data-theme] .case-ui .annotation-paper mark[data-number][data-compact]::before {
   content:attr(data-number);font-size:10px;padding-inline:1px;min-width:0;
   max-width:var(--badge-room);overflow:hidden;box-sizing:border-box;
 }
-html[data-theme] .case-ui .version-editor .annotation-paper mark[data-label=""]::before {
+html[data-theme] .case-ui .annotation-paper mark[data-label=""]::before {
   content:attr(data-number);background:#e3e7ee;color:#34465e;
 }
-html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]+mark[data-number]::after {
+html[data-theme] .case-ui .annotation-paper mark[data-number]+mark[data-number]::after {
   content:"";position:absolute;top:0;bottom:auto;height:1.45em;left:-1px;
   background:var(--doc-paper);width:2px;pointer-events:none;
 }
@@ -113,7 +121,7 @@ html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]+ma
 html[data-theme=legaltech] .proposition-line:not([data-label=""]) small,html[data-theme=legaltech] .practice-item[data-label-base]:not([data-label-base=""]) .unit-label {
   color:#fff;background:var(--mark-color);border-radius:4px;padding:2px 5px;
 }
-html[data-theme] .case-ui .version-editor .annotation-paper mark[data-number]:is(:focus-visible,[aria-current=true],[aria-pressed=true]) {
+html[data-theme] .case-ui .annotation-paper mark[data-number]:is(:focus-visible,[aria-current=true],[aria-pressed=true]) {
   outline:2px solid #10254b;outline-offset:2px;
 }
 html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[data-number][aria-pressed=true],
@@ -124,16 +132,19 @@ html[data-theme] .case-ui .version-editor[data-multiple] .annotation-paper mark[
   background:#e8f0ff;box-shadow:inset 3px 0 #163c76;
 }
 @media(hover:hover) {
-  html[data-theme=legaltech] .case-ui .version-editor .annotation-paper mark[data-number]:not([aria-pressed=true],[aria-current=true]):hover {
+  html[data-theme=legaltech] .case-ui .annotation-paper mark[data-number]:not([aria-pressed=true],[aria-current=true]):hover {
     outline:1px dashed #597394;outline-offset:1px;
   }
   .annotation-paper .proposition-line:not([aria-pressed=true],[aria-current=true]):hover { background:#f3f6fa }
 }
+.annotation-paper [data-cut-gap] { background:#ffe5a2;color:#513005 }
+.annotation-paper .draft-selection { background:#cfe4ff;color:#15274a;outline:1px solid var(--accent-line) }
 ::highlight(reading-gap) { background:#ffe5a2;color:#513005 }
 
 
 .cut-actions { flex:none;min-height:42px;gap:6px;padding:6px 12px;font:500 13px/1.5 var(--ui-font);color:var(--muted);border-top:1px solid var(--border) }
 .cut-actions span { flex:1;min-width:80px }
+.cut-actions .cut-preview { color:var(--ink) }
 .cut-actions button { font-size:13px;min-height:30px;padding:3px 8px }
 .cut-actions button:last-child { margin-left:auto }
 .cut-warning { color:var(--red) }

@@ -1,7 +1,4 @@
-/* The mirror sizes short texts naturally. Both layers share the same text
-   metrics and origin even when a theme changes the form controls' borders. */
-.case-ui .marked-prose,
-.case-ui .marked-field :is(.marked-mirror,textarea.case-source) {
+.case-ui .marked-prose {
   display:block;
   box-sizing:border-box;
   margin:0;
@@ -15,47 +12,6 @@
   word-break:normal;
   overflow-wrap:break-word;
   text-align:start;
-}
-.case-ui .marked-field {
-  position:relative;
-  display:block;
-  min-width:0;
-  background:var(--doc-paper);
-  border:1px solid var(--accent-line);
-  border-radius:var(--radius);
-}
-.case-ui .marked-field :is(.marked-mirror,textarea.case-source) {
-  /* Reserve a separate band for each fragment number between prose lines. */
-  line-height:2.875;
-  border:0;
-  border-radius:inherit;
-  background:transparent;
-}
-.case-ui .marked-field .marked-mirror {
-  min-height:7rem;
-  max-height:clamp(14rem,45vh,32rem);
-  overflow:hidden;
-  user-select:none;
-  pointer-events:none;
-  forced-color-adjust:none;
-}
-.case-ui .marked-field .marked-mirror,
-.case-ui .marked-field .marked-mirror mark { color:transparent }
-.case-ui .marked-field textarea.case-source {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  min-height:0;
-  color:var(--ink);
-  resize:none;
-  overflow:auto;
-}
-/* The native selection spans the entire line box, including its number. */
-.case-ui .marked-field textarea.case-source::selection {
-  color:var(--ink);
-  background:rgba(90,153,223,.26);
-  background:color-mix(in srgb,var(--accent-line) 27%,transparent);
 }
 .marked-original { display:grid; gap:10px; min-width:0; }
 .marked-original .marked-prose {
@@ -77,11 +33,6 @@
   background:var(--subtle);
   box-shadow:0 1px var(--muted);
 }
-/* Paint the active range without changing the native selection metrics. */
-.case-ui .marked-field .marked-mirror mark[data-located] {
-  background:var(--green-soft);
-  box-shadow:inset 3px 0 var(--accent),0 1px var(--accent);
-}
 .case-ui .marked-prose mark::before {
   content:attr(data-number);
   position:absolute;
@@ -90,9 +41,6 @@
   color:var(--green);
   font:650 11px/1 var(--ui-font);
   white-space:nowrap;
-}
-.case-ui .marked-field .marked-mirror mark[data-number] {
-  display:inline;margin:0;padding-inline:0;
 }
 .case-ui .version-editor .marked-prose:not(.annotation-paper) mark[aria-pressed=true] {
   background:#cfe2ff;color:#10254b;outline:2px solid #174785;
@@ -107,7 +55,6 @@
 .case-ui .case-spans li .button { font-size:13px; min-height:32px; padding:5px 10px; line-height:1.3 }
 .case-ui .case-spans li .span-remove { color:var(--red) }
 .case-ui .case-spans li>span { white-space:pre-wrap; }
-.case-ui .marked-mirror [data-cut-gap=short] { box-shadow:inset 0 -3px #dc8a12 }
 .case-ui .cut-gap { padding:8px 12px;background:var(--subtle);border-left:3px solid #dc8a12;overflow-wrap:anywhere }
 .case-ui .cut-gap[data-progress] { border-color:var(--border);color:var(--muted) }
 .case-ui .case-spans li[aria-current="true"] { background:var(--green-soft);box-shadow:inset 3px 0 var(--accent); }
@@ -151,7 +98,6 @@
 }
 .pane-separator:focus-visible::after { border-color:var(--green); }
 .workspace-pane .graph-editor { grid-template-columns:minmax(0,1fr); }
-.workspace-pane .graph-editor-actions .button { white-space:normal; overflow-wrap:anywhere; }
 .workspace-pane .graph-editor-scroll,.workspace-pane .case-figures { min-width:0; }
 .workspace-pane .case-figures { grid-template-columns:minmax(0,1fr); }
 .workspace-pane .case-people { margin-block:10px; }

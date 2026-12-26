@@ -16,9 +16,7 @@ import Navigation,{IdentitySwitch} from './WorkspaceNavigation';
 import './styles.css';
 import './caseFocus.css';
 import './theme.css';
-import './skinEditor.css';
 import LectureLaunch from './LectureLaunch';
-import './lectureLaunch.css';
 import './legalTechTheme.css';
 import './account.css';
 

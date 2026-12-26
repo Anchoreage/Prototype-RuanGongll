@@ -7,7 +7,6 @@ import {authorName} from './CaseTeam';
 import {makeId} from './makeId';
 import {purposeError,purposeNames} from './casePurpose';
 import {sourceDifference,sourceRange} from './sourceRanges';
-import './sourceRevisions.css';
 
 const positions={range:'文中错段或漏段',start:'文首遗漏',end:'文末遗漏'};
 const results={dismiss:'保留原文',revise:'已创建修正版',archived:'随原案归档'};

@@ -236,7 +236,6 @@ html[data-theme="legaltech"] .version-editor .marked-prose mark:is(:hover,[data-
 html[data-theme="legaltech"] .version-editor .marked-prose mark[aria-current] {
   box-shadow:inset 3px 0 var(--type-ink,var(--accent)),inset 0 -1px var(--type-ink,var(--accent));
 }
-html[data-theme="legaltech"] .marked-field { background:var(--doc-paper) var(--lt-paper-grain) }
 html[data-theme="legaltech"] .overview-numbers strong {
   font-family:var(--ui-font);font-weight:700;font-variant-numeric:tabular-nums;color:#0F172A;
 }

@@ -3,7 +3,6 @@ import {caseForAttempt,FLOW_STAGES} from './data';
 import {Drawer,Pages} from './SharedUI';
 import {pageOf} from './teachingProgress';
 import {practiceStore} from './practiceStore';
-import './practiceRecords.css';
 
 export function PracticeTime({value,compact=false}){
   const date=new Date(value);

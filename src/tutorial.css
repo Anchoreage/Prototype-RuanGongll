@@ -15,14 +15,6 @@
 .lesson-objective [role=status] { display:flex;gap:8px;align-items:center;font-size:15px;line-height:1.6 }
 .lesson-objective [role=status] svg { color:var(--accent) }
 
-/* Keep the add button and the list below it still as a selection appears. */
-.tutorial .panes-cut .original-pane { grid-template-columns:auto minmax(0,1fr);align-items:center }
-.tutorial .panes-cut .original-pane>:is(label,.case-error) { grid-column:1 / -1 }
-.tutorial .panes-cut .original-pane>.button { grid-area:2 / 1 }
-.tutorial .panes-cut .cut-preview {
-  grid-area:2 / 2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
-  white-space:normal;line-height:20px;
-}
 /* Match the p numbers on the source. Selection never adds another row of tools. */
 .tutorial .panes-cut .annotation-pane>.case-detail { gap:8px }
 .tutorial .panes-cut ol.case-spans { padding:0;list-style:none;border-top:1px solid var(--border) }

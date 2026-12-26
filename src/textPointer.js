@@ -51,3 +51,15 @@ export function surfaceRange(root,start,end){
   }
   return null;
 }
+
+export function selectionOffsets(root){
+  const selected=window.getSelection();
+  if(!selected?.rangeCount || selected.isCollapsed || !root?.contains(selected.anchorNode) ||
+    !root.contains(selected.focusNode))return null;
+  const range=selected.getRangeAt(0);
+  const before=range.cloneRange();
+  before.selectNodeContents(root);
+  before.setEnd(range.startContainer,range.startOffset);
+  const start=before.toString().length;
+  return {start,end:start+range.toString().length};
+}

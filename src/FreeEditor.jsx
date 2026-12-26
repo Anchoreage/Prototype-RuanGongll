@@ -5,6 +5,7 @@ import {previewEdit,rangeError,selectedSpan} from './editSession';
 import {labelChildren} from './labelGuidance';
 import {makeId} from './makeId';
 import {cutGaps} from './textEdits';
+import {selectionOffsets} from './textPointer';
 import {showRange} from './AnnotationSource';
 import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
@@ -12,33 +13,13 @@ import GraphEditor from './GraphEditor';
 import Icon from './Icon';
 import LabelBoard,{isValidLabel,useLabelSelection} from './LabelBoard';
 import {AdjustableWorkspace,orderedSpans} from './MarkedText';
-import PracticePaper from './PracticePaper';
+import PracticePaper,{PaperText} from './PracticePaper';
 import RelationPanel from './RelationPanel';
 import SegmentDialog from './SegmentDialog';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import usePracticePosition from './usePracticePosition';
 import {useRelationDraft} from './useRelationDraft';
 import './practice.css';
-
-function PaperText({session,nums,current,selected,preview,gap,editable}){
-  const {text,guide,props}=session;
-  function run(start,end){
-    if(gap && start<=gap.start && gap.end<=end){
-      return <>{text.slice(start,gap.start)}<span data-cut-gap="">{gap.value}</span>{text.slice(gap.end,end)}</>;
-    }
-    if(!preview || end<=preview.start || start>=preview.end)return text.slice(start,end);
-    const left=Math.max(start,preview.start),right=Math.min(end,preview.end);
-    return <>{text.slice(start,left)}<span className="draft-selection" data-selection-preview="true">{text.slice(left,right)}</span>{text.slice(right,end)}</>;
-  }
-  return <>{props.map((p,i)=><React.Fragment key={p.id}>
-    {run(props[i-1]?.end??0,p.start)}
-    <mark data-proposition-id={p.id} data-number={nums[p.id]} data-start={p.start}
-      data-label={p.label} data-label-base={labelBase(p.label,guide)}
-      role={editable?'button':undefined} tabIndex={editable?0:undefined}
-      aria-current={current===p||undefined} aria-pressed={editable?selected.has(p.id):undefined}
-      title={nums[p.id]+' · '+(p.label||'待标')}>{run(p.start,p.end)}</mark>
-  </React.Fragment>)}{run(props.at(-1)?.end??0,text.length)}</>;
-}
 
 function NodeExcerpts({node,byId,text}){
   return <div className="practice-excerpts" role="status" aria-label={node.number+' 原句'} tabIndex={0}>
@@ -179,16 +160,11 @@ export default function FreeEditor({
 
   function pickText(){
     if(locked || disabled || paper.current?.expanded)return;
-    const selected=window.getSelection();
-    if(!selected?.rangeCount || selected.isCollapsed || !content.current?.contains(selected.anchorNode) ||
-      !content.current.contains(selected.focusNode))return;
-    const range=selected.getRangeAt(0);
-    const before=range.cloneRange();
-    before.selectNodeContents(content.current);
-    before.setEnd(range.startContainer,range.startOffset);
-    const startOffset=before.toString().length,endOffset=startOffset+range.toString().length;
+    const offsets=selectionOffsets(content.current);
+    if(!offsets)return;
+    const {start:startOffset,end:endOffset}=offsets;
     dragged.current=true;
-    selected.removeAllRanges();
+    window.getSelection()?.removeAllRanges();
     if(adjustment){
       setAdjustment({target:current,range:selectedSpan(text,{start:startOffset,end:endOffset},props,current)});
       return;

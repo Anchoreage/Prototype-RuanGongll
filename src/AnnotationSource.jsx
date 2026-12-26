@@ -17,7 +17,7 @@ export function showRange(el,range){
 
 // Store the two positions independently. Jump only after a new selection,
 // never just because the user has switched views.
-export function useReadingView(ref,{text,spans,focusId,related}){
+export function useReadingView(ref,{text,spans,focusId,related,scrollCache}){
   const [open,setOpen]=useState(false);
   const positions=useRef({});
   const request=useRef(null);
@@ -25,16 +25,26 @@ export function useReadingView(ref,{text,spans,focusId,related}){
   const gaps=useMemo(()=>cutGaps(text,spans),[text,spans]);
   const expanded=open && !!spans.length;
   useMarkCaptions(ref,spans,expanded);
+  useLayoutEffect(()=>{
+    const el=ref.current;
+    if(scrollCache?.current?.text===text && el)el.scrollTop=scrollCache.current.top||0;
+    return ()=>{
+      if(scrollCache && el)scrollCache.current={text,top:el.scrollTop};
+    };
+  },[ref,text,scrollCache]);
   function toggle(next=!expanded){
     if(next===expanded)return;
     positions.current[expanded]={top:ref.current.scrollTop,id:focusId};
     request.current=positions.current[next]||{top:0,id:null};
     setOpen(next);
   }
-  function locate(){
-    const next=gaps[(gaps.findIndex(g=>g.start===gap?.start)+1)%gaps.length];
+  function showGap(next){
+    if(!next)return;
     toggle(false);
     setGap({...next});
+  }
+  function locate(){
+    showGap(gaps[(gaps.findIndex(g=>g.start===gap?.start)+1)%gaps.length]);
   }
   useLayoutEffect(()=>{
     if(!spans.length)setOpen(false);
@@ -71,7 +81,8 @@ export function useReadingView(ref,{text,spans,focusId,related}){
   // A fresh edit animates only its cue, never the previous label's colors.
   const previous=useRef(spans);
   useLayoutEffect(()=>{
-    const before=new Map(previous.current.map(p=>[p.id,p]));
+    const keyOf=p=>p.id??p.start;
+    const before=new Map(previous.current.map(p=>[keyOf(p),p]));
     previous.current=spans;
     if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const elements=ref.current.querySelectorAll('[data-number]');
@@ -79,7 +90,7 @@ export function useReadingView(ref,{text,spans,focusId,related}){
     for(const el of elements){
       const item=spans[Number(el.dataset.number.slice(1))-1];
       if(!item)continue;
-      const old=before.get(item.id);
+      const old=before.get(keyOf(item));
       const paint=el.querySelector('.line-paint')||el;
       if(!old || old.start!==item.start || old.end!==item.end){
         animations.push(paint.animate([{boxShadow:'inset 0 -4px #5383cf'},{boxShadow:'inset 0 -1px transparent'}],{duration:350}));
@@ -89,7 +100,7 @@ export function useReadingView(ref,{text,spans,focusId,related}){
     }
     return ()=>animations.forEach(a=>a.cancel());
   },[spans,ref,expanded]);
-  return {expanded,toggle,locate,gaps};
+  return {expanded,toggle,locate,showGap,gaps};
 }
 
 export function ReadingTools({spans,view,toggles,showMarked=!!toggles,children,onLocate,onToggle,disabled}){

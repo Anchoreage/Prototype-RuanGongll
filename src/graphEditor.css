@@ -226,13 +226,13 @@
 .ge-zoom { gap:1px;padding:1px 3px }
 .ge-zoom .ge-button { min-height:30px;padding:5px 6px;font-size:13px;font-variant-numeric:tabular-nums }
 .ge-zoom .ge-divider { height:17px }
-.ge-selection .graph-editor-error,.ge-selection .graph-editor-message {
+.ge-selection .graph-editor-error {
   padding:4px 8px;
   border-radius:min(5px,var(--radius));
   overflow-wrap:anywhere;
+  color:#822727;
+  background:#fff0ed;
 }
-.ge-selection .graph-editor-error { color:#822727;background:#fff0ed }
-.ge-selection .graph-editor-message { color:var(--success);background:var(--success-bg) }
 .case-ui .case-figures { grid-template-columns:minmax(0,1fr) }
 .ge-diagram-heading { margin-bottom:8px;flex-wrap:wrap }
 .ge-diagram-heading strong { margin-right:auto }

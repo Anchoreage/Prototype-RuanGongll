@@ -1,9 +1,0 @@
-.source-actions { padding-inline:6px }
-.case-source-actions:empty { display:none }
-.case-source-actions .source-actions { border-top:1px solid var(--border);padding:6px 12px;font-size:14px;gap:4px 12px }
-.source-actions a { color:var(--green) }
-.source-actions .teach-drawer { font-size:14px }
-.source-actions .source-editor { grid-template-columns:minmax(0,1fr) }
-.source-actions .case-warning p+h3 { margin-top:10px }
-.source-actions input[type=file] { max-width:100% }
-.source-actions .source-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; max-height:10rem; overflow:auto }
