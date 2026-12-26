@@ -35,15 +35,59 @@
 .aw-graph[data-tool=erase] .graph-object.prop { cursor:default }
 .aw-graph[data-tool=erase] .ge-edge:has(+.ge-edge-hit:hover),
 .aw-graph[data-tool=erase] .graph-object.relation:hover > rect { stroke:#c43247;stroke-width:2.5 }
-.aw-link-actions .ge-selection { padding:9px 0;gap:5px;max-height:none;border-bottom:1px solid var(--line) }
+.aw-link-actions .ge-selection { padding:9px 0;gap:5px;max-height:none }
 .aw-link-actions .ge-selection .ge-button { font-size:13px;background:#f0f4fa }
 .aw-link-actions .ge-button[data-tool=check]:enabled { color:#fff;background:var(--navy) }
 .aw-links { padding:8px 0 }
 .aw-links button {
   display:flex;align-items:center;width:100%;gap:5px;text-align:left;overflow-wrap:anywhere;
-  padding:9px 7px;border:0;color:inherit;background:transparent;border-radius:4px;font:14px var(--mono,monospace);cursor:pointer;
+  padding:8px 7px;border:0;color:inherit;background:transparent;border-radius:4px;font:14px var(--mono,monospace);cursor:pointer;
 }
-.aw-links button:hover { background:#f0f4f9 }
-.aw-links button[aria-current=true] { outline:1px dashed #617184;outline-offset:-2px }
+.aw-links button:is(:hover,[data-preview]) { background:#f0f4f9 }
+.aw-links button[aria-current=true] { background:#f0f1f3;font-weight:600 }
 .aw-links small { color:var(--muted);min-width:26px }
 .aw-links b { color:var(--tone);min-width:20px }
+
+.aw-studio .aw-relations{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(39px,1fr));gap:5px;
+  padding:0 0 12px;border-bottom:1px solid var(--line);
+}
+.aw-studio[data-mode=graph] .aw-common{border:none}
+.aw-relations .aw-tool{
+  height:auto;min-height:53px;gap:2px;flex-direction:column;padding:4px 0;
+  font-size:13px;line-height:1.25;color:var(--dark);border-color:#e0e6ef;overflow-wrap:anywhere
+}
+.aw-relations b{font:700 16px/1.25 Georgia,serif;color:var(--tone)}
+.aw-graph .graph-editor-plane .ge-edge.is-active{stroke-width:2.3}
+.aw-graph .graph-object:focus-visible{outline:none}
+.aw-link-actions{position:relative;border-bottom:1px solid var(--line);padding-block:10px;scroll-margin-top:8px}
+.aw-link-title{display:flex;gap:8px;align-items:baseline;font:600 14px/1.6 var(--mono);overflow-wrap:anywhere}
+.aw-link-title b{font:600 14px var(--ui-font);color:var(--tone)}
+.aw-link-title span:last-child{margin-left:auto;font:500 14px/1.5 var(--mono)}
+.aw-relation-detail[data-draft] .aw-link-title{font:500 13px/1.6 var(--ui-font);color:var(--muted)}
+.aw-passages{margin-top:5px;max-height:clamp(110px,30dvh,340px);scroll-padding:4px}
+.aw-endpoint{display:grid;grid-template-columns:45px minmax(0,1fr);align-items:start;gap:6px;padding:8px 5px;
+  text-align:left;border:0;border-radius:4px;background:none;font:14px/1.65 var(--ui-font);
+  width:100%;overflow-wrap:anywhere;cursor:pointer;color:var(--dark)}
+.aw-endpoint:hover{background:#f3f5f8}
+.aw-endpoint > span:first-child{font:600 12px/1.5 var(--ui-font);color:var(--tone)}
+.aw-endpoint b{display:block;font:600 14px/1.6 var(--mono);color:var(--navy)}
+.aw-nested{display:block;margin-top:4px}
+.aw-nested b{display:inline;color:var(--muted);font-size:12px}
+.aw-endpoint+.aw-endpoint,.aw-waiting{border-top:1px solid #e4eaf1}
+.aw-endpoint[data-candidate]{color:var(--muted);border-top-style:dashed}
+.aw-waiting{padding:9px 5px;color:var(--muted);font-size:13px}
+.aw-link-actions .ge-selection{overflow:visible;padding:5px 0 0;min-height:0}
+.aw-link-actions .ge-selection[data-step=view] strong{display:none}
+.aw-link-actions:has([data-step=view]) .aw-link-title{padding-right:34px;min-height:27px;align-items:center}
+.aw-link-actions .ge-selection[data-step=view] [data-tool=close]{position:absolute;right:0;top:8px;background:transparent}
+.aw-link-actions .ge-selection[data-step=view] [data-tool=remove]{margin-left:auto;background:transparent}
+.aw-link-actions .ge-selection[data-step=view] .ge-button{padding-inline:6px}
+@container editor (min-width:879px) and (max-width:1230px){
+  .aw-link-actions .ge-selection[data-step=view]{gap:3px}
+  .aw-link-actions .ge-selection[data-step=view] .ge-button{padding-inline:3px;font-size:12px;min-width:25px}
+}
+.aw-link-actions .ge-selection .ge-button:hover{background:#e2ebf7;color:var(--navy)}
+.aw-link-actions .ge-selection .ge-button[data-tool=remove]:hover{color:#ad2937;background:#fff1f1}
+.aw-link-actions .ge-selection .ge-button[data-tool=check]:enabled:hover{background:#234b79;color:white}
+.aw-graph .ge-empty{padding:18px;text-align:center;margin:auto;color:var(--muted)}

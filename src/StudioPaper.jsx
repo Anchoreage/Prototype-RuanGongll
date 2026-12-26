@@ -12,7 +12,7 @@ import './studio-paper.css';
 // The course document is stored as one continuous string. Keep its four
 // reading paragraphs purely visual; an annotation can span a paragraph break.
 const paragraphs=['本案中，','根据原告提交','原告主张另有'].map(s=>COURSE_CASE.text.indexOf(s));
-function paperRuns(text,props){
+export function paperRuns(text,props){
   const ends=text===COURSE_CASE.text?[...paragraphs,text.length]:[text.length];
   let cursor=0,index=0;
   return ends.map(limit=>{

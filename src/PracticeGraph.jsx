@@ -1,6 +1,6 @@
 import React,{useLayoutEffect,useRef} from 'react';
 import {relationBase} from './annotationRules';
-import {connectionCandidate} from './graphEditing';
+import {connectionCandidate,relatedPropositions} from './graphEditing';
 import {makeId} from './makeId';
 import GraphCanvas from './GraphCanvas';
 import {RelationControls} from './RelationPanel';
@@ -22,7 +22,7 @@ function nodeLabel(node,hw,excerpt){
   </g>;
 }
 
-export default function PracticeGraph({draft,session,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
+export default function PracticeGraph({draft,session,reviewing,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
   const {nodes,byId,op,readOnly}=draft;
   const {guide,text}=session;
   const drawing=!readOnly && !!relationBase(tool,guide);
@@ -69,45 +69,93 @@ export default function PracticeGraph({draft,session,layoutKey,focusId,previewId
       workspaceScale={1.4}
       editingId={op.id} moving={moving} snap creating={drawing} choice={{group}}
       snippets={!compact} renderLabel={nodeLabel} zoomPercent={zoom} onZoomChange={setZoom}
-      onConnect={connect} onPick={pick} onPreview={onPreview} onPickEdge={!drawing && !draft.pending?pick:null}/>
-      :<p className="ge-empty">{readOnly?'暂无可显示的命题。':'先在要素标注中为片段标注命题类型。'}</p>}
+      onConnect={connect} onPick={pick} onPreview={onPreview} onPickEdge={draft.pending?null:id=>{
+        if(tool==='erase' || readOnly)pick(id);
+        else draft.inspect(id);
+      }}/>
+      :<p className="ge-empty">{readOnly || reviewing?'暂无可显示的命题。':'先在要素标注中为片段标注命题类型。'}</p>}
   </section>;
 }
 
-export function PracticeRelationTools({draft,session,tool,setTool,focusId,onPin,onLocate=onPin}){
-  const {nodes,op,readOnly}=draft;
+// Show the effective (identity-normalized) ends in the same order as the
+// arrows. A relation can itself be an endpoint. Do not flatten its direction
+// into a single string of premises, or assign direction to an unordered group.
+function RelationDetail({draft,session,node,tool,previewId,onPreview,onLocate}){
+  const {byId,op}=draft;
+  const from=op.from;
+  const code=from?tool:node.type;
+  const entry=session.guide.relations.find(r=>r.code===code);
+  const base=relationBase(code,session.guide);
+  const group=base==='I'||base==='J';
+  const candidate=from && previewId!==from?byId.get(previewId):null;
+  const members=from?[from,candidate?.id]:op.step==='members'?op.members:node.members;
+  function passage(id,i){
+    const item=byId.get(id);
+    const role=group?'成员':i===0?'起点':'终点';
+    if(!item)return <div key="pending" className="aw-waiting">{group?'选择另一成员':'选择终点'}</div>;
+    const sentence=item.kind==='prop'?session.text.slice(item.start,item.end):item.label;
+    return <button type="button" key={id} data-ink={item.base} className="aw-endpoint"
+      data-candidate={!!from && i===1 || undefined}
+      aria-label={role+' '+item.number+' '+sentence}
+      onPointerEnter={e=>{if(!from && e.pointerType!=='touch')onPreview(id);}}
+      onPointerLeave={()=>{if(!from)onPreview(null);}}
+      onClick={()=>onLocate(id)}>
+      <span><b>{item.number}</b> {item.type||item.label}</span>
+      <span>{sentence}
+        {item.kind==='relation' && relatedPropositions(byId,id).map(p=>
+          <span className="aw-nested" key={p.id}><b>{p.number}</b> {session.text.slice(p.start,p.end)}</span>)}
+      </span>
+    </button>;
+  }
+  return <div className="aw-relation-detail" data-ink={base} data-draft={!!from||undefined}>
+    <div className="aw-link-title">
+      <span>{from?'连线中':node.number}</span>
+      <b>{entry?.name||code}</b>
+      <span>{members.map(key=>draft.name(key)||'…').join(group?' + ':' → ')}</span>
+    </div>
+    <div className="aw-passages aw-scroll">{members.map(passage)}</div>
+  </div>;
+}
+
+export function PracticeRelationTools({draft,session,tool,setTool,focusId,previewId,onPreview,onLocate}){
+  const {nodes,byId,op,readOnly}=draft;
   const links=nodes.filter(n=>n.kind==='relation');
   const actions=useRef(null);
+  const active=byId.get(op.id || focusId);
+  const inspecting=active?.kind==='relation' && !op.from;
+  const editing=!['idle','target'].includes(op.step);
   useLayoutEffect(()=>{
-    actions.current?.scrollIntoView({block:'nearest'});
-  },[op.step,op.id]);
-  function locate(id){
-    if(tool==='select' && !draft.pending && !readOnly)draft.inspect(id);
-    onLocate(id);
-  }
+    if(op.step!=='target')actions.current?.scrollIntoView({block:'nearest'});
+  },[op.step,op.id,focusId]);
   return <>
     {!readOnly && <>
       <CommonTools tool={tool} onPick={setTool}/>
-      {!['idle','target'].includes(op.step) && <div className="aw-link-actions" ref={actions}>
-        <RelationControls draft={draft}/>
-      </div>}
-      <h3>关系类型</h3>
-      <div className="aw-section">
+      <div className="aw-relations" role="group" aria-label="关系类型">
         {session.guide.relations.map(({code,name,description})=><button type="button" key={code}
-          className="aw-tool aw-row" data-tool={code} data-ink={relationBase(code,session.guide)}
+          className="aw-tool" data-tool={code} data-ink={relationBase(code,session.guide)}
           title={description} aria-pressed={code===tool} onClick={()=>setTool(code)}>
-          <span className="aw-code">{code}</span>{name}
+          <b>{code}</b>{name}
         </button>)}
       </div>
     </>}
-    <h3>已建关系 · {links.length}</h3>
-    <div className="aw-links">
-      {links.map(n=><button key={n.id} type="button" data-number={n.number} data-ink={n.base}
-        title={n.label} aria-current={focusId===n.id||undefined}
-        onClick={()=>locate(n.id)}>
-        <small>{n.number}</small><b>{n.type}</b>
-        <span>{n.sources.map(draft.name).join(' + ')}{n.target && ' → '+draft.name(n.target)}</span>
-      </button>)}
-    </div>
+    {(inspecting || op.from || editing) && <div className="aw-link-actions" ref={actions}>
+      {(inspecting || op.from) && <RelationDetail {...{draft,session,tool,previewId,onPreview,onLocate}}
+        key={op.from || active.id} node={active}/>}
+      {editing && !readOnly && <RelationControls draft={draft}/>}
+    </div>}
+    {!!links.length && <>
+      <h3>已建关系 · {links.length}</h3>
+      <div className="aw-links">
+        {links.map(n=><button key={n.id} type="button" data-number={n.number} data-ink={n.base}
+          title={n.label} aria-current={active?.id===n.id||undefined}
+          data-preview={previewId===n.id && active?.id!==n.id||undefined}
+          onPointerEnter={e=>{if(!op.from && e.pointerType!=='touch')onPreview(n.id);}}
+          onPointerLeave={()=>onPreview(null)}
+          onClick={()=>onLocate(n.id)}>
+          <small>{n.number}</small><b>{n.type}</b>
+          <span>{n.sources.map(draft.name).join(' + ')}{n.target && ' → '+draft.name(n.target)}</span>
+        </button>)}
+      </div>
+    </>}
   </>;
 }

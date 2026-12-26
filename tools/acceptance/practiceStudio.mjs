@@ -136,6 +136,13 @@ await runBrowserCheck(async ({pageFor,account})=>{
     }
     await checkLayout(p,'完整论证图');
     await shot('06-十条关系');
+    await studio.locator('.aw-links [data-number=r3]').click();
+    const nested=studio.locator('.aw-nested');
+    assert.deepEqual(await nested.locator('b').allTextContents(),['p4','p5','p2']);
+    for(const i of [3,4,1]){
+      const {start,end}=example.props[i];
+      assert.ok((await nested.allTextContents()).some(line=>line.includes(example.text.slice(start,end))));
+    }
     await mode('cut').click();await choose('adjust');
     const boundary=marks.nth(4).locator('[data-edge=end]');
     await boundary.scrollIntoViewIfNeeded();

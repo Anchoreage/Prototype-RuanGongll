@@ -1,6 +1,8 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
+import {freePosition,workspaceSize,workspaceExcerpt,workspaceLayout} from './workspaceLayout';
+import {workspacePaths} from './workspacePaths';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes,workspaceFrame} from './graphEditorLayout';
 
 // Fit-to-screen is an explicit overview command. The editing view keeps
@@ -9,9 +11,18 @@ function editingZoom(view,width,height){
   return clamp(Math.min(view.width/width,view.height/height),.9,1);
 }
 
-function remembered(key){
-  try{return key ? new Map(JSON.parse(localStorage.getItem(key))) : new Map();}
-  catch{return new Map();}
+function remembered(key,legacyKey){
+  try{
+    const value=key && localStorage.getItem(key);
+    if(value)return new Map(JSON.parse(value));
+    const legacy=legacyKey && JSON.parse(localStorage.getItem(legacyKey));
+    if(legacy)return new Map(legacy.map(([id,at])=>[id,{...at,legacy:true}]));
+  }catch{/* Ignore unavailable or corrupt local preferences. */}
+  return new Map();
+}
+
+function persist(key,positions){
+  try{if(key)localStorage.setItem(key,JSON.stringify([...positions]));}catch{/* Session-only layout */}
 }
 
 const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
@@ -82,50 +93,75 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const {controls,pan,viewport,view,zoom:level,scale,keyboard,fit,fitted}=usePanZoom({onWheelZoom:onZoomChange});
   const free=workspaceScale!=null;
   const unit=workspaceScale??1,zoom=level*unit;
-  const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
-  const [positions,setPositions]=useState(()=>remembered(key));
+  const oldKey=layoutKey?'graph-layout-v1:'+layoutKey:null;
+  const columns=free?workspaceSize(view.width/unit):null;
+  const key=free && layoutKey?'graph-layout-v2:'+columns+':'+layoutKey:oldKey;
+  const [layouts,setLayouts]=useState(()=>new Map());
+  const positions=useMemo(()=>layouts.get(key)??remembered(key,free && oldKey),[layouts,key,free,oldKey]);
+  const setPositions=next=>setLayouts(old=>new Map(old).set(key,next));
+  const [relocation,setRelocation]=useState(null);
   const [line,setLine]=useState(null),[guides,setGuides]=useState(null),[hover,setHover]=useState(null);
   const vertical=!fitOnResize || view.width<780;
   const base=useMemo(()=>editorLayout(nodes,view.width/unit,vertical,free),[nodes,view.width,unit,vertical,free]);
-  const layout=useMemo(()=>placedLayout(base,positions,free),[base,positions,free]);
-  const {points}=layout;
+  const layout=useMemo(()=>free?workspaceLayout(base,positions,{width:view.width/unit,height:view.height/unit}):placedLayout(base,positions),
+    [base,positions,free,view.height,unit]);
+  // Record the proposed centres once, after the real viewport is measured.
+  // Keep removed IDs in memory for undo, but save only the visible draft.
+  useLayoutEffect(()=>{
+    if(!free || disabled || !view.width || !view.height)return;
+    const next=new Map();
+    let changed=false;
+    for(const [id,{x,y}] of layout.points){
+      next.set(id,{x,y});
+      const old=positions.get(id);
+      if(old?.legacy || old?.x!==x || old?.y!==y)changed=true;
+    }
+    if(changed)setPositions(new Map([...positions,...next]));
+    else persist(key,next);
+  },[free,disabled,view.width,view.height,key,layout,positions]);
+  // During a drag only the dragged card moves. Resolve collisions on release.
+  const points=useMemo(()=>{
+    if(!relocation || !layout.points.has(relocation.id))return layout.points;
+    const {id,x,y}=relocation;
+    return new Map(layout.points).set(id,{...layout.points.get(id),x,y});
+  },[layout,relocation]);
   const excerpts=useMemo(()=>{
     if(!snippets)return null;
     const items=new Map();
     for(const node of nodes){
       if(node.kind!=='prop')continue;
       const chars=Array.from(text.slice(node.start,node.end).trim().replace(/\s+/g,' '));
-      if(chars.length)items.set(node.id,chars.length>8?chars.slice(0,8).join('')+'…':chars.join(''));
+      if(chars.length)items.set(node.id,free?workspaceExcerpt(chars):
+        chars.length>8?chars.slice(0,8).join('')+'…':chars.join(''));
     }
     return items;
-  },[snippets,nodes,text]);
+  },[snippets,nodes,text,free]);
   // Anchor the unmoved graph. Extending the canvas for a dragged node must
   // not recenter every other node or consume part of the pointer movement.
   const frame=fitOnResize ? view.height/zoom : view.height/Math.min(zoom,1);
   const centered=Math.max(0,(frame-base.height)/2);
-  const {offsetX,offset,width,height}=free?workspaceFrame(base,points,view):{
+  const {offsetX,offset,width,height}=free?workspaceFrame({width:0,height:0},points,view):{
     offsetX:0,offset:centered,width:layout.width,height:Math.max(frame,layout.height+centered)
   };
   const previousFrame=useRef(null);
   useLayoutEffect(()=>{
     if(!free || !view.width || !view.height)return;
     const box=viewport.current,prev=previousFrame.current;
-    // A growing graph can use the margins of a previously centered grid.
-    // Moving a node changes only the plane origin, never this layout anchor.
-    const x=offsetX+base.width/2;
-    const y=offset+Math.min(base.height,view.height/zoom)/2;
-    if(!prev || prev.width!==view.width || prev.height!==view.height){
-      box.scrollTo(x*zoom-view.width/2,y*zoom-view.height/2);
-    }else if(prev.zoom===zoom && (x!==prev.x || y!==prev.y)){
-      box.scrollBy((x-prev.x)*zoom,(y-prev.y)*zoom);
+    // Keep the same world point under the viewport centre even when new
+    // nodes extend the plane, or resizing a side pane changes its margins.
+    if(!prev || prev.columns!==columns){
+      box.scrollTo(offsetX*zoom-view.width/2,offset*zoom-view.height/2);
+    }else if(prev.zoom===zoom){
+      box.scrollBy((offsetX-prev.offsetX)*zoom+(prev.width-view.width)/2,
+        (offset-prev.offset)*zoom+(prev.height-view.height)/2);
     }
-    previousFrame.current={width:view.width,height:view.height,x,y,zoom};
-  },[free,view.width,view.height,offsetX,offset,zoom,base,viewport]);
+    previousFrame.current={width:view.width,height:view.height,offsetX,offset,zoom,columns};
+  },[free,view.width,view.height,offsetX,offset,zoom,viewport,columns]);
   // Keep symmetric space around the original center when fitting moved nodes.
   const content={width,height:fitOnResize ? base.height : Math.max(view.height,2*layout.height-base.height)};
-  const edges=useMemo(()=>layout.edges.map(edge=>({
+  const edges=useMemo(()=>free?workspacePaths(layout.edges,points):layout.edges.map(edge=>({
     ...edge,path:editorPath(edge,points.get(edge.from),points.get(edge.to))
-  })),[layout.edges,points]);
+  })),[layout.edges,points,free]);
   const bounds={width,height};
   const labelSize=fitOnResize?14:clamp(11/zoom,14,18);
   const plane=useRef(null),drag=useRef(null),suppressClick=useRef(false);
@@ -233,15 +269,19 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const dy=amount(bounds.top-area.top,bounds.height,box.clientHeight);
     if(dx||dy)box.scrollBy(dx,dy);
   },[locateId,canLocate,lectureZoom,lectureHeight,base]);
-  function store(next){
+  function store(next,id){
+    if(free && id){
+      if(!layout.points.has(id))return;
+      next.set(id,freePosition(layout.points,id,next.get(id)));
+    }
     setPositions(next);
-    try{if(key)localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Session-only layout */}
+    if(!free)persist(key,next);
   }
   function shift(id,x,y,align=false){
     const {hw,hh}=points.get(id);
     const point=alignedPoint(points,id,x,y,align?7/zoom:0);
     const next=new Map(positions);
-    next.set(id,free?{x:point.x/base.width,y:point.y}:
+    next.set(id,free?{x:point.x,y:point.y}:
       {x:clamp(point.x,hw+6,width-hw-6)/width,y:clamp(point.y,hh+6,base.height+800)});
     setGuides(align?point.guides:null);
     return next;
@@ -258,7 +298,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     e.preventDefault();
     if(moving && !disabled){
       const step=e.shiftKey?32:8;
-      store(shift(id,x+delta[0]*step,y+delta[1]*step));
+      store(shift(id,x+delta[0]*step,y+delta[1]*step),id);
       const node=e.currentTarget;
       if(free)requestAnimationFrame(()=>node.scrollIntoView({block:'nearest',inline:'nearest'}));
       return;
@@ -295,7 +335,8 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   function moveNode(start,{clientX,clientY,altKey}){
     const x=start.origin.x+(clientX-start.x)/zoom,y=start.origin.y+(clientY-start.y)/zoom;
     start.next=shift(start.id,x,y,snap&&!altKey);
-    setPositions(start.next);
+    if(free)setRelocation({id:start.id,...start.next.get(start.id)});
+    else setPositions(start.next);
   }
   function move(e){
     const start=drag.current;
@@ -352,7 +393,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     drag.current=null;setLine(null);setGuides(null);
     if(!start.moved)return;
     suppressClick.current=true;
-    if(start.next){store(start.next);return;}
+    if(start.next){setRelocation(null);store(start.next,start.id);return;}
     const rect=viewport.current.getBoundingClientRect();
     const inside=e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom;
     const hit=inside && project(e.clientX,e.clientY).node?.id;
@@ -364,7 +405,8 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   }
   function cancel(){
     if(drag.current?.moved)onPreview?.(null);
-    if(drag.current?.next)setPositions(drag.current.positions);
+    if(free)setRelocation(null);
+    else if(drag.current?.next)setPositions(drag.current.positions);
     drag.current=null;setLine(null);setGuides(null);
   }
   const fixed=op.step==='choose';
@@ -414,13 +456,17 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             <path d="M0 0 L8 4 L0 8Z" fill="context-stroke"/>
           </marker></defs>
           {edges.map(({from,to,owner,type,arrow,path},i)=>{
-            const highlighted=context?context.has(owner):owner===editingId || (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
+            const highlighted=context?context.has(owner):owner===editingId ||
+              (free && (owner===previewId || owner===active)) ||
+              (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
             if(owner===editingId && ((group && !selected.includes(from)) ||
               (preview && (part==='source'?to===editingId:part==='target' && from===editingId))))return null;
             return <React.Fragment key={i}>
               <path className={'ge-edge edge-'+type+(highlighted?' is-active':trace?' ge-dim':'')} d={path}
                 markerEnd={arrow?'url(#'+marker+')':undefined}/>
               {onPickEdge && <path d={path} className="ge-edge-hit" fill="none" stroke="transparent" strokeWidth="14"
+                onPointerEnter={e=>{if(e.pointerType!=='touch' && !drag.current)onPreview?.(owner);}}
+                onPointerLeave={()=>onPreview?.(null)}
                 onPointerDown={e=>e.stopPropagation()} onClick={()=>onPickEdge(owner)}/>}
             </React.Fragment>;
           })}
@@ -452,14 +498,15 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             const source=edge.to===editingId;
             const part=source?'source':'target';
             const p=points.get(source?edge.from:edge.to),r=points.get(editingId);
-            const point=boundary(p,r,5/zoom);
+            const point=(source?edge.startHandle:edge.endHandle)??boundary(p,r,5/zoom);
             return <g key={part} data-handle={part} className="ge-handle" transform={'translate('+point.x+' '+point.y+')'}
               onPointerDown={e=>begin(e,editingId,part)}
               onClick={()=>{
                 if(!suppressClick.current)draft.move({step:'reconnect',id:editingId,part});
                 suppressClick.current=false;
               }}>
-              <circle r={12/zoom} fill="transparent"/><circle r={5/zoom} strokeWidth={2/zoom}/>
+              {free && !source?<circle r={14/zoom} style={{fill:'transparent',stroke:'none'}}/>:
+                <><circle r={12/zoom} fill="transparent"/><circle r={5/zoom} strokeWidth={2/zoom}/></>}
             </g>;
           })}
         </svg>

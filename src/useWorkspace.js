@@ -76,7 +76,17 @@ export function useWorkspace(ownerId) {
   }
 
   const change=action=>setSession(prev=>prev.ownerId===ownerId?
-    {...prev,history:revise(prev.history,action,invalidateReview)}:prev);
+    {...prev,history:revise(prev.history,action,(before,after)=>
+      invalidateReview(before,typeof action==='string'?{...after,stage:before.stage}:after))}:prev);
+  // Checks and stage are saved with the exercise, but are not annotation edits.
+  // Going back a step must neither dismiss the review nor restore old checks.
+  function updateReview(patch){
+    setSession(prev=>{
+      const {history}=prev;
+      if(prev.ownerId!==ownerId || history.present.submitted)return prev;
+      return {...prev,history:{...history,present:{...history.present,...patch}}};
+    });
+  }
   const undo=()=>change('undo');
   const redo=()=>change('redo');
   const unsaved=!!storageError && record?.attempt!==history.present && !!(record || history.present.props.length);
@@ -84,6 +94,6 @@ export function useWorkspace(ownerId) {
   return {
     state:history.present,recordId:record?.id,recordName:record?.name,savedAt:record?.updatedAt,
     storageError,unsaved,save:persist,switchPractice,
-    change,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
+    change,updateReview,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
   };
 }

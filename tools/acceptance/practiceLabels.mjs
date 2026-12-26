@@ -61,7 +61,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
       assert.equal(await marks.nth(i).getAttribute('data-label'),code);
     }
     await press(button(studio,'进入复核修订'));
-    await press(button(review,'返回标注'));
+    await press(button(studio,'返回标注'));
     await review.waitFor({state:'hidden'});
     await checkLayout(p,label);
     await screenshot(p,'练习主标签-'+label);

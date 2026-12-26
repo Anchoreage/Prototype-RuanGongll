@@ -27,7 +27,7 @@ export function practiceEditor(page){
   const tool=(name,quick=false)=>studio.locator((quick?'.aw-quick':'.aw-tools')+' button[data-tool="'+name+'"]');
   const row=n=>studio.locator('.aw-list .aw-entry[data-number="p'+n+'"]');
   const node=key=>studio.locator('.aw-center [data-number="'+key.toLowerCase()+'"]');
-  const review=page.getByRole('dialog',{name:'复核修订',exact:true});
+  const review=page.getByRole('region',{name:'复核修订',exact:true});
   async function choose(code){
     const quick=await studio.locator('.aw-quick').isVisible();
     const parent=code.match(/^(SM|GM)-/)?.[1];

@@ -17,6 +17,21 @@ export function graphEditorNodes(props,rels,guide,{stored=false}={}) {
   return [...propositions,...relations];
 }
 
+// Expand a nested relation once per node, preserving the order of its ends.
+// Use the same set of original passages in the reader and the tool pane.
+export function relatedPropositions(byId,id){
+  const seen=new Set(),props=[];
+  function visit(key){
+    const node=byId.get(key);
+    if(!node || seen.has(key))return;
+    seen.add(key);
+    if(node.kind==='prop')props.push(node);
+    else node.members.forEach(visit);
+  }
+  visit(id);
+  return props;
+}
+
 export function editGraphRelation(props,rels,candidate,guide) {
   if (!candidate || !validCaseNodeId(candidate.id)) return {error:'请提供有效的关系 ID。',rels};
   const {id,type,sources,target}=candidate;

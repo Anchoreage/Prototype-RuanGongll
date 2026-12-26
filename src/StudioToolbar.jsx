@@ -5,7 +5,7 @@ import {PracticeTime} from './PracticeRecords';
 import {Drawer} from './SharedUI';
 import {GuideContents} from './GuideLibrary';
 import {ToolIcon} from './StudioTools';
-import Workflow from './Workflow';
+import {ReviewButton} from './Workflow';
 
 const views=[['cut','cut','切割',''],['label','pen','要素','标注'],['graph','graph','关系','构建']];
 
@@ -58,7 +58,7 @@ function PracticeOptions({workspace,title,text,nums,structureError,onGuide,onRec
   </>;
 }
 
-export default function StudioToolbar({workspace,mode,onMode,compact,onToggle,onUndo,onRedo,ready,onIssue,onSubmit,onFeedback,...options}){
+export default function StudioToolbar({workspace,mode,onMode,compact,onToggle,onUndo,onRedo,review,onFeedback,...options}){
   const toggle=compact?'显示':'隐藏';
   return <div className="aw-toolbar" role="group" aria-label="编辑工具">
     {!workspace.state.submitted && <div className="aw-history" role="group" aria-label="练习编辑历史">
@@ -74,7 +74,7 @@ export default function StudioToolbar({workspace,mode,onMode,compact,onToggle,on
     {mode==='graph' && <button className="aw-compact" aria-label={toggle+'命题文字'} title={toggle+'命题文字'}
       aria-pressed={compact} onClick={onToggle}><ToolIcon name={compact?'paragraph':'eyeOff'}/><span>{toggle}文字</span></button>}
     <PracticeOptions workspace={workspace} {...options}/>
-    <Workflow {...{workspace,onSubmit,onFeedback,ready,onIssue}}/>
+    <ReviewButton {...review} state={workspace.state} onFeedback={onFeedback}/>
   </div>;
 }
 
