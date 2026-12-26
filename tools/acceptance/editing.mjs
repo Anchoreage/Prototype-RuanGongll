@@ -62,6 +62,47 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await click('撤销');
   console.log('PASS  两点切割、拖选无效、点击缩进或标题取消、跨段与一次撤销');
 
+  // Anchor on the second visual line. Read the actual glyph edges so the
+  // first-line indent and the justified spacing don't imply a fixed column.
+  const last=sample.text.indexOf('租金');
+  const [left,row]=await glyph(prose,last,0),[right]=await glyph(prose,last,1);
+  await cut(0,last);
+  await choose('adjust');
+  const end=marks.locator('[data-edge=end]');
+  const length=()=>end.evaluate(el=>parseFloat(getComputedStyle(el,'::before').height));
+  const normal=await length();
+  await end.click();
+  assert.ok(await length()>normal,'选中的边界应变长');
+  async function moveEdge(key,x,y,tolerance=1){
+    await p.keyboard.press(key);
+    const edge=await prose.locator('.aw-boundary[data-current]').boundingBox();
+    assert.ok(Math.abs(edge.x+edge.width/2-x)<tolerance && Math.abs(edge.y+edge.height/2-y)<1,
+      key+' 应移动选中的分割线到对应字缝');
+    assert.ok(await line.isHidden(),'不另画第二条预览线');
+    assert.equal(await prose.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none','调界按键不显示焦点框');
+    assert.equal(await marks.textContent(),sample.text.slice(0,last+1),'确认前仅预览');
+  }
+  await moveEdge('ArrowLeft',left,row);
+  await moveEdge('ArrowRight',right,row);
+  await moveEdge('ArrowUp',right,y,(right-left)*.6);
+  await moveEdge('ArrowDown',right,row);
+  await moveEdge('ArrowLeft',left,row);
+  await p.keyboard.press('Escape');
+  assert.equal(await length(),normal,'取消后界线恢复原长');
+  assert.equal(await marks.textContent(),sample.text.slice(0,last+1));
+  await choose('adjust');
+  await end.click();
+  await moveEdge('ArrowLeft',left,row);
+  await p.keyboard.press('Enter');
+  assert.equal(await marks.textContent(),sample.text.slice(0,last),'确认后只移动一个字');
+  const [afterX,afterY]=await glyph(prose,last,0);
+  assert.ok(Math.abs(afterX-left)<.5 && Math.abs(afterY-row)<.5,'调界不能挤动原文');
+  await click('撤销');
+  assert.equal(await marks.textContent(),sample.text.slice(0,last+1),'整次微调只产生一次撤销记录');
+  await click('撤销');
+  await choose('cut');
+  console.log('PASS  调界仅加长当前线、左右微调、上下按行移动、取消和确认');
+
   await p.setViewportSize({width:320,height:640});
   await prose.focus();
   await p.keyboard.press('Home');

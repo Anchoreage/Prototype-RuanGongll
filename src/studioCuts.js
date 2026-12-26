@@ -1,4 +1,5 @@
 import {cutOperation,pick} from './cutSelection.js';
+import {rangeError} from './editSession.js';
 import {makeId} from './makeId.js';
 
 // Both clicks point at glyphs, including the last one. Never infer the
@@ -43,6 +44,9 @@ export function studioBoundary({text,props},{target,edge},offset){
     :pick(text,target.start,offset,occupied,false);
   if(range.error)return {error:range.error};
   if(target[edge]===range[edge])return {unchanged:true};
-  if(shared)return {kind:'divide',target,offset:range.end};
+  if(shared){
+    const error=rangeError(text,{start:range.end,end:right.end});
+    return error?{error}:{kind:'divide',target,offset:range.end};
+  }
   return {kind:'adjust',target,range:{start:target.start,end:target.end,[edge]:range[edge]}};
 }

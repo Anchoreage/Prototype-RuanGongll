@@ -68,8 +68,14 @@
   pointer-events:auto; cursor:ew-resize; touch-action:none;
   background:radial-gradient(circle at 50% 90%,currentColor .14em,transparent .17em);
 }
-.aw-prose[data-adjust]:has(.aw-boundary[data-current]) .aw-boundary { pointer-events:none; }
-.aw-prose[data-mode=cut] mark:is([aria-current],[data-source],:focus-visible) { border-bottom-color:#b6530d; }
+.aw-prose[data-adjust]:has(.aw-boundary[data-current]) .aw-boundary { pointer-events:none; background:none; }
+.aw-prose[data-mode=cut]:not([data-adjust]) mark:is([aria-current],:focus-visible) { border-bottom-color:#b6530d; }
+/* During adjustment the active rule itself is the keyboard focus indicator. */
+.aw-studio .aw-prose[data-adjust]:focus-visible,
+.aw-prose[data-adjust] mark:focus-visible { outline:none; }
+.aw-prose[data-adjust]:not(:has([data-current])) mark:focus-visible { border-bottom-color:#b6530d; }
+.aw-boundary[data-current]::before { top:-.2em; bottom:-.32em; }
+.aw-boundary[data-current]::after { bottom:calc(100% + .4em); }
 .aw-boundary:is([data-current],:focus-visible)::before,
 .aw-prose[data-adjust] .aw-boundary:hover::before,
 .aw-prose[data-cancel] .aw-boundary[data-shared]:hover::before { width:3px; }
@@ -84,7 +90,6 @@
 .aw-cut-anchor:has(+ .aw-cut-line:not([hidden]))::before {
   content:""; position:absolute; top:-2px; left:-2px; width:5px; height:2px; background:#000;
 }
-.aw-prose[data-adjust] .aw-cut-line { width:2px; background:#bf5300; }
 @media(hover:hover) {
   .aw-prose[data-cancel] mark:hover:not(:has(.aw-boundary:hover)) { border-bottom-color:#b13c32; }
   .aw-prose[data-cancel] .aw-boundary[data-shared]:hover { color:#b13c32; }

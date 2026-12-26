@@ -4,7 +4,8 @@ import {labelBase} from './annotationRules';
 import {COURSE_CASE} from './courseCase';
 import {makeId} from './makeId';
 import {studioBoundary,studioCut} from './studioCuts';
-import {hitGlyph,hitOffset,surfaceRange} from './textPointer';
+import {insideNumber} from './cutSelection';
+import {adjacentRow,hitGlyph,hitOffset,surfaceRange} from './textPointer';
 import {ToolIcon} from './StudioTools';
 import './studio-paper.css';
 
@@ -33,11 +34,13 @@ function paperRuns(text,props){
 
 // Read the actual line boxes before writing positions. Neither the rule nor
 // its number participates in wrapping, justification or paragraph layout.
-function placeBoundaries(root){
+function placeBoundaries(root,activeOnly=false){
   const base=root.getBoundingClientRect();
   const positions=[];
-  for(const node of root.querySelectorAll('.aw-boundary')){
-    const rects=node.parentElement.firstElementChild.getClientRects();
+  for(const node of root.querySelectorAll(activeOnly?'.aw-boundary[data-current]':'.aw-boundary')){
+    const offset=Number(node.dataset.offset);
+    const rects=Number.isInteger(offset)?surfaceRange(root,offset,offset+1).getClientRects():
+      node.parentElement.firstElementChild.getClientRects();
     const start=node.dataset.edge==='start';
     const rect=rects[start?0:rects.length-1];
     if(rect)positions.push({node,x:(start?rect.left:rect.right)-base.left,y:rect.top-base.top,h:rect.height});
@@ -53,8 +56,7 @@ function placeBoundaries(root){
 // can move a glyph or change any UTF-16 positions in the original.
 function placeMarker(root,node,text,offset,edge,scroll){
   if(/[\uDC00-\uDFFF]/.test(text[offset]))offset--;
-  const end=offset+(text.codePointAt(offset)>65535?2:1);
-  const range=surfaceRange(root,offset,end);
+  const range=surfaceRange(root,offset,afterGlyph(text,offset));
   if(scroll)showRange(scroll,range);
   const rect=range?.getClientRects()[0];
   if(!rect?.width){node.hidden=true;return;}
@@ -67,6 +69,14 @@ function placeMarker(root,node,text,offset,edge,scroll){
 
 function beforeGap(text,gap){
   return gap-(/[\uDC00-\uDFFF]/.test(text[gap-1])?2:1);
+}
+
+function afterGlyph(text,i){
+  return i+(text.codePointAt(i)>65535?2:1);
+}
+
+function edgeOffset(text,{target,edge}){
+  return edge==='start'?target.start:beforeGap(text,target.end);
 }
 
 export default function StudioPaper({ref,content,session,title,nums,mode,tool,focusId,cutStart:firstClick,setCutStart,onPin,onEdit,onNotice,zoom}){
@@ -107,6 +117,11 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       document.fonts.removeEventListener('loadingdone',layout);
     };
   },[groups,zoom]);
+  useLayoutEffect(()=>{
+    // Move the selected line in place. Clearing the preview restores the
+    // saved positions, including after Escape or a tool change.
+    if(props.length)placeBoundaries(prose.current,!!moving);
+  },[moving]);
   useLayoutEffect(clear,[mode,tool,text,props,submitted]);
   useLayoutEffect(()=>{
     hideLine();
@@ -163,8 +178,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     hideLine();
     if(pending?.target===target && pending.edge===edge){clear();return;}
     onPin(target.id);
-    setPending({target,edge});
-    onNotice(edge==='start'?'点新的段首字。':'点新的段尾字。');
+    setPending({target,edge,offset:edgeOffset(text,{target,edge})});
+    onNotice('方向键微调，回车确认，Esc 取消');
   }
   function activate(target,offset,edge,exact=false){
     if(submitted || tool==='select'){onPin(target?.id??null);return;}
@@ -197,13 +212,17 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
 
   function preview(offset,keyboard=false,part=moving){
     if(offset==null || (scissors && /\s/u.test(text[offset]))){hideLine();return;}
-    let edge='left';
     if(part){
       const result=studioBoundary(session,part,offset);
-      if(!result.kind){hideLine();return;}
-      if(part.edge==='start')offset=result.range.start;
-      else {edge='right';offset=(result.offset??result.range.end)-1;}
-    }else if(cutStart!=null){
+      if(result.error)return;
+      const {target,edge}=part;
+      const i=result.unchanged?edgeOffset(text,part):edge==='start'?result.range.start:
+        beforeGap(text,result.offset??result.range.end);
+      if(i!==moving?.offset)setPending({target,edge,offset:i});
+      return;
+    }
+    let edge='left';
+    if(cutStart!=null){
       // Resolve punctuation only on commit, never while pointing.
       const reverse=offset<cutStart;
       placeMarker(prose.current,anchor.current,text,cutStart,reverse && !startAtGap?'right':'left');
@@ -216,7 +235,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const hit=hitGlyph(prose.current,e.clientX,e.clientY);
     if(!hit)return {offset:null};
     const {offset,rect}=hit;
-    const next=offset+(text.codePointAt(offset)>65535?2:1);
+    const next=afterGlyph(text,offset);
     const near=Math.min(5,rect.width*.26);
     // Accept either side of the seam. The glyph centre keeps smart punctuation.
     const gap=e.clientX-rect.left<=near?offset:rect.right-e.clientX<=near?next:null;
@@ -255,7 +274,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       if(!held.dragged){
         held.dragged=true;
         onPin(held.target.id);
-        setPending({target:held.target,edge:held.edge});
+        setPending({target:held.target,edge:held.edge,offset:edgeOffset(text,held)});
       }
       preview(point(e,true),false,held);
     }else if((scissors || cancelling) && held?.pid===e.pointerId && e.buttons){
@@ -276,8 +295,40 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(held.moved || ((scissors || cancelling || e.pointerType==='mouse') && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6))return;
     activate(held.target,held.offset,held.edge,held.exact);
   }
+  function adjustKey(e){
+    const {offset,edge,column}=pending;
+    const key=e.key;
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter',' ','Escape'].includes(key))return;
+    e.preventDefault();
+    if(key==='Escape'){clear();onNotice('');return;}
+    if(key==='Enter' || key===' '){
+      if(!e.repeat){
+        onNotice('');
+        commit(studioBoundary(session,pending,offset),pending.target.id);
+      }
+      return;
+    }
+    const allowed=i=>!studioBoundary(session,pending,i).error;
+    let next;
+    if(key==='ArrowUp' || key==='ArrowDown'){
+      next=adjacentRow(prose.current,offset,edge==='start'?'left':'right',key==='ArrowUp'?-1:1,column,allowed);
+    }else{
+      const forward=key==='ArrowRight'||key==='Home';
+      let i=key==='Home'?-1:key==='End'?text.length:offset;
+      // Skip spaces and protected number interiors in a single step.
+      do{
+        i=forward?afterGlyph(text,i):beforeGap(text,i);
+        if(i<0 || i>=text.length)return;
+      }while(/\s/u.test(text[i]) || insideNumber(text,edge==='start'?i:afterGlyph(text,i)));
+      if(allowed(i))next={offset:i};
+    }
+    if(!next)return;
+    showRange(content.current,surfaceRange(prose.current,next.offset,afterGlyph(text,next.offset)));
+    setPending({target:pending.target,edge,...next});
+  }
   function key(e){
     if(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing)return;
+    if(moving)return adjustKey(e);
     const target=props[e.target.closest('mark')?.dataset.index];
     if(e.key==='Enter'||e.key===' '){
       e.preventDefault();
@@ -287,9 +338,9 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       activate(i==null?target:props.find(p=>p.start<=i && i<p.end),i,e.target.dataset.edge);
       return;
     }
-    if(!(scissors||moving))return;
-    let i=caret.current??cutStart??(moving?pending.target[pending.edge]-(pending.edge==='end'?1:0):target?.start??0);
-    if(e.key==='ArrowRight')i=Math.min(text.length-1,i+(text.codePointAt(i)>65535?2:1));
+    if(!scissors)return;
+    let i=caret.current??cutStart??target?.start??0;
+    if(e.key==='ArrowRight')i=Math.min(text.length-1,afterGlyph(text,i));
     else if(e.key==='ArrowLeft')i=Math.max(0,i-1);
     else if(e.key==='Home')i=0;
     else if(e.key==='End')i=text.length-1;
@@ -306,10 +357,11 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const number=nums[target.id];
     const caption=merge?'合并 '+number+' 和 '+nums[next.id]:
       adjusting?'调整 '+number+(edge==='start'?' 起点':' 终点'):undefined;
+    const current=moving?.target===target && moving.edge===edge;
     return <span className="aw-boundary" data-edge={edge} data-shared={shared||undefined}
       data-caption={edge==='end'?number:undefined} title={caption}
       role={merge?'button':undefined} tabIndex={merge?0:undefined} aria-label={merge?caption:undefined}
-      aria-hidden={merge?undefined:true} data-current={pending?.target===target && pending.edge===edge||undefined}/>;
+      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?moving.offset:undefined}/>;
   }
   function fragment(run){
     if(typeof run==='string')return run;
@@ -323,7 +375,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:first?0:-1} data-index={index} data-start={p.start}
       data-number={number} data-proposition-id={p.id} data-ink={ink} data-label={mode==='label'?p.label:undefined}
       aria-label={cancelling?number:label}
-      aria-current={selected||undefined} data-source={pending?.target===p||undefined}>
+      aria-current={selected||undefined}>
       <span {...cancelAction}>{text.slice(start,end)}</span>
       {first && p.start!==props[index-1]?.end && handle(p,'start')}
       {end===p.end && handle(p,'end',props[index+1])}

@@ -56,6 +56,46 @@ export function surfaceRange(root,start,end){
   return null;
 }
 
+// Follow physical rows, including soft wraps, paragraph indents and inline
+// marks. Only visit the remainder of this row and the next one. Retain the
+// original x through short rows so moving back returns to the same column.
+export function adjacentRow(root,offset,side,direction,column,allowed){
+  const range=surfaceRange(root,offset,offset+1);
+  const here=range?.getClientRects()[0];
+  if(!here)return null;
+  const x=column??here[side];
+  const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  let node=range.startContainer;
+  walk.currentNode=node;
+  let base=offset-range.startOffset,i=range.startOffset+direction;
+  let row=null,best=null,distance=Infinity;
+  while(node){
+    for(;i>=0 && i<node.length;i+=direction){
+      if(/[\s\uDC00-\uDFFF]/u.test(node.data[i]))continue;
+      range.setStart(node,i);
+      range.setEnd(node,i+(node.data.codePointAt(i)>65535?2:1));
+      const rect=range.getClientRects()[0];
+      if(!rect?.width || Math.abs(rect.top-here.top)<here.height/2)continue;
+      row??=rect.top;
+      if(Math.abs(rect.top-row)>=here.height/2)return best;
+      const dx=Math.abs(rect[side]-x);
+      if(dx<distance && allowed(base+i)){
+        best={offset:base+i,column:x};
+        distance=dx;
+      }
+    }
+    if(direction>0){
+      base+=node.length;
+      node=walk.nextNode();
+      i=0;
+    }else{
+      node=walk.previousNode();
+      if(node){base-=node.length;i=node.length-1;}
+    }
+  }
+  return best;
+}
+
 export function selectionOffsets(root){
   const selected=window.getSelection();
   if(!selected?.rangeCount || selected.isCollapsed || !root?.contains(selected.anchorNode) ||

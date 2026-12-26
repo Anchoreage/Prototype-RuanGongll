@@ -84,6 +84,14 @@ test('切割时补句号，手动调界能精确移到句号之前再移回',()=
   assert.deepEqual(restored.props,cut.props);
 });
 
+test('共享界线的预览不能把右侧命题挤空或只剩标点',()=>{
+  const doc={text:'甲乙丙。',props:[{start:0,end:1},{start:1,end:4}]};
+  const edge={target:doc.props[0],edge:'end'};
+  assert.equal(studioBoundary(doc,edge,1).offset,2);
+  assert.ok(studioBoundary(doc,edge,2).error);
+  assert.ok(studioBoundary(doc,edge,3).error);
+});
+
 test('单独移动片段首尾时不跨越未切区域另一侧的片段',()=>{
   const doc={text:'甲乙丙丁戊己庚',props:[{id:'a',start:0,end:1},{id:'b',start:3,end:4},{id:'c',start:6,end:7}],rels:[],guide:DEFAULT_GUIDE};
   const target=doc.props[1];
