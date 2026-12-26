@@ -74,7 +74,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
     await p.locator('.import-area input').setInputFiles({name:'复用指南.txt',mimeType:'text/plain',buffer:Buffer.from('正文')});
     await field(dialog,'指南版本').fill('v1.2');
     await submit.click();
-    await p.locator('.workbench').waitFor();
+    await p.locator('.aw-studio .aw-prose').waitFor();
     assert.ok(p.url().endsWith('#work'));
     await checkLayout(p,'启用指南-'+name);
     await p.context().close();

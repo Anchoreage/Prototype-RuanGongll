@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {button} from '../session.mjs';
+
+// Offsets in the saved attempt are UTF-16 positions in the original text.
+// Read the glyph's rectangle, then send pointer input through the visible UI.
+export function glyph(prose,offset,fraction=.5){
+  return prose.evaluate((el,[i,part])=>{
+    const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    for(let n=walk.nextNode();n;n=walk.nextNode()){
+      if(i>=n.length){i-=n.length;continue;}
+      const range=document.createRange();
+      range.setStart(n,i);range.setEnd(n,i+1);
+      const rect=range.getBoundingClientRect();
+      const x=rect.left+rect.width*part,y=rect.top+rect.height/2;
+      if(!el.contains(document.elementFromPoint(x,y)))throw Error('目标字不在可见原文中');
+      return [x,y];
+    }
+    throw Error('目标字超出原文');
+  },[offset,fraction]);
+}
+
+export function practiceEditor(page){
+  const studio=page.locator('.aw-studio');
+  const prose=studio.locator('.aw-prose');
+  const marks=prose.locator('mark[data-proposition-id]');
+  const mode=name=>studio.locator('button[data-mode="'+name+'"]');
+  const tool=(name,quick=false)=>studio.locator((quick?'.aw-quick':'.aw-tools')+' button[data-tool="'+name+'"]');
+  const row=n=>studio.locator('.aw-list .aw-entry[data-number="p'+n+'"]');
+  const node=key=>studio.locator('.aw-center [data-number="'+key.toLowerCase()+'"]');
+  const review=page.getByRole('dialog',{name:'复核修订',exact:true});
+  async function choose(code){
+    const quick=await studio.locator('.aw-quick').isVisible();
+    const useBar=quick && await tool(code,true).isVisible();
+    if(quick && !useBar)await button(studio,'完整工具板').click();
+    const control=tool(code,useBar);
+    if(quick)await control.tap();
+    else await control.click();
+    assert.equal(await control.getAttribute('aria-pressed'),'true',code+' 工具');
+  }
+  return {studio,prose,marks,mode,tool,row,node,review,choose};
+}

@@ -6,9 +6,10 @@ function positionKey(ownerId,recordId){
   return ownerId && recordId && 'practice-position-v1:'+encodeURIComponent(ownerId)+':'+encodeURIComponent(recordId);
 }
 
-export function initialPosition(saved,{props,rels}){
+export function initialPosition(saved,{props,rels},separateCut=false){
+  const cut=separateCut && (saved?.tab==='cut' || (!saved?.tab && !props.length));
   return {
-    tab:saved?.tab==='relation'?'relation':'proposition',
+    tab:cut?'cut':saved?.tab==='relation'?'relation':'proposition',
     pane:[1,2].includes(saved?.pane)?saved.pane:0,
     top:Number.isFinite(saved?.top) && saved.top>0?saved.top:0,
     prop:props.find(p=>p.id===saved?.focusId),
@@ -16,33 +17,35 @@ export function initialPosition(saved,{props,rels}){
   };
 }
 
-export default function usePracticePosition(ownerId,recordId,state,modern){
+export default function usePracticePosition(ownerId,recordId,state,modern,{separateCut=false}={}){
   const key=positionKey(ownerId,recordId);
   const [start]=useState(()=>{
     let saved;
     try{if(key)saved=JSON.parse(localStorage.getItem(key));}catch{/* Optional preference. */}
-    return initialPosition(saved,state);
+    return initialPosition(saved,state,separateCut);
   });
   const [tab,setTab]=useState(start.tab);
   const [pane,setPane]=useState(start.pane);
   const [active,setActive]=useState(start.prop?.id??null);
   const [relationFocus,setRelationFocus]=useState(start.relationId);
   const content=useRef(null);
+  const paperHidden=separateCut && tab==='relation';
   const top=useRef(start.top);
   const lastSaved=useRef(null);
   useLayoutEffect(()=>{
     const el=content.current;
+    if(paperHidden)return;
     el.scrollTop=top.current;
     // The expanded list and original have independent scroll coordinates.
     function read(){if(el.clientHeight && !el.hasAttribute('data-list'))top.current=el.scrollTop;}
     el.addEventListener('scroll',read);
     return ()=>el.removeEventListener('scroll',read);
-  },[start,modern,state.submitted]);
+  },[start,modern,state.submitted,paperHidden]);
   useLayoutEffect(()=>{
     if(!key || state.submitted)return;
     const el=content.current;
     function save(){
-      const position=JSON.stringify({tab,pane,focusId:relationFocus||active,top:el.clientHeight && !el.hasAttribute('data-list')?el.scrollTop:top.current});
+      const position=JSON.stringify({tab,pane,focusId:relationFocus||active,top:el?.clientHeight && !el.hasAttribute('data-list')?el.scrollTop:top.current});
       if(lastSaved.current?.key===key && lastSaved.current.position===position)return;
       try{
         localStorage.setItem(key,position);

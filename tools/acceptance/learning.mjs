@@ -1,188 +1,260 @@
-import {chooseLabel,labelKey} from './support/labels.mjs';
-import {checkLayout,screenshot} from './support/layout.mjs';
-import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
-import {button,captureEvidence,field,login,runBrowserCheck,checkRelationDraft} from './session.mjs';
+import {button,captureEvidence,field,login,runBrowserCheck} from './session.mjs';
+import {checkLayout,screenshot,settled} from './support/layout.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
 
-// Select the actual DOM text. Saved highlights split the next selection
-// across text nodes, so translate the case offsets each time.
-async function selectText(p,span) {
-  // The sign-in transition can mount the editor before it is interactive.
-  const content=p.locator('main:not([inert]) .workbench .case-content');
-  const sentence=example.text.slice(span.start,span.end);
-  const selected=await content.evaluate((el,{start,end})=>{
+const desktop={width:1280,height:720};
+const phone={width:390,height:844};
+const sentence=span=>example.text.slice(span.start,span.end);
+
+async function option(p,name){
+  const {studio}=practiceEditor(p);
+  await button(studio,'练习选项').click();
+  if(name)await button(studio,name).click();
+}
+
+// Drag just the requested sentence, leaving gaps in this partial exercise.
+// Recompute glyph positions after every edit as line breaks can change.
+async function drag(p,{start,end}){
+  const {prose}=practiceEditor(p);
+  await prose.evaluate((el,offset)=>{
     const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-    const range=document.createRange();
-    let offset=0;
-    for (let node=walker.nextNode();node;node=walker.nextNode()) {
-      const next=offset+node.length;
-      if (offset<=start && start<next) range.setStart(node,start-offset);
-      if (offset<end && end<=next) {range.setEnd(node,end-offset);break;}
-      offset=next;
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+      if(offset>=node.length){offset-=node.length;continue;}
+      const range=document.createRange();
+      range.setStart(node,offset);
+      range.setEnd(node,offset+1);
+      const box=el.closest('.aw-paper-view');
+      box.scrollTop+=range.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/2;
+      return;
     }
-    const selection=window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    return selection.toString();
-  },span);
-  assert.equal(selected,sentence);
-  return {content,sentence};
+  },start);
+  const a=await glyph(prose,start,.2),b=await glyph(prose,end-1,.8);
+  await p.mouse.move(...a);
+  await p.mouse.down();
+  await p.mouse.move(...b,{steps:8});
+  await p.mouse.up();
 }
-async function markFact(p,span,keyboard=false,selectionMode='mouse',label='SF') {
-  const {content,sentence}=await selectText(p,span);
-  if(selectionMode==='tablet'){
-    // A native selection can be completed after touchend, just before tapping a label.
-    await p.locator('.label-group button').first().dispatchEvent('pointerdown',{pointerType:'touch'});
-    await p.locator('.label-group button').first().click();
-    await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
-    return;
-  }
-  await content.dispatchEvent(selectionMode==='touch'?'touchend':'mouseup');
-  if(selectionMode==='touch'){
-    await button(p,'标注所选文字').click();
-    assert.equal(await p.getByRole('tab',{name:'要素'}).getAttribute('aria-selected'),'true');
-  }
-  await content.locator('mark[data-selection-preview]').waitFor({state:'attached'});
-  assert.equal(await content.locator('mark[data-selection-preview]').textContent(),sentence);
-  assert.ok(await labelKey(p,label).isEnabled());
-  if(keyboard){
-    await content.focus();
-    for(const [key,label] of [['4','GM'],['3','GF'],['2','SM'],['1','SF']]){
-      await p.keyboard.press(key);
-      await p.locator('.practice-props .unit-label').filter({hasText:new RegExp('^'+label+'$')}).waitFor();
-      assert.equal(await labelKey(p,label).getAttribute('aria-pressed'),'true');
+async function markFact(p,span,label='SF'){
+  const {studio,marks,mode,choose}=practiceEditor(p);
+  await studio.waitFor();
+  await p.locator('.login-welcome').waitFor({state:'hidden'});
+  await mode('cut').click();
+  await choose('cut');
+  await drag(p,span);
+  const mark=marks.and(p.locator('[data-start="'+span.start+'"]'));
+  assert.equal(await mark.textContent(),sentence(span));
+  await mode('label').click();
+  await choose(label);
+  await mark.press('Enter');
+  assert.equal(await mark.getAttribute('data-label'),label);
+}
+
+async function pair(p){
+  await markFact(p,example.props[7]);
+  await markFact(p,example.props[8],'SM');
+  const {mode,choose,node}=practiceEditor(p);
+  await mode('graph').click();
+  await choose('S');
+  await node('p1').click();
+  await node('p2').click();
+  await mode('graph').hover();
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
+}
+
+// With fractional DPR and desktop scrollbars, previewing a sentence should
+// not resize the canvas or move the current row on subsequent frames.
+await runBrowserCheck(async ({account,pageFor})=>{
+  const p=await pageFor(await account('画布稳定性验收'),'work',{viewport:{width:1366,height:768},mobile:true});
+  const {studio,mode,choose,node,row,tool}=practiceEditor(p);
+  for(const item of example.props.slice(3,7))await markFact(p,item,item.label);
+  await mode('graph').click();
+  const canvas=studio.locator('.graph-editor-scroll');
+  await node('p1').hover();
+  await row(1).locator('.aw-summary').waitFor();
+  await settled(p);
+  const samples=await canvas.evaluate(async box=>{
+    const frames=new Set();
+    for(let i=0;i<180;i++){
+      await new Promise(requestAnimationFrame);
+      const tip=document.querySelector('.aw-list [aria-current]').getBoundingClientRect();
+      frames.add([box.clientWidth,box.clientHeight,tip.x,tip.y,tip.height].join(','));
     }
-  }else{
-    await labelKey(p,label).click();
+    return frames.size;
+  });
+  assert.equal(samples,1,'静止时画布和左栏全文应保持稳定');
+  await choose('M');
+  await node('p1').click();await node('p2').click();
+  assert.match(await studio.getByRole('alert').innerText(),/匹配的终点/);
+  assert.equal(await node('r1').count(),0);
+  await choose('J');
+  assert.equal(await studio.getByRole('alert').count(),0,'切换工具应清除旧错误');
+  await node('p1').click();
+  await p.keyboard.press('Escape');
+  assert.equal(await node('p1').getAttribute('aria-pressed'),'false');
+  assert.equal(await tool('J').getAttribute('aria-pressed'),'true');
+  await node('p1').click();await node('p2').click();
+  const expression=id=>node(id).getAttribute('aria-description');
+  assert.equal(await expression('r1'),'J(p1, p2)');
+  await choose('select');
+  await node('r1').click();
+  await button(studio,'编辑成员').click();
+  await node('p3').click();
+  await button(studio,'完成').click();
+  assert.equal(await expression('r1'),'J(p1, p2, p3)');
+  await choose('S');
+  await node('r1').click();await node('p4').click();
+  assert.equal(await expression('r2'),'S(J(p1, p2, p3), p4)');
+  await choose('erase');
+  await node('r1').click();
+  const remove=button(studio,'连同引用删除 2 条');
+  await remove.waitFor();
+  await button(studio,'取消图上操作').click();
+  assert.equal(await studio.locator('.aw-links button').count(),2,'取消删除保留所有引用');
+  await choose('erase');
+  await node('r1').click();
+  await remove.click();
+  assert.equal(await studio.locator('.aw-links button').count(),0);
+  await button(studio,'撤销').click();
+  assert.equal(await expression('r2'),'S(J(p1, p2, p3), p4)');
+  await choose('select');
+  await node('r2').click();
+  await button(studio,'换起点').click();
+  await node('p2').click();
+  assert.equal(await expression('r2'),'S(p2, p4)');
+  await button(studio,'交换方向').click();
+  assert.equal(await expression('r2'),'S(p4, p2)');
+  await button(studio,'改类型').click();
+  await studio.locator('[data-relation-type=A]').click();
+  assert.equal(await expression('r2'),'A(p4, p2)');
+  for(const [width,height] of [[1280,720],[1440,900],[390,844]]){
+    await p.setViewportSize({width,height});
+    if(width===390)await node('r1').tap();
+    else await node('r1').click();
+    await button(studio,'编辑成员').waitFor();
+    assert.ok(await studio.locator('.aw-tools').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await screenshot(p,'组合成员列表-'+width);
+    if(width!==390)await choose('select');else{
+      await button(studio,'编辑成员').tap();
+      await studio.locator('.aw-shade').waitFor({state:'hidden'});
+      await node('p3').tap();
+      await button(studio,'完整工具板').tap();
+      await button(studio,'完成').tap();
+      assert.equal(await expression('r1'),'J(p1, p2)');
+    }
   }
-  await p.locator('.practice-props').getByText(sentence,{exact:true}).waitFor();
-}
+  console.log('PASS  分数像素下画布和悬停定位稳定、取消及非法关系、组合成员、级联撤销、端点与类型编辑');
+},{deviceScaleFactor:1.25});
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const actor=await account('续做定位');
-  const p=await pageFor(actor,'work',{mobile:true,viewport:{width:1280,height:720}});
-  const graph=p.getByRole('tab',{name:'论证图'});
-  const selected=p.locator('.practice-relation-panel .version-relations [aria-current] code');
-  const source=p.getByRole('region',{name:'标注原文'});
-  const relation=button(p,'图节点 r1');
-  await markFact(p,example.props[7]);
-  await markFact(p,example.props[8],false,'mouse','SM');
-  await button(p,'显示论证图').click();
-  await linkNodes(p,'p1','p2');
+  const p=await pageFor(actor,'work',{mobile:true,viewport:desktop});
+  const {studio,marks,mode,choose,row,node}=practiceEditor(p);
+  const selected=studio.locator('.aw-links [aria-current]');
+  const source=studio.locator('.aw-paper-view');
+  await pair(p);
+  await option(p,'保存标注草稿');
+  await option(p);
+  const saved=await studio.locator('.aw-record time').getAttribute('datetime');
+  await p.keyboard.press('Escape');
+  await p.reload();
   await selected.waitFor();
-  await button(p,'保存标注草稿').click();
-  const saved=await p.locator('.practice-title time').getAttribute('datetime');
-  const scroll=await source.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
-  assert.ok(scroll>0);
-  await p.reload();
-  await p.locator('main:not([inert]) .practice-assistant').waitFor();
   await screenshot(p,'重开关系构建');
-  assert.equal(await button(p,'关系构建').getAttribute('aria-pressed'),'true','重开保留上次的编辑页签');
-  assert.equal(await selected.textContent(),'S(p1, p2)');
-  assert.equal(await relation.getAttribute('aria-current'),'true');
+  assert.equal(await mode('graph').getAttribute('aria-pressed'),'true','重开保留上次的编辑页签');
+  assert.equal(await selected.getAttribute('title'),'S(p1, p2)');
+  assert.equal(await node('r1').getAttribute('aria-current'),'true');
   assert.ok(await button(p,'撤销').isDisabled());
-  assert.equal(await source.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-2),true);
-  await p.setViewportSize({width:390,height:844});
-  await graph.tap();
+  await p.setViewportSize(phone);
   await p.reload();
-  await graph.waitFor();
-  assert.equal(await graph.getAttribute('aria-selected'),'true');
-  assert.equal(await relation.getAttribute('aria-current'),'true');
+  await node('r1').waitFor();
+  assert.equal(await mode('graph').getAttribute('aria-pressed'),'true');
+  assert.equal(await node('r1').getAttribute('aria-current'),'true');
   await checkLayout(p,'手机续做关系');
   await screenshot(p,'手机续做关系');
-  await p.setViewportSize({width:1280,height:720});
-  await button(p,'练习记录').click();
+  await p.setViewportSize(desktop);
+  await option(p,'练习记录');
   const records=p.getByRole('dialog',{name:'练习记录'});
   assert.match(await records.innerText(),/刷新.*切换练习.*退出登录.*撤销/);
   await button(records,'另存副本').click();
   await records.waitFor({state:'hidden'});
-  assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'true');
-  assert.equal(await p.locator('.practice-item[aria-current]').count(),0);
-  await p.locator('.practice-item .unit-locate').last().click();
-  await button(p,'练习记录').click();
+  assert.equal(await mode('label').getAttribute('aria-pressed'),'true');
+  assert.equal(await studio.locator('.aw-entry[aria-current]').count(),0);
+  await row(2).click();
+  await p.setViewportSize({width:1280,height:520});
+  await settled(p);
+  const scroll=await source.evaluate(el=>{el.scrollTop=72;return el.scrollTop;});
+  assert.ok(scroll>0);
+  await settled(p);
+  await option(p,'练习记录');
   await button(records.locator('li:not([aria-current])'),'继续练习').click();
   await selected.waitFor();
-  assert.equal(await p.locator('.practice-title time').getAttribute('datetime'),saved,'浏览位置不改变内容保存时间');
+  await option(p);
+  assert.equal(await studio.locator('.aw-record time').getAttribute('datetime'),saved,'浏览位置不改变内容保存时间');
+  await p.keyboard.press('Escape');
   await p.locator('.studio-person').click();
   await button(p,'退出登录').click();
   await login(p,actor.username,actor.password);
   await button(p,'继续标注').click();
   await selected.waitFor();
-  await button(p,'练习记录').click();
+  await option(p,'练习记录');
   await button(records.locator('li:not([aria-current])'),'继续练习').click();
-  assert.equal(await p.locator('.practice-item[aria-current] b').textContent(),'p2');
-  assert.equal(await labelKey(p,'SM').getAttribute('aria-pressed'),'true');
-  const excerpt=p.locator('.practice-selection');
-  assert.equal(await excerpt.locator('strong').textContent(),example.text.slice(example.props[8].start,example.props[8].end));
-  assert.match(await excerpt.innerText(),/已含“。”/);
+  await row(2).waitFor();
+  assert.equal(await row(2).getAttribute('aria-current'),'true');
+  assert.ok(Math.abs(await source.evaluate(el=>el.scrollTop)-scroll)<2,'重开副本还原原文滚动位置');
+  assert.equal(await row(2).locator('strong').textContent(),'SM');
+  assert.equal(await row(2).locator('.aw-summary').textContent(),sentence(example.props[8]));
+  assert.ok(await button(p,'撤销').isDisabled());
   await screenshot(p,'续做核对选区');
-  await labelKey(p,'GM').click();
-  assert.equal(await p.locator('.practice-item[aria-current] .unit-label').textContent(),'GM');
+  await choose('GM');
+  assert.equal(await row(2).locator('strong').textContent(),'SM','选工具不改内容');
+  await marks.last().click();
+  assert.equal(await row(2).locator('strong').textContent(),'GM');
   console.log('PASS  按练习恢复编辑页签、原文位置和选中对象，刷新与重登不跨稿恢复撤销历史');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('补标编号'),'work',{mobile:true,viewport:{width:1280,height:720}});
-  const node=number=>button(p,'图节点 '+number);
-  const sentence=span=>example.text.slice(span.start,span.end);
-  const [fact,claim]=example.props.slice(7,9);
-  await markFact(p,fact);
-  await markFact(p,claim,false,'mouse','SM');
-  await button(p,'显示论证图').click();
-  assert.doesNotMatch(await p.locator('.practice-notice').innerText(),/重新编号/);
-  await linkNodes(p,'p1','p2');
+  const p=await pageFor(await account('补标编号'),'work',{mobile:true,viewport:desktop});
+  const {studio,mode,choose,node,row}=practiceEditor(p);
+  await pair(p);
   const ids=keys=>Promise.all(keys.map(key=>node(key).getAttribute('data-graph-node')));
   const original=await ids(['p1','p2','r1']);
-  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
-  await button(p,'命题标注').click();
-  await markFact(p,example.props[0],false,'mouse','GM');
+  await markFact(p,example.props[0],'GM');
+  await mode('graph').click();
   assert.deepEqual(await ids(['p2','p3','r1']),original);
   assert.equal(await node('r1').getAttribute('aria-description'),'S(p2, p3)');
   await screenshot(p,'补标后重新编号');
-  assert.match(await p.locator('.practice-notice').innerText(),/重新编号.*原有关系已保留/);
-  const excerpts=p.locator('.practice-graph .practice-excerpts');
-  async function endpoints(){
-    await excerpts.waitFor();
-    assert.deepEqual(await excerpts.locator('p').allTextContents(),['p2'+sentence(fact),'→ p3'+sentence(claim)]);
-    assert.ok(await excerpts.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.getBoundingClientRect().bottom<=innerHeight),
-      '短句的起点和终点应同时可见');
-  }
+  await choose('select');
   await node('r1').press('Enter');
-  await endpoints();
-  assert.equal(await p.locator('.version-relations [aria-current] code').innerText(),'S(p2, p3)');
-  await screenshot(p,'键盘核对关系原句');
-  await p.keyboard.press('Escape');
+  assert.equal(await studio.locator('.aw-links [aria-current]').getAttribute('title'),'S(p2, p3)');
   await node('p2').press('Enter');
-  assert.ok((await excerpts.innerText()).includes(sentence(fact)));
-  assert.equal(await p.locator('.practice-props [aria-current] .unit-text').innerText(),sentence(fact));
-  assert.equal(await p.locator('.practice-original mark[aria-current]').textContent(),sentence(fact));
-  await p.keyboard.press('Escape');
-  await p.setViewportSize({width:390,height:844});
-  await p.getByRole('tab',{name:'论证图'}).tap();
-  await node('r1').tap();
-  await endpoints();
-  await checkLayout(p,'触控核对关系原句');
-  await screenshot(p,'触控核对关系原句');
-  await p.setViewportSize({width:320,height:640});
-  await checkLayout(p,'小屏核对关系原句');
-  await endpoints();
-  await screenshot(p,'小屏核对关系原句');
-  await button(p,'取消图上操作').tap();
-  await node('p3').tap();
-  assert.ok((await excerpts.innerText()).includes(sentence(claim)));
+  assert.equal(await row(2).getAttribute('aria-current'),'true');
+  assert.equal(await row(2).locator('.aw-summary').innerText(),sentence(example.props[7]));
+  await screenshot(p,'键盘核对关系原句');
+  for(const [width,height] of [[390,844],[320,640]]){
+    await p.setViewportSize({width,height});
+    await node('p3').tap();
+    await button(studio,'浏览命题').tap();
+    assert.equal(await row(3).getAttribute('aria-current'),'true');
+    assert.equal(await row(3).locator('.aw-summary').innerText(),sentence(example.props[8]));
+    await checkLayout(p,'触控核对关系原句 '+width);
+    await screenshot(p,'触控核对关系原句-'+width);
+    await row(2).tap();
+    assert.equal(await node('p2').getAttribute('aria-current'),'true');
+  }
   console.log('PASS  文首补标后编号顺延，关系和原句对应不变，支持键盘、触控核对与原文定位');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('复核往返'),'work',{viewport:{width:1280,height:720}});
-  await markFact(p,example.props[0],false,'mouse','GM');
+  const p=await pageFor(await account('复核往返'),'work',{viewport:desktop});
+  const {marks,row,choose}=practiceEditor(p);
+  await markFact(p,example.props[0],'GM');
   await button(p,'进入复核修订').click();
   const checks=p.locator('.review-checks input');
   await checks.first().check();
   await button(p,'返回标注').click();
-  await p.locator('.practice-props .unit-locate').first().click();
+  await row(1).click();
   await button(p,'进入复核修订').click();
   assert.ok(await checks.first().isChecked(),'只返回核对原文应保留复核勾选');
   assert.equal(await p.locator('.review-checks input:checked').count(),1);
@@ -192,8 +264,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.ok(await checks.first().isChecked(),'返回标注后刷新也应保留勾选');
   await screenshot(p,'复核往返-1280');
   await button(p,'返回标注').click();
-  await p.locator('.practice-props .unit-locate').first().click();
-  await labelKey(p,'GF').click();
+  await row(1).click();
+  await choose('GF');
+  await marks.first().click();
   await button(p,'进入复核修订').click();
   assert.equal(await p.locator('.review-checks input:checked').count(),0,'返回后真正改标应重新复核');
   await checks.nth(1).check();
@@ -208,8 +281,11 @@ await runBrowserCheck(async ({account,pageFor})=>{
 await runBrowserCheck(async ({account,pageFor})=>{
   const a=await account('同机甲'),b=await account('同机乙');
   // Keep a single tab and browser profile throughout the account switches.
-  const p=await pageFor(a,'work',{viewport:{width:1280,height:720}});
-  await p.getByText('仅存当前浏览器 · 按账号区分').waitFor();
+  const p=await pageFor(a,'work',{viewport:desktop});
+  const {studio,marks}=practiceEditor(p);
+  await studio.waitFor();
+  await option(p);
+  await studio.locator('.aw-record').getByText('仅存当前浏览器 · 按账号区分').waitFor();
   await p.locator('.login-welcome').waitFor({state:'hidden'});
   await screenshot(p,'首次练习保存范围');
   const records=p.getByRole('dialog',{name:'练习记录'});
@@ -224,30 +300,30 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await field(p,'练习名称（选填）').fill('甲的命题练习');
   await button(p,'确认开始').click();
   await markFact(p,example.props[0]);
-  await button(p,'保存标注草稿').click();
+  await option(p,'保存标注草稿');
   await switchAccount(b);
   assert.equal(await p.getByRole('heading',{name:'最近练习'}).count(),0,'切换账号后概览不能显示上一人的练习');
   await button(p,'自主练习').click();
   await button(p,'进入复核修订').waitFor();
-  assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
+  assert.equal(await marks.count(),0);
   assert.ok(await button(p,'撤销').isDisabled());
-  await button(p,'练习记录').click();
+  await option(p,'练习记录');
   await records.getByText('暂无符合条件的记录。').waitFor();
   await screenshot(p,'换号后记录为空');
   await p.keyboard.press('Escape');
   await markFact(p,example.props[1]);
   await p.keyboard.press('Control+s');
   await p.getByText(/草稿已保存在当前浏览器/).waitFor();
-  await button(p,'练习记录').click();
+  await option(p,'练习记录');
   assert.equal(await records.getByRole('listitem').count(),1,'自动保存后立即手动保存不能重复建稿');
   await p.keyboard.press('Escape');
   await p.reload();
-  await p.locator('.practice-props').getByText(example.text.slice(example.props[1].start,example.props[1].end),{exact:true}).waitFor();
+  await studio.locator('.aw-list').getByText(example.text.slice(example.props[1].start,example.props[1].end),{exact:true}).waitFor();
   await p.evaluate(()=>localStorage.setItem('argument-learning-v2:attempt:old',JSON.stringify({name:'未归属旧稿'})));
   await switchAccount(a);
   await button(p,'继续标注').click();
-  await p.locator('.practice-props').getByText(example.text.slice(example.props[0].start,example.props[0].end),{exact:true}).waitFor();
-  await button(p,'练习记录').click();
+  await studio.locator('.aw-list').getByText(example.text.slice(example.props[0].start,example.props[0].end),{exact:true}).waitFor();
+  await option(p,'练习记录');
   await records.getByText('甲的命题练习').waitFor();
   await records.getByText(/旧版练习没有账号归属/).waitFor();
   assert.doesNotMatch(await records.innerText(),/未归属旧稿/);
@@ -263,25 +339,29 @@ await runBrowserCheck(async ({account,pageFor})=>{
     };
   });
   await markFact(p,example.props[1]);
-  await p.getByText(/本机存储不可用/).waitFor();
+  await studio.getByRole('alert').filter({hasText:/本机存储不可用/}).waitFor();
   await p.locator('.studio-person').click();
   let warning;
   p.once('dialog',async dialog=>{warning=dialog.message();await dialog.dismiss();});
   await button(p,'退出登录').click();
   assert.match(warning,/自主练习尚未保存/);
   await p.keyboard.press('Escape');
-  assert.equal(await p.locator('.practice-props .unit-locate').count(),2);
+  assert.equal(await marks.count(),2);
   console.log('PASS  同浏览器双账号练习隔离、旧稿保护、快速保存及存储异常时取消退出');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('复核画布'),'work',{viewport:{width:1280,height:720}});
-  await markFact(p,example.props[0],false,'mouse','GM');
+  const p=await pageFor(await account('复核画布'),'work',{viewport:desktop});
+  const {studio,mode,node,review}=practiceEditor(p);
+  await markFact(p,example.props[0],'GM');
   for(const span of example.props.slice(6,8))await markFact(p,span);
-  await button(p,'显示论证图').click();
-  await linkNodes(p,'p2','p3');
+  await mode('graph').click();
+  await node('p2').click();await node('p3').click();
   await button(p,'进入复核修订').click();
-  const graph=p.locator('.practice-graph');
+  await review.waitFor();
+  await p.keyboard.press('Escape');
+  await review.waitFor({state:'hidden'});
+  const graph=studio.locator('.aw-graph');
   async function checkGraph(name){
     await button(graph,'图节点 r1').waitFor();
     await checkLayout(p,name);
@@ -301,20 +381,20 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.setViewportSize({width:1280,height:680});
   await checkGraph('缩短画布-1280x680');
   await p.setViewportSize({width:390,height:844});
-  const graphTab=p.getByRole('tab',{name:'论证图'});
-  await graphTab.click();
+  assert.equal(await mode('graph').getAttribute('aria-pressed'),'true');
   await checkGraph('切到图页-390x844');
   await p.setViewportSize({width:375,height:667});
   await checkGraph('小屏复核-375x667');
   await p.reload();
-  await graphTab.click();
+  await button(studio,'继续复核修订').waitFor();
   await checkGraph('刷新复核-375x667');
-  const level=graph.locator('.ge-zoom button').nth(1);
+  const level=button(studio,'恢复原始大小');
   const fit=parseInt(await level.innerText());
-  await button(graph,'放大').click();
+  await button(studio,'放大').click();
   assert.ok(parseInt(await level.innerText())>fit,'仍可放大阅读');
-  await button(graph,'适应画布').click();
-  await checkGraph('手动适配-375x667');
+  await level.click();
+  assert.equal(await level.innerText(),'100%');
+  await checkGraph('恢复原始缩放-375x667');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
@@ -322,170 +402,173 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await p.setViewportSize({width:1280,height:720});
   await button(p,'自主练习').click();
-  const revise=button(p,'进入复核修订');
+  const {studio,mode,marks,choose,tool,row,node,review}=practiceEditor(p);
+  const revise=button(studio,'进入复核修订');
   await p.getByRole('region',{name:'标注原文'}).waitFor();
-  assert.ok(await revise.isDisabled());
-  assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
-  assert.equal(await p.locator('.practice-progress input').count(),0);
-  assert.equal(await p.locator('.workflow-steps li').count(),2);
+  await revise.click();
+  assert.equal(await review.count(),0);
+  assert.match(await studio.getByRole('alert').innerText(),/至少标注一个要素/);
+  assert.equal(await marks.count(),0);
+  await option(p);
+  assert.ok(await button(studio,'导出标注').isDisabled());
+  await p.keyboard.press('Escape');
   await p.setViewportSize({width:375,height:812});
   {
     const name='现代法科';
-    await button(p,'查看指南').click();
+    await option(p,'查看指南');
     const guide=p.getByRole('dialog',{name:/标注指南/});
-    await guide.getByText(/GM 一般规范判断 → GM-L 法律条文.*按 4/).waitFor();
+    await guide.getByText('一般规范判断',{exact:true}).waitFor();
     assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' 手机指南抽屉应完整可读');
-    await guide.locator('.example-hint').scrollIntoViewIfNeeded();
+    await guide.getByText('法律条文',{exact:true}).scrollIntoViewIfNeeded();
     await captureEvidence(guide,name+'手机练习指南');
     await button(guide,'继续练习').click();
     await p.getByRole('region',{name:'标注原文'}).waitFor();
   }
   await p.setViewportSize({width:1280,height:720});
   assert.equal(await field(p,'演示角色').count(),0);
-  await button(p,'显示论证图').click();
-  await p.locator('.workbench .graph-editor').waitFor();
-  assert.equal(await p.locator('.workbench .graph-editor').count(),1);
-  assert.equal(await p.locator('.graph-panel').count(),0);
-  assert.ok(await p.locator('.workbench').evaluate(el=>el.getBoundingClientRect().top<230),'投影首屏为标注留出空间');
-  assert.ok(await labelKey(p,'SF').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'常用标签可见');
-  assert.ok(await labelKey(p,'SF').isDisabled());
-  assert.equal(await p.locator('.label-group button:disabled').count(),16);
-  assert.ok(await button(p,'导出标注').isDisabled());
-  await markFact(p,example.props[4],true);
-  await p.setViewportSize({width:390,height:844});
-  const original=p.getByRole('tab',{name:'原文'});
-  await original.waitFor();
-  assert.equal(await original.getAttribute('aria-selected'),'true');
-  await markFact(p,example.props[5],false,'touch');
-  await labelKey(p,'SF').waitFor();
-  assert.ok(await p.locator('.workbench').evaluate(el=>
-    el.querySelector('.practice-props').getBoundingClientRect().bottom<=
-    el.querySelector('.version-summary').getBoundingClientRect().top+1
-  ),'手机要素列表应止于底部状态栏上方');
-  await p.getByRole('tab',{name:'论证图'}).click();
-  await button(p,'图节点 p1').waitFor();
-  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await p.setViewportSize({width:1280,height:720});
-  await original.waitFor({state:'detached'});
-  await markFact(p,example.props[6],false,'tablet');
-  for(const span of example.props.slice(7,9))await markFact(p,span);
-  await button(p.locator('.practice-list-head'),'新建').click();
-  assert.ok(await labelKey(p,'SF').isEnabled(),'已有命题时可开启格式刷');
-  assert.equal(await p.locator('.label-description').count(),0);
-  {
-    const name='现代法科';
-    const visible=await p.locator('.practice-props').evaluate(list=>{
-      const bounds=list.getBoundingClientRect();
-      return [...list.children].filter(item=>{
-        const row=item.getBoundingClientRect();
-        return row.height>0 && row.top>=bounds.top-1 && row.bottom<=Math.min(innerHeight,bounds.bottom)+1;
-      }).length;
-    });
-    assert.ok(visible>=4,name+' 投影首屏至少完整显示 4 个要素，实际 '+visible);
+  assert.ok(await studio.evaluate(el=>el.getBoundingClientRect().top<230),'投影首屏为标注留出空间');
+  await mode('graph').click();
+  await studio.locator('.ge-empty').waitFor();
+  await markFact(p,example.props[4]);
+  assert.ok(await tool('SF').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  await marks.first().focus();
+  for(const [key,label] of [['4','GM'],['3','GF'],['2','SM'],['1','SF']]){
+    const old=await marks.first().getAttribute('data-label');
+    await p.keyboard.press(key);
+    assert.equal(await tool(label).getAttribute('aria-pressed'),'true');
+    assert.equal(await marks.first().getAttribute('data-label'),old,'快捷键只换工具');
+    await marks.first().press('Enter');
+    assert.equal(await marks.first().getAttribute('data-label'),label);
   }
-  await captureEvidence(p.locator('body'),'独立练习要素列表');
-  await revise.click();
-  assert.equal(await p.locator('.practice-props .unit-locate').count(),5);
-  const checks=p.locator('.review-checks').getByRole('checkbox');
-  const submit=button(p,'提交练习');
-  await confirmReview();
-  for(let i=5;i>0;i--)await button(p,'删除命题 p'+i).click();
-  assert.equal(await p.locator('.practice-props .unit-locate').count(),0);
-  for(let i=0;i<3;i++)await checks.nth(i).check();
-  assert.ok(await submit.isDisabled(),'复核勾选不能代替真实作答');
-  await button(p,'保存标注草稿').click();
-  await p.reload();
-  await submit.waitFor();
-  assert.ok(await submit.isDisabled());
-  await button(p,'返回标注').click();
-  assert.ok(await revise.isDisabled());
-  await markFact(p,example.props[6]);
-  await markFact(p,example.props[7]);
-  await captureEvidence(p.locator('body'),'独立练习投影');
-  await revise.click();
-
-  async function confirmReview() {
+  await p.setViewportSize(phone);
+  await button(studio,'浏览命题').click();
+  assert.ok(await studio.evaluate(el=>
+    el.querySelector('.aw-list').getBoundingClientRect().bottom<=el.querySelector('.aw-status').getBoundingClientRect().top+1
+  ),'手机要素列表应止于底部状态栏上方');
+  await row(1).click();
+  await mode('graph').click();
+  await node('p1').waitFor();
+  await checkLayout(p,'手机论证图');
+  await p.setViewportSize(desktop);
+  for(const span of example.props.slice(5,9))await markFact(p,span);
+  const visible=await studio.locator('.aw-list').evaluate(list=>{
+    const bounds=list.getBoundingClientRect();
+    return [...list.children].filter(item=>{
+      const box=item.getBoundingClientRect();
+      return box.height>0 && box.top>=bounds.top-1 && box.bottom<=Math.min(innerHeight,bounds.bottom)+1;
+    }).length;
+  });
+  assert.ok(visible>=4,'投影首屏至少完整显示 4 个要素，实际 '+visible);
+  await screenshot(p,'独立练习要素列表');
+  const checks=review.getByRole('checkbox');
+  const submit=button(review,'提交练习');
+  const resume=button(studio,'继续复核修订');
+  async function confirmReview(){
     await submit.waitFor();
     assert.equal(await checks.count(),3);
-    assert.equal(await p.locator('.review-checks input:checked').count(),0);
-    for (let i=0;i<3;i++) {
+    assert.equal(await review.locator('input:checked').count(),0);
+    for(const check of await checks.all()){
       assert.ok(await submit.isDisabled());
-      await checks.nth(i).check();
+      await check.check();
     }
     assert.ok(await submit.isEnabled());
   }
+  await revise.click();
   await confirmReview();
+  await p.keyboard.press('Escape');
+  await mode('cut').click();
+  await choose('select');
+  for(let i=5;i>0;i--){
+    await row(i).click();
+    await button(studio,'移除片段 p'+i).click();
+  }
+  assert.equal(await marks.count(),0);
+  await resume.click();
+  assert.equal(await review.count(),0,'空稿即使已完成复核也不能提交');
+  await option(p,'保存标注草稿');
+  await p.reload();
+  await resume.click();
+  assert.equal(await review.count(),0);
+  await markFact(p,example.props[6]);
+  await markFact(p,example.props[7]);
+  await screenshot(p,'独立练习投影');
+  await resume.click();
+  await confirmReview();
+  await p.keyboard.press('Escape');
 
-  // A semantic edit invalidates all three checks, even when both labels
-  // stay unchanged. The two selected sentences form S(p7, p8) in the key.
-  assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'true');
-  await button(p,'关系构建').click();
-  assert.equal(await button(p,'命题标注').getAttribute('aria-pressed'),'false');
-  assert.equal(await button(p,'关系构建').getAttribute('aria-pressed'),'true');
-  const assistant=p.locator('.practice-assistant');
-  await linkNodes(p,'p1','p2');
-  const formula=button(p,'图节点 r1');
-  await formula.waitFor();
+  // S(p1,p2) in this partial exercise is S(p7,p8) in the reference.
+  await mode('graph').click();
+  await choose('S');
+  const firstNode=node('p1'),formula=node('r1');
+  await firstNode.click();
+  await resume.click();
+  assert.equal(await review.count(),0,'尚在连线时不能提交');
+  assert.equal(await firstNode.getAttribute('aria-pressed'),'true');
+  await node('p2').click();
   assert.equal(await formula.getAttribute('aria-description'),'S(p1, p2)');
-  await assistant.locator('.version-form summary').click();
-  assert.ok(await field(assistant,'筛选端点').evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{
-    key:'z',ctrlKey:true,bubbles:true,cancelable:true
-  }))),'表单控件应保留浏览器原生撤销');
-  const firstNode=button(p,'图节点 p1');
   for(const [undo,redo] of [['Control+z','Control+y'],['Meta+z','Meta+Shift+z'],['Control+z','Control+Shift+z']]){
     await firstNode.press(undo);
     await formula.waitFor({state:'detached'});
     await firstNode.press(redo);
     await formula.waitFor();
   }
-  await p.setViewportSize({width:390,height:844});
-  await p.getByRole('tab',{name:'论证图'}).click();
-  await button(p,'撤销').click();
+  await p.setViewportSize(phone);
+  await button(studio,'撤销').click();
   await formula.waitFor({state:'detached'});
-  await button(p,'重做').click();
+  await button(studio,'重做').click();
   await formula.waitFor();
-  assert.equal(await p.getByRole('tab',{name:'论证图'}).getAttribute('aria-selected'),'true');
-  await captureEvidence(p.locator('body'),'手机论证图撤销重做');
+  assert.equal(await mode('graph').getAttribute('aria-pressed'),'true');
+  await screenshot(p,'手机论证图撤销重做');
   await p.setViewportSize({width:320,height:640});
-  const chart=p.locator('.graph-editor-scroll');
-  await chart.waitFor();
-  await button(p,'图上操作说明').click();
-  await button(p.getByRole('region',{name:'图上操作说明'}),'导航').click();
-  assert.ok(await chart.evaluate(el=>el.clientHeight>=140),'窄屏已有关联时打开说明也应保留可用画布');
-  assert.ok(await p.locator('.ge-edit').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+  const chart=studio.locator('.graph-editor-scroll');
+  await button(studio,'隐藏命题文字').click();
+  assert.ok(await chart.evaluate(el=>el.clientHeight>=140),'窄屏应保留可用画布');
+  assert.equal(await studio.locator('.aw-node-excerpt').count(),0);
   await formula.waitFor();
-  await captureEvidence(p.locator('.practice-graph'),'窄屏保留帮助与画布');
-  await button(p,'关闭操作说明').click();
-  await p.setViewportSize({width:1280,height:720});
+  await screenshot(p,'窄屏精简画布');
+  await p.setViewportSize(desktop);
+  await resume.click();
   assert.ok(await submit.isDisabled());
-  assert.equal(await p.locator('.review-checks input:checked').count(),0);
+  assert.equal(await review.locator('input:checked').count(),0,'关系变化需重新复核');
+  await p.keyboard.press('Escape');
   await p.keyboard.press('Control+s');
-  await p.getByText('草稿已保存在当前浏览器，请用此账号续做。',{exact:true}).waitFor();
+  await studio.getByText('草稿已保存在当前浏览器，请用此账号续做。',{exact:true}).waitFor();
   assert.ok(await p.evaluate(()=>!document.body.dispatchEvent(new KeyboardEvent('keydown',{
     key:'s',metaKey:true,bubbles:true,cancelable:true
   }))),'⌘ S 由编辑器接管');
-  await button(p,'保存标注草稿').click();
+  await option(p,'保存标注草稿');
   await p.reload();
-  await p.locator('.workflow-steps li[aria-current=step]').getByText('复核修订',{exact:true}).waitFor();
   await formula.waitFor();
+  await resume.click();
   await confirmReview();
-  await button(p,'命题标注').click();
-  const firstItem=p.locator('.practice-props .unit-text').first();
+  await p.keyboard.press('Escape');
+  await mode('cut').click();
+  await choose('adjust');
+  const firstItem=marks.first();
   const originalText=await firstItem.textContent();
-  await firstItem.click();
-  await button(p,'调整边界').click();
-  await p.locator('.boundary-diff').filter({hasText:/保留引用.*r1/}).waitFor();
-  await button(p,'终点右移一字').click();
-  assert.ok(await button(p,'确认调整').isDisabled(),'越界进入相邻片段必须阻止保存');
-  await button(p,'终点左移一字').click();
-  await button(p,'终点左移一字').click();
-  await button(p,'确认调整').click();
-  assert.equal(await firstItem.textContent(),originalText.slice(0,-1));
-  assert.equal(await p.locator('.review-checks input:checked').count(),0);
-  await formula.waitFor();
-  await button(p,'撤销').click();
+  const firstId=await firstItem.getAttribute('data-proposition-id');
+  await firstItem.press('Enter');
+  await firstItem.press('End');
+  await firstItem.press('Enter');
+  await studio.getByText(/界线不能越过相邻片段/).waitFor();
   assert.equal(await firstItem.textContent(),originalText);
+  await choose('adjust');
+  await firstItem.press('Enter');
+  await firstItem.press('ArrowLeft');
+  await firstItem.press('Enter');
+  assert.equal(await firstItem.textContent(),originalText.slice(0,-1));
+  assert.equal(await firstItem.getAttribute('data-proposition-id'),firstId);
+  await mode('graph').click();
+  assert.equal(await formula.getAttribute('aria-description'),'S(p1, p2)');
+  await resume.click();
+  assert.equal(await review.locator('input:checked').count(),0);
+  await p.keyboard.press('Escape');
+  await button(studio,'撤销').click();
+  await mode('label').click();
+  assert.equal(await firstItem.textContent(),originalText);
+  await mode('graph').click();
   await formula.waitFor();
+  await resume.click();
   await confirmReview();
   await submit.click();
   await button(p.getByRole('dialog'),'确认提交').click();
@@ -502,8 +585,8 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const location=p.getByRole('dialog',{name:'关系端点定位'});
   await button(location,'p8').click();
   await button(location,'p2').click();
-  const sentence=example.text.slice(example.props[7].start,example.props[7].end);
-  assert.deepEqual(await location.locator('mark').allTextContents(),[sentence,sentence]);
+  const original=example.text.slice(example.props[7].start,example.props[7].end);
+  assert.deepEqual(await location.locator('mark').allTextContents(),[original,original]);
   await button(location,'关闭详情').click();
   await captureEvidence(summary,'个人学习反馈');
   await p.setViewportSize({width:375,height:812});
@@ -519,14 +602,13 @@ await runBrowserCheck(async ({account,pageFor})=>{
   }
   await p.setViewportSize({width:1280,height:720});
   await button(p,'回看原始标注').click();
-  await p.getByRole('heading',{name:'复核完成 · 已提交'}).waitFor();
-  assert.equal(await p.locator('.label-board').count(),0);
-  assert.equal(await button(p,'选择图中关系修改').count(),0);
-  await button(p,'图节点 p1').press('Control+z');
-  assert.equal(await button(p,'撤销').count(),0);
-  assert.equal(await button(p,'选择图中关系修改').count(),0,'撤销不能解锁已提交的练习');
+  await button(studio,'返回学习反馈').waitFor();
+  await mode('graph').click();
+  await node('p1').press('Control+z');
+  assert.equal(await button(studio,'撤销').count(),0);
+  assert.equal(await tool('S').count(),0,'撤销不能解锁已提交的练习');
   const pending=p.waitForEvent('download');
-  await button(p,'导出标注').click();
+  await option(p,'导出标注');
   const download=await pending;
   const result=JSON.parse(await readFile(await download.path(),'utf8'));
   assert.ok(result.submitted && result.reviewConfirmedAt);
@@ -535,26 +617,26 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(result.rels.length,1);
   const records=p.getByRole('dialog',{name:'练习记录'});
   for(const span of example.props.slice(0,2)){
-    await button(p,'开始新的独立练习').click();
+    await option(p,'开始新的独立练习');
     await field(p,'练习名称（选填）').fill(span.id==='P1'?'合同效力练习':'履行义务练习');
     await button(p,'确认开始').click();
     await revise.waitFor();
-    assert.ok(await revise.isDisabled());
+    assert.equal(await marks.count(),0);
     await markFact(p,span);
   }
   await p.reload();
-  await button(p,'练习记录').click();
+  await option(p,'练习记录');
   assert.equal(await records.getByRole('listitem').count(),3,'切换阶段不应创建额外记录');
   await button(records,'草稿').click();
   assert.equal(await records.getByRole('listitem').count(),2);
   await button(records.locator('li:not([aria-current])').filter({hasText:'合同效力练习'}),'继续练习').click();
   const earlier=example.props[0];
-  await p.locator('.practice-props').getByText(example.text.slice(earlier.start,earlier.end),{exact:true}).waitFor();
+  await studio.locator('.aw-list').getByText(example.text.slice(earlier.start,earlier.end),{exact:true}).waitFor();
   assert.ok(await button(p,'撤销').isDisabled(),'不可跨练习撤销');
   await p.reload();
-  await p.locator('.practice-props').getByText(example.text.slice(earlier.start,earlier.end),{exact:true}).waitFor();
+  await studio.locator('.aw-list').getByText(example.text.slice(earlier.start,earlier.end),{exact:true}).waitFor();
   await p.setViewportSize({width:375,height:812});
-  await button(p,'练习记录').click();
+  await option(p,'练习记录');
   await captureEvidence(records,'多份草稿与提交记录');
   assert.ok(await records.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await button(records,'已提交').click();
@@ -575,114 +657,44 @@ await runBrowserCheck(async ({account,pageFor})=>{
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('父子标签验收'),'work');
-  await p.setViewportSize({width:1280,height:720});
-  const sentence=example.props[1];
-  const {content}=await selectText(p,{start:sentence.end-1,end:sentence.end});
-  await content.dispatchEvent('mouseup');
-  await p.locator('.practice-assistant [role=alert]').filter({hasText:/标点/}).waitFor();
-  assert.ok(await labelKey(p,'SF').isDisabled());
-  await selectText(p,sentence);
-  await content.dispatchEvent('mouseup');
-  await content.focus();
-  await p.keyboard.press('4');
-  const tag=p.locator('.practice-props .unit-label');
-  assert.equal(await tag.textContent(),'GM');
-  await p.locator('.label-description summary').click();
-  await p.locator('.label-description').filter({hasText:/父类.*子类/}).waitFor();
-  await button(p,'查看指南').click();
-  await p.getByRole('dialog').locator('.example-hint').filter({hasText:/GM 一般规范判断 → GM-L 法律条文/}).waitFor();
+  const p=await pageFor(await account('父子标签验收'),'work',{viewport:desktop});
+  const {studio,mode,prose,marks,choose,review}=practiceEditor(p);
+  const span=example.props[1];
+  await studio.waitFor();
+  await p.locator('.login-welcome').waitFor({state:'hidden'});
+  await drag(p,{start:span.end-1,end:span.end});
+  await studio.getByText(/标点或空白/).waitFor();
+  assert.equal(await marks.count(),0);
+  await drag(p,span);
+  await mode('label').click();
+  const mark=marks.first();
+  await mark.press('4');
+  await mark.press('Enter');
+  assert.equal(await mark.getAttribute('data-label'),'GM');
+  await option(p,'查看指南');
+  await p.getByRole('dialog').getByText('GM-L',{exact:true}).waitFor();
   await button(p,'继续练习').click();
-  assert.equal(await tag.textContent(),'GM','查看指南应保留已保存的选区');
-  await chooseLabel(p,'GM-L');
-  assert.equal(await tag.textContent(),'GM-L');
-  await labelKey(p,'GM').click();
-  assert.equal(await tag.textContent(),'GM','按钮和快捷键保存同一父类');
+  assert.equal(await mark.getAttribute('data-label'),'GM','查看指南应保留已保存的选区');
+  await choose('GM-L');await mark.click();
+  assert.equal(await mark.getAttribute('data-label'),'GM-L');
+  await choose('GM');await mark.click();
+  assert.equal(await mark.getAttribute('data-label'),'GM','按钮和快捷键保存同一父类');
 
-  await button(p,'调整边界').click();
-  await button(p,'终点左移一字').click();
-  await button(p,'确认调整').click();
-  await button(p,'进入复核修订').click();
-  for(const check of await p.locator('.review-checks input').all())await check.check();
-  await button(p,'提交练习').click();
+  await mode('cut').click();
+  await choose('adjust');
+  await mark.locator('[data-edge=end]').click();
+  await p.mouse.click(...await glyph(prose,span.end-2));
+  assert.equal(await mark.textContent(),sentence(span).slice(0,-1));
+  await button(studio,'进入复核修订').click();
+  for(const check of await review.getByRole('checkbox').all())await check.check();
+  await button(review,'提交练习').click();
   await button(p,'确认提交').click();
   const row=p.getByRole('row').filter({hasText:'父类正确，缺少子类 GM-L 法律条文'});
   assert.equal(await row.locator('.feedback-difference').textContent(),'末尾少选「。」');
   await button(row,'定位标准 p2').click();
   const dialog=p.getByRole('dialog',{name:'要素原文定位'});
-  const expected=example.text.slice(sentence.start,sentence.end);
+  const expected=sentence(span);
   assert.deepEqual(await dialog.locator('mark').allTextContents(),[expected,expected.slice(0,-1)]);
   await captureEvidence(dialog,'漏选标点原文对照');
   console.log('PASS  快捷键和按钮保存 GM、手动细分 GM-L、点选原文核对标点及子类差异');
 });
-
-// Fractional DPR and non-overlay scrollbars used to change the available
-// height on every frame while the pointer stayed still.
-await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('画布稳定性验收'),'overview');
-  await p.setViewportSize({width:1366,height:768});
-  await button(p,'自主练习').click();
-  await p.getByRole('region',{name:'标注原文'}).waitFor();
-  await markFact(p,{start:41,end:43});
-  await markFact(p,{start:43,end:47},false,'mouse','SM');
-  await button(p,'显示论证图').click();
-  const node=button(p,'图节点 p1');
-  await node.hover();
-  // Wait for the one-off tooltip entrance before measuring idle frames.
-  await p.locator('.ge-preview').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
-  const samples=await p.locator('.graph-editor-scroll').evaluate(async box=>{
-    const frames=new Set();
-    for(let i=0;i<180;i++){
-      await new Promise(requestAnimationFrame);
-      const tip=document.querySelector('.ge-preview').getBoundingClientRect();
-      frames.add([box.clientWidth,box.clientHeight,tip.x,tip.y].join(','));
-    }
-    return frames.size;
-  });
-  assert.equal(samples,1,'静止时画布和提示框应保持稳定');
-  await button(p,'图上操作说明').click();
-  const help=p.getByRole('region',{name:'图上操作说明'});
-  const tops=[];
-  for(const name of ['连线','布局','导航','缩放']){
-    await button(help,name).click();
-    assert.equal(await help.locator('p:visible').count(),1);
-    assert.ok(await help.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'短屏无需在帮助内滚动');
-    tops.push((await p.locator('.graph-editor-scroll').boundingBox()).y);
-  }
-  assert.equal(new Set(tops).size,1);
-  await captureEvidence(help,'图上操作分类');
-  await p.keyboard.press('Escape');
-  await help.waitFor({state:'detached'});
-  assert.ok(await button(p,'图上操作说明').evaluate(el=>el===document.activeElement));
-  for(const shortcut of [false,true]){
-    const box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
-    await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+8,y,{steps:3});await p.mouse.up();
-    assert.equal(await p.locator('.graph-editor-drag').count(),0);
-    if(shortcut)await node.press('l');
-    else await button(p,'调整布局').click();
-    await button(p,'返回连线').waitFor();
-    assert.equal(await p.locator('.graph-editor-error').count(),0);
-    await button(p,'返回连线').click();
-  }
-  await checkRelationDraft(p);
-  await node.click();await button(p,'图节点 p2').click();
-  assert.equal(await p.locator('.graph-editor [data-relation-type=M]').getAttribute('aria-disabled'),'true');
-  await button(p.locator('.graph-editor'),'取消图上操作').click();
-  await button(p,'命题标注').click();
-  for(const span of example.props.slice(3,11))await markFact(p,span);
-  await button(p,'关系构建').click();
-  await button(p.locator('.graph-editor'),'从列表连线').click();
-  const list=p.locator('.relation-endpoints');
-  for(const [width,height] of [[1280,720],[1440,900],[390,844]]) {
-    await p.setViewportSize({width,height});
-    if(width===390)await p.getByRole('tab',{name:'要素'}).click();
-    await list.waitFor();
-    assert.ok(await list.locator('button').count()>=3);
-    await list.locator('button').last().click();
-    assert.ok(await list.locator('button').last().getAttribute('aria-pressed')==='true');
-    assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await list.locator('button').last().click();
-    await captureEvidence(p.locator('body'),'组合成员列表-'+width);
-  }
-  console.log('PASS  分数像素下画布与悬浮框稳定、切换工具清除旧错误、关系表单筛选与组合成员列表自适应');
-},{deviceScaleFactor:1.25});

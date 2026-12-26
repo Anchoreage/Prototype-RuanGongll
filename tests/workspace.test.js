@@ -27,6 +27,16 @@ test('缺失或异常的练习位置回退到原文和命题标注',()=>{
   }
 });
 
+test('自主练习从空白切割开始，续做时识别切割、要素和关系视图',()=>{
+  const blank=freshAttempt(),draft=freshAttempt(true);
+  assert.equal(initialPosition(null,blank,true).tab,'cut');
+  assert.equal(initialPosition(null,draft,true).tab,'proposition');
+  for(const tab of ['cut','proposition','relation']){
+    assert.equal(initialPosition({tab},draft,true).tab,tab);
+  }
+  assert.equal(initialPosition({tab:'cut'},draft).tab,'proposition','教学入口保留原有页签');
+});
+
 function practiceStorage(){
   const data=new Map();
   return {

@@ -44,7 +44,8 @@ await runBrowserCheck(async({pageFor})=>{
   await button(dialog,'登录').click();
   await button(p,'开始练习').click();
   await p.getByRole('region',{name:'标注原文'}).waitFor();
-  assert.equal(await p.locator('.practice-item').count(),0,'新账号从空白自主练习开始');
+  assert.equal(await p.locator('.aw-list .aw-entry').count(),0,'新账号从空白自主练习开始');
+  await button(p,'练习选项').click();
   await button(p,'练习记录').click();
   await p.getByText('暂无符合条件的记录。').waitFor();
   console.log('PASS  试标同步对象、切卡保留、刷新恢复示例，注册后登录不带入自主练习');

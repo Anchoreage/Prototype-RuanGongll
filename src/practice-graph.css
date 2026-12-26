@@ -1,0 +1,45 @@
+.aw-graph {
+  display:flex;flex-direction:column;position:absolute;inset:0;overflow:hidden;
+  background:#f5f8fc;
+}
+.aw-graph .ge-canvas {
+  background:radial-gradient(circle at center,#d4dce7 .85px,transparent 1px) 0 0/18px 18px,#f5f8fc;
+}
+.aw-graph .graph-editor-scroll { contain:size;scroll-padding:10px }
+.aw-graph .graph-object > rect { fill:#fff;stroke:#c7d3e2;stroke-width:1.2 }
+.aw-graph .graph-object > .ge-type-mark { display:none }
+.aw-graph .graph-object:is([aria-current=true],:focus-visible) > rect {
+  fill:#fff;stroke:#374c69;stroke-width:1.8;stroke-dasharray:5 3;
+}
+.aw-graph .graph-object:is([aria-pressed=true],[data-snap]) > rect {
+  fill:#fff;stroke:#2b62af;stroke-width:2;stroke-dasharray:5 3;
+}
+.aw-graph .graph-object .aw-node-label { pointer-events:none;user-select:none }
+.aw-graph .graph-object .aw-node-label rect { fill:var(--light);stroke:none;filter:none }
+.aw-graph .graph-object.prop .aw-node-label text { transform:none }
+.aw-graph .graph-object .aw-node-label text { fill:#233958;font:650 12px/1 var(--mono,monospace) }
+.aw-graph .graph-object .aw-node-label .aw-node-code {
+  fill:var(--tone);font:650 11px/1 var(--ui-font);
+}
+.aw-graph .graph-object .aw-node-label .aw-node-excerpt { font:450 11px/1 var(--ui-font) }
+.aw-graph .graph-editor-plane .ge-edge { stroke:#416d9f;stroke-width:1.5 }
+.aw-graph .graph-editor-plane .edge-A { stroke:#bd4850 }
+.aw-graph .graph-editor-plane .edge-M { stroke:#8055ae }
+.aw-graph .graph-editor-plane .edge-J { stroke:#16776e }
+.aw-graph .graph-editor-plane .edge-I { stroke:#947025 }
+.aw-graph .ge-edge-hit,.aw-graph[data-tool=erase] .graph-object.relation { cursor:pointer }
+.aw-graph[data-tool=erase] .graph-object.prop { cursor:default }
+.aw-graph[data-tool=erase] .ge-edge:has(+.ge-edge-hit:hover),
+.aw-graph[data-tool=erase] .graph-object.relation:hover > rect { stroke:#c43247;stroke-width:2.5 }
+.aw-link-actions .ge-selection { padding:9px 0;gap:5px;max-height:none;border-bottom:1px solid var(--line) }
+.aw-link-actions .ge-selection .ge-button { font-size:13px;background:#f0f4fa }
+.aw-link-actions .ge-button[data-tool=check]:enabled { color:#fff;background:var(--navy) }
+.aw-links { padding:8px 0 }
+.aw-links button {
+  display:flex;align-items:center;width:100%;gap:5px;text-align:left;overflow-wrap:anywhere;
+  padding:9px 7px;border:0;color:inherit;background:transparent;border-radius:4px;font:14px var(--mono,monospace);cursor:pointer;
+}
+.aw-links button:hover { background:#f0f4f9 }
+.aw-links button[aria-current=true] { outline:1px dashed #617184;outline-offset:-2px }
+.aw-links small { color:var(--muted);min-width:26px }
+.aw-links b { color:var(--tone);min-width:20px }

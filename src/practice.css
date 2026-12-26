@@ -1,40 +1,13 @@
-/* One action row and one progress row leave the rest of the projection for work. */
-.practice-shell {
-  display:flex;flex-direction:column;gap:12px;min-width:0;
-
-  /* The studio body already tracks 100dvh and subtracts the actual bar. */
-  min-height:min-content;height:100%;
-}
-.practice-head,.practice-actions,.practice-progress,.practice-original header,.practice-item,
+.practice-original header,.practice-item,
 .practice-list-head {
   display:flex;align-items:center;gap:10px;
 }
-.practice-head { justify-content:space-between;gap:8px }
-.practice-title { flex:1;min-width:0 }
-.practice-title span { display:block;font-size:12px;line-height:1.5;color:var(--muted) }
-.practice-title .practice-case,.practice-title:has(.practice-case) h1 { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-.practice-title time { font-variant-numeric:tabular-nums }
-.practice-head h1 { font-size:var(--editor-title);text-wrap:balance;overflow-wrap:anywhere }
 .practice-history { display:flex;flex:none;gap:2px }
 .practice-history .icon-button { width:36px;height:36px;color:var(--accent) }
 .practice-history .icon-button:disabled { color:var(--muted);opacity:.5 }
-.practice-actions { flex:none }
-.practice-actions .button { min-height:36px;padding:7px 11px;gap:6px }
-.practice-progress {
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  padding:9px 13px;flex-wrap:wrap;gap:8px 18px;
-}
-.practice-progress .workflow-steps { flex:1;padding:0;min-width:min(100%,365px);max-width:650px;margin-right:auto }
-.practice-progress p { font-size:13px;color:var(--muted) }
-.practice-progress .review-checks { flex-basis:100%;padding-top:9px;margin:0 }
-.practice-progress .review-checks label { align-items:center;gap:6px;flex-wrap:wrap }
-.practice-progress .review-checks strong { margin-right:2px }
-.practice-progress .review-checks input { margin:0 }
-.practice-progress .review-checks span { line-height:1.5 }
 
 /* Workspace uses the case editor's grips, pane tabs, graph and label palette.
    Size the panes from the remaining space, even when review checks wrap. */
-.practice-shell>.case-ui { display:flex;flex-direction:column;flex:1;min-height:0 }
 .practice-area { display:flex;flex-direction:column;flex:1;min-height:455px }
 .practice-area .workbench {
   display:flex;flex-direction:column;flex:1;min-height:0;gap:0;align-items:stretch;--graph-editor-height:100%;
@@ -104,34 +77,8 @@
   .practice-original .case-content { max-height:none }
   .practice-graph { height:100% }
 }
-@media (max-width:1140px) {
-  .practice-progress { gap:9px }
-  .practice-progress .workflow-steps li { gap:5px;font-size:13px }
-  .practice-progress .workflow-steps li:not(:last-child)::after { min-width:6px;margin:0 4px }
-  .practice-actions .button { padding-inline:8px }
-}
 @media (max-width:770px) {
-  .practice-progress .workflow-steps { flex-basis:100%;max-width:none }
-  .practice-progress .button { margin-left:auto }
-}
-@media (max-width:900px) {
-  .practice-head h1 { font-size:17px }
-  .practice-progress .review-checks span { display:none }
-}
-@media (max-width:770px) {
-  .practice-shell { gap:9px }
   .practice-area { min-height:355px }
-  .practice-head { flex-wrap:wrap }
-  .practice-head h1 { text-wrap:balance;line-height:1.4 }
-  .practice-actions { flex:1 1 100%;gap:7px }
-  .practice-actions .button { font-size:13px;min-height:34px;padding:6px;gap:4px;flex:1 }
-  .practice-actions svg { display:none }
-  .practice-progress { padding:9px 10px }
-  .practice-progress p { font-size:12px;line-height:1.5;flex:1;gap:5px }
-  .practice-progress .button { font-size:13px;padding:6px 9px;gap:5px }
-  .practice-progress .review-checks { grid-template-columns:repeat(3,minmax(0,1fr));gap:4px }
-  .practice-progress .review-checks label { gap:4px }
-  .practice-progress .review-checks strong { font-size:12px }
   .practice-area .version-summary { gap:2px 8px;font-size:12px }
 }
 @media (max-height:780px) {
@@ -141,23 +88,12 @@
 /* Keep the canvas and zoom controls on screen at 1280 × 720. Preserve the
    full touch targets on phones, and allow extra rows for review and help. */
 @media (min-width:771px) and (max-height:875px) {
-  .studio-body>main:has(>.practice-shell) { padding-block:8px }
-  .practice-shell { gap:6px }
-  .practice-head h1 { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-  .practice-progress { padding-block:4px }
-  .practice-progress .button { min-height:32px;padding-block:5px }
   .practice-area .version-summary { padding-block:2px }
   .practice-graph .ge-heading { min-height:40px;padding-block:3px }
   .practice-graph .ge-toolbar { min-height:38px;padding-block:2px }
   .practice-graph .ge-selection { min-height:36px;padding-block:2px }
   .practice-graph .graph-editor .ge-bottom { padding-block:3px 5px }
   .practice-graph .graph-editor .ge-overview { width:72px;height:38px }
-}
-@media (max-width:410px) {
-  .practice-actions { gap:4px }
-  .practice-actions .button { padding-inline:4px;flex:1 1 auto }
-  .practice-progress .workflow-steps li { gap:3px;font-size:12px }
-  .practice-progress .workflow-steps li:not(:last-child)::after { margin-inline:1px;min-width:3px }
 }
 
 html[data-theme=legaltech] .practice-area .case-content mark {

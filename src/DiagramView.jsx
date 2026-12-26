@@ -19,7 +19,7 @@ export function fitZoom(zoom,width,height,{clientWidth,clientHeight}) {
 
 // The scroll position is physical. Content bounds and node positions stay in
 // unscaled diagram coordinates, also when a pane is resized or maximized.
-export function usePanZoom({observeFrame=false}={}) {
+export function usePanZoom({observeFrame=false,onWheelZoom}={}) {
   const viewport=useRef(null),pointer=useRef(null),anchor=useRef(null);
   const fitted=useRef(false);
   const [zoom,setZoom]=useState(1);
@@ -68,11 +68,13 @@ export function usePanZoom({observeFrame=false}={}) {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const rect=box.getBoundingClientRect();
-      scale(clamp(zoom*Math.exp(-e.deltaY*.004),.05,3),false,{x:e.clientX-rect.left,y:e.clientY-rect.top});
+      const level=clamp(zoom*Math.exp(-e.deltaY*.004),.05,3);
+      const percent=onWheelZoom?.(Math.round(level*100));
+      scale(percent==null?level:percent/100,false,{x:e.clientX-rect.left,y:e.clientY-rect.top});
     }
     box.addEventListener('wheel',wheel,{passive:false});
     return ()=>box.removeEventListener('wheel',wheel);
-  },[zoom]);
+  },[zoom,onWheelZoom]);
   function fit(width,height) {
     const box=viewport.current;
     if(!box)return;

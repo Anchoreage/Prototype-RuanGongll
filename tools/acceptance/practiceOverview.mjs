@@ -11,6 +11,7 @@ await runBrowserCheck(async({account,pageFor})=>{
   await button(p,'开始练习').click();
   const titles=['欠款案第一遍','欠款案第二遍'];
   for(const name of titles){
+    await button(p,'练习选项').click();
     await button(p,'开始新的独立练习').click();
     await field(p,'练习名称（选填）').fill(name);
     await button(p,'确认开始').click();
@@ -37,10 +38,12 @@ await runBrowserCheck(async({account,pageFor})=>{
   await button(rows.filter({hasText:titles[0]}),'继续练习').click();
   await p.waitForURL('**/#work');
   await p.reload();
-  const title=p.locator('.practice-title');
+  await button(p,'练习选项').click();
+  const title=p.locator('.aw-record');
   await title.getByText(titles[0],{exact:true}).waitFor();
   assert.match(await title.innerText(),/劳务合同纠纷/);
   assert.ok(await title.locator('time').getAttribute('datetime'));
+  await button(p,'练习选项').click();
   for(const width of [320,390,1280]){
     await p.setViewportSize({width,height:width===1280?720:844});
     await checkLayout(p,'当前练习 '+width);

@@ -1,0 +1,112 @@
+import React,{useLayoutEffect,useRef} from 'react';
+import {relationBase} from './annotationRules';
+import {connectionCandidate} from './graphEditing';
+import {makeId} from './makeId';
+import GraphCanvas from './GraphCanvas';
+import {RelationControls} from './RelationPanel';
+import {CommonTools} from './StudioTools';
+import './graphEditor.css';
+import './practice-graph.css';
+
+function nodeLabel(node,hw,excerpt){
+  const code=node.kind==='prop'?node.label:node.type;
+  const width=Math.min(hw*2-35,Math.max(30,code.length*8+10));
+  const y=excerpt?-6:0;
+  const available=hw*2-10;
+  return <g className="aw-node-label" data-ink={node.base} aria-hidden="true">
+    <text x={9-hw} y={y+4}>{node.number}</text>
+    <rect x={hw-width-7} y={y-7} width={width} height="14" rx="3"/>
+    <text className="aw-node-code" x={hw-width/2-7} y={y+4} textAnchor="middle">{code}</text>
+    {excerpt && <text className="aw-node-excerpt" y="10" textAnchor="middle"
+      textLength={excerpt.length*11>available?available:undefined} lengthAdjust="spacingAndGlyphs">{excerpt}</text>}
+  </g>;
+}
+
+export default function PracticeGraph({draft,session,layoutKey,focusId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
+  const {nodes,byId,op,readOnly}=draft;
+  const {guide,text}=session;
+  const drawing=!readOnly && !!relationBase(tool,guide);
+  const moving=!readOnly && tool==='select' && !draft.pending;
+  const active=op.members || (op.from?[op.from]:[]);
+  const group=['J','I'].includes(relationBase(tool,guide));
+
+  // The pointer chooses endpoints, never the relationship type. Validation
+  // and the single undoable write are shared with other formal editors.
+  function connect(from,to){
+    if(!drawing || from===to){draft.cancel();return;}
+    draft.save(connectionCandidate(makeId(),tool,[from,to],guide));
+  }
+  function pick(id){
+    if(readOnly){onPin(id);return;}
+    if(op.step==='members' || op.step==='reconnect'){draft.pick(id);return;}
+    if(op.step==='remove' || op.step==='direction' || op.step==='type')return;
+    if(drawing){
+      if(op.from)connect(op.from,id);
+      else draft.connect(null,id);
+    }else if(byId.get(id)?.kind==='relation'){
+      if(tool==='erase')draft.remove(id);
+      else draft.inspect(id);
+    }else{
+      if(op.id)draft.reset();
+      onPin(id);
+    }
+  }
+  useLayoutEffect(()=>{
+    if(op.step==='remove' || op.step==='view')openTools?.();
+    else if(op.step==='members' || op.step==='reconnect')closeTools?.();
+  },[op.step,op.id]);
+
+  return <section className="aw-graph" aria-label="图上编辑关系" data-tool={tool}
+    data-unfinished-relation={draft.pending||undefined}
+    onKeyDown={e=>{
+      if(e.key==='Escape' && draft.pending && !e.nativeEvent.isComposing){
+        e.preventDefault();
+        draft.cancel();
+      }
+    }}>
+    {nodes.length?<GraphCanvas key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide}
+      draft={draft} disabled={readOnly} focusId={focusId} revealId={revealId??null} selected={active}
+      editingId={op.id} moving={moving} snap creating={drawing} choice={{group}}
+      snippets={!compact} renderLabel={nodeLabel} zoomPercent={zoom} onZoomChange={setZoom}
+      onConnect={connect} onPick={pick} onPreview={onPreview} onPickEdge={!drawing && !draft.pending?pick:null}/>
+      :<p className="ge-empty">{readOnly?'暂无可显示的命题。':'先在要素标注中为片段标注命题类型。'}</p>}
+  </section>;
+}
+
+export function PracticeRelationTools({draft,session,tool,setTool,focusId,onPin,onLocate=onPin}){
+  const {nodes,op,readOnly}=draft;
+  const links=nodes.filter(n=>n.kind==='relation');
+  const actions=useRef(null);
+  useLayoutEffect(()=>{
+    actions.current?.scrollIntoView({block:'nearest'});
+  },[op.step,op.id]);
+  function locate(id){
+    if(tool==='select' && !draft.pending && !readOnly)draft.inspect(id);
+    onLocate(id);
+  }
+  return <>
+    {!readOnly && <>
+      <CommonTools tool={tool} onPick={setTool}/>
+      {!['idle','target'].includes(op.step) && <div className="aw-link-actions" ref={actions}>
+        <RelationControls draft={draft}/>
+      </div>}
+      <h3>关系类型</h3>
+      <div className="aw-section">
+        {session.guide.relations.map(({code,name,description})=><button type="button" key={code}
+          className="aw-tool aw-row" data-tool={code} data-ink={relationBase(code,session.guide)}
+          title={description} aria-pressed={code===tool} onClick={()=>setTool(code)}>
+          <span className="aw-code">{code}</span>{name}
+        </button>)}
+      </div>
+    </>}
+    <h3>已建关系 · {links.length}</h3>
+    <div className="aw-links">
+      {links.map(n=><button key={n.id} type="button" data-number={n.number} data-ink={n.base}
+        title={n.label} aria-current={focusId===n.id||undefined}
+        onClick={()=>locate(n.id)}>
+        <small>{n.number}</small><b>{n.type}</b>
+        <span>{n.sources.map(draft.name).join(' + ')}{n.target && ' → '+draft.name(n.target)}</span>
+      </button>)}
+    </div>
+  </>;
+}

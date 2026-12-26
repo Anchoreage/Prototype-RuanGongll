@@ -80,7 +80,9 @@ function App(){
   },[]);
   const active=activePage(route,from);
   function notify(msg){
-    setToast({message:msg,hash:location.hash});clearTimeout(timer.current);
+    clearTimeout(timer.current);
+    if(!msg){setToast(null);return;}
+    setToast({message:msg,hash:location.hash});
     timer.current=setTimeout(()=>setToast(null),3800);
   }
   useEffect(()=>()=>clearTimeout(timer.current),[]);
@@ -155,7 +157,7 @@ function App(){
     event.preventDefault();
     if(!workspace.switchPractice({guide:state.guide,name:new FormData(event.currentTarget).get('name')}))return;
     go('work');
-    notify('新练习已开始。依次点首字和末字切割，点命题选择标签。');
+    notify('新练习已开始。点击段尾切割，或拖选原文。');
   }
   function save(){
     if(workspace.save())notify('草稿已保存在当前浏览器，请用此账号续做。');
@@ -313,7 +315,7 @@ function App(){
           <span>浏览器内练习　·　指南 {state.guide.version}</span>
           {page==='guide' && identity==='lead' && <button className="button" onClick={()=>go('guides',{from:'guide'})}>管理案件指南</button>}
         </div>}
-        {local && storageError && <p className="error" role="alert">{storageError}</p>}
+        {local && page!=='work' && storageError && <p className="error" role="alert">{storageError}</p>}
         {local && page==='work' && <Workbench actorId={user.id} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
           onSubmit={requestSubmission} onFeedback={()=>go('feedback')}
           onRestart={restart} onRecords={records} notify={notify}/>}

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {GUIDE_EXAMPLE} from '../../../src/data.js';
+import {GUIDE_EXAMPLE,REVIEW_CHECKS} from '../../../src/data.js';
 import {button,field,login,openLogin,root,runBrowserCheck} from '../session.mjs';
 import {checkLayout,controls,screenshot,settled} from './layout.mjs';
-import {labelKey} from './labels.mjs';
+import {glyph,practiceEditor} from './practice.mjs';
 
 const demo={username:'admin',password:'123456'};
 const slow=async r=>{await new Promise(resolve=>setTimeout(resolve,850));await r.continue();};
@@ -20,38 +20,47 @@ async function notice(p,practice,width){
   await p.locator('.login-welcome').waitFor({state:'detached'});
   if(practice)await button(p,'保存裁定草稿').click();
   else{
-    const original=p.locator('.workbench .case-content');
-    const top=(await readBox(original))[1];
-    const list=p.locator('.practice-list-head');
+    const {studio,prose,mode,marks,choose,review}=practiceEditor(p);
+    await mode('cut').click();
+    await choose('cut');
+    const top=(await readBox(prose))[1];
+    const list=studio.locator('.aw-nav > header');
     const listBox=width>900?await readBox(list):null;
-    await original.evaluate((el,{start,end})=>{
-      const text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),range=document.createRange();
-      let pos=0;
-      for(let n=text.nextNode();n;n=text.nextNode()){
-        const next=pos+n.length;
-        if(start>=pos && start<next)range.setStart(n,start-pos);
-        if(end>pos && end<=next){range.setEnd(n,end-pos);break;}
-        pos=next;
-      }
-      getSelection().removeAllRanges();getSelection().addRange(range);
-    },GUIDE_EXAMPLE.props[1]);
-    await original.dispatchEvent('mouseup');
-    assert.equal((await readBox(original))[1],top,'拖选后原文首行位置保持不变');
-    if(await button(p,'标注所选文字').isVisible())await button(p,'标注所选文字').click();
+    const {start,end}=GUIDE_EXAMPLE.props[1];
+    await p.mouse.move(...await glyph(prose,start,.2));
+    await p.mouse.down();
+    await p.mouse.move(...await glyph(prose,end-1,.8),{steps:12});
+    await p.mouse.up();
+    assert.equal(await marks.textContent(),GUIDE_EXAMPLE.text.slice(start,end));
+    assert.equal((await readBox(prose))[1],top,'拖选后原文首行位置保持不变');
+    await mode('label').click();
     if(listBox)assert.deepEqual(await readBox(list),listBox,'激活标签板不应移动要素列表');
     await screenshot(p,name+'-原文选区');
-    await labelKey(p,'GM').click();
+    await choose('GM');
+    await marks.click();
+    assert.equal(await marks.getAttribute('data-label'),'GM');
     if(listBox)assert.deepEqual(await readBox(list),listBox,'增加要素后列表标题应保持原位');
     await button(p,'进入复核修订').click();
-    for(const check of await p.locator('.review-checks input').all())await check.check();
-    await button(p,'提交练习').click();
+    await review.waitFor();
+    const checks=review.getByRole('checkbox');
+    assert.equal(await checks.count(),REVIEW_CHECKS.length);
+    for(const check of await checks.all())await check.check();
+    await button(review,'提交练习').click();
     await button(p,'确认提交').click();
   }
   const toast=p.locator('.page-notice');
   await toast.waitFor();
   await p.locator('.studio-body>main').evaluate(el=>el.scrollTop=0);
   const content=p.locator(practice?'.review-layout':'.feedback-summary');
+  // Leaving #work expands the navigation rail. Compare the feedback page
+  // with and without the notice after the route transition has finished.
+  if(!practice){
+    await content.waitFor();
+    await p.locator('.studio-rail').evaluate(rail=>Promise.all(rail.getAnimations()
+      .filter(a=>a.transitionProperty==='width').map(a=>a.finished)));
+  }
   const before=await readBox(content);
+  assert.ok(await toast.isVisible(),name+' 计量前提示应仍然显示');
   await screenshot(p,name+'-显示');
   await toast.waitFor({state:'detached',timeout:6000});
   assert.deepEqual(await readBox(content),before,name+' 提示消失时正文不应移动');

@@ -1,45 +1,16 @@
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
-import {tintColor} from '../../src/markPalette.js';
 import {button,runBrowserCheck} from './session.mjs';
-import {labelKey} from './support/labels.mjs';
 import {checkLayout,screenshot,settled} from './support/layout.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
 
-// Exercise actual pointer/touch hit testing. The original text can span a
-// mixture of raw text, painted marks, a pending anchor and wrapped lines.
-async function pointLetter(source,index,mobile,hover=false){
-  const p=source.page();
-  await source.scrollIntoViewIfNeeded();
-  await settled(p);
-  const [x,y]=await source.evaluate((el,pos)=>{
-    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-    for(let node=walker.nextNode();node;node=walker.nextNode()){
-      if(pos>=node.length){pos-=node.length;continue;}
-      const range=document.createRange();
-      range.setStart(node,pos);
-      range.setEnd(node,pos+1);
-      const box=el.getBoundingClientRect();
-      const first=range.getBoundingClientRect();
-      if(first.y<box.top || first.bottom>box.bottom)el.scrollTop+=first.y-box.top-el.clientHeight/2;
-      const rect=range.getClientRects()[0];
-      const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
-      if(!el.contains(document.elementFromPoint(x,y)))throw Error('原文被遮挡');
-      return [x,y];
-    }
-    throw Error('未找到待点击的原文');
-  },index);
-  if(hover)await p.mouse.move(x,y);
-  else if(mobile)await p.touchscreen.tap(x,y);
-  else await p.mouse.click(x,y);
-}
-
-const colors={SF:'#2b5ec3',SM:'#c43340',GF:'#9a6900',GM:'#783cb9'};
+const colors={SF:'rgb(225, 238, 255)',SM:'rgb(255, 231, 236)',GF:'rgb(255, 242, 210)',GM:'rgb(242, 231, 252)'};
 async function color(mark,code){
   const actual=await mark.evaluate(el=>{
     const css=getComputedStyle(el);
     return [el.dataset.label,css.backgroundColor,css.color];
   });
-  assert.deepEqual(actual,[code,tintColor(colors[code],100).fill,'rgb(255, 255, 255)']);
+  assert.deepEqual(actual,[code,colors[code],'rgb(17, 25, 42)']);
 }
 
 await runBrowserCheck(async({account,pageFor})=>{
@@ -47,166 +18,130 @@ await runBrowserCheck(async({account,pageFor})=>{
   for(const [width,height] of [[1365,920],[390,844]]){
     const mobile=width<600;
     const p=await pageFor(actor,'work',{mobile,viewport:{width,height}});
-    const source=p.locator('.practice-original .case-content');
+    const {studio,prose,mode,marks,tool,row,choose}=practiceEditor(p);
+    const paper=studio.locator('.aw-paper-view');
     const press=loc=>mobile?loc.tap():loc.click();
-    const click=name=>press(button(p,name));
-    const at=(index,hover=false)=>pointLetter(source,index,mobile,hover);
-    const mark=n=>source.locator('mark[data-number="p'+n+'"]');
-    const row=n=>source.locator('button[data-number="p'+n+'"]');
-    const toggle=name=>p.getByRole('switch',{name,exact:true});
-    const progress=async()=> (await p.locator('.reading-progress').textContent()).replace(/\s/g,'');
-    async function choose(code){
-      const pane=name=>press(p.getByRole('tab',{name,exact:true}));
-      if(mobile)await pane('要素');
-      await press(labelKey(p,code));
-      if(mobile)await pane('原文');
-    }
+    const click=name=>press(button(studio,name));
+    const at=async index=>{
+      const point=await glyph(prose,index);
+      if(mobile)await p.touchscreen.tap(...point);
+      else await p.mouse.click(...point);
+    };
+    const mark=n=>marks.nth(n-1);
+    const progress=()=>studio.locator('.aw-progress').textContent();
+    const segment=p=>sample.text.slice(p.start,p.end);
     try{
-      await source.waitFor();
-      assert.equal(await source.textContent(),sample.text);
-      assert.equal(await toggle('智能标点').getAttribute('aria-checked'),'true');
-      await press(toggle('连续切割'));
-      const [first,second,third,fourth]=sample.props;
-      await at(first.start);
-      await at(first.end-2);
-      assert.equal(await mark(1).textContent(),sample.text.slice(first.start,first.end));
-      await at(second.end-2);
-      assert.equal(await mark(2).textContent(),sample.text.slice(second.start,second.end));
-      assert.match(await progress(),/已切2.*已标0\/2/);
-      assert.equal(await mark(1).evaluate(el=>getComputedStyle(el).borderBottomStyle),'dashed');
-      if(!mobile){
-        await click('更多标签');
-        assert.ok(await labelKey(p,'GM-L').isVisible());
-        assert.equal(await p.getByRole('dialog').count(),0);
-        await click('收起标签');
-      }
-      await click('展开命题');
-      assert.equal(await source.locator('button[data-number]').count(),2);
-      if(mobile)await press(button(p.locator('.paper-shortcuts'),'SF'));
-      else await choose('SF');
-      await press(row(1));
-      await press(row(2));
-      assert.equal(await row(1).getAttribute('data-label'),'SF');
-      assert.equal(await row(2).getAttribute('data-label'),'SF');
-      assert.match(await progress(),/已标2\/2.*1处未切/);
-      await checkLayout(p,'部分展开连续刷标 '+width);
+      await prose.waitFor();
+      await p.locator('.login-welcome').waitFor({state:'hidden'});
+      assert.equal(await prose.textContent(),sample.text);
+      assert.equal(await mode('cut').getAttribute('aria-pressed'),'true');
+      const [first,second,third,fourth,fifth]=sample.props;
+      await choose('cut');
+      await at(first.end-2);await at(second.end-2);
+      assert.deepEqual(await marks.allTextContents(),[segment(first),segment(second)]);
+      assert.equal(await progress(),'已切 2 段');
+      assert.equal(await mark(1).evaluate(el=>getComputedStyle(el).borderBottomStyle),'solid');
+      await press(mode('label'));
+      assert.equal(await progress(),'已标 0 / 2');
+      await choose('SF');
+      await press(mark(1));await press(mark(2));
+      await color(mark(1),'SF');await color(mark(2),'SF');
+      assert.equal(await progress(),'已标 2 / 2');
+      await checkLayout(p,'连续刷标 '+width);
       await screenshot(p,'连续刷标-'+width);
-      await click('收回命题');
-      assert.equal(await labelKey(p,'SF').getAttribute('aria-pressed'),'true');
-      await choose('SF');
-      assert.equal(await labelKey(p,'SF').getAttribute('aria-pressed'),'false');
-      await click('展开命题');
+      await choose('SM');
+      if(mobile)await click('浏览命题');
       await press(row(1));
-      await choose('SF');
-      await click('收回命题');
+      assert.equal(await tool('SM',mobile).getAttribute('aria-pressed'),'true');
       assert.equal(await mark(1).getAttribute('aria-current'),'true');
-      await click('继续切割');
-      await at(third.end-2);
-      assert.equal(await mark(3).textContent(),sample.text.slice(third.start,third.end),'收回后应保留下一段起点');
-      await press(toggle('连续切割'));
       await color(mark(1),'SF');
-
-      await at(2);
       if(!mobile){
-        await at(second.start+1,true);
+        await mark(2).hover();
+        for(const n of [1,2])assert.equal(await mark(n).evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
         assert.equal(await mark(1).getAttribute('aria-current'),'true');
-        assert.equal(await mark(1).evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
-        assert.equal(await mark(2).evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
       }
-      await click('拆分');
+      await press(mode('cut'));
+      await at(third.end-2);
+      assert.equal(await mark(3).textContent(),segment(third),'切回正文后继续上一段');
       const comma=sample.text.indexOf('，');
       await at(comma-1);
       assert.equal(await mark(1).textContent(),sample.text.slice(0,comma+1));
       assert.equal(await mark(2).textContent(),sample.text.slice(comma+1,first.end));
-      assert.match(await progress(),/已切4.*已标1\/4/);
+      assert.equal(await progress(),'已切 4 段');
+      await press(mode('label'));
+      assert.equal(await progress(),'已标 1 / 4');
       await click('撤销');
       await color(mark(1),'SF');
-      assert.match(await progress(),/已切3.*已标2\/3/);
+      assert.equal(await progress(),'已标 2 / 3');
       await choose('SM');
       await at(2);
-      assert.equal(await mark(1).getAttribute('data-label'),'SM');
+      await color(mark(1),'SM');
       await click('撤销');
       await color(mark(1),'SF');
       await click('重做');
       await color(mark(1),'SM');
-      await p.keyboard.press('Escape');
-      await choose('GF');
-      await at(second.start+1);
-      await choose('GM');
-      await at(third.start+1);
-      await p.keyboard.press('Escape');
-      // Reverse pick without snapping. A direct re-cut should close the
-      // punctuation gap and keep the original label and identity.
-      await press(toggle('智能标点'));
+      await choose('GF');await press(mark(2));
+      await choose('GM');await press(mark(3));
+      await press(mode('cut'));
       await at(fourth.end-2);
-      await at(fourth.start);
-      assert.equal(await mark(4).textContent(),sample.text.slice(fourth.start,fourth.end-1));
-      await press(toggle('智能标点'));
-      await choose('SF');
-      await at(fourth.start+1);
-      await click('格式刷');
       const id=await mark(4).getAttribute('data-proposition-id');
-      await at(fourth.start+1);
-      await click('重切');
-      await at(fourth.start);
-      await at(fourth.end-2);
-      assert.equal(await mark(4).textContent(),sample.text.slice(fourth.start,fourth.end));
+      await press(mode('label'));
+      await choose('SF');await press(mark(4));
+      await press(mode('cut'));
+      await choose('adjust');
+      await press(mark(4).locator('[data-edge=end]'));
+      await at(fourth.end-4);
+      assert.equal(await mark(4).textContent(),sample.text.slice(fourth.start,fourth.end-3));
       assert.equal(await mark(4).getAttribute('data-proposition-id'),id);
+      await press(mode('label'));
       await color(mark(4),'SF');
-      await click('调节色块浓度');
-      await click('渐淡');
-      const firstMark=await mark(1).elementHandle();
-      const tint=async level=>p.waitForFunction(([el,fill])=>getComputedStyle(el).backgroundColor===fill,
-        [firstMark,tintColor(colors.SM,level).fill]);
-      await tint(12);
-      assert.equal(await mark(1).evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
-      await click('调节色块浓度');
-      await source.evaluate(el=>el.scrollTop=0);
-      await screenshot(p,'四色渐淡-'+width);
-      await click('调节色块浓度');
-      await click('全色块');
-      await tint(100);
-      await color(mark(1),'SM');
-      await p.keyboard.press('Escape');
-      await source.evaluate(el=>el.scrollTop=0);
-      await screenshot(p,'四色全色块-'+width);
-      const top=await source.evaluate(el=>{
-        el.scrollTop=el.scrollHeight;
-        return el.scrollTop;
-      });
-      await click('展开命题');
-      await click('收回命题');
-      assert.equal(await source.evaluate(el=>el.scrollTop),top,'收回后应恢复原文阅读位置');
-      await click('展开命题');
-      await click('定位未切原文');
-      await mark(4).waitFor();
-      assert.match(await progress(),/已标4\/4.*1处未切/);
+      await click('撤销');
+      assert.equal(await mark(4).textContent(),segment(fourth));
+      await choose('erase');await press(mark(4));
+      assert.equal(await progress(),'已标 3 / 4');
+      assert.deepEqual(await mark(4).evaluate(el=>{
+        const css=getComputedStyle(el);
+        return [css.backgroundColor,css.color,css.outlineStyle];
+      }),['rgb(255, 255, 255)','rgb(17, 17, 17)','dashed']);
+      await click('撤销');
+      const labels=['SM','GF','GM','SF'];
+      for(const [i,label] of labels.entries())await color(mark(i+1),label);
+      await screenshot(p,'四色标注-'+width);
+      const top=await paper.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+      await settled(p);
+      await press(mode('graph'));
+      await press(mode('label'));
+      assert.equal(await paper.evaluate(el=>el.scrollTop),top,'从关系图返回应保留阅读位置');
+      await click('练习选项');
       await click('保存标注草稿');
       await p.reload();
       await mark(4).waitFor();
-      for(const [i,label] of ['SM','GF','GM','SF'].entries())await color(mark(i+1),label);
-      assert.equal(await source.textContent(),sample.text);
+      for(const [i,label] of labels.entries())await color(mark(i+1),label);
+      assert.equal(await prose.textContent(),sample.text);
+      assert.equal(await progress(),'已标 4 / 4');
       await checkLayout(p,'切割、拆分、撤销重做与保存 '+width);
       await screenshot(p,'点击切割-'+width);
       if(!mobile){
-        // A keyboard activation on a focused mark takes precedence over
-        // the pending next start. It must never commit a one-letter cut.
-        const fifth=sample.props[4];
-        await press(toggle('连续切割'));
-        await at(fifth.start);
+        await press(mode('cut'));
         await at(fifth.end-2);
         await mark(2).press('Enter');
-        assert.equal(await mark(2).getAttribute('aria-current'),'true');
-        assert.equal(await source.locator('mark[data-number]').count(),5);
+        assert.equal(await marks.count(),5,'键盘定位不应误切单字');
         await p.keyboard.press('Escape');
-        await press(toggle('连续切割'));
-        await source.focus();
+        await mark(2).press('Enter');
+        assert.equal(await mark(2).getAttribute('aria-current'),'true');
+        await choose('cut');
+        await prose.focus();
         await p.keyboard.press('End');
         await p.keyboard.press('ArrowLeft');
         await p.keyboard.press('Enter');
-        await p.keyboard.press('ArrowLeft');
-        await p.keyboard.press('Enter');
-        assert.equal(await mark(6).textContent(),sample.text.slice(-3));
+        assert.equal(await mark(6).textContent(),sample.text.slice(fifth.end));
+        await press(mode('label'));
+        for(const [i,code] of ['SF','SM','GF','GM'].entries()){
+          await p.keyboard.press(String(i+1));
+          assert.equal(await tool(code).getAttribute('aria-pressed'),'true');
+          await mark(6).press('Enter');
+          await color(mark(6),code);
+        }
       }
     }catch(error){
       await screenshot(p,'切割复验失败-'+width);

@@ -77,8 +77,9 @@ function NodeLabel({node,hw,excerpt}){
   </>;
 }
 
-export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,snippets=false,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false}) {
-  const {controls,pan,viewport,view,zoom,scale,keyboard,fit,fitted}=usePanZoom();
+export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,snippets=false,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false,
+  zoomPercent,onZoomChange,onPreview,revealId,renderLabel,onPickEdge,creating=draft?.tool==='create'}) {
+  const {controls,pan,viewport,view,zoom,scale,keyboard,fit,fitted}=usePanZoom({onWheelZoom:onZoomChange});
   const key=layoutKey?'graph-layout-v1:'+layoutKey:null;
   const [positions,setPositions]=useState(()=>remembered(key));
   const [line,setLine]=useState(null),[guides,setGuides]=useState(null),[hover,setHover]=useState(null);
@@ -113,7 +114,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const marker='graph-arrow-'+useId().replace(/[^a-z0-9_-]/gi,'');
   const active=points.has(focusId)?focusId:editingId;
   // A hover previews the chain without moving the viewport or replacing a pinned selection.
-  const traceId=active ?? (points.has(hover)?hover:null);
+  const traceId=onPreview?null:active ?? (points.has(hover)?hover:null);
   const trace=useMemo(()=>traceId?traceNodes(edges,traceId):null,[edges,traceId]);
   const context=useMemo(()=>isolated?reasoningContext(nodes,edges,isolated):null,[nodes,edges,isolated]);
   const beforeFocus=useRef(null),scheduled=useRef(null);
@@ -158,6 +159,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   }));
   // A hidden panel is measured again when the user opens it.
   useLayoutEffect(()=>{
+    if(zoomPercent!=null){scale(zoomPercent/100);return;}
     if(isolated || !visible || !view.width || !view.height || !viewport.current.clientWidth)return;
     const last=automatic.current;
     const sameGraph=last.graphWidth===width && last.graphHeight===base.height;
@@ -185,16 +187,19 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const level=editingZoom(view,width,content.height);
     automatic.current={level,width:view.width,graphWidth:width,graphHeight:base.height};
     scale(level,true);
-  },[fitOnResize,reviewing,visible,view.width,view.height,width,base.height]);
+  },[fitOnResize,reviewing,visible,view.width,view.height,width,base.height,zoomPercent]);
   // The lecture's “阅读节点” zoom follows the current step. In the editor
   // keep the user's pan/zoom anchor until they choose another node.
   const lectureZoom=fitOnResize ? zoom : null;
   const lectureHeight=fitOnResize ? view.height : null;
   const canLocate=visible && view.width>0 && view.height>0;
+  // An external navigator can highlight nodes in both directions. Only a
+  // request from the navigator should scroll the canvas under the pointer.
+  const locateId=revealId===undefined?active:revealId;
   useLayoutEffect(()=>{
-    if(!canLocate || !active)return;
+    if(!canLocate || !locateId || (onPreview && drag.current))return;
     const box=viewport.current;
-    const node=plane.current.querySelector('[data-graph-node="'+CSS.escape(active)+'"]');
+    const node=plane.current.querySelector('[data-graph-node="'+CSS.escape(locateId)+'"]');
     if(!node || !box.clientWidth)return;
     // Only pan the clipped axis, leaving some context beyond the chosen node.
     const bounds=node.getBoundingClientRect(),area=box.getBoundingClientRect();
@@ -208,7 +213,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const dx=amount(bounds.left-area.left,bounds.width,box.clientWidth);
     const dy=amount(bounds.top-area.top,bounds.height,box.clientHeight);
     if(dx||dy)box.scrollBy(dx,dy);
-  },[active,canLocate,lectureZoom,lectureHeight,base]);
+  },[locateId,canLocate,lectureZoom,lectureHeight,base]);
   function store(next){
     setPositions(next);
     try{if(key)localStorage.setItem(key,JSON.stringify([...next]));}catch{/* Session-only layout */}
@@ -251,7 +256,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   function begin(e,id,part){
     if(e.currentTarget.closest('fieldset:disabled') || !e.isPrimary || e.button!==0)return;
     suppressClick.current=false;setHover(null);
-    if(disabled || (!moving && draft?.tool!=='create' && !part))return;
+    if(disabled || (!moving && !creating && !part))return;
     drag.current={id,part,origin:points.get(id),positions,pointer:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -278,6 +283,12 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
       start.next=shift(start.id,start.origin.x+(e.clientX-start.x)/zoom,start.origin.y+(e.clientY-start.y)/zoom,snap&&!e.altKey);
       setPositions(start.next);
       return;
+    }
+    // Pointer capture keeps events on the source while dragging. Resolve
+    // the hovered target without replacing the draft operation.
+    if(onPreview){
+      const hit=project(e.clientX,e.clientY).node?.id??null;
+      if(hit!==start.hovered){start.hovered=hit;onPreview(hit);}
     }
     setLine({id:start.id,clientX:e.clientX,clientY:e.clientY});
   }
@@ -310,12 +321,14 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     const rect=viewport.current.getBoundingClientRect();
     const inside=e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom;
     const hit=inside && project(e.clientX,e.clientY).node?.id;
+    onPreview?.(null);
     if(disabled)return;
     if(!hit){if(!start.part)draft.cancel();return;}
     if(start.part)draft.reconnect(start.part,hit);
     else onConnect(start.id,hit);
   }
   function cancel(){
+    if(drag.current?.moved)onPreview?.(null);
     if(drag.current?.next)setPositions(drag.current.positions);
     drag.current=null;setLine(null);setGuides(null);
   }
@@ -326,6 +339,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const preview=from && to && from!==to;
   const group=op.step==='members'?points.get(editingId):null;
   const added=group?selected.filter(id=>!group.node.sources.includes(id)):[];
+  const inspect=onPreview || setHover;
   const part=drag.current?.part || op.part;
   const endpoints=!isolated && op.step==='view' && !draft?.isGroup?edges.filter(e=>e.owner===editingId):[];
   function blankDown(e){
@@ -345,7 +359,11 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   return <div className="ge-canvas" onKeyDown={e=>{
     if(e.key==='Escape'){
       setHover(null);
-      if(drag.current){cancel();e.preventDefault();}
+      if(drag.current){
+        // A cancelled pointer gesture can still synthesize a click on release.
+        if(onPreview)suppressClick.current=true;
+        cancel();e.preventDefault();
+      }
     }
   }}>
     <div {...pan} className={'graph-editor-scroll'+(moving?' reposition':'')} aria-label="论证图画布"
@@ -364,22 +382,27 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             const highlighted=context?context.has(owner):owner===editingId || (trace && ((trace.up.has(from)&&trace.up.has(to)) || (trace.down.has(from)&&trace.down.has(to))));
             if(owner===editingId && ((group && !selected.includes(from)) ||
               (preview && (part==='source'?to===editingId:part==='target' && from===editingId))))return null;
-            return <path key={i} className={'ge-edge edge-'+type+(highlighted?' is-active':trace?' ge-dim':'')} d={path}
-              markerEnd={arrow?'url(#'+marker+')':undefined}/>;
+            return <React.Fragment key={i}>
+              <path className={'ge-edge edge-'+type+(highlighted?' is-active':trace?' ge-dim':'')} d={path}
+                markerEnd={arrow?'url(#'+marker+')':undefined}/>
+              {onPickEdge && <path d={path} className="ge-edge-hit" fill="none" stroke="transparent" strokeWidth="14"
+                onPointerDown={e=>e.stopPropagation()} onClick={()=>onPickEdge(owner)}/>}
+            </React.Fragment>;
           })}
           {guides?.x!=null && <path className="ge-align" d={'M'+guides.x+' '+(-offset)+'v'+height}/>}
           {guides?.y!=null && <path className="ge-align" d={'M0 '+guides.y+'h'+width}/>}
           {preview && <TemporaryLine from={from} to={to} reverse={part==='source'} marker={choice?.group?null:marker}/>}
           {added.map(id=><TemporaryLine key={id} from={points.get(id)} to={group} member/>)}
           {Array.from(points.values(),({x,y,hw,hh,node})=><g key={node.id} role="button" data-graph-node={node.id} data-node-id={node.id}
+            data-number={node.number}
             data-label-base={node.kind==='prop'?node.base:undefined}
             data-match={matches?.has(node.id)||undefined} data-muted={context && !context.has(node.id)||undefined}
             data-snap={preview && to.node?.id===node.id || undefined} data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')}
             transform={'translate('+x+' '+y+')'} aria-label={'图节点 '+node.number}
             aria-description={node.kind==='prop'?text.slice(node.start,node.end):node.label}
             tabIndex={0} aria-pressed={selected.includes(node.id)} aria-current={node.id===active||undefined}
-            onPointerEnter={()=>{if(!drag.current)setHover(node.id);}} onPointerLeave={()=>setHover(null)}
-            onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setHover(node.id);}} onBlur={()=>setHover(null)}
+            onPointerEnter={()=>{if(!drag.current)inspect(node.id);}} onPointerLeave={()=>inspect(null)}
+            onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))inspect(node.id);}} onBlur={()=>inspect(null)}
             onPointerDown={e=>begin(e,node.id)} onKeyDown={e=>keydown(e,node.id)}
             onClick={e=>{
               if(e.detail>0 && suppressClick.current){suppressClick.current=false;return;}
@@ -388,7 +411,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             <rect x={-hw} y={-hh} width={2*hw} height={2*hh} rx={node.kind==='relation'?hh:7}/>
             {node.kind==='prop' && <line className="ge-type-mark" aria-hidden="true"
               x1={-hw+3} x2={-hw+3} y1={6-hh} y2={hh-6}/>}
-            <NodeLabel node={node} hw={hw} excerpt={excerpts?.get(node.id)}/>
+            {renderLabel?renderLabel(node,hw,excerpts?.get(node.id)):<NodeLabel node={node} hw={hw} excerpt={excerpts?.get(node.id)}/>}
           </g>)}
           {endpoints.map(edge=>{
             const source=edge.to===editingId;
@@ -408,11 +431,11 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
       </div>
     </div>
     {points.has(hover) && !drag.current && !draft?.pending && <Preview point={points.get(hover)} {...{view,zoom,offset,bounds,text,guide}}/>}
-    <div className="ge-bottom">
+    {zoomPercent==null && <div className="ge-bottom">
       {controls(content,fitOnResize && (width>view.width || base.height>view.height) && <Tool title={zoom<1?'放大并定位当前节点':'适应画布'}
         onClick={()=>zoom<1 ? scale(1) : fit(width,base.height)}>{zoom<1?'阅读节点':'查看全图'}</Tool>)}
       <Overview {...{points,edges,bounds,offset,zoom,view,viewport,active}}/>
-    </div>
+    </div>}
   </div>;
 }
 
