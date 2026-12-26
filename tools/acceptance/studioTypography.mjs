@@ -56,7 +56,7 @@ await runBrowserCheck(async({account,pageFor})=>{
       for(const [gradient,w,h] of lines){
         assert.ok(w>0 && h>0,step+' 切割线有可见尺寸');
         assert.match(gradient,/linear-gradient\(/,step+' 切割线渐变');
-        assert.ok(gradient.includes('rgb(40, 50, 59)'),step+' 深灰切割线');
+        assert.ok(gradient.includes('rgb(182, 83, 13)'),step+' 橙褐色切割线');
         assert.ok(gradient.includes('rgb(255, 255, 255)'),step+' 纯白高光');
       }
     }

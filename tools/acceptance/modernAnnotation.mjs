@@ -42,6 +42,8 @@ await runBrowserCheck(async({account,pageFor})=>{
       assert.equal(await mark(1).evaluate(el=>getComputedStyle(el).borderBottomStyle),'solid');
       await press(mode('label'));
       assert.equal(await progress(),'已标 0 / 2');
+      assert.deepEqual(await marks.evaluateAll(items=>items.map(m=>getComputedStyle(m).backgroundColor)),
+        Array(2).fill('rgb(238, 240, 242)'),'未标注片段保留切割时的淡灰底');
       await choose('SF');
       await press(mark(1));await press(mark(2));
       await color(mark(1),'SF');await color(mark(2),'SF');
@@ -135,7 +137,7 @@ await runBrowserCheck(async({account,pageFor})=>{
       assert.deepEqual(await mark(4).evaluate(el=>{
         const css=getComputedStyle(el);
         return [css.backgroundColor,css.color,css.outlineStyle];
-      }),['rgb(255, 255, 255)','rgb(17, 17, 17)','dashed']);
+      }),['rgb(238, 240, 242)','rgb(17, 17, 17)','dashed'],'擦除后回到待标灰底');
       await click('撤销');
       const labels=['SM','GF','GM','SF'];
       for(const [i,label] of labels.entries())await color(mark(i+1),label);

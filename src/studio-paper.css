@@ -36,30 +36,30 @@
 .aw-prose[data-cutting]:has(.aw-cut-line[data-pointer]:not([hidden])) { --cursor:none; }
 .aw-prose:focus-visible { outline:1px dashed #617184; outline-offset:4px; }
 .aw-prose mark {
-  padding:0; color:inherit; background:transparent; border-radius:3px;
+  padding:0; color:inherit; background:#eef0f2; border-radius:3px;
   cursor:var(--cursor,pointer);
 }
-.aw-prose[data-mode=label] mark { background:var(--tone); color:#fff; }
-.aw-prose[data-mode=label] mark[data-ink=""] { background:#fff; color:#111; }
+.aw-prose[data-mode=label] mark:not([data-ink=""]) { background:var(--tone); color:#fff; }
+.aw-prose[data-mode=label] mark[data-ink=""] { color:#111; }
 .aw-prose[data-mode=label] mark:is([aria-current],:focus-visible) {
   outline:1.5px dashed #48566a; outline-offset:1px; border-radius:2px;
 }
-.aw-prose[data-mode=cut] mark { background:#eef0f2; border-bottom:1px solid transparent; border-radius:0; }
+.aw-prose[data-mode=cut] mark { border-bottom:1px solid transparent; border-radius:0; }
 /* Markers share the paper's coordinate system, not the inline text's width. */
 .aw-boundary {
   position:absolute; z-index:1; transform:translateX(-50%); width:clamp(6px,.43em,11px);
-  color:#28323b; pointer-events:none; text-indent:0; line-height:1;
+  color:#b6530d; pointer-events:none; text-indent:0; line-height:1;
 }
 .aw-boundary::before {
   content:""; position:absolute; left:50%; transform:translateX(-50%);
   width:6px; top:0; bottom:0;
-  /* Keep the 1px highlight between the dark rule and the next glyph. */
+  /* Keep the 1px highlight between the rule and the next glyph. */
   background:linear-gradient(to left,transparent .5px,#fff 2px 3px,currentColor 3px calc(100% - 1.5px),transparent);
 }
 .aw-boundary[data-edge=end]:not([data-shared])::before { transform:translateX(-50%) scaleX(-1); }
 .aw-boundary[data-caption]::after {
   content:attr(data-caption); position:absolute; left:50%; transform:translateX(-50%); bottom:100%;
-  font:600 .54em/1 var(--ui-font); letter-spacing:0; white-space:nowrap;
+  color:#85400f; font:600 .54em/1 var(--ui-font); letter-spacing:0; white-space:nowrap;
 }
 .aw-prose[data-mode=label] .aw-boundary::after { color:var(--tone); }
 .aw-prose[data-cancel] mark { cursor:pointer; }

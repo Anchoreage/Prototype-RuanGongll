@@ -71,7 +71,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
     assert.deepEqual(await marks.nth(4).evaluate(el=>{
       const style=getComputedStyle(el);
       return [style.backgroundColor,style.color];
-    }),['rgb(255, 255, 255)','rgb(17, 17, 17)']);
+    }),['rgb(238, 240, 242)','rgb(17, 17, 17)']);
     await button(studio,'撤销').click();
     assert.deepEqual((await record()).attempt.props,labeled);
     await choose('SF');
