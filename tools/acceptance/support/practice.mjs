@@ -30,8 +30,10 @@ export function practiceEditor(page){
   const review=page.getByRole('dialog',{name:'复核修订',exact:true});
   async function choose(code){
     const quick=await studio.locator('.aw-quick').isVisible();
+    const parent=code.match(/^(SM|GM)-/)?.[1];
+    if(parent && !await tool(code).count())await choose(parent);
     const useBar=quick && await tool(code,true).isVisible();
-    if(quick && !useBar)await button(studio,'完整工具板').click();
+    if(quick && !useBar && !await tool(code).isVisible())await button(studio,'完整工具板').click();
     const control=tool(code,useBar);
     if(quick)await control.tap();
     else await control.click();

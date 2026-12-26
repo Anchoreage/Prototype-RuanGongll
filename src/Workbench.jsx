@@ -97,13 +97,13 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     setScale(z=>z[key]===level?z:{...z,[key]:level});
     return level;
   }
-  function choose(next){
+  function choose(next,{keepOpen=false}={}){
     if(locked)return;
     if(graph && (next!==tool || draft.op.step!=='target'))draft.reset();
     paper.current?.clear();
     setTool(next);
     setError(null);
-    setSide('');
+    if(!keepOpen)setSide('');
     if(notice)notify('');
   }
   function switchMode(next){

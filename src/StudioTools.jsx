@@ -55,13 +55,15 @@ function labelButtons(guide){
 export function PaperTools({mode,tool,onPick,guide}){
   if(mode==='cut')return <CommonTools cut tool={tool} onPick={onPick}/>;
   const types=guide.subtypes||[];
-  const children=[...types.filter(t=>labelBase(t.code,guide)==='SM'),...types.filter(t=>labelBase(t.code,guide)!=='SM')];
+  const activeBase=labelBase(tool,guide);
+  const children=types.filter(t=>labelBase(t.code,guide)===activeBase);
   const others=guide.tags.filter(t=>!isPropositionLabel(t.code,guide));
   function button({code,name},row){
     const n=LABEL_KEYS.indexOf(code)+1;
+    const hasChildren=!row && types.some(t=>labelBase(t.code,guide)===code);
     return <button key={code} type="button" data-tool={code} data-ink={labelBase(code,guide)}
       className={'aw-tool'+(row?' aw-row':'')} title={(n?n+' · ':'')+labelHint(code,guide)}
-      aria-label={code+' '+name} aria-pressed={tool===code} onClick={()=>onPick(code)}>
+      aria-label={code+' '+name} aria-pressed={tool===code} onClick={()=>onPick(code,{keepOpen:hasChildren})}>
       <span className="aw-code">{code}</span>{row?name:name.replace(/判断$/,'')}
     </button>;
   }
@@ -70,9 +72,7 @@ export function PaperTools({mode,tool,onPick,guide}){
     <h3>命题</h3>
     <div className="aw-grid">{labelButtons(guide).map(tag=>button(tag,false))}</div>
     {!!children.length && <><h3>细分类型</h3><div className="aw-section">{children.map(tag=>button(tag,true))}</div></>}
-    {!!others.length && <details><summary>非命题<Icon name="chevron" size={16}/></summary>
-      {others.map(tag=>button(tag,true))}
-    </details>}
+    {!!others.length && <><h3>非命题</h3><div className="aw-section">{others.map(tag=>button(tag,true))}</div></>}
   </>;
 }
 
