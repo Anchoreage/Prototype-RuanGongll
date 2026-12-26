@@ -72,36 +72,52 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const length=()=>end.evaluate(el=>parseFloat(getComputedStyle(el,'::before').height));
   const normal=await length();
   await end.click();
-  assert.ok(await length()>normal,'选中的边界应变长');
+  const activeEdge=prose.locator('.aw-boundary[data-current]');
+  const history=[];
+  async function hoverElsewhere(offset){
+    const before=await activeEdge.boundingBox(),text=await marks.textContent();
+    await p.mouse.move(...await glyph(prose,offset));
+    assert.deepEqual(await activeEdge.boundingBox(),before,'单纯移动鼠标不能带走选中的线');
+    assert.equal(await marks.textContent(),text,'悬停不改变切割范围');
+    assert.ok(await line.isHidden(),'悬停时不另画第二条线');
+  }
   async function moveEdge(key,x,y,tolerance=1){
+    history.push(await marks.textContent());
     await p.keyboard.press(key);
-    const edge=await prose.locator('.aw-boundary[data-current]').boundingBox();
+    const edge=await activeEdge.boundingBox();
     assert.ok(Math.abs(edge.x+edge.width/2-x)<tolerance && Math.abs(edge.y+edge.height/2-y)<1,
       key+' 应移动选中的分割线到对应字缝');
+    assert.ok(await length()>normal,'连续调界时选中的线保持加长');
     assert.ok(await line.isHidden(),'不另画第二条预览线');
     assert.equal(await prose.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none','调界按键不显示焦点框');
-    assert.equal(await marks.textContent(),sample.text.slice(0,last+1),'确认前仅预览');
+    const text=await marks.textContent();
+    assert.notEqual(text,history.at(-1),key+' 无需回车即可改动命题');
+    const [endX,endY]=await glyph(prose,text.length-1,1);
+    assert.ok(Math.abs(endX-edge.x-edge.width/2)<1 && Math.abs(endY-edge.y-edge.height/2)<1,
+      key+' 命题末字与选中线一致');
   }
+  assert.ok(await length()>normal,'选中的边界应变长');
+  await hoverElsewhere(3);
   await moveEdge('ArrowLeft',left,row);
+  await hoverElsewhere(first.length-1);
   await moveEdge('ArrowRight',right,row);
   await moveEdge('ArrowUp',right,y,(right-left)*.6);
   await moveEdge('ArrowDown',right,row);
   await moveEdge('ArrowLeft',left,row);
   await p.keyboard.press('Escape');
-  assert.equal(await length(),normal,'取消后界线恢复原长');
-  assert.equal(await marks.textContent(),sample.text.slice(0,last+1));
-  await choose('adjust');
-  await end.click();
-  await moveEdge('ArrowLeft',left,row);
-  await p.keyboard.press('Enter');
-  assert.equal(await marks.textContent(),sample.text.slice(0,last),'确认后只移动一个字');
+  assert.equal(await activeEdge.count(),0,'Esc 退出选中');
+  assert.equal(await length(),normal,'退出选中后界线恢复原长');
+  assert.equal(await marks.textContent(),sample.text.slice(0,last),'Esc 保留已落定的修改');
   const [afterX,afterY]=await glyph(prose,last,0);
   assert.ok(Math.abs(afterX-left)<.5 && Math.abs(afterY-row)<.5,'调界不能挤动原文');
+  for(const previous of history.reverse()){
+    await click('撤销');
+    assert.equal(await marks.textContent(),previous,'每次按键只需撤销一次');
+  }
   await click('撤销');
-  assert.equal(await marks.textContent(),sample.text.slice(0,last+1),'整次微调只产生一次撤销记录');
-  await click('撤销');
+  assert.equal(await marks.count(),0,'悬停和退出选中不产生额外撤销记录');
   await choose('cut');
-  console.log('PASS  调界仅加长当前线、左右微调、上下按行移动、取消和确认');
+  console.log('PASS  调界悬停不跟随、四方向按键直接落定、Esc 退出选中、逐步撤销');
 
   await p.setViewportSize({width:320,height:640});
   await prose.focus();

@@ -36,11 +36,11 @@
 .aw-prose[data-cutting]:has(.aw-cut-line[data-pointer]:not([hidden])) { --cursor:none; }
 .aw-prose:focus-visible { outline:1px dashed #617184; outline-offset:4px; }
 .aw-prose mark {
-  padding:0; color:inherit; background:var(--light);
-  border-radius:4px; border-bottom:1px solid var(--stroke);
+  padding:0; color:inherit; background:transparent; border-radius:3px;
   cursor:var(--cursor,pointer);
 }
-.aw-prose[data-mode=label] mark[data-ink=""] { background:#fff; color:#111; border-bottom-color:transparent; }
+.aw-prose[data-mode=label] mark { background:var(--tone); color:#fff; }
+.aw-prose[data-mode=label] mark[data-ink=""] { background:#fff; color:#111; }
 .aw-prose[data-mode=label] mark:is([aria-current],:focus-visible) {
   outline:1.5px dashed #48566a; outline-offset:1px; border-radius:2px;
 }
@@ -60,6 +60,9 @@
 }
 .aw-prose[data-mode=label] .aw-boundary { color:var(--tone); }
 .aw-prose[data-mode=label] .aw-boundary::before { width:1px; opacity:.55; }
+.aw-prose[data-mode=label] mark:not([data-ink=""]) .aw-boundary::before {
+  top:0; bottom:0; background:white; opacity:.9;
+}
 .aw-prose[data-mode=label] .aw-boundary::after { color:inherit; }
 .aw-prose[data-cancel] mark { cursor:pointer; }
 .aw-prose[data-cancel] .aw-boundary { pointer-events:auto; cursor:default; }
@@ -68,7 +71,8 @@
   pointer-events:auto; cursor:ew-resize; touch-action:none;
   background:radial-gradient(circle at 50% 90%,currentColor .14em,transparent .17em);
 }
-.aw-prose[data-adjust]:has(.aw-boundary[data-current]) .aw-boundary { pointer-events:none; background:none; }
+.aw-prose[data-adjust]:has(.aw-boundary[data-current]) .aw-boundary { background:none; }
+.aw-prose[data-adjust]:has(.aw-boundary[data-offset]) .aw-boundary { pointer-events:none; }
 .aw-prose[data-mode=cut]:not([data-adjust]) mark:is([aria-current],:focus-visible) { border-bottom-color:#b6530d; }
 /* During adjustment the active rule itself is the keyboard focus indicator. */
 .aw-studio .aw-prose[data-adjust]:focus-visible,

@@ -85,12 +85,19 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   const groups=useMemo(()=>paperRuns(text,props),[text,props]);
   const prose=useRef(null),line=useRef(null),press=useRef(null),caret=useRef(null);
   const anchor=useRef(null);
-  const [pending,setPending]=useState(null);
+  const [selection,setSelection]=useState(null);
   const cutting=mode==='cut' && !submitted;
   const adjusting=cutting && tool==='adjust';
   const scissors=cutting && tool==='cut';
   const cancelling=cutting && tool==='cancel';
-  const moving=adjusting && pending;
+  // Each arrow edits the draft, replacing the affected proposition objects.
+  // Track the line by identity so the next keystroke uses the latest range.
+  const moving=useMemo(()=>{
+    if(!adjusting || !selection)return null;
+    const target=props.find(p=>p.id===selection.id);
+    return target?{target,edge:selection.edge}:null;
+  },[adjusting,selection,props]);
+  const dragOffset=moving?selection.dragOffset:undefined;
 
   function hideLine(){
     line.current.hidden=true;
@@ -102,7 +109,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     line.current.hidden=true;
     anchor.current.hidden=true;
     setCutStart(null);
-    setPending(null);
+    setSelection(null);
   }
   useLayoutEffect(()=>{
     if(!props.length)return;
@@ -118,11 +125,10 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     };
   },[groups,zoom]);
   useLayoutEffect(()=>{
-    // Move the selected line in place. Clearing the preview restores the
-    // saved positions, including after Escape or a tool change.
-    if(props.length)placeBoundaries(prose.current,!!moving);
-  },[moving]);
-  useLayoutEffect(clear,[mode,tool,text,props,submitted]);
+    // Only an actual pointer drag previews an uncommitted position.
+    if(props.length)placeBoundaries(prose.current,dragOffset!=null);
+  },[dragOffset]);
+  useLayoutEffect(clear,[mode,tool,text,submitted]);
   useLayoutEffect(()=>{
     hideLine();
     if(cutStart==null)return;
@@ -176,16 +182,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   }
   function chooseEdge(target,edge){
     hideLine();
-    if(pending?.target===target && pending.edge===edge){clear();return;}
+    if(moving?.target===target && moving.edge===edge){clear();return;}
+    // A mark can disappear from its paragraph when its edge crosses a wrap.
+    prose.current.focus({preventScroll:true});
     onPin(target.id);
-    setPending({target,edge,offset:edgeOffset(text,{target,edge})});
-    onNotice('方向键微调，回车确认，Esc 取消');
+    setSelection({id:target.id,edge});
+    onNotice('');
   }
   function activate(target,offset,edge,exact=false){
     if(submitted || tool==='select'){onPin(target?.id??null);return;}
     if(adjusting && edge){chooseEdge(target,edge);return;}
     if(moving && offset!=null){
-      commit(studioBoundary(session,pending,offset),pending.target.id);
+      commit(studioBoundary(session,moving,offset),moving.target.id);
       return;
     }
     if(scissors){cut(offset,exact);return;}
@@ -210,17 +218,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     }
   }
 
-  function preview(offset,keyboard=false,part=moving){
-    if(offset==null || (scissors && /\s/u.test(text[offset]))){hideLine();return;}
-    if(part){
-      const result=studioBoundary(session,part,offset);
-      if(result.error)return;
-      const {target,edge}=part;
-      const i=result.unchanged?edgeOffset(text,part):edge==='start'?result.range.start:
-        beforeGap(text,result.offset??result.range.end);
-      if(i!==moving?.offset)setPending({target,edge,offset:i});
-      return;
-    }
+  function preview(offset,keyboard=false){
+    if(offset==null || /\s/u.test(text[offset])){hideLine();return;}
     let edge='left';
     if(cutStart!=null){
       // Resolve punctuation only on commit, never while pointing.
@@ -274,12 +273,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       if(!held.dragged){
         held.dragged=true;
         onPin(held.target.id);
-        setPending({target:held.target,edge:held.edge,offset:edgeOffset(text,held)});
+        setSelection({id:held.target.id,edge:held.edge});
       }
-      preview(point(e,true),false,held);
+      const offset=point(e,true);
+      if(offset==null)return;
+      const result=studioBoundary(session,held,offset);
+      if(result.error)return;
+      const i=result.unchanged?edgeOffset(text,held):held.edge==='start'?result.range.start:
+        beforeGap(text,result.offset??result.range.end);
+      if(i!==dragOffset)setSelection({id:held.target.id,edge:held.edge,dragOffset:i});
     }else if((scissors || cancelling) && held?.pid===e.pointerId && e.buttons){
       if(Math.hypot(held.x-e.clientX,held.y-e.clientY)>6)held.moved=true;
-    }else if(!e.buttons && e.pointerType!=='touch' && (scissors||moving))preview(scissors?scissorPoint(e).offset:point(e));
+    }else if(scissors && !e.buttons && e.pointerType!=='touch')preview(scissorPoint(e).offset);
   }
   function release(e){
     const held=press.current;
@@ -288,7 +293,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     hideLine();
     if(held.dragged){
       const offset=point(e,true);
-      setPending(null);
+      setSelection(null);
       if(offset!=null)commit(studioBoundary(session,held,offset),held.target.id);
       return;
     }
@@ -296,22 +301,20 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     activate(held.target,held.offset,held.edge,held.exact);
   }
   function adjustKey(e){
-    const {offset,edge,column}=pending;
+    const {target,edge}=moving;
+    const offset=edgeOffset(text,moving);
     const key=e.key;
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter',' ','Escape'].includes(key))return;
     e.preventDefault();
-    if(key==='Escape'){clear();onNotice('');return;}
-    if(key==='Enter' || key===' '){
-      if(!e.repeat){
-        onNotice('');
-        commit(studioBoundary(session,pending,offset),pending.target.id);
-      }
+    if(key==='Escape'||key==='Enter'||key===' '){
+      if(!e.repeat){clear();onNotice('');}
       return;
     }
-    const allowed=i=>!studioBoundary(session,pending,i).error;
+    if(press.current)return;
+    const allowed=i=>!studioBoundary(session,moving,i).error;
     let next;
     if(key==='ArrowUp' || key==='ArrowDown'){
-      next=adjacentRow(prose.current,offset,edge==='start'?'left':'right',key==='ArrowUp'?-1:1,column,allowed);
+      next=adjacentRow(prose.current,offset,edge==='start'?'left':'right',key==='ArrowUp'?-1:1,selection.column,allowed);
     }else{
       const forward=key==='ArrowRight'||key==='Home';
       let i=key==='Home'?-1:key==='End'?text.length:offset;
@@ -322,9 +325,14 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       }while(/\s/u.test(text[i]) || insideNumber(text,edge==='start'?i:afterGlyph(text,i)));
       if(allowed(i))next={offset:i};
     }
-    if(!next)return;
+    if(!next || next.offset===offset)return;
+    const edit=studioBoundary(session,moving,next.offset);
+    if(!edit.kind || !onEdit(edit,target.id))return;
     showRange(content.current,surfaceRange(prose.current,next.offset,afterGlyph(text,next.offset)));
-    setPending({target:pending.target,edge,...next});
+    // Closing a gap makes the previous proposition's end the shared line.
+    const left=props[props.indexOf(target)-1];
+    if(edge==='start' && left?.end===next.offset)setSelection({id:left.id,edge:'end',column:next.column});
+    else setSelection({id:target.id,edge,column:next.column});
   }
   function key(e){
     if(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing)return;
@@ -361,7 +369,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     return <span className="aw-boundary" data-edge={edge} data-shared={shared||undefined}
       data-caption={edge==='end'?number:undefined} title={caption}
       role={merge?'button':undefined} tabIndex={merge?0:undefined} aria-label={merge?caption:undefined}
-      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?moving.offset:undefined}/>;
+      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?dragOffset:undefined}/>;
   }
   function fragment(run){
     if(typeof run==='string')return run;

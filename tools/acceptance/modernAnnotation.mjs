@@ -4,13 +4,13 @@ import {button,runBrowserCheck} from './session.mjs';
 import {checkLayout,screenshot,settled} from './support/layout.mjs';
 import {glyph,practiceEditor} from './support/practice.mjs';
 
-const colors={SF:'rgb(225, 238, 255)',SM:'rgb(255, 231, 236)',GF:'rgb(255, 242, 210)',GM:'rgb(242, 231, 252)'};
+const colors={SF:'rgb(36, 92, 205)',SM:'rgb(201, 57, 81)',GF:'rgb(146, 97, 14)',GM:'rgb(128, 61, 196)'};
 async function color(mark,code){
   const actual=await mark.evaluate(el=>{
     const css=getComputedStyle(el);
     return [el.dataset.label,css.backgroundColor,css.color];
   });
-  assert.deepEqual(actual,[code,colors[code],'rgb(17, 25, 42)']);
+  assert.deepEqual(actual,[code,colors[code],'rgb(255, 255, 255)']);
 }
 
 await runBrowserCheck(async({account,pageFor})=>{
