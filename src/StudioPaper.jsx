@@ -43,12 +43,30 @@ function placeBoundaries(root,activeOnly=false){
       node.parentElement.firstElementChild.getClientRects();
     const start=node.dataset.edge==='start';
     const rect=rects[start?0:rects.length-1];
-    if(rect)positions.push({node,x:(start?rect.left:rect.right)-base.left,y:rect.top-base.top,h:rect.height});
+    if(!rect)continue;
+    // One shared cut has two visible sides but only one operation. Measure
+    // the following glyph as well: soft wraps and paragraph breaks separate them.
+    const lead=node.firstElementChild;
+    let next;
+    if(lead){
+      const i=Number.isInteger(offset)?afterGlyph(root.textContent,offset):Number(lead.dataset.start);
+      next=surfaceRange(root,i,i+1)?.getClientRects()[0];
+    }
+    positions.push({node,rect,start,lead,next});
   }
-  for(const {node,x,y,h} of positions){
-    node.style.left=x+'px';
-    node.style.top=y+'px';
-    node.style.height=h+'px';
+  for(const {node,rect,start,lead,next} of positions){
+    node.style.left=((start?rect.left:rect.right)-base.left)+'px';
+    node.style.top=(rect.top-base.top)+'px';
+    node.style.height=rect.height+'px';
+    const wrapped=next && Math.abs(next.top-rect.top)>rect.height/2;
+    node.toggleAttribute('data-double',!!lead && !wrapped);
+    if(!lead)continue;
+    lead.hidden=!wrapped;
+    if(wrapped){
+      lead.style.left=(next.left-rect.right)+'px';
+      lead.style.top=(next.top-rect.top)+'px';
+      lead.style.height=next.height+'px';
+    }
   }
 }
 
@@ -376,7 +394,9 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     return <span className="aw-boundary" data-edge={edge} data-shared={shared||undefined}
       data-caption={edge==='end'?number:undefined} title={caption}
       role={merge?'button':undefined} tabIndex={merge?0:undefined} aria-label={merge?caption:undefined}
-      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?previewOffset:undefined}/>;
+      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?previewOffset:undefined}>
+      {shared && <span className="aw-boundary-start" data-start={next.start} aria-hidden="true"/>}
+    </span>;
   }
   function fragment(run){
     if(typeof run==='string')return run;
