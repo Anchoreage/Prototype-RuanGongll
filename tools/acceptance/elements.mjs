@@ -1,4 +1,5 @@
 import {assignLabel,propMark} from './support/labels.mjs';
+import {glyph} from './support/practice.mjs';
 import {linkNodes} from './session.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
@@ -51,19 +52,25 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function cut(actor) {
     const p=await pageFor(actor,'cases');
     await open(p);
+    const paper=p.getByRole('region',{name:'标注原文'});
+    const marks=paper.locator('mark[data-number]');
     const ranges=[[0,first.length],[first.length+1,text.length]];
     async function add() {
+      await paper.scrollIntoViewIfNeeded();
+      assert.equal(await paper.textContent(),text);
       for (const [start,end] of ranges) {
-        await select(p,'裁判理由原文',start,end);
-        await button(p,'加入所选片段').click();
+        await p.mouse.click(...await glyph(paper,start));
+        await p.mouse.click(...await glyph(paper,end-1));
       }
     }
     await add();
-    const marks=p.locator('.marked-mirror mark');
     assert.deepEqual(await marks.allTextContents(),[first,second]);
     assert.equal(await marks.nth(1).getAttribute('data-number'),'p2');
+    await button(p,'定位片段 1').click();
+    assert.equal(await paper.locator('mark[aria-current=true]').textContent(),first);
     await button(p,'定位片段 2').click();
-    assert.deepEqual(await field(p,'裁判理由原文').evaluate(el=>[el.selectionStart,el.selectionEnd]),ranges[1]);
+    assert.equal(await paper.locator('mark[aria-current=true]').textContent(),second);
+    assert.equal(await marks.nth(1).getAttribute('data-start'),String(ranges[1][0]));
     if (actor===a) {
       const separator=p.getByRole('separator',{name:'调整原文栏宽度'});
       const width=async()=>Number(await separator.getAttribute('aria-valuenow'));
@@ -202,14 +209,13 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.match(await x.locator('main').innerText(),/S\(p1, p2\)/);
   assert.match(await x.locator('main').innerText(),/S\(p2, p1\)/);
   await captureEvidence(x.getByRole('table',{name:'我的提交与定稿对照'}).locator('../..'),'我的提交与定稿对照');
-  // Check a wrapped source. Only the textarea may
-  // paint glyphs, and both layers must wrap at the same positions.
+  // The selectable paper draws each mark inline, including across soft wraps.
   const sample=(await api('/cases',reviewer,{title:example.title,type:'普通裁判文书',
     text:example.text,annotatorIds:[a.id],reviewerId:reviewer.id})).case;
   const spans=example.props.slice(0,5).map(({start,end})=>({start,end}));
   await api('/cases/'+sample.id+'/cuts',a,{revision:sample.revision,spans,submit:false});
   const cutPage=await pageFor(a,'cases/'+sample.id);
-  const sourceField=field(cutPage,'裁判理由原文');
+  const sourceField=cutPage.getByRole('region',{name:'标注原文'});
   await sourceField.waitFor();
   const name='现代法科';
   assert.equal(await cutPage.locator('html').getAttribute('data-theme'),'legaltech');
@@ -222,20 +228,19 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       });
       assert.ok(complete,name+' 首次展示五段切割结果时应完整显示末段操作');
     }
+    await button(cutPage,'定位片段 1').click();
     await button(cutPage,'定位片段 5').click();
-    assert.equal(await cutPage.locator('.marked-mirror mark[data-located]').getAttribute('data-number'),'p5');
-    const aligned=await sourceField.evaluate(input=>{
-      const mirror=input.previousElementSibling;
-      const box=el=>el.getBoundingClientRect();
-      const css=el=>getComputedStyle(el);
-      const metrics=['fontFamily','fontSize','fontWeight','lineHeight','padding','whiteSpace','letterSpacing','wordBreak'];
-      return metrics.every(key=>css(input)[key]===css(mirror)[key]) &&
-        [mirror,...mirror.querySelectorAll('mark')].every(el=>css(el).color==='rgba(0, 0, 0, 0)') &&
-        css(input).resize==='none' && box(input).x===box(mirror).x && box(input).y===box(mirror).y &&
-        input.clientWidth===mirror.clientWidth && Math.abs(input.scrollHeight-mirror.scrollHeight)<=1;
+    const active=sourceField.locator('mark[aria-current=true]');
+    assert.equal(await active.getAttribute('data-number'),'p5');
+    assert.equal(await sourceField.textContent(),example.text);
+    assert.deepEqual(await sourceField.locator('mark[data-number]').allTextContents(),spans.map(s=>example.text.slice(s.start,s.end)));
+    const displayed=await sourceField.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      const rect=el.querySelector('mark[aria-current=true]').getClientRects()[0];
+      return el.scrollWidth<=el.clientWidth+1 && rect.top>=box.top && rect.bottom<=box.bottom &&
+        [...el.querySelectorAll('mark')].some(mark=>mark.getClientRects().length>1);
     });
-    assert.ok(aligned,name+' '+width+'px 原文和高亮层必须重合且只显示一层文字');
-    assert.deepEqual(await sourceField.evaluate(el=>[el.selectionStart,el.selectionEnd]),[spans[4].start,spans[4].end]);
+    assert.ok(displayed,name+' '+width+'px 原文应可换行且定位片段在可见区域内');
     if(width===1440) await captureEvidence(cutPage.locator('.panes-cut'),name+'原文切割');
   }
   console.log('PASS  原文高亮、窄屏与桌面换行及片段定位');

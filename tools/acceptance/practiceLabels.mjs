@@ -21,7 +21,8 @@ await runBrowserCheck(async ({account,pageFor})=>{
   for(const [width,height] of [[1280,720],[390,844],[375,667]]){
     const mobile=width<900;
     const p=await pageFor(student,'work',{mobile,viewport:{width,height}});
-    const {studio,prose,mode,marks,tool,choose,row,node,review}=practiceEditor(p);
+    const {studio,prose,mode,marks,tool,choose,row,node}=practiceEditor(p);
+    const submit=button(studio,'提交并对照');
     const press=target=>mobile?target.tap():target.click();
     const label='现代法科-'+width+'x'+height;
     const gm=['GM-L','GM-I','GM-U','GM-M','GM-O'];
@@ -59,10 +60,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
       await choose(code);
       await press(marks.nth(i));
       assert.equal(await marks.nth(i).getAttribute('data-label'),code);
+      assert.equal(await submit.isEnabled(),i===1,'所有片段补齐标签后可直接提交，无需先建关系');
     }
-    await press(button(studio,'进入复核修订'));
-    await press(button(studio,'返回标注'));
-    await review.waitFor({state:'hidden'});
+    assert.equal((await controls(submit)).length,1,'桌面与触屏均可从要素页提交');
     await checkLayout(p,label);
     await screenshot(p,'练习主标签-'+label);
 
@@ -94,7 +94,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
     const [item]=await controls(row(1));
     const list=await studio.locator('.aw-list').boundingBox();
     assert.ok(item.y>=list.y-1 && item.y+item.height<=list.y+list.height+1,label+' p1 被遮挡');
-    await screenshot(p,'练习复核选中p1-'+label);
+    await screenshot(p,'练习侧栏选中p1-'+label);
 
     if(mobile)await press(button(studio,'关闭浏览'));
     await press(mode('cut'));
@@ -142,5 +142,5 @@ await runBrowserCheck(async ({account,pageFor})=>{
     }
     await p.context().close();
   }
-  console.log('PASS  默认非命题、按主类切换子类、复核主标签、侧栏浅灰选中、最窄侧栏编号与完整子类、图上定位展开全文');
+  console.log('PASS  默认非命题、按主类切换子类、无关系可交、侧栏浅灰选中、最窄侧栏编号与完整子类、图上定位展开全文');
 });

@@ -25,7 +25,7 @@ function nodeLabel(node,hw,excerpt){
   </g>;
 }
 
-export default function PracticeGraph({draft,session,reviewing,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
+export default function PracticeGraph({draft,session,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
   const {nodes,byId,op,readOnly}=draft;
   const {guide,text}=session;
   const drawing=!readOnly && !!relationBase(tool,guide);
@@ -76,7 +76,7 @@ export default function PracticeGraph({draft,session,reviewing,layoutKey,focusId
         if(tool==='erase' || readOnly)pick(id);
         else draft.inspect(id);
       }}/>
-      :<p className="ge-empty">{readOnly || reviewing?'暂无可显示的命题。':'先在要素标注中为片段标注命题类型。'}</p>}
+      :<p className="ge-empty">{readOnly?'暂无可显示的命题。':'先在要素标注中为片段标注命题类型。'}</p>}
   </section>;
 }
 

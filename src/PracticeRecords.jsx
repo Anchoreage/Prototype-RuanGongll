@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {caseForAttempt,FLOW_STAGES} from './data';
+import {caseForAttempt} from './data';
 import {Drawer,Pages} from './SharedUI';
 import {pageOf} from './teachingProgress';
 import {practiceStore} from './practiceStore';
@@ -39,12 +39,11 @@ export default function PracticeRecords({ownerId,currentId,onClose,onOpen,onNew,
     {(error || !records) && <p className="error" role="alert">{error||'无法读取本机练习记录。'}</p>}
     {records && !info.total && <p>暂无符合条件的记录。</p>}
     <ul className="practice-records">{info.items.map(({id,name,attempt,updatedAt})=>{
-      const {submitted,stage,guide,props,rels}=attempt;
-      const phase=FLOW_STAGES.find(s=>s.code===stage).name;
+      const {submitted,guide,props,rels}=attempt;
       return <li key={id} aria-current={id===currentId?'true':undefined}>
         <div><strong>{name||caseForAttempt(attempt).title}</strong>
           {name && <p>{caseForAttempt(attempt).title}</p>}
-          <p>{id===currentId && <b>当前 · </b>}{submitted?'已提交':'草稿 · '+phase} · 指南 {guide.version}</p>
+          <p>{id===currentId && <b>当前 · </b>}{submitted?'已提交':'草稿'} · 指南 {guide.version}</p>
           <p>{props.length} 个要素 · {rels.length} 条关系</p>
           <PracticeTime value={updatedAt}/>
         </div>

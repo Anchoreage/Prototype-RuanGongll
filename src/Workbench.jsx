@@ -1,5 +1,5 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {caseForAttempt,numbering,practiceReview,validateRelations} from './data';
+import {caseForAttempt,numbering,practiceSubmission} from './data';
 import {relationBase} from './annotationRules';
 import {relatedPropositions} from './graphEditing';
 import {previewEdit} from './editSession';
@@ -9,7 +9,6 @@ import {useRelationDraft} from './useRelationDraft';
 import usePracticePosition from './usePracticePosition';
 import StudioToolbar,{StudioStatus} from './StudioToolbar';
 import StudioNavigator from './StudioNavigator';
-import Workflow from './Workflow';
 import {PaperTools,QuickTools,toolCursor} from './StudioTools';
 import StudioPaper from './StudioPaper';
 import PracticeGraph,{PracticeRelationTools} from './PracticeGraph';
@@ -28,14 +27,12 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   const props=useMemo(()=>orderedSpans(state.props),[state.props]);
   const session=useMemo(()=>({props,rels,guide,text,submitted:locked}),[props,rels,guide,text,locked]);
   const nums=useMemo(()=>numbering(props,rels),[props,rels]);
-  const structureError=useMemo(()=>!locked && validateRelations(props,rels,{guide}),[props,rels,guide,locked]);
+  const {structureError,reason}=useMemo(()=>practiceSubmission(state),[state]);
   const {content,tab,setTab,active,setActive,relationFocus,setRelationFocus}=
     usePracticePosition(actorId,recordId,session,true,{separateCut:true});
   const mode=modes[tab],graph=mode==='graph';
   const root=useRef(null),paper=useRef(null),leaveGraph=useRef(null);
   const [tool,setTool]=useState(locked?'select':defaults[mode]);
-  const [review,setReview]=useState(null);
-  const reviewing=!locked && !!review;
   const [cutStart,setCutStart]=useState(null);
   const [side,setSide]=useState('');
   const [zoom,setScale]=useState({paper:100,graph:100});
@@ -126,22 +123,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     if(graph && !draft.ready())return;
     paper.current?.clear();
     draft.reset();
-    if(reviewing && next==='graph'){
-      const id=includesPassage(review.relation,pinned)?review.relation:pinned;
-      focusReview(id);
-      setLocated(id);
-    }else if(reviewing){
-      let id=pinned;
-      if(graph){
-        const relation=draft.op.id || (draft.byId.get(pinned)?.kind==='relation'?pinned:null);
-        setReview({...review,relation});
-        if(relation===pinned)id=relatedPropositions(draft.byId,relation)[0]?.id;
-      }
-      pin(id);
-      if(id)requestAnimationFrame(()=>paper.current?.reveal(id));
-    }else pin(null);
+    pin(null);
     setTab(next==='graph'?'relation':next==='label'?'proposition':'cut');
-    setTool(locked||reviewing?'select':defaults[next]);
+    setTool(locked?'select':defaults[next]);
     if(notice)notify('');
   }
   function edit(command,id){
@@ -165,7 +149,6 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     if(graph && draft.pending){draft.cancel();return;}
     paper.current?.clear();
     if(cutStart!=null)return;
-    if(reviewing){leaveReview(false);return;}
     draft.reset();
     pin(null);
     setTool('select');
@@ -177,13 +160,16 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   useLayoutEffect(()=>{
     const id=resumeRelation.current;
     resumeRelation.current=null;
-    if(id && draft.byId.has(id))focusReview(id);
+    if(!id || !draft.byId.has(id))return;
+    // Restoring the selection on a phone must not open a drawer over the graph.
+    if(root.current.clientWidth>878)draft.inspect(id);
+    else pin(id);
   },[props,rels]);
   function restore(action,message){
     paper.current?.clear();
     draft.reset();
     resumeRelation.current=graph && draft.op.step==='view'?draft.op.id:null;
-    pin(reviewing || graph?pinned:null);
+    pin(graph?pinned:null);
     action();
     notify(message);
   }
@@ -191,46 +177,10 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   const onRedo=!locked && canRedo?()=>restore(redo,'已重做。'):null;
   useAnnotationKeys({onUndo,onRedo,onClear:clear,onSave:locked?null:onSave,
     onLabel:!locked && mode==='label'?code=>choose(code):null});
-  function reviewIssue(message){
-    const missing=props.find(p=>!p.label);
-    if(missing){
-      switchMode('label');
-      pin(missing.id);
-      requestAnimationFrame(()=>paper.current?.reveal(missing.id));
-    }else if(!props.length)switchMode('cut');
-    setError({error:message});
-  }
-  function focusReview(id){
-    // A programmatic selection must not cover the graph with the phone drawer.
-    if(id && root.current.clientWidth>878)draft.inspect(id);
-    else pin(id);
-  }
-  function enterReview(){
-    if(!draft.ready())return;
-    const {issue}=practiceReview(state);
-    if(issue){reviewIssue(issue);return;}
-    paper.current?.clear();
-    setSide('');
-    setError(null);
-    setReview({mode,tool});
-    // Reading a node or a passage in review must not apply the last brush.
-    setTool('select');
-    if(state.stage!=='revision')workspace.updateReview({stage:'revision'});
-    if(graph)focusReview(draft.op.id || pinned || rels.at(-1)?.id);
-    if(notice)notify('');
-  }
-  function leaveReview(back){
-    if(!draft.ready())return;
-    setSide('');
-    setReview(null);
-    if(back)workspace.updateReview({stage:'annotation'});
-    if(review?.mode===mode && tool==='select' && review.tool!=='select'){
-      draft.reset();
-      setTool(review.tool);
-    }
-  }
+  const submitBlocked=draft.pending?'请先完成或取消正在编辑的关系。':
+    cutStart!=null?'请先完成或取消切割。':reason;
   const level=graph?zoom.graph:zoom.paper;
-  const graphProps={draft,session,reviewing,focusId:pinned,previewId:glance?.id,revealId,tool,setTool:choose,compact,zoom:level,setZoom,
+  const graphProps={draft,session,focusId:pinned,previewId:glance?.id,revealId,tool,setTool:choose,compact,zoom:level,setZoom,
     layoutKey:'practice:'+actorId+':'+state.startedAt+':formal',openTools:showTools,
     closeTools:()=>setSide(''),onPin:pin,onPreview:id=>preview(id,'graph')};
   const problem=workspace.storageError || error?.error || draft.error || structureError;
@@ -240,14 +190,13 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     cutStart!=null?'点末字，点空白取消':hints[tool];
   const message=problem || (draft.pending && target?hint:null) || notice || (locked?'已提交 · 只读':draft.notice || hint ||
     (workspace.savedAt?'本机已保存':'仅存当前浏览器'));
-  return <div className="aw-studio" ref={root} data-mode={mode} data-side={side} data-review={reviewing||undefined}>
+  return <div className="aw-studio" ref={root} data-mode={mode} data-side={side}>
     <StudioToolbar {...{workspace,title,text,nums,structureError,onGuide,onRecords,onRestart,onSave,
       onUndo,onRedo,onFeedback,mode,compact}} onMode={switchMode} onToggle={()=>setCompact(!compact)}
-      review={{open:reviewing,onEnter:enterReview,onReturn:()=>leaveReview(true)}}/>
+      submitBlocked={submitBlocked} onSubmit={onSubmit}/>
     <div className="aw-body">
       {side && <button className="aw-shade" aria-label="收起侧栏" onClick={()=>setSide('')}/>}
       <StudioNavigator {...{session,nums,mode}} current={listId} onLocate={locate}
-        reviewGraph={graph && reviewing} byId={draft.byId}
         onPreview={id=>preview(id,'list')} open={side==='browse'} onClose={()=>setSide('')}/>
       <div className="aw-center" style={graph?undefined:{'--cursor':toolCursor(tool,guide)}}>
         {graph?<PracticeGraph {...graphProps}/>:
@@ -255,8 +204,6 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
             onPin={pin} onEdit={edit} onNotice={notify}/>}
       </div>
       {(!locked||graph) && <div className="aw-palette">
-        {reviewing && <Workflow workspace={workspace} onSubmit={onSubmit}
-          busy={draft.pending?'请先完成或取消正在编辑的关系。':cutStart!=null?'请先完成或取消切割。':''}/>}
         <aside className="aw-dock aw-tool-panel" aria-label="工具面板">
           <header><h2>{locked?'论证关系':titles[mode]}</h2>
             <button className="aw-close" aria-label="关闭工具" onClick={()=>setSide('')}><Icon name="close"/></button>

@@ -1,5 +1,5 @@
 import {useState,useLayoutEffect} from 'react';
-import {freshAttempt,emptyReviewChecks} from './data.js';
+import {freshAttempt,practiceSubmission} from './data.js';
 import {canonicalizeRelations} from './annotationRules.js';
 import {practiceStore} from './practiceStore.js';
 import {openSession,revise} from './editSession.js';
@@ -13,21 +13,6 @@ function initialWorkspace(ownerId) {
     try{record=practiceStore(localStorage,ownerId).load();}catch{/* Work in memory if storage is blocked. */}
   }
   return {ownerId,record,history:openSession(record?.attempt||freshAttempt()),storageError:''};
-}
-
-function invalidateReview(previous,next) {
-  if(next.submitted && !previous.submitted){
-    const rels=canonicalizeRelations(next.props,next.rels,next.guide);
-    return {...next,identityPolicy:'closure-v1',rels};
-  }
-  // Review checks belong to the content, even when editing from the
-  // annotation stage. Navigating between stages is not an edit.
-  const changed=(a,b)=>a!==b && JSON.stringify(a)!==JSON.stringify(b);
-  if((next.reviewConfirmedAt || Object.values(next.reviewChecks).some(Boolean)) &&
-    (changed(previous.props,next.props) || changed(previous.rels,next.rels))){
-    return {...next,reviewChecks:emptyReviewChecks(),reviewConfirmedAt:null};
-  }
-  return next;
 }
 
 export function useWorkspace(ownerId) {
@@ -75,18 +60,26 @@ export function useWorkspace(ownerId) {
     }
   }
 
-  const change=action=>setSession(prev=>prev.ownerId===ownerId?
-    {...prev,history:revise(prev.history,action,(before,after)=>
-      invalidateReview(before,typeof action==='string'?{...after,stage:before.stage}:after))}:prev);
-  // Checks and stage are saved with the exercise, but are not annotation edits.
-  // Going back a step must neither dismiss the review nor restore old checks.
-  function updateReview(patch){
-    setSession(prev=>{
-      const {history}=prev;
-      if(prev.ownerId!==ownerId || history.present.submitted)return prev;
-      return {...prev,history:{...history,present:{...history.present,...patch}}};
-    });
+  function submit(){
+    const draft=history.present;
+    if(!ownerId || !practiceSubmission(draft).canSubmit)return false;
+    const now=new Date();
+    const attempt={...draft,submitted:true,submittedAt:now.toISOString(),
+      elapsedSeconds:Math.floor((now.getTime()-draft.startedAt)/1000),
+      identityPolicy:'closure-v1',rels:canonicalizeRelations(draft.props,draft.rels,draft.guide)};
+    // A storage failure or competing tab must leave the current draft editable.
+    try{
+      const saved=practiceStore(localStorage,ownerId).save(attempt,record);
+      update({record:saved,history:openSession(attempt),storageError:''});
+      return true;
+    }catch(error){
+      failed(error);
+      return false;
+    }
   }
+
+  const change=action=>setSession(prev=>prev.ownerId===ownerId?
+    {...prev,history:revise(prev.history,action)}:prev);
   const undo=()=>change('undo');
   const redo=()=>change('redo');
   const unsaved=!!storageError && record?.attempt!==history.present && !!(record || history.present.props.length);
@@ -94,6 +87,6 @@ export function useWorkspace(ownerId) {
   return {
     state:history.present,recordId:record?.id,recordName:record?.name,savedAt:record?.updatedAt,
     storageError,unsaved,save:persist,switchPractice,
-    change,updateReview,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
+    change,submit,undo,redo,canUndo:history.past.length>0,canRedo:history.future.length>0
   };
 }

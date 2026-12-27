@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freshAttempt,emptyReviewChecks} from '../src/data.js';
+import {feedback,freshAttempt,practiceSubmission} from '../src/data.js';
 import {restoreAttempt} from '../src/useWorkspace.js';
 import {practiceStore} from '../src/practiceStore.js';
 import {initialPosition} from '../src/usePracticePosition.js';
@@ -102,8 +102,8 @@ test('独立编号跨阶段保存，切换不会改写其他记录',()=>{
 
 test('过期草稿和已提交记录不能被覆盖，写入失败保留原进度',()=>{
   const storage=practiceStorage(),store=practiceStore(storage,'a');
-  const draft=store.save(freshAttempt(false));
-  const submitted=store.save({...draft.attempt,stage:'revision',submitted:true},draft);
+  const draft=store.save(freshAttempt(true));
+  const submitted=store.save({...draft.attempt,submitted:true},draft);
   assert.throws(()=>store.save(draft.attempt,draft));
   assert.throws(()=>store.save(draft.attempt,submitted));
   storage.setItem=()=>{throw new Error('full');};
@@ -111,16 +111,39 @@ test('过期草稿和已提交记录不能被覆盖，写入失败保留原进�
   assert.deepEqual(store.load(),submitted);
 });
 
-test('重复初始化草稿不会改写原数据，旧稿缺少阶段与复核记录时按原模式恢复',()=>{
+test('重复初始化草稿不会改写原数据，旧稿缺少阶段时按原模式恢复',()=>{
   const saved=freshAttempt(true,undefined,'legacy');
   delete saved.stage;
-  delete saved.reviewChecks;
-  const expected={...saved,stage:'annotation',reviewChecks:emptyReviewChecks()};
+  const expected={...saved,stage:'annotation'};
   assert.deepEqual(restoreAttempt(saved),expected);
   assert.deepEqual(restoreAttempt(saved),expected);
   assert.ok(!('stage' in saved) && !('reviewChecks' in saved));
-  assert.equal(restoreAttempt({...saved,submitted:true}).stage,'revision');
+  assert.deepEqual(restoreAttempt({...saved,submitted:true}),{...expected,submitted:true});
   assert.equal(restoreAttempt({...saved,mode:'independent'}).stage,'annotation');
+});
+
+test('旧复核草稿直接可交，已交稿仍只读且对照结果不变，读取不改写旧记录',()=>{
+  for(const submitted of [false,true]){
+    const storage=practiceStorage(),store=practiceStore(storage,'a');
+    const submittedAt=submitted?'2026-01-01T00:00:00Z':null;
+    const expected={...freshAttempt(true),submitted,submittedAt};
+    const old={...expected,stage:'revision',reviewConfirmedAt:submittedAt,
+      reviewChecks:{boundaries:true,labels:submitted,relations:submitted}};
+    const record=store.save(old);
+    const key='argument-learning-v3:a:attempt:'+record.id;
+    const original=storage.getItem(key);
+    const restored=store.load();
+    assert.deepEqual(restored.attempt,expected);
+    assert.equal(practiceSubmission(restored.attempt).canSubmit,!submitted);
+    assert.equal(storage.getItem(key),original);
+    if(submitted){
+      assert.deepEqual(feedback(restored.attempt),feedback(old));
+      assert.throws(()=>store.save(freshAttempt(),restored));
+    }else{
+      store.save({...restored.attempt,submitted:true},restored);
+      assert.deepEqual(store.load().attempt,{...expected,submitted:true});
+    }
+  }
 });
 
 test('恢复练习拒绝无效要素、悬空关系与不完整的指南',()=>{
@@ -143,7 +166,7 @@ test('旧试标可以接续，另存完整副本不解除原提交的只读状�
   assert.equal(restored.stage,'annotation');
   assert.deepEqual(restored.props,draft.props);
   assert.deepEqual(restored.rels,draft.rels);
-  const locked=store.save({...restored,stage:'revision',submitted:true},old);
+  const locked=store.save({...restored,submitted:true},old);
   const copy=store.copy(old.id);
   assert.notEqual(copy.id,old.id);
   assert.equal(copy.attempt.submitted,false);

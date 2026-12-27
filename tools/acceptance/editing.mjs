@@ -7,7 +7,7 @@ import {glyph,practiceEditor} from './support/practice.mjs';
 await runBrowserCheck(async ({account,pageFor})=>{
   const actor=await account('编辑工作稿');
   const p=await pageFor(actor,'work');
-  const {studio,prose,mode,marks,choose,review}=practiceEditor(p);
+  const {studio,prose,mode,marks,choose}=practiceEditor(p);
   const click=name=>button(studio,name).click();
   const option=async name=>{await click('练习选项');await click(name);};
   const at=async offset=>p.mouse.click(...await glyph(prose,offset));
@@ -172,9 +172,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const comma=first.indexOf('，');
   await cut(0,comma-1);
   assert.deepEqual(await marks.allTextContents(),[first.slice(0,comma+1),first.slice(comma+1)]);
-  await click('进入复核修订');
-  assert.equal(await review.isVisible(),false);
-  assert.match(await studio.getByRole('alert').textContent(),/补全标签/);
+  const submit=button(studio,'提交并对照');
+  assert.ok(await submit.isDisabled());
+  assert.match(await submit.getAttribute('title'),/补全标签/);
+  await mode('label').click();
   assert.deepEqual(await marks.evaluateAll(els=>els.map(el=>el.dataset.label)),['','']);
   await mode('cut').click();
   await choose('adjust');

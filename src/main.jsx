@@ -1,7 +1,6 @@
 import React,{useCallback,useState,useEffect,useLayoutEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useWorkspace} from './useWorkspace';
-import {practiceReview} from './data';
 import PracticeRecords from './PracticeRecords';
 import Icon from './Icon';
 import Dialog from './Dialog';
@@ -37,7 +36,7 @@ function App(){
   const [user,setUser]=useState(null);
   const practiceOwner=user && !user.mustChangePassword?user.id:null;
   const workspace=useWorkspace(practiceOwner);
-  const {state,change,storageError}=workspace;
+  const {state,storageError}=workspace;
   const [accountBusy,setAccountBusy]=useState(false);
   const [accountError,setAccountError]=useState('');
   const [retry,setRetry]=useState(0);
@@ -166,18 +165,10 @@ function App(){
     if(!workspace.switchPractice({guide}))return false;
     go('work');return true;
   }
-  function requestSubmission(){
-    const review=practiceReview(state);
-    if(review.canSubmit)setDialog('submit');
-    else notify(review.reason);
-  }
-  const review=dialog==='submit'?practiceReview(state):null;
   function submitPractice(){
-    if(!review?.canSubmit)return;
-    const now=new Date();
-    change(s=>({...s,reviewConfirmedAt:now.toISOString(),submitted:true,submittedAt:now.toISOString(),
-      elapsedSeconds:Math.floor((now.getTime()-s.startedAt)/1000)}));
-    go('feedback');notify('练习已提交，反馈已生成。');
+    if(!workspace.submit())return;
+    go('feedback');
+    notify('练习已提交，反馈已生成。');
   }
   const notice=toast?.hash===location.hash?toast.message:'';
   const pageNotice=page==='feedback'||page==='review';
@@ -317,7 +308,7 @@ function App(){
         </div>}
         {local && page!=='work' && storageError && <p className="error" role="alert">{storageError}</p>}
         {local && page==='work' && <Workbench actorId={user.id} key={state.startedAt} workspace={workspace} notice={inlineNotice?notice:''} onSave={save} onGuide={()=>go('guide')}
-          onSubmit={requestSubmission} onFeedback={()=>go('feedback')}
+          onSubmit={submitPractice} onFeedback={()=>go('feedback')}
           onRestart={restart} onRecords={records} notify={notify}/>}
         {local && page==='tutorial' && <Tutorial key={user.id} actorId={user.id} exit={()=>go('guide')}/>}
         {local && page==='guide' && <Guide onTutorial={()=>go('tutorial')} guide={state.guide} canImport={identity==='student'} notify={notify} onActivate={activateGuide}/>}
@@ -346,15 +337,6 @@ function App(){
           <button type="submit" className="button primary">确认开始</button>
         </div>
       </form>
-    </Dialog>}
-    {dialog==='submit' && <Dialog title="提交并查看学习反馈" onClose={()=>setDialog(null)}>
-      <p>可以只练习部分原文。提交后，本次要素和关系将锁定，未标注的部分也会计入反馈。</p>
-      <p className="muted">{review.propositions} 个命题 · {review.nonPropositions} 个非命题 · {state.rels.length} 条关系 · 指南 {state.guide.version}</p>
-      {review.reason && <p role="alert">{review.reason}</p>}
-      <div className="dialog-actions">
-        <button className="button" onClick={()=>setDialog(null)}>继续标注</button>
-        <button className="button primary" disabled={!review.canSubmit} onClick={submitPractice}>确认提交</button>
-      </div>
     </Dialog>}
   </div>;
 }

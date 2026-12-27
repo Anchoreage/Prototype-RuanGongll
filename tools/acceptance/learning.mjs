@@ -244,35 +244,43 @@ await runBrowserCheck(async ({account,pageFor})=>{
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('复核往返'),'work',{viewport:desktop});
-  const {marks,row,choose}=practiceEditor(p);
+  const actor=await account('旧稿续做');
+  const p=await pageFor(actor,'work',{viewport:desktop});
+  const {studio,marks,mode,choose}=practiceEditor(p);
+  const submit=button(studio,'提交并对照');
   await markFact(p,example.props[0],'GM');
-  await button(p,'进入复核修订').click();
-  const checks=p.locator('.review-checks input');
-  await checks.first().check();
-  await button(p,'返回标注').click();
-  await row(1).click();
-  await button(p,'进入复核修订').click();
-  assert.ok(await checks.first().isChecked(),'只返回核对原文应保留复核勾选');
-  assert.equal(await p.locator('.review-checks input:checked').count(),1);
-  await button(p,'返回标注').click();
+  // Simulate a previous build closing halfway through its checklist. Keep
+  // the same test account, draft ID, content and revision counter.
+  await p.evaluate(owner=>{
+    const prefix='argument-learning-v3:'+encodeURIComponent(owner)+':';
+    const key=prefix+'attempt:'+localStorage.getItem(prefix+'current');
+    const saved=JSON.parse(localStorage.getItem(key));
+    saved.attempt.stage='revision';
+    saved.attempt.reviewChecks={boundaries:true,labels:false,relations:false};
+    saved.attempt.reviewConfirmedAt=null;
+    localStorage.setItem(key,JSON.stringify(saved));
+  },actor.id);
   await p.reload();
-  await button(p,'进入复核修订').click();
-  assert.ok(await checks.first().isChecked(),'返回标注后刷新也应保留勾选');
-  await screenshot(p,'复核往返-1280');
-  await button(p,'返回标注').click();
-  await row(1).click();
+  await submit.waitFor();
+  assert.ok(await submit.isEnabled(),'旧稿未勾完复核也能直接提交');
+  assert.equal(await studio.locator('.aw-review,.review-checks').count(),0);
+  await mode('label').click();
+  assert.equal(await marks.first().textContent(),sentence(example.props[0]));
+  assert.equal(await marks.first().getAttribute('data-label'),'GM');
+  await screenshot(p,'旧稿续做-1280');
   await choose('GF');
   await marks.first().click();
-  await button(p,'进入复核修订').click();
-  assert.equal(await p.locator('.review-checks input:checked').count(),0,'返回后真正改标应重新复核');
-  await checks.nth(1).check();
-  await p.setViewportSize({width:390,height:844});
-  await button(p,'返回标注').click();
-  await button(p,'进入复核修订').click();
-  assert.ok(await checks.nth(1).isChecked());
-  await screenshot(p,'复核往返-390');
-  console.log('PASS  返回核对原文及刷新保留复核勾选，真正改标后重新复核');
+  assert.equal(await marks.first().getAttribute('data-label'),'GF');
+  await p.setViewportSize(phone);
+  await screenshot(p,'旧稿直接提交-390');
+  await submit.click();
+  await p.locator('.feedback-summary').waitFor();
+  await button(p,'回看原始标注').click();
+  await button(studio,'返回学习反馈').waitFor();
+  assert.equal(await submit.count(),0);
+  await mode('label').click();
+  assert.equal(await marks.first().getAttribute('data-label'),'GF','对照和回看使用本次修改后的内容');
+  console.log('PASS  旧复核草稿可接续修改，手机直接提交、对照并回看');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
@@ -301,7 +309,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await switchAccount(b);
   assert.equal(await p.getByRole('heading',{name:'最近练习'}).count(),0,'切换账号后概览不能显示上一人的练习');
   await button(p,'自主练习').click();
-  await button(p,'进入复核修订').waitFor();
+  await button(p,'提交并对照').waitFor();
   assert.equal(await marks.count(),0);
   assert.ok(await button(p,'撤销').isDisabled());
   await option(p,'练习记录');
@@ -335,6 +343,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
       return write.call(this,key,value);
     };
   });
+  await button(studio,'提交并对照').click();
+  await studio.getByRole('alert').filter({hasText:/本机存储不可用/}).waitFor();
+  assert.equal(await p.locator('.feedback-summary').count(),0,'提交保存失败应留在可编辑草稿');
   await markFact(p,example.props[1]);
   await studio.getByRole('alert').filter({hasText:/本机存储不可用/}).waitFor();
   await p.locator('.studio-person').click();
@@ -344,23 +355,20 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.match(warning,/自主练习尚未保存/);
   await p.keyboard.press('Escape');
   assert.equal(await marks.count(),2);
-  console.log('PASS  同浏览器双账号练习隔离、旧稿保护、快速保存及存储异常时取消退出');
+  console.log('PASS  同浏览器双账号练习隔离、旧稿保护、快速保存、提交失败继续编辑及存储异常时取消退出');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
-  const p=await pageFor(await account('复核画布'),'work',{viewport:desktop});
-  const {studio,mode,node,review}=practiceEditor(p);
+  const p=await pageFor(await account('提交前画布'),'work',{viewport:desktop});
+  const {studio,mode,node}=practiceEditor(p);
   await markFact(p,example.props[0],'GM');
   for(const span of example.props.slice(6,8))await markFact(p,span);
   await mode('graph').click();
   await node('p2').click();await node('p3').click();
-  await button(p,'进入复核修订').click();
-  await review.waitFor();
-  await p.keyboard.press('Escape');
-  await review.waitFor({state:'hidden'});
   const graph=studio.locator('.aw-graph');
   async function checkGraph(name){
     await button(graph,'图节点 r1').waitFor();
+    assert.ok(await button(studio,'提交并对照').isEnabled(),name+' 完整标注可直接提交');
     await checkLayout(p,name);
     await screenshot(p,name);
     const nodes=await graph.locator('.graph-editor-scroll').evaluate(box=>{
@@ -374,17 +382,16 @@ await runBrowserCheck(async ({account,pageFor})=>{
     assert.equal(nodes.length,4);
     assert.ok(nodes.every(([,gap])=>gap>=0),name+' 节点裁切 '+JSON.stringify(nodes));
   }
-  await checkGraph('进入复核-1280x720');
+  await checkGraph('完成连线-1280x720');
   await p.setViewportSize({width:1280,height:680});
   await checkGraph('缩短画布-1280x680');
   await p.setViewportSize({width:390,height:844});
   assert.equal(await mode('graph').getAttribute('aria-pressed'),'true');
   await checkGraph('切到图页-390x844');
   await p.setViewportSize({width:375,height:667});
-  await checkGraph('小屏复核-375x667');
+  await checkGraph('小屏提交前-375x667');
   await p.reload();
-  await button(studio,'继续复核修订').waitFor();
-  await checkGraph('刷新复核-375x667');
+  await checkGraph('刷新图页-375x667');
   const level=button(studio,'恢复原始大小');
   const fit=parseInt(await level.innerText());
   await button(studio,'放大').click();
@@ -399,12 +406,11 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await p.setViewportSize({width:1280,height:720});
   await button(p,'自主练习').click();
-  const {studio,mode,marks,choose,tool,row,node,review}=practiceEditor(p);
-  const revise=button(studio,'进入复核修订');
+  const {studio,mode,marks,choose,tool,row,node}=practiceEditor(p);
+  const submit=button(studio,'提交并对照');
   await p.getByRole('region',{name:'标注原文'}).waitFor();
-  await revise.click();
-  assert.equal(await review.count(),0);
-  assert.match(await studio.getByRole('alert').innerText(),/至少标注一个要素/);
+  assert.ok(await submit.isDisabled(),'新建练习不能空稿提交');
+  assert.equal(await studio.getByRole('button',{name:/复核/}).count(),0);
   assert.equal(await marks.count(),0);
   await option(p);
   assert.ok(await button(studio,'导出标注').isDisabled());
@@ -457,22 +463,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   });
   assert.ok(visible>=4,'投影首屏至少完整显示 4 个要素，实际 '+visible);
   await screenshot(p,'独立练习要素列表');
-  const checks=review.getByRole('checkbox');
-  const submit=button(review,'提交练习');
-  const resume=button(studio,'继续复核修订');
-  async function confirmReview(){
-    await submit.waitFor();
-    assert.equal(await checks.count(),3);
-    assert.equal(await review.locator('input:checked').count(),0);
-    for(const check of await checks.all()){
-      assert.ok(await submit.isDisabled());
-      await check.check();
-    }
-    assert.ok(await submit.isEnabled());
-  }
-  await revise.click();
-  await confirmReview();
-  await p.keyboard.press('Escape');
+  assert.ok(await submit.isEnabled(),'标注完成后允许无关系练习提交');
   await mode('cut').click();
   await choose('select');
   for(let i=5;i>0;i--){
@@ -480,18 +471,14 @@ await runBrowserCheck(async ({account,pageFor})=>{
     await button(studio,'移除片段 p'+i).click();
   }
   assert.equal(await marks.count(),0);
-  await resume.click();
-  assert.equal(await review.count(),0,'空稿即使已完成复核也不能提交');
+  assert.ok(await submit.isDisabled(),'删除最后一个片段后不能提交');
   await option(p,'保存标注草稿');
   await p.reload();
-  await resume.click();
-  assert.equal(await review.count(),0);
+  assert.ok(await submit.isDisabled(),'重开空稿后仍不能提交');
   await markFact(p,example.props[6]);
   await markFact(p,example.props[7]);
   await screenshot(p,'独立练习投影');
-  await resume.click();
-  await confirmReview();
-  await p.keyboard.press('Escape');
+  assert.ok(await submit.isEnabled());
 
   // S(p1,p2) in this partial exercise is S(p7,p8) in the reference.
   await mode('graph').click();
@@ -501,11 +488,11 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(studio,'显示命题文字').click();
   await firstNode.locator('.aw-node-excerpt').waitFor();
   await firstNode.click();
-  await resume.click();
-  assert.equal(await review.count(),0,'尚在连线时不能提交');
+  assert.ok(await submit.isDisabled(),'尚在连线时不能提交');
   assert.equal(await firstNode.getAttribute('aria-pressed'),'true');
   await node('p2').click();
   assert.equal(await formula.getAttribute('aria-description'),'S(p1, p2)');
+  assert.ok(await submit.isEnabled(),'完成连线后可以提交');
   for(const [undo,redo] of [['Control+z','Control+y'],['Meta+z','Meta+Shift+z'],['Control+z','Control+Shift+z']]){
     await firstNode.press(undo);
     await formula.waitFor({state:'detached'});
@@ -527,10 +514,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await formula.waitFor();
   await screenshot(p,'窄屏精简画布');
   await p.setViewportSize(desktop);
-  await resume.click();
-  assert.ok(await submit.isDisabled());
-  assert.equal(await review.locator('input:checked').count(),0,'关系变化需重新复核');
-  await p.keyboard.press('Escape');
+  assert.ok(await submit.isEnabled(),'撤销重做后可以直接提交');
   await p.keyboard.press('Control+s');
   await studio.getByText('草稿已保存在当前浏览器，请用此账号续做。',{exact:true}).waitFor();
   assert.ok(await p.evaluate(()=>!document.body.dispatchEvent(new KeyboardEvent('keydown',{
@@ -539,9 +523,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await option(p,'保存标注草稿');
   await p.reload();
   await formula.waitFor();
-  await resume.click();
-  await confirmReview();
-  await p.keyboard.press('Escape');
+  assert.ok(await submit.isEnabled(),'重开草稿后可以直接提交');
   await mode('cut').click();
   await choose('adjust');
   const firstItem=marks.first();
@@ -560,19 +542,14 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.equal(await firstItem.getAttribute('data-proposition-id'),firstId);
   await mode('graph').click();
   assert.equal(await formula.getAttribute('aria-description'),'S(p1, p2)');
-  await resume.click();
-  assert.equal(await review.locator('input:checked').count(),0);
-  await p.keyboard.press('Escape');
+  assert.ok(await submit.isEnabled(),'合法改界仍可提交');
   await button(studio,'撤销').click();
   await mode('label').click();
   assert.equal(await firstItem.textContent(),originalText);
   await mode('graph').click();
   await formula.waitFor();
-  await resume.click();
-  await confirmReview();
   await submit.click();
-  await button(p.getByRole('dialog'),'确认提交').click();
-
+  assert.equal(await p.getByRole('dialog').count(),0,'提交直接查看对照，无需二次确认');
   const summary=p.locator('.feedback-summary');
   await summary.waitFor();
   assert.deepEqual((await summary.locator('strong').allTextContents()).slice(0,2).map(t=>t.replace(/\s/g,'')),['2/13','1/10']);
@@ -611,7 +588,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await option(p,'导出标注');
   const download=await pending;
   const result=JSON.parse(await readFile(await download.path(),'utf8'));
-  assert.ok(result.submitted && result.reviewConfirmedAt);
+  assert.ok(result.submitted && result.submittedAt);
+  assert.equal(result.stage,'annotation');
+  assert.ok(!result.reviewConfirmedAt,'直接提交不能生成不存在的复核确认时间');
   assert.equal(result.trialResult,null);
   assert.deepEqual(result.props.map(x=>x.start),[example.props[6].start,example.props[7].start]);
   assert.equal(result.rels.length,1);
@@ -620,13 +599,14 @@ await runBrowserCheck(async ({account,pageFor})=>{
     await option(p,'开始新的独立练习');
     await field(p,'练习名称（选填）').fill(span.id==='P1'?'合同效力练习':'履行义务练习');
     await button(p,'确认开始').click();
-    await revise.waitFor();
+    await submit.waitFor();
+    assert.ok(await submit.isDisabled(),'新稿不沿用已提交练习的状态');
     assert.equal(await marks.count(),0);
     await markFact(p,span);
   }
   await p.reload();
   await option(p,'练习记录');
-  assert.equal(await records.getByRole('listitem').count(),3,'切换阶段不应创建额外记录');
+  assert.equal(await records.getByRole('listitem').count(),3,'提交、对照和回看不应创建额外记录');
   await button(records,'草稿').click();
   assert.equal(await records.getByRole('listitem').count(),2);
   await button(records.locator('li:not([aria-current])').filter({hasText:'合同效力练习'}),'继续练习').click();
@@ -653,12 +633,13 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await button(p,'开始练习').click();
   await p.getByRole('dialog',{name:'开始独立练习'}).waitFor();
   console.log('PASS  多草稿独立恢复、切换后撤销隔离、手机打开已提交反馈');
-  console.log('PASS  直接标注、可选指南、1–4 键、空稿拦截、改界保留引用、修改重置复核、保存、双侧反馈与锁定');
+  console.log('PASS  直接标注、可选指南、1–4 键、空稿和未完成连线拦截、改界保留引用、保存、直接提交并对照与锁定');
 });
 
 await runBrowserCheck(async ({account,pageFor})=>{
   const p=await pageFor(await account('父子标签验收'),'work',{viewport:desktop});
-  const {studio,mode,prose,marks,choose,review}=practiceEditor(p);
+  const {studio,mode,prose,marks,choose}=practiceEditor(p);
+  const submit=button(studio,'提交并对照');
   const span=example.props[1];
   await studio.waitFor();
   await p.locator('.login-welcome').waitFor({state:'hidden'});
@@ -666,6 +647,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await studio.getByText(/标点或空白/).waitFor();
   assert.equal(await marks.count(),0);
   await cut(p,span);
+  assert.ok(await submit.isDisabled(),'存在未标注片段时禁止提交');
   await mode('label').click();
   const mark=marks.first();
   await mark.press('4');
@@ -685,10 +667,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await mark.locator('[data-edge=end]').click();
   await p.mouse.click(...await glyph(prose,span.end-2));
   assert.equal(await mark.textContent(),sentence(span).slice(0,-1));
-  await button(studio,'进入复核修订').click();
-  for(const check of await review.getByRole('checkbox').all())await check.check();
-  await button(review,'提交练习').click();
-  await button(p,'确认提交').click();
+  await submit.click();
   const row=p.getByRole('row').filter({hasText:'父类正确，缺少子类 GM-L 法律条文'});
   assert.equal(await row.locator('.feedback-difference').textContent(),'末尾少选「。」');
   await button(row,'定位标准 p2').click();

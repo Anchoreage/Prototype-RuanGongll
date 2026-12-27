@@ -11,8 +11,9 @@ const pieces=[spans[2],spans[7],spans[8],spans[10],{...spans[11],end:spans[12].e
 const sentences=pieces.map(({start,end})=>example.text.slice(start,end));
 
 await runBrowserCheck(async({account,pageFor})=>{
-  const p=await pageFor(await account('关系复核'),'work',{viewport:{width:1440,height:900}});
-  const {studio,prose,mode,marks,choose,node,review}=practiceEditor(p);
+  const p=await pageFor(await account('关系对照'),'work',{viewport:{width:1440,height:900}});
+  const {studio,prose,mode,marks,choose,node,row}=practiceEditor(p);
+  const submit=button(studio,'提交并对照');
   const canvas=studio.locator('.graph-editor-scroll');
   const detail=studio.locator('.aw-relation-detail');
   const center=async id=>{
@@ -22,6 +23,13 @@ await runBrowserCheck(async({account,pageFor})=>{
   async function add(start,end){
     await mode('cut').click();
     await choose('cut');
+    if(start){
+      assert.ok(await submit.isEnabled(),'完整片段在切割页也能提交');
+      await p.mouse.click(...await glyph(prose,pieces[start].start));
+      assert.ok(await submit.isDisabled(),'切割只点起点时不能提交');
+      await p.keyboard.press('Escape');
+      assert.ok(await submit.isEnabled(),'取消切割恢复提交');
+    }
     for(const item of pieces.slice(start,end)){
       await p.mouse.click(...await glyph(prose,item.start));
       await p.mouse.click(...await glyph(prose,item.end-1));
@@ -137,72 +145,55 @@ await runBrowserCheck(async({account,pageFor})=>{
   await checkNodes(8);
   assert.match(await node('p5').textContent(),/不予支持/);
   assert.match(await node('p2').textContent(),/11000元/);
-  await button(studio,'进入复核修订').click();
-  await review.waitFor();
-  assert.equal(await p.getByRole('dialog').count(),0,'复核不应打开遮住画布的弹窗');
-  const source=studio.locator('.aw-review-source');
-  await source.waitFor();
-  const original=(await source.innerText()).replace(/\s/g,'');
-  // The document may show labels and numbers between annotated ranges.
-  let cursor=0,offset=0;
-  for(const end of [...pieces.flatMap(item=>[item.start,item.end]),example.text.length]){
-    const text=example.text.slice(offset,end);
-    const index=original.indexOf(text,cursor);
-    assert.ok(index>=0,'复核中应能对照原文 '+text);
-    cursor=index+text.length;
-    offset=end;
-  }
-  const checks=review.getByRole('checkbox');
-  await checks.first().check();
   await mode('label').click();
-  assert.ok(await checks.first().isChecked());
+  assert.equal(await prose.textContent(),example.text,'标注后保留整份原文');
+  assert.ok(await submit.isEnabled());
   await mode('graph').click();
-  assert.ok(await checks.first().isChecked(),'只切换视图不清空复核');
-  assert.equal(await node('r3').getAttribute('aria-current'),'true','回图时继续核对原选关系');
-  await endpoints('r3',4,5);
-  await source.locator('[data-number=p2]').click();
-  assert.equal(await detail.count(),0,'选择无关原句时不显示旧关系的操作');
   await choose('select');
   await node('r3').click();
   await endpoints('r3',4,5);
+  await row(2).click();
+  assert.equal(await detail.count(),0,'选择无关原句时不显示旧关系的操作');
+  await node('r3').click();
+  await endpoints('r3',4,5);
   await checkNodes(8);
-  for(const check of await checks.all())await check.check();
-  const submit=button(review,'提交练习');
-  assert.ok(await submit.isEnabled());
-  await screenshot(p,'复核-同屏核对原文与不予支持的完整结论');
+  assert.ok(await submit.isEnabled(),'查看一条已完成的关系不影响提交');
+  await screenshot(p,'关系构建-原句与不予支持的完整结论');
   await button(studio,'交换方向').click();
   await endpoints('r3',5,4);
-  assert.equal(await review.getByRole('checkbox',{checked:true}).count(),0,'修改关系后需重新复核');
-  assert.ok(await submit.isDisabled());
+  assert.ok(await submit.isEnabled(),'合法的换向完成后可直接提交');
   await checkNodes(8);
-  await checkLayout(p,'复核中修正关系');
-  await screenshot(p,'复核-换向后检查项清空');
+  await checkLayout(p,'提交前修正关系');
   await p.keyboard.press('Control+z');
   await endpoints('r3',4,5);
-  assert.equal(await checks.count(),3);
-  assert.equal(await review.getByRole('checkbox',{checked:true}).count(),0,'撤销不恢复过期检查');
-  for(const check of await checks.all())await check.check();
+  assert.ok(await submit.isEnabled(),'撤销换向后仍可提交');
   await choose('S');
   await node('p1').click();
   assert.ok(await submit.isDisabled(),'连线未完成时不能提交');
-  await source.locator('[data-number=p2]').click();
-  assert.equal(await node('p1').getAttribute('aria-pressed'),'true','原文定位不能打断连线');
+  await row(2).click();
+  assert.equal(await node('p1').getAttribute('aria-pressed'),'true','侧栏定位不能打断连线');
   assert.equal(await node('p2').getAttribute('aria-current'),'true');
+  assert.ok(await submit.isDisabled(),'侧栏定位不结束连线');
   await p.keyboard.press('Escape');
-  assert.ok(await submit.isEnabled(),'取消连线后留在复核中，仍可提交');
-  await button(studio,'返回标注').click();
-  for(const width of [375,320]){
+  assert.ok(await submit.isEnabled(),'取消连线后仍可提交');
+  for(const width of [751,641,571,375,320]){
     await p.setViewportSize({width,height:667});
     await settled(p);
-    await button(studio,'进入复核修订').click();
-    await review.waitFor();
-    await settled(p);
-    assert.equal(await studio.locator('.aw-shade').count(),0,'窄屏复核不自动打开遮挡画布的工具面板');
-    assert.equal(await checks.count(),3);
+    assert.equal(await studio.locator('.aw-shade').count(),0,'窄屏不自动打开遮挡画布的工具面板');
+    assert.equal((await controls(submit)).length,1,'窄屏可直接看到并点击提交按钮');
+    assert.ok(await studio.locator('.aw-toolbar').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'顶栏按钮完整显示');
     assert.ok(await submit.isEnabled());
-    await checkLayout(p,'窄屏同屏复核-'+width);
-    await screenshot(p,'窄屏同屏复核-'+width);
-    await button(studio,'返回标注').click();
+    await checkLayout(p,'窄屏直接提交-'+width);
+    if(width<=375)await screenshot(p,'窄屏直接提交-'+width);
   }
-  console.log('PASS  补切、移动、换向、缩放侧栏及相互避让，复核原文、跨页定位、修改重置、撤销和取消连线');
+  await submit.click();
+  await p.waitForURL('**/#feedback');
+  for(const name of ['要素逐项对照','关系逐项对照']){
+    const table=p.getByRole('table',{name});
+    await table.waitFor();
+    assert.ok(await table.locator('.teaching-status:not(.correct)').count()>0,'局部练习应显示'+name+'差异');
+  }
+  await checkLayout(p,'窄屏对照结果');
+  await screenshot(p,'窄屏对照结果');
+  console.log('PASS  补切、移动、换向、撤销及侧栏定位，未完成操作阻止提交，窄屏一次点击进入要素与关系对照');
 });

@@ -1,8 +1,6 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {labelBase} from './annotationRules';
 import {ToolIcon} from './StudioTools';
-import {relatedPropositions} from './graphEditing';
-import {paperRuns} from './StudioPaper';
 
 function Divider({panel}){
   const handle=useRef(null),drag=useRef(null);
@@ -44,38 +42,7 @@ function Divider({panel}){
     }}/>;
 }
 
-// A review keeps the original in reading order. Markers are annotations on
-// the text, not part of it, even for a proposition crossing a paragraph.
-function ReviewSource({session,nums,current,byId,onLocate,onPreview,open}){
-  const {props,text,guide}=session;
-  const root=useRef(null);
-  const groups=useMemo(()=>paperRuns(text,props),[text,props]);
-  const related=new Set([current,...relatedPropositions(byId,current).map(p=>p.id)]);
-  useLayoutEffect(()=>{
-    const first=root.current.querySelector('mark[aria-current]');
-    first?.scrollIntoView({block:'nearest'});
-  },[current,open]);
-  function passage(part){
-    if(typeof part==='string')return part;
-    const {target:p,start,end}=part;
-    const number=nums[p.id],code=p.label||'待标';
-    return <mark key={p.id} role="button" tabIndex={p.start===start?0:-1}
-      data-ink={labelBase(p.label,guide)} data-number={number} data-caption={p.start===start?number:undefined}
-      aria-label={number+' '+code+' '+text.slice(p.start,p.end)} title={number+' · '+code}
-      aria-current={related.has(p.id)||undefined}
-      onPointerEnter={e=>{if(e.pointerType!=='touch')onPreview(p.id);}}
-      onPointerLeave={()=>onPreview(null)} onFocus={()=>onPreview(p.id)} onBlur={()=>onPreview(null)}
-      onClick={()=>onLocate(p.id)}
-      onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onLocate(p.id);}}}>
-      {text.slice(start,end)}
-    </mark>;
-  }
-  return <div ref={root} className="aw-scroll aw-review-source" role="region" aria-label="复核原文">
-    {groups.map((runs,i)=><p key={i}>{runs.map(passage)}</p>)}
-  </div>;
-}
-
-export default function StudioNavigator({session,nums,mode,current,onLocate,onPreview,open,onClose,reviewGraph,byId}){
+export default function StudioNavigator({session,nums,mode,current,onLocate,onPreview,open,onClose}){
   const {props,text,guide}=session;
   const panel=useRef(null),selected=useRef(null);
   const [onlyMissing,setFilter]=useState(false);
@@ -88,12 +55,11 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
   },[current,open,mode,filtered]);
   return <>
     <aside className="aw-dock aw-nav" id="aw-nav" ref={panel} aria-label="命题浏览">
-      <header><h2>{reviewGraph?'原文':'命题'}</h2>{!reviewGraph && <span className="aw-count">{rows.length}</span>}
-        {!reviewGraph && !cut && <button className="aw-filter" title={filterLabel} aria-label={filterLabel}
+      <header><h2>命题</h2><span className="aw-count">{rows.length}</span>
+        {!cut && <button className="aw-filter" title={filterLabel} aria-label={filterLabel}
           aria-pressed={filtered} onClick={()=>setFilter(!onlyMissing)}><ToolIcon name="filter"/></button>}
         <button className="aw-close" aria-label="关闭浏览" onClick={onClose}><ToolIcon name="close"/></button>
       </header>
-      {reviewGraph?<ReviewSource {...{session,nums,current,byId,onLocate,onPreview,open}}/>:
       <div className="aw-scroll aw-list" onPointerLeave={()=>onPreview(null)} onBlur={()=>onPreview(null)}>
         {rows.map(p=>{
           const chosen=p.id===current,summary=text.slice(p.start,p.end);
@@ -110,7 +76,7 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
           </button>;
         })}
         {!rows.length && <p>{props.length?'没有待标命题':'尚未切割'}</p>}
-      </div>}
+      </div>
     </aside>
     <Divider panel={panel}/>
   </>;

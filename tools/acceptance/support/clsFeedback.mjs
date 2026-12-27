@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {GUIDE_EXAMPLE,REVIEW_CHECKS} from '../../../src/data.js';
+import {GUIDE_EXAMPLE} from '../../../src/data.js';
 import {button,field,login,openLogin,root,runBrowserCheck} from '../session.mjs';
 import {checkLayout,controls,screenshot,settled} from './layout.mjs';
 import {glyph,practiceEditor} from './practice.mjs';
@@ -20,7 +20,7 @@ async function notice(p,practice,width){
   await p.locator('.login-welcome').waitFor({state:'detached'});
   if(practice)await button(p,'保存裁定草稿').click();
   else{
-    const {studio,prose,mode,marks,choose,review}=practiceEditor(p);
+    const {studio,prose,mode,marks,choose}=practiceEditor(p);
     await mode('cut').click();
     await choose('cut');
     const top=(await readBox(prose))[1];
@@ -38,13 +38,7 @@ async function notice(p,practice,width){
     await marks.click();
     assert.equal(await marks.getAttribute('data-label'),'GM');
     if(listBox)assert.deepEqual(await readBox(list),listBox,'增加要素后列表标题应保持原位');
-    await button(p,'进入复核修订').click();
-    await review.waitFor();
-    const checks=review.getByRole('checkbox');
-    assert.equal(await checks.count(),REVIEW_CHECKS.length);
-    for(const check of await checks.all())await check.check();
-    await button(review,'提交练习').click();
-    await button(p,'确认提交').click();
+    await button(studio,'提交并对照').click();
   }
   const toast=p.locator('.page-notice');
   await toast.waitFor();

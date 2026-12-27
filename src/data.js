@@ -95,34 +95,18 @@ export const REVIEW_ITEMS = [
  {id:'c1',props:STANDARD_PROPS,title:'组合结构是否完整',text:'本案中，原、被告之间系劳务合同关系，原告已依约提供劳务，被告应按照约定给付劳务报酬。',a:'S(p3, p4)',b:'S(M(J(p2, p3), p1), p4)',suggestion:'B',explanation:'合同法律关系与已经履行劳务须共同对应履行义务规范；单独的事实命题没有表达完整的规范适用结构。'},
  {id:'c2',props:STANDARD_PROPS,title:'支持关系的方向',text:'根据原告提交的欠条、微信转账记录可以认定，被告尚欠原告劳务报酬11000元。',a:'S(p5, p6)',b:'S(p6, p5)',suggestion:'A',explanation:'欠条及转账记录是认定欠款事实的理由，方向应从证据判断 p5 指向欠款判断 p6。'},
 ];
-export const FLOW_STAGES = [
- {code:'annotation',name:'标注',task:'要素标注与关系构建'},
- {code:'revision',name:'复核修订',task:'检查并修改标注'},
-];
-export const REVIEW_CHECKS = [
- {code:'boundaries',name:'要素边界',description:'已对照原文检查选区范围与完整性'},
- {code:'labels',name:'标签类型',description:'已依据当前指南检查标签及子类型'},
- {code:'relations',name:'关系结构',description:'已检查关系方向、端点及嵌套结构'},
-];
-export function emptyReviewChecks(){return Object.fromEntries(REVIEW_CHECKS.map(x=>[x.code,false]));}
-export function practiceReview(state){
-  const {props,rels,guide,reviewChecks,submitted,stage}=state;
-  const propositions=props.filter(p=>isPropositionLabel(p.label,guide)).length;
-  const pending=REVIEW_CHECKS.filter(check=>reviewChecks?.[check.code]!==true);
-  // A partial exercise can cover non-argument text alone. A relation is optional.
-  const issue=submitted?'练习已提交。':!props.length?'请至少标注一个要素。':
-    props.some(p=>!p.label)?'请先选择待标片段并补全标签。':validateRelations(props,rels,{guide});
-  const reason=issue || (stage!=='revision'?'请先进入复核修订。':
-    pending.length?'请确认'+pending.map(check=>check.name).join('、')+'。':'');
-  return {propositions,nonPropositions:props.length-propositions,pending,
-    canReview:stage==='annotation'&&!issue,canSubmit:!reason,issue,reason};
+// A partial exercise can cover non-argument text alone. A relation is optional.
+export function practiceSubmission({props,rels,guide,submitted}){
+  const structureError=submitted?null:validateRelations(props,rels,{guide});
+  const reason=submitted?'练习已提交。':!props.length?'请至少标注一个要素。':
+    props.some(p=>!p.label)?'请先选择待标片段并补全标签。':structureError;
+  return {canSubmit:!reason,reason,structureError};
 }
-export function reviewComplete(state){return practiceReview(state).canSubmit;}
 export function freshAttempt(guided=false, guide=DEFAULT_GUIDE, caseKey=guide.tags.some(t => t.code === 'Non-O') ? 'guide-v1.2' : 'legacy') {
   const revised = caseKey === 'guide-v1.2';
   const props = revised ? GUIDE_EXAMPLE.props.slice(0,5) : STANDARD_PROPS.slice(0,3);
   const rels = revised ? GUIDE_EXAMPLE.rels.slice(0,2) : STANDARD_RELS.slice(0,2);
-  return {schemaVersion:1,caseKey,guide,props:guided?props:[],rels:guided?rels:[],mode:guided?'guided':'independent',stage:'annotation',trainingConfirmedAt:null,trialResult:null,reviewChecks:emptyReviewChecks(),reviewConfirmedAt:null,submitted:false,submittedAt:null,startedAt:Date.now(),elapsedSeconds:null};
+  return {schemaVersion:1,caseKey,guide,props:guided?props:[],rels:guided?rels:[],mode:guided?'guided':'independent',stage:'annotation',trainingConfirmedAt:null,trialResult:null,submitted:false,submittedAt:null,startedAt:Date.now(),elapsedSeconds:null};
 }
 export function validateGuide(g,{legacy=false}={}){
  if(!g||typeof g!=='object'||Array.isArray(g))return '指南必须是 JSON 对象。';

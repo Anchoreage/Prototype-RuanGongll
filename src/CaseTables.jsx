@@ -136,7 +136,7 @@ export function StudentOverview({tasks,assignments,go,practice,onNewPractice,onP
         {recordId?<div>
           <h3><span>最近练习</span>{recordName||title}</h3>
           {recordName && <p>{title}</p>}
-          <p>{state.submitted?'已提交':state.stage==='revision'?'复核修订':'标注中'} · {state.props.length} 个要素 · {state.rels.length} 条关系</p>
+          <p>{state.submitted?'已提交':'标注中'} · {state.props.length} 个要素 · {state.rels.length} 条关系</p>
           <p>{unsaved?'有未保存的修改':<>当前浏览器保存于 <PracticeTime value={savedAt}/></>}</p>
         </div>:<p>练习进度仅保存在当前浏览器，不计入作业统计。</p>}
         <div className="case-actions">

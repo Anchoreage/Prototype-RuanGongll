@@ -1,52 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freshAttempt,FLOW_STAGES,GUIDE_EXAMPLE,practiceReview,reviewComplete,REVIEW_CHECKS} from '../src/data.js';
+import {freshAttempt,GUIDE_EXAMPLE,practiceSubmission} from '../src/data.js';
 
-const reviewChecks=Object.fromEntries(REVIEW_CHECKS.map(check=>[check.code,true]));
 const [first,second]=GUIDE_EXAMPLE.props;
 const support={id:'R1',type:'S',sources:[first.id],target:second.id};
 
 test('首次进入与新练习均可直接标注，预填示例仅在明确请求时启用',()=>{
-  assert.deepEqual(FLOW_STAGES.map(s=>s.code),['annotation','revision']);
   for(const draft of [freshAttempt(),freshAttempt(false)]){
     assert.equal(draft.stage,'annotation');
     assert.equal(draft.mode,'independent');
     assert.deepEqual(draft.props,[]);
     assert.deepEqual(draft.rels,[]);
-    assert.equal(practiceReview(draft).canReview,false);
+    assert.ok(!('reviewChecks' in draft) && !('reviewConfirmedAt' in draft));
+    assert.equal(practiceSubmission(draft).canSubmit,false);
   }
   assert.ok(freshAttempt(true).props.length);
 });
 
-test('局部练习允许仅非命题、单命题或零关系，必须对现有内容复核后才能交',()=>{
-  for(const [props,rels,n] of [
-    [[{...first,label:'Non-O'}],[],0],
-    [[first],[],1],
-    [[first,second],[],2],
-    [[first,second],[support],2]
+test('仅标非命题、单命题、零关系或已有合法关系均可直接提交并对照',()=>{
+  for(const [props,rels] of [
+    [[{...first,label:'Non-O'}],[]],
+    [[first],[]],
+    [[first,second],[]],
+    [[first,second],[support]]
   ]){
     const draft={...freshAttempt(),props,rels};
-    const info=practiceReview(draft);
-    assert.equal(info.propositions,n);
-    assert.equal(info.nonPropositions,props.length-n);
-    assert.equal(info.canReview,true);
-    assert.equal(reviewComplete({...draft,reviewChecks}),false);
-    const reviewed={...draft,stage:'revision',reviewChecks};
-    assert.equal(reviewComplete(reviewed),true);
-    assert.equal(reviewComplete({...reviewed,submitted:true}),false);
-    for(const {code,name} of REVIEW_CHECKS){
-      const incomplete=practiceReview({...reviewed,reviewChecks:{...reviewChecks,[code]:false}});
-      assert.equal(incomplete.canSubmit,false);
-      assert.ok(incomplete.reason.includes(name));
-    }
+    assert.equal(practiceSubmission(draft).canSubmit,true);
+    assert.equal(practiceSubmission({...draft,submitted:true}).canSubmit,false);
   }
 });
 
-test('复核中删除最后要素或留下无效关系，重新勾选三项仍不能提交',()=>{
-  const reviewed={...freshAttempt(),stage:'revision',reviewChecks};
-  assert.equal(reviewComplete(reviewed),false);
-  assert.match(practiceReview(reviewed).reason,/至少标注一个要素/);
-  const dangling={...reviewed,props:[first],rels:[support]};
-  assert.equal(reviewComplete(dangling),false);
-  assert.equal(practiceReview({...dangling,stage:'annotation'}).canReview,false);
+test('空稿、未标片段和无效关系阻止提交，旧稿勾选状态不能绕过校验',()=>{
+  const checked={stage:'revision',reviewChecks:{boundaries:true,labels:true,relations:true}};
+  for(const old of [{},checked])for(const [props,rels,reason] of [
+    [[],[],/至少标注一个要素/],
+    [[first,{...second,label:''}],[],/标签/],
+    [[first],[support],/终点/],
+    [[first,second],[support,{id:'R2',type:'I',sources:[first.id,second.id]}],/不同于起点/]
+  ]){
+    const info=practiceSubmission({...freshAttempt(),...old,props,rels});
+    assert.equal(info.canSubmit,false);
+    assert.match(info.reason,reason);
+  }
 });

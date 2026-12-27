@@ -1,4 +1,4 @@
-import {freshAttempt,validateGuide,caseForAttempt,validateRelations,emptyReviewChecks} from './data.js';
+import {freshAttempt,validateGuide,caseForAttempt,validateRelations} from './data.js';
 import {makeId} from './makeId.js';
 
 export function restoreAttempt(saved) {
@@ -13,11 +13,13 @@ export function restoreAttempt(saved) {
   if(!props.every(validSpan))return null;
   if(validateRelations(props,rels,{legacy,stored:!saved.identityPolicy,guide}))return null;
 
-  // Training had no editable page. Trial drafts, including their original
-  // IDs and dependencies, now continue directly in the single editor.
-  const stage=saved.submitted||saved.stage==='revision'?'revision':'annotation';
-  const migrated=saved.stage==='trial'?{mode:'independent'}:{};
-  return {...saved,...migrated,stage,reviewChecks:saved.reviewChecks||emptyReviewChecks()};
+  // Resume old trial and review drafts in the editor without changing the
+  // stored source record. Only submitted determines whether it is read-only.
+  const attempt={...saved,stage:'annotation'};
+  if(saved.stage==='trial')attempt.mode='independent';
+  delete attempt.reviewChecks;
+  delete attempt.reviewConfirmedAt;
+  return attempt;
 }
 
 function parse(value){

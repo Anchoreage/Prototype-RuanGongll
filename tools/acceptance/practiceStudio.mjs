@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {GUIDE_EXAMPLE as example,REVIEW_CHECKS,numbering} from '../../src/data.js';
+import {GUIDE_EXAMPLE as example,numbering} from '../../src/data.js';
 import {runBrowserCheck,button} from './session.mjs';
 import {glyph,practiceEditor} from './support/practice.mjs';
 import {settled,checkLayout,screenshot} from './support/layout.mjs';
@@ -23,7 +23,8 @@ await runBrowserCheck(async ({pageFor,account})=>{
   const user=await account('自主练习验收');
   const p=await pageFor(user,'work',{viewport:{width:1440,height:900}});
   const record=()=>readRecord(p,user.id);
-  const {studio,mode,tool,row,node,prose,marks,choose,review}=practiceEditor(p);
+  const {studio,mode,tool,row,node,prose,marks,choose}=practiceEditor(p);
+  const submit=button(studio,'提交并对照');
   const options=()=>button(studio,'练习选项').click();
   const shot=async name=>screenshot(p,name);
   try{
@@ -32,6 +33,8 @@ await runBrowserCheck(async ({pageFor,account})=>{
     await checkLayout(p,'进入自主练习');
     assert.equal(await record(),null);
     assert.equal(await marks.count(),0);
+    assert.ok(await submit.isDisabled(),'空稿不能提交');
+    assert.equal(await studio.getByRole('button',{name:/复核/}).count(),0,'自主练习不再有单独复核入口');
     assert.equal(await prose.textContent(),example.text);
     await shot('01-空稿');
     await mode('cut').click();await choose('cut');
@@ -46,6 +49,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
       assert.deepEqual([props[i].start,props[i].end,props[i].label],[item.start,item.end,''],item.id);
     }
     assert.deepEqual(await marks.allTextContents(),example.props.map(x=>example.text.slice(x.start,x.end)));
+    assert.ok(await submit.isDisabled(),'切割后仍需为片段选择标签');
     console.log('PASS  空稿逐段两点切割、首点不保存、自动带入标点与 13 项 UTF-16 位置');
     const checkBoundaries=async()=>{
       assert.equal(await prose.locator('.aw-boundary[data-edge=start]:visible').count(),13);
@@ -68,12 +72,14 @@ await runBrowserCheck(async ({pageFor,account})=>{
     await choose('erase');
     await marks.nth(4).click();
     assert.equal((await record()).attempt.props[4].label,'');
+    assert.ok(await submit.isDisabled(),'擦除标签后不能提交');
     assert.deepEqual(await marks.nth(4).evaluate(el=>{
       const style=getComputedStyle(el);
       return [style.backgroundColor,style.color];
     }),['rgb(238, 240, 242)','rgb(17, 17, 17)']);
     await button(studio,'撤销').click();
     assert.deepEqual((await record()).attempt.props,labeled);
+    assert.ok(await submit.isEnabled(),'撤销擦除后可提交');
     await choose('SF');
     await shot('03-标注');
     console.log('PASS  选择工具后标注、连续标注、擦除和撤销');
@@ -214,18 +220,10 @@ await runBrowserCheck(async ({pageFor,account})=>{
     assert.deepEqual(exported.numbering,{...numbering(labeled,complete.attempt.rels)});
     assert.deepEqual(exported.rels,complete.attempt.rels);
     console.log('PASS  嵌套关系、依赖保护、保存重开、导出及所有编号和引用');
-    await button(studio,'进入复核修订').click();
-    const checks=review.getByRole('checkbox');
-    await checks.first().waitFor();
-    assert.equal(await checks.count(),REVIEW_CHECKS.length);
-    assert.ok(await button(review,'提交练习').isDisabled());
-    for(const check of await checks.all())await check.check();
-    await shot('08-复核');
-    await button(review,'提交练习').click();
-    const confirmation=p.getByRole('dialog',{name:'提交并查看学习反馈'});
-    await confirmation.waitFor();
-    assert.match(await confirmation.innerText(),/13 个命题.*10 条关系/);
-    await button(confirmation,'确认提交').click();
+    assert.ok(await submit.isEnabled(),'重开已完整标注的草稿可直接提交');
+    assert.equal(await studio.getByRole('checkbox').count(),0,'无需逐项确认');
+    await shot('08-提交并对照');
+    await submit.click();
     await p.waitForURL('**/#feedback');
     const scores=p.locator('.feedback-summary strong');
     await scores.first().waitFor();
@@ -234,6 +232,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
     const submitted=await record();
     assert.ok(submitted.attempt.submitted);
     await button(p,'回看原始标注').click();await studio.waitFor();
+    assert.equal(await submit.count(),0,'已提交记录不可重复提交');
     assert.equal(await button(studio,'撤销').count(),0);
     await mode('cut').click();
     await checkBoundaries();
@@ -243,7 +242,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
     assert.deepEqual(await record(),submitted,'回看已提交记录必须只读');
     await shot('10-只读');
     await checkLayout(p,'回看已提交练习');
-    console.log('PASS  三项复核、确认提交、13/13 要素、10/10 关系及回看只读');
+    console.log('PASS  一次点击直接对照、13/13 要素、10/10 关系及回看只读');
   }catch(e){
     await shot('错误现场').catch(()=>{});
     console.error('页面',p.url());
