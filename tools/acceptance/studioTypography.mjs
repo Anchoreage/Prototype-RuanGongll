@@ -129,6 +129,43 @@ await runBrowserCheck(async({account,pageFor})=>{
     await press(mode('cut'));
     await choose('adjust');
     const original=await marks.allTextContents();
+    if(!mobile){
+      await left.evaluate(el=>{
+        el.addEventListener('transitionrun',event=>{
+          if(event.pseudoElement==='::before' && event.propertyName==='top')el.dataset.animated='true';
+        });
+      });
+      // Wait for the strokes, including their pseudo-elements, to finish
+      // animating before comparing the resting, hover and selected heights.
+      const heights=()=>prose.locator('.aw-boundary[data-double]').evaluateAll(async lines=>{
+        await Promise.all(lines.flatMap(el=>el.getAnimations({subtree:true})).map(a=>a.finished));
+        return lines.map(el=>parseFloat(getComputedStyle(el,'::before').height));
+      });
+      const [normal]=await heights();
+      await right.hover();
+      const [idle,hover]=await heights();
+      assert.ok(idle===normal && hover>normal,'悬浮只加长右线');
+      await left.hover();
+      assert.deepEqual(await heights(),[hover,normal],'移到左线后右线恢复');
+      assert.equal(await left.getAttribute('data-animated'),'true','悬浮通过过渡动画加长');
+      await screenshot(p,'调界悬浮');
+      await left.click();
+      const [selected,other]=await heights();
+      assert.ok(selected>hover && other===normal,'选中后仅左线进一步加长');
+      await screenshot(p,'调界选中');
+      await p.keyboard.press('Escape');
+      await right.dblclick();
+      assert.deepEqual(await heights(),[selected,selected],'双击同时加长两条界线');
+      await p.keyboard.press('Escape');
+      await p.emulateMedia({reducedMotion:'reduce'});
+      await left.hover();
+      assert.equal(await left.evaluate(el=>el.getAnimations({subtree:true}).length),0,'减少动态效果时不播放过渡');
+      assert.deepEqual(await heights(),[hover,normal],'减少动态效果时仍区分悬浮');
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      console.log('PASS  双线常态、悬浮、选中高度（px）',normal,hover,selected);
+      await unchanged('悬浮、选中与双击不改变原文排版',3);
+      assert.deepEqual(await marks.allTextContents(),original);
+    }
     for(const side of [left,right]){
       await press(side);
       assert.equal(await active.count(),1,'单击只选中一条界线');

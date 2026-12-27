@@ -69,7 +69,10 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await cut(0,last);
   await choose('adjust');
   const end=marks.locator('[data-edge=end]');
-  const length=()=>end.evaluate(el=>parseFloat(getComputedStyle(el,'::before').height));
+  const length=()=>end.evaluate(async el=>{
+    await Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished));
+    return parseFloat(getComputedStyle(el,'::before').height);
+  });
   const normal=await length();
   await end.click();
   const activeEdge=prose.locator('.aw-boundary[data-current]');

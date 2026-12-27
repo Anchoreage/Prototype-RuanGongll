@@ -85,10 +85,29 @@
 .aw-studio .aw-prose[data-adjust]:focus-visible,
 .aw-prose[data-adjust] mark:focus-visible { outline:none; }
 .aw-prose[data-adjust]:not(:has([data-current])) mark:focus-visible { border-bottom-color:#b6530d; }
-.aw-boundary[data-current]::before { top:-.2em; bottom:-.32em; }
-.aw-boundary[data-current]::after { bottom:calc(100% + .4em); }
+/* Grow the stroke only. The hit area and the anchor at the glyph stay fixed. */
+.aw-prose[data-adjust] .aw-boundary::before {
+  top:calc(0% - var(--rise,0%)); bottom:calc(0% - var(--drop,0%)); pointer-events:none;
+}
+.aw-prose[data-adjust] .aw-boundary::after {
+  bottom:calc(100% + var(--rise,0%)); pointer-events:none;
+}
+/* The number straddles both strokes. Leave room for either to extend. */
+.aw-prose[data-adjust] .aw-boundary[data-double]::after { bottom:118%; }
+@media (hover:hover) {
+  .aw-prose[data-adjust] .aw-boundary:hover { --rise:10%; --drop:14%; --motion:150ms cubic-bezier(.2,1.18,.38,1); }
+  .aw-prose[data-adjust] .aw-boundary:hover::before { width:var(--emphasis,7px); }
+}
+.aw-prose[data-adjust] .aw-boundary[data-current] {
+  --rise:18%; --drop:30%; --motion:190ms cubic-bezier(.2,1.35,.4,1);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .aw-prose[data-adjust] .aw-boundary::before {
+    transition:top var(--motion,110ms ease-out),bottom var(--motion,110ms ease-out),width 100ms ease-out;
+  }
+  .aw-prose[data-adjust] .aw-boundary[data-caption]::after { transition:bottom var(--motion,110ms ease-out); }
+}
 .aw-boundary:is([data-current],:focus-visible)::before,
-.aw-prose[data-adjust] .aw-boundary:hover::before,
 .aw-prose[data-cancel] .aw-boundary[data-merge]:hover::before { width:var(--emphasis,7px); }
 .aw-boundary[data-double] { --emphasis:4px; }
 .aw-cut-line,.aw-cut-anchor {
