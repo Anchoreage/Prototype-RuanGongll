@@ -50,17 +50,41 @@ test('在已切片段内点选首尾，保留两侧原文，焦点落在所选�
   assert.ok(studioCut(doc,0,5).unchanged);
 });
 
-test('移界保留命题、标签与嵌套关系，越界、切断金额与拆分被引用片段均被拒绝',()=>{
+test('相邻命题可单独缩进两侧、保留未切原文并重新贴合，标签和关系不变',()=>{
+  const doc={...GUIDE_EXAMPLE,guide:DEFAULT_GUIDE};
+  const [left,right]=doc.props.slice(4,6);
+  const end={target:left,edge:'end'},start={target:right,edge:'start'};
+  assert.ok(studioBoundary(doc,end,right.start).error);
+  assert.ok(studioBoundary(doc,start,left.end-1).error);
+  const shorter=change(doc,studioBoundary(doc,end,left.end-2));
+  assert.equal(shorter.props[5],right);
+  const later=change(doc,studioBoundary(doc,start,right.start+2));
+  assert.equal(later.props[4],left);
+  const gap=change(shorter,studioBoundary(shorter,start,right.start+2));
+  const [a,b]=gap.props.slice(4,6);
+  assert.deepEqual(a,{...left,end:left.end-1});
+  assert.deepEqual(b,{...right,start:right.start+2});
+  assert.equal(gap.text.slice(a.end,b.start),'，被告');
+  assert.equal(gap.rels,doc.rels);
+  assert.ok(studioBoundary(gap,{target:a,edge:'end',paired:true},left.end-1).error);
+  const closed=change(shorter,studioBoundary(shorter,{target:a,edge:'end'},left.end-1));
+  assert.deepEqual(closed.props,doc.props);
+  assert.deepEqual(change(later,studioBoundary(later,{target:later.props[5],edge:'start'},right.start)).props,doc.props);
+});
+
+test('双击联动保留命题、标签与嵌套关系，越界、切断金额与拆分被引用片段均被拒绝',()=>{
   const doc={...GUIDE_EXAMPLE,guide:DEFAULT_GUIDE};
   const target=doc.props[4];
-  const edge={target,edge:'end'};
-  const moved=change(doc,studioBoundary(doc,edge,99));
+  const edge={target,edge:'end',paired:true};
+  const history=revise(openSession(doc),s=>change(s,studioBoundary(s,edge,99)));
+  const moved=history.present;
   assert.equal(moved.props[4].end,100);
   assert.equal(moved.props[5].start,100);
   assert.deepEqual(moved.props.map(p=>[p.id,p.label]),doc.props.map(p=>[p.id,p.label]));
   assert.equal(moved.rels,doc.rels);
+  assert.equal(revise(history,'undo').present,doc);
   assert.ok(studioBoundary(doc,edge,doc.props[6].start).error);
-  assert.ok(studioBoundary(doc,{target:doc.props[6],edge:'end'},doc.text.indexOf('11000')).error);
+  assert.match(studioBoundary(doc,{...edge,target:doc.props[6]},doc.text.indexOf('11000')).error,/完整数字/);
   assert.ok(previewEdit(doc,studioCut(doc,target.start,99)).error);
 });
 
@@ -86,7 +110,7 @@ test('切割时补句号，手动调界能精确移到句号之前再移回',()=
 
 test('共享界线的预览不能把右侧命题挤空或只剩标点',()=>{
   const doc={text:'甲乙丙。',props:[{start:0,end:1},{start:1,end:4}]};
-  const edge={target:doc.props[0],edge:'end'};
+  const edge={target:doc.props[0],edge:'end',paired:true};
   assert.equal(studioBoundary(doc,edge,1).offset,2);
   assert.ok(studioBoundary(doc,edge,2).error);
   assert.ok(studioBoundary(doc,edge,3).error);

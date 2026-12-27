@@ -47,8 +47,11 @@ await runBrowserCheck(async({account,pageFor})=>{
     assert.equal(initial.paragraphs.join(''),text);
     assert.equal(initial.paragraphs.length,4);
     const shared=prose.locator('.aw-boundary[data-shared]');
+    const starts=prose.locator('.aw-boundary[data-edge=start]');
+    const ends=prose.locator('.aw-boundary[data-edge=end]');
+    const active=prose.locator('.aw-boundary[data-current]');
     async function checkWrappedEdge(offset){
-      const end=shared.first(),start=end.locator('.aw-boundary-start');
+      const end=shared.first(),start=starts.nth(1);
       assert.equal(await end.getAttribute('data-double'),null,'跨行边界不在行末重复画线');
       for(const [marker,i,side] of [[end,offset-1,1],[start,offset,0]]){
         // Stay inside the glyph even when the last character is justified
@@ -112,29 +115,55 @@ await runBrowserCheck(async({account,pageFor})=>{
     await press(mode('cut'));await unchanged('切回切割',2);
     await at(b);await at(c-1);await unchanged('补切空档',3);
     await checkWrappedEdge(b);
-    const inline=shared.nth(1);
-    assert.ok(await inline.evaluate(el=>el.hasAttribute('data-double')),'同一行的相邻片段应显示双线');
-    assert.equal(await inline.locator('.aw-boundary-start:visible').count(),0);
-    const gradient=await inline.evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
-    assert.ok(gradient.includes('rgb(182, 83, 13)') && gradient.includes('rgb(255, 255, 255)'),'双线保留橙褐色与白色高光');
+    const left=ends.nth(1),right=starts.nth(2);
+    for(const side of [left,right]){
+      assert.ok(await side.evaluate(el=>el.hasAttribute('data-double')),'相邻片段各自有一侧切割线');
+      const gradient=await side.evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
+      assert.ok(gradient.includes('rgb(182, 83, 13)') && gradient.includes('rgb(255, 255, 255)'),'双线保留橙褐色与白色高光');
+    }
     if(!mobile)await mode('cut').hover();
     await screenshot(p,'相邻命题双切割线-'+width);
     await press(mode('label'));await unchanged('双线切到要素标注');
     await checkWrappedEdge(b);
-    assert.ok(await inline.evaluate(el=>el.hasAttribute('data-double')),'标注页保留同行双线');
+    assert.equal(await prose.locator('.aw-boundary[data-double]').count(),2,'标注页保留同行双线');
     await press(mode('cut'));
     await choose('adjust');
-    await press(shared.first().locator('.aw-boundary-start'));
-    assert.equal(await shared.first().getAttribute('data-current'),'true','段首点选同一处分界');
+    const original=await marks.allTextContents();
+    for(const side of [left,right]){
+      await press(side);
+      assert.equal(await active.count(),1,'单击只选中一条界线');
+      assert.ok(await side.evaluate(el=>el.hasAttribute('data-current')));
+      if(side===left)await p.keyboard.press('ArrowLeft');
+      else await at(c+2);
+      const end=side===left?c-1:c,start=side===right?c+2:c;
+      assert.deepEqual(await marks.allTextContents(),[text.slice(a,b),text.slice(b,end),text.slice(start,d)],
+        '另一侧应留在原位，中间的原文不属于任何命题');
+      await unchanged('分开调整相邻命题',3);
+      if(side===left){
+        await p.keyboard.press('ArrowRight');
+        assert.deepEqual(await marks.allTextContents(),original,'单线调回后重新贴合');
+        assert.equal(await active.count(),1,'贴合后仍只选中原来的一侧');
+        await p.keyboard.press('ArrowLeft');
+        assert.equal(await marks.nth(2).textContent(),original[2],'再次分开不牵动另一侧');
+        await undo();await undo();
+      }
+      if(side===right)await screenshot(p,'单侧调界保留未切原文-'+width);
+      await undo();
+      assert.deepEqual(await marks.allTextContents(),original,'撤销一次恢复相邻双线');
+    }
+    const paragraphStart=starts.nth(1);
+    if(mobile){await paragraphStart.tap();await paragraphStart.tap();}
+    else await paragraphStart.dblclick();
+    assert.equal(await active.count(),2,'双击段首同时选中行末和段首');
     await p.keyboard.press('ArrowRight');
     assert.ok(await shared.first().evaluate(el=>el.hasAttribute('data-double')),'调入同行后自动变为双线');
-    assert.equal((await marks.allTextContents()).slice(0,2).join(''),text.slice(a,b+1));
+    assert.deepEqual(await marks.allTextContents(),[text.slice(a,b),text.slice(b,b+1),text.slice(b+1,c),text.slice(c,d)]);
     await unchanged('跨段键盘调界',3);
     await p.keyboard.press('Escape');
     await undo();
     await checkWrappedEdge(b);
     await choose('cancel');
-    await press(shared.first().locator('.aw-boundary-start'));
+    await press(paragraphStart);
     await unchanged('跨段合并',2);
     assert.equal(await shared.count(),1,'点段首只合并该边界两侧的命题');
     assert.equal((await marks.allTextContents()).join(''),text.slice(a,d),'跨段合并保留选区原文');

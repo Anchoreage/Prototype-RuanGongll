@@ -68,7 +68,7 @@ await runBrowserCheck(async({account,pageFor})=>{
       const shared=prose.locator('.aw-boundary[data-shared=true]:visible');
       const ids=()=>marks.evaluateAll(els=>els.map(el=>el.dataset.propositionId));
       const before=await ids();
-      assert.equal(await edges.count(),4,'切割完成后首尾和两处分界仍可见');
+      assert.equal(await edges.count(),6,'三个相邻命题各自保留起止线');
       await choose('cancel');
       assert.equal(await tool('cancel',mobile).getAttribute('aria-label'),'取消');
       assert.equal(await tool('merge',mobile).count(),0);

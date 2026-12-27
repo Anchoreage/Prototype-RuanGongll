@@ -48,7 +48,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
     assert.deepEqual(await marks.allTextContents(),example.props.map(x=>example.text.slice(x.start,x.end)));
     console.log('PASS  空稿逐段两点切割、首点不保存、自动带入标点与 13 项 UTF-16 位置');
     const checkBoundaries=async()=>{
-      assert.equal(await prose.locator('.aw-boundary[data-edge=start]:visible').count(),1);
+      assert.equal(await prose.locator('.aw-boundary[data-edge=start]:visible').count(),13);
       assert.equal(await prose.locator('.aw-boundary[data-edge=end]:visible').count(),13);
       assert.equal(await prose.locator('.aw-boundary[data-shared=true]:visible').count(),12);
     };
@@ -147,6 +147,15 @@ await runBrowserCheck(async ({pageFor,account})=>{
     const boundary=marks.nth(4).locator('[data-edge=end]');
     await boundary.scrollIntoViewIfNeeded();
     await boundary.hover();await p.mouse.down();
+    await p.mouse.move(...await glyph(prose,99),{steps:10});
+    await p.mouse.up();
+    const separated=(await record()).attempt;
+    assert.deepEqual(separated.props,labeled.map((x,i)=>i===4?{...x,end:100}:x),'单独拖动前句末线，保留后句起点');
+    assert.deepEqual(projection(separated),reference,'分开界线保留关系');
+    await button(studio,'撤销').click();
+    await boundary.dblclick();
+    assert.equal(await prose.locator('.aw-boundary[data-current]').count(),2);
+    await p.mouse.down();
     await p.mouse.move(...await glyph(prose,99),{steps:10});
     await p.mouse.up();
     const adjusted=(await record()).attempt;

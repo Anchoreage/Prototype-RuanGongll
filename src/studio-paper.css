@@ -50,43 +50,47 @@
   position:absolute; z-index:1; transform:translateX(-50%); width:clamp(6px,.43em,11px);
   color:#b6530d; pointer-events:none; text-indent:0; line-height:1;
 }
-.aw-boundary-start { position:absolute; width:100%; }
-.aw-boundary::before,.aw-boundary-start::before {
+.aw-boundary::before {
   content:""; position:absolute; left:50%; transform:translateX(-50%);
   width:6px; top:0; bottom:0;
   /* Keep the 1px highlight between the rule and the next glyph. */
   background:linear-gradient(to left,transparent .5px,#fff 2px 3px,currentColor 3px calc(100% - 1.5px),transparent);
 }
 .aw-boundary[data-edge=end]::before { transform:translateX(-50%) scaleX(-1); }
-/* Adjacent cuts share a hit area and a white highlight between the strokes. */
+/* Put each hit area entirely on its own side of the seam. The strokes
+   meet at a white highlight, without inserting space in the text. */
+.aw-boundary[data-double][data-edge=end] { transform:translateX(-100%); --rim:100%; }
+.aw-boundary[data-double][data-edge=start] { transform:none; --rim:0%; }
 .aw-boundary[data-double]::before {
-  background:linear-gradient(to right,transparent,currentColor 1px calc(50% - 1px),
-    #fff calc(50% - 1px) calc(50% + 1px),currentColor calc(50% + 1px) calc(100% - 1px),transparent);
+  left:var(--rim); width:3px; transform:none;
+  background:linear-gradient(to right,#fff 1px,currentColor 1px calc(100% - 1px),transparent);
 }
+.aw-boundary[data-double][data-edge=end]::before { transform:translateX(-100%) scaleX(-1); }
 .aw-boundary[data-caption]::after {
-  content:attr(data-caption); position:absolute; left:50%; transform:translateX(-50%); bottom:100%;
+  content:attr(data-caption); position:absolute; left:var(--rim,50%); transform:translateX(-50%); bottom:100%;
   color:#85400f; font:600 .54em/1 var(--ui-font); letter-spacing:0; white-space:nowrap;
 }
 .aw-prose[data-mode=label] .aw-boundary::after { color:var(--tone); }
 .aw-prose[data-cancel] mark { cursor:pointer; }
 .aw-prose[data-cancel] .aw-boundary { pointer-events:auto; cursor:default; }
-.aw-prose[data-cancel] .aw-boundary[data-shared] { cursor:pointer; }
-.aw-prose[data-adjust] :is(.aw-boundary,.aw-boundary-start) {
+.aw-prose[data-cancel] .aw-boundary[data-merge] { cursor:pointer; }
+.aw-prose[data-adjust] .aw-boundary {
   pointer-events:auto; cursor:ew-resize; touch-action:none;
   background:radial-gradient(circle at 50% 90%,currentColor .14em,transparent .17em);
 }
-.aw-prose[data-adjust]:has(.aw-boundary[data-current]) :is(.aw-boundary,.aw-boundary-start) { background:none; }
-.aw-prose[data-adjust]:has(.aw-boundary[data-offset]) :is(.aw-boundary,.aw-boundary-start) { pointer-events:none; }
+.aw-prose[data-adjust]:has(.aw-boundary[data-current]) .aw-boundary { background:none; }
+.aw-prose[data-adjust]:has(.aw-boundary[data-offset]) .aw-boundary { pointer-events:none; }
 .aw-prose[data-mode=cut]:not([data-adjust]) mark:is([aria-current],:focus-visible) { border-bottom-color:#b6530d; }
 /* During adjustment the active rule itself is the keyboard focus indicator. */
 .aw-studio .aw-prose[data-adjust]:focus-visible,
 .aw-prose[data-adjust] mark:focus-visible { outline:none; }
 .aw-prose[data-adjust]:not(:has([data-current])) mark:focus-visible { border-bottom-color:#b6530d; }
-.aw-boundary[data-current]::before,.aw-boundary[data-current] .aw-boundary-start::before { top:-.2em; bottom:-.32em; }
+.aw-boundary[data-current]::before { top:-.2em; bottom:-.32em; }
 .aw-boundary[data-current]::after { bottom:calc(100% + .4em); }
 .aw-boundary:is([data-current],:focus-visible)::before,
 .aw-prose[data-adjust] .aw-boundary:hover::before,
-.aw-prose[data-cancel] .aw-boundary[data-shared]:hover::before { width:7px; }
+.aw-prose[data-cancel] .aw-boundary[data-merge]:hover::before { width:var(--emphasis,7px); }
+.aw-boundary[data-double] { --emphasis:4px; }
 .aw-cut-line,.aw-cut-anchor {
   position:absolute; z-index:2; pointer-events:none; width:1px; background:#000;
   box-shadow:0 0 0 1px #feffefc9;
@@ -101,7 +105,7 @@
 }
 @media(hover:hover) {
   .aw-prose[data-cancel] mark:hover:not(:has(.aw-boundary:hover)) { border-bottom-color:#b13c32; }
-  .aw-prose[data-cancel] .aw-boundary[data-shared]:hover { color:#b13c32; }
+  .aw-prose[data-cancel] .aw-boundary[data-merge]:hover { color:#b13c32; }
   .aw-prose[data-mode=label] mark:not([aria-current]):hover { outline:1px dashed #7696bf; outline-offset:1px; }
 }
 @media(min-height:850px) and (min-width:1500px){

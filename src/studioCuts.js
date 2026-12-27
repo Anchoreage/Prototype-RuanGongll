@@ -27,24 +27,25 @@ export function studioCut(session,anchor,offset,smart=true){
   return {kind:'split',target,offsets,ids,id:ids[range.start===target.start?0:1]};
 }
 
-// A shared edge belongs to both neighbours. An edge against an uncut
-// interval belongs only to its own proposition. Neither operation renumbers
-// endpoints or reconstructs a proposition from its displayed string.
-export function studioBoundary({text,props},{target,edge},offset){
+// Touching endpoints are independent unless both were explicitly selected.
+// A paired edit is anchored to the left proposition's end.
+export function studioBoundary({text,props},{target,edge,paired=false},offset){
   const index=props.indexOf(target);
   if(index<0)return {error:'原片段已变化，请重新选择。'};
   const right=props[index+1];
-  const shared=edge==='end' && right?.start===target.end;
+  if(paired && (edge!=='end' || !right || right.start!==target.end)){
+    return {error:'两段没有共享分界，请单独调整边界。'};
+  }
   const leftLimit=edge==='start'?props[index-1]?.end??0:target.start;
-  const rightLimit=edge==='start'?target.end:shared?right.end:right?.start??text.length;
+  const rightLimit=edge==='start'?target.end:paired?right.end:right?.start??text.length;
   if(offset<leftLimit || offset>=rightLimit)return {error:'新的界线不能越过相邻片段。'};
-  const occupied=props.filter(p=>p!==target && !(shared && p===right));
+  const occupied=props.filter(p=>p!==target && !(paired && p===right));
   // A manual adjustment must be able to put the stop on either side.
   const range=edge==='start'?pick(text,offset,target.end-1,occupied,false)
     :pick(text,target.start,offset,occupied,false);
   if(range.error)return {error:range.error};
   if(target[edge]===range[edge])return {unchanged:true};
-  if(shared){
+  if(paired){
     const error=rangeError(text,{start:range.end,end:right.end});
     return error?{error}:{kind:'divide',target,offset:range.end};
   }

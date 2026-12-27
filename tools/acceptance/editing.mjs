@@ -175,7 +175,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   assert.deepEqual(await marks.evaluateAll(els=>els.map(el=>el.dataset.label)),['','']);
   await mode('cut').click();
   await choose('adjust');
-  await marks.first().locator('[data-edge=end]').click();
+  await marks.first().locator('[data-edge=end]').dblclick();
   await screenshot(p,'调整边界');
   await at(comma+1);
   assert.deepEqual(await marks.allTextContents(),[first.slice(0,comma+2),first.slice(comma+2)]);
@@ -228,10 +228,15 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const shared=view.marks.first().locator('[data-edge=end]');
   await shared.tap();
   await tap(comma-1);
+  assert.deepEqual(await view.marks.allTextContents(),[first.slice(0,comma),first.slice(comma+1)],
+    '单击只调整前一句，允许分界处保留未切割的逗号');
+  await button(view.studio,'撤销').tap();
+  await shared.tap();await shared.tap();
+  await tap(comma-1);
   assert.deepEqual(await view.marks.allTextContents(),[first.slice(0,comma),first.slice(comma)],
     '手工调界应能将逗号留在右段，不能再次自动吸附');
   await button(view.studio,'撤销').tap();
-  await shared.tap();
+  await shared.tap();await shared.tap();
   await tap(comma+1);
   assert.deepEqual(await view.marks.allTextContents(),[first.slice(0,comma+2),first.slice(comma+2)]);
   await checkLayout(phone,'手机调整边界');

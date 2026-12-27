@@ -34,39 +34,29 @@ export function paperRuns(text,props){
 
 // Read the actual line boxes before writing positions. Neither the rule nor
 // its number participates in wrapping, justification or paragraph layout.
-function placeBoundaries(root,activeOnly=false){
+function placeBoundaries(root){
   const base=root.getBoundingClientRect();
   const positions=[];
-  for(const node of root.querySelectorAll(activeOnly?'.aw-boundary[data-current]':'.aw-boundary')){
+  for(const node of root.querySelectorAll('.aw-boundary')){
     const offset=Number(node.dataset.offset);
     const rects=Number.isInteger(offset)?surfaceRange(root,offset,offset+1).getClientRects():
       node.parentElement.firstElementChild.getClientRects();
     const start=node.dataset.edge==='start';
     const rect=rects[start?0:rects.length-1];
     if(!rect)continue;
-    // One shared cut has two visible sides but only one operation. Measure
-    // the following glyph as well: soft wraps and paragraph breaks separate them.
-    const lead=node.firstElementChild;
-    let next;
-    if(lead){
-      const i=Number.isInteger(offset)?afterGlyph(root.textContent,offset):Number(lead.dataset.start);
-      next=surfaceRange(root,i,i+1)?.getClientRects()[0];
-    }
-    positions.push({node,rect,start,lead,next});
+    const x=start?rect.left:rect.right;
+    const prev=positions.at(-1);
+    // Share the seam only when the two strokes actually meet on screen.
+    // A soft wrap, a new paragraph or a one-sided preview separates them.
+    const pair=start && prev && !prev.start && Math.abs(x-prev.x)<1 && Math.abs(rect.top-prev.rect.top)<rect.height/2;
+    if(pair)prev.double=true;
+    positions.push({node,rect,start,x,double:!!pair});
   }
-  for(const {node,rect,start,lead,next} of positions){
-    node.style.left=((start?rect.left:rect.right)-base.left)+'px';
+  for(const {node,rect,x,double} of positions){
+    node.style.left=(x-base.left)+'px';
     node.style.top=(rect.top-base.top)+'px';
     node.style.height=rect.height+'px';
-    const wrapped=next && Math.abs(next.top-rect.top)>rect.height/2;
-    node.toggleAttribute('data-double',!!lead && !wrapped);
-    if(!lead)continue;
-    lead.hidden=!wrapped;
-    if(wrapped){
-      lead.style.left=(next.left-rect.right)+'px';
-      lead.style.top=(next.top-rect.top)+'px';
-      lead.style.height=next.height+'px';
-    }
+    node.toggleAttribute('data-double',double);
   }
 }
 
@@ -102,7 +92,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   const {offset:cutStart,exact:startAtGap}=firstClick??{};
   const groups=useMemo(()=>paperRuns(text,props),[text,props]);
   const prose=useRef(null),line=useRef(null),press=useRef(null),caret=useRef(null);
-  const anchor=useRef(null);
+  const anchor=useRef(null),lastTap=useRef(null);
   const [selection,setSelection]=useState(null);
   const cutting=mode==='cut' && !submitted;
   const adjusting=cutting && tool==='adjust';
@@ -113,9 +103,9 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   const moving=useMemo(()=>{
     if(!adjusting || !selection)return null;
     const target=props.find(p=>p.id===selection.id);
-    return target?{target,edge:selection.edge}:null;
+    return target?{target,edge:selection.edge,paired:selection.paired}:null;
   },[adjusting,selection,props]);
-  const previewOffset=moving?selection.previewOffset:undefined;
+  const previewGap=moving?selection.previewGap:undefined;
 
   function hideLine(){
     line.current.hidden=true;
@@ -123,6 +113,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   }
   function clear(){
     press.current=null;
+    lastTap.current=null;
     caret.current=null;
     line.current.hidden=true;
     anchor.current.hidden=true;
@@ -144,8 +135,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   },[groups,zoom]);
   useLayoutEffect(()=>{
     // Mouse placement is a preview. Keyboard steps update the saved ranges.
-    if(props.length)placeBoundaries(prose.current,previewOffset!=null);
-  },[previewOffset]);
+    if(props.length)placeBoundaries(prose.current);
+  },[previewGap]);
   useLayoutEffect(clear,[mode,tool,text,submitted]);
   useLayoutEffect(()=>{
     hideLine();
@@ -198,18 +189,18 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(edit.error)onNotice(edit.error);
     else if(!edit.unchanged)onEdit(edit,edit.id);
   }
-  function chooseEdge(target,edge){
+  function chooseEdge(target,edge,paired=false){
     hideLine();
-    if(moving?.target===target && moving.edge===edge && selection.follow){clear();return;}
+    if(moving?.target===target && moving.edge===edge && moving.paired===paired && selection.follow){clear();return;}
     // A mark can disappear from its paragraph when its edge crosses a wrap.
     prose.current.focus({preventScroll:true});
     onPin(target.id);
-    setSelection({id:target.id,edge,follow:true});
+    setSelection({id:target.id,edge,paired,follow:true});
     onNotice('');
   }
-  function activate(target,offset,edge,exact=false){
+  function activate(target,offset,edge,exact=false,paired=false){
     if(submitted || tool==='select'){onPin(target?.id??null);return;}
-    if(adjusting && edge){chooseEdge(target,edge);return;}
+    if(adjusting && edge){chooseEdge(target,edge,paired);return;}
     if(moving && offset!=null){
       commit(studioBoundary(session,moving,offset),moving.target.id);
       return;
@@ -218,9 +209,12 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(cancelling){
       if(!target)return;
       if(!edge)commit({kind:'remove',target},null);
-      else if(edge==='end' && target.end===props[props.indexOf(target)+1]?.start){
-        const id=makeId();
-        commit({kind:'merge',target,id},id);
+      else{
+        const left=sharedLeft(target,edge);
+        if(left){
+          const id=makeId();
+          commit({kind:'merge',target:left,id},id);
+        }
       }
       return;
     }
@@ -228,11 +222,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(mode==='label'){
       commit({kind:'labels',ids:[target.id],label:tool==='erase'?'':tool},target.id);
     }else if(adjusting){
-      const i=props.indexOf(target);
-      if(target.end<text.length)chooseEdge(target,'end');
-      else if(target.start>(props[i-1]?.end??0))chooseEdge(target,'start');
-      else if(i)chooseEdge(props[i-1],'end');
-      else onNotice('请选择可调整的界线。');
+      chooseEdge(target,target.end===text.length && target.start>0?'start':'end');
     }
   }
 
@@ -270,6 +260,10 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const y=e.clientY-parseFloat(getComputedStyle(root).fontSize)*.65;
     return hitOffset(root,e.clientX,y);
   }
+  function sharedLeft(target,edge){
+    const i=props.indexOf(target)-(edge==='start'?1:0);
+    return i>=0 && props[i].end===props[i+1]?.start?props[i]:null;
+  }
   function down(e){
     if(!e.isPrimary || e.button!==0)return;
     caret.current=null;
@@ -277,19 +271,28 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const hit=e.pointerType==='touch'?document.elementFromPoint(e.clientX,e.clientY)??e.target:e.target;
     const handle=hit.closest('.aw-boundary');
     const index=hit.closest('mark')?.dataset.index;
-    const target=props[index];
-    const edge=handle?.dataset.edge;
+    let target=props[index],edge=handle?.dataset.edge;
+    const last=lastTap.current;
+    lastTap.current=null;
+    // Recognise the second press before a possible drag, without delaying
+    // the first click. Pointer events cover both mouse and touch.
+    let paired=false;
+    if(adjusting && handle && last && last.target===target && last.edge===edge &&
+      last.pointer===e.pointerType && e.timeStamp-last.time<450 &&
+      Math.hypot(last.x-e.clientX,last.y-e.clientY)<6){
+      const left=sharedLeft(target,edge);
+      if(left){target=left;edge='end';paired=true;}
+    }
     if(cancelling && !edge && (!target || point(e)==null))return;
     const at=scissors?scissorPoint(e):{offset:moving?point(e):null};
-    press.current={pid:e.pointerId,x:e.clientX,y:e.clientY,...at,target,edge};
+    press.current={pid:e.pointerId,x:e.clientX,y:e.clientY,...at,target,edge,paired};
     if(adjusting && handle)handle.setPointerCapture(e.pointerId);
   }
   function previewEdge(part,offset,follow=false){
-    const {target,edge}=part;
+    const {target,edge,paired}=part;
     const result=offset==null?null:studioBoundary(session,part,offset);
-    let i;
-    if(result?.kind)i=edge==='start'?result.range.start:beforeGap(text,result.offset??result.range.end);
-    if(i!==previewOffset)setSelection({id:target.id,edge,follow,previewOffset:i});
+    const gap=result?.offset??result?.range?.[edge];
+    if(gap!==previewGap)setSelection({id:target.id,edge,paired,follow,previewGap:gap});
   }
   function move(e){
     const held=press.current;
@@ -297,8 +300,10 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       if(!held.dragged && Math.hypot(held.x-e.clientX,held.y-e.clientY)<4)return;
       if(!held.dragged){
         held.dragged=true;
+        // After a double click, grabbing either selected stroke still moves both.
+        if(moving?.paired && sharedLeft(held.target,held.edge)===moving.target)Object.assign(held,moving);
         onPin(held.target.id);
-        setSelection({id:held.target.id,edge:held.edge});
+        setSelection({id:held.target.id,edge:held.edge,paired:held.paired});
       }
       previewEdge(held,point(e,true));
     }else if((scissors || cancelling) && held?.pid===e.pointerId && e.buttons){
@@ -320,10 +325,13 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       return;
     }
     if(held.moved || ((scissors || cancelling || e.pointerType==='mouse') && Math.hypot(held.x-e.clientX,held.y-e.clientY)>6))return;
-    activate(held.target,held.offset,held.edge,held.exact);
+    activate(held.target,held.offset,held.edge,held.exact,held.paired);
+    if(adjusting && held.edge && !held.paired){
+      lastTap.current={...held,pointer:e.pointerType,time:e.timeStamp};
+    }
   }
   function adjustKey(e){
-    const {target,edge}=moving;
+    const {target,edge,paired}=moving;
     const offset=edgeOffset(text,moving);
     const key=e.key;
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter',' ','Escape'].includes(key))return;
@@ -334,7 +342,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     }
     if(press.current)return;
     // Switch to the committed edge even when the first arrow hits a limit.
-    if(selection.follow)setSelection({id:target.id,edge});
+    lastTap.current=null;
+    if(selection.follow)setSelection({id:target.id,edge,paired});
     let next;
     if(key==='ArrowUp' || key==='ArrowDown'){
       next=adjacentRow(prose.current,offset,edge==='start'?'left':'right',key==='ArrowUp'?-1:1,
@@ -354,10 +363,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(edit.error){onNotice(edit.error);return;}
     if(!edit.kind || !onEdit(edit,target.id))return;
     showRange(content.current,surfaceRange(prose.current,next.offset,afterGlyph(text,next.offset)));
-    // Closing a gap makes the previous proposition's end the shared line.
-    const left=props[props.indexOf(target)-1];
-    if(edge==='start' && left?.end===next.offset)setSelection({id:left.id,edge:'end',column:next.column});
-    else setSelection({id:target.id,edge,column:next.column});
+    // Closing a gap must not silently switch a single selection to a pair.
+    setSelection({id:target.id,edge,paired,column:next.column});
   }
   function key(e){
     if(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing)return;
@@ -384,19 +391,22 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     preview(i,true);
   }
 
-  function handle(target,edge,next){
-    const shared=next?.start===target.end;
+  function handle(target,edge,index){
+    const leftIndex=edge==='end'?index:index-1;
+    const left=props[leftIndex],right=props[leftIndex+1];
+    const shared=left && right && left.end===right.start;
     const merge=cancelling && shared;
     const number=nums[target.id];
-    const caption=merge?'合并 '+number+' 和 '+nums[next.id]:
-      adjusting?'调整 '+number+(edge==='start'?' 起点':' 终点'):undefined;
-    const current=moving?.target===target && moving.edge===edge;
-    return <span className="aw-boundary" data-edge={edge} data-shared={shared||undefined}
-      data-caption={edge==='end'?number:undefined} title={caption}
-      role={merge?'button':undefined} tabIndex={merge?0:undefined} aria-label={merge?caption:undefined}
-      aria-hidden={merge?undefined:true} data-current={current||undefined} data-offset={current?previewOffset:undefined}>
-      {shared && <span className="aw-boundary-start" data-start={next.start} aria-hidden="true"/>}
-    </span>;
+    const caption=merge?'合并 '+nums[left.id]+' 和 '+nums[right.id]:
+      adjusting?'调整 '+number+(edge==='start'?' 起点':' 终点')+(shared?'，双击一起调整':''):undefined;
+    const current=moving?.paired?shared && moving.target===left:moving?.target===target && moving.edge===edge;
+    const offset=current && previewGap!=null?(edge==='start'?previewGap:beforeGap(text,previewGap)):undefined;
+    // In cancel mode both strokes merge the same pair, with one tab stop.
+    const action=merge && edge==='end';
+    return <span className="aw-boundary" data-edge={edge} data-shared={shared && edge==='end'||undefined}
+      data-caption={edge==='end'?number:undefined} title={caption} data-merge={merge||undefined}
+      role={action?'button':undefined} tabIndex={action?0:undefined} aria-label={action?caption:undefined}
+      aria-hidden={action?undefined:true} data-current={current||undefined} data-offset={offset}/>;
   }
   function fragment(run){
     if(typeof run==='string')return run;
@@ -412,8 +422,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       aria-label={cancelling?number:label}
       aria-current={selected||undefined}>
       <span {...cancelAction}>{text.slice(start,end)}</span>
-      {first && p.start!==props[index-1]?.end && handle(p,'start')}
-      {end===p.end && handle(p,'end',props[index+1])}
+      {first && handle(p,'start',index)}
+      {end===p.end && handle(p,'end',index)}
     </mark>;
   }
   return <section ref={content} className="aw-paper-view" aria-label="裁判文书">

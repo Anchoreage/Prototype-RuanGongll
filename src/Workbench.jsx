@@ -19,7 +19,7 @@ import './annotation-workspace.css';
 const modes={cut:'cut',proposition:'label',relation:'graph'};
 const titles={cut:'切割工具',label:'标注工具',graph:'关系工具'};
 const defaults={cut:'cut',label:'SF',graph:'S'};
-const hints={cut:'点首字，再点末字',cancel:'点段取消，点线合并',adjust:'拖动界线，或点选后用方向键微调'};
+const hints={cut:'点首字，再点末字',cancel:'点段取消，点线合并',adjust:'单击调一侧，双击联动'};
 
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback,onRestart,onRecords,onSave,notify,notice}){
   const {state,change,undo,redo,canUndo,canRedo,recordId}=workspace;
