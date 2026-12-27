@@ -21,10 +21,12 @@
 .aw-graph .graph-object .aw-node-label { pointer-events:none;user-select:none }
 .aw-graph .graph-object .aw-node-label rect { fill:var(--light);stroke:none;filter:none }
 .aw-graph .graph-object.prop .aw-node-label text { transform:none }
-.aw-graph .graph-object .aw-node-label text { fill:#233958;font:650 12px/1 var(--mono,monospace) }
+.aw-graph .graph-object .aw-node-label text { fill:#233958;font:650 13px/1 var(--mono,monospace) }
 .aw-graph .graph-object .aw-node-label .aw-node-code {
-  fill:var(--tone);font:650 11px/1 var(--ui-font);
+  fill:var(--tone);font:650 12px/1 var(--ui-font);
 }
+.aw-graph .graph-object .aw-node-label[data-compact] text { font-size:14.5px }
+.aw-graph .graph-object .aw-node-label[data-compact] .aw-node-code { font-size:13px }
 .aw-graph .graph-object .aw-node-label .aw-node-excerpt { font:450 11px/1 var(--ui-font) }
 .aw-graph .graph-editor-plane .ge-edge { stroke:#416d9f;stroke-width:1.5 }
 .aw-graph .graph-editor-plane .edge-A { stroke:#bd4850 }

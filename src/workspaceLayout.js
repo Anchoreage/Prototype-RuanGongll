@@ -1,5 +1,3 @@
-import {nodeCaption} from './graphEditorLayout.js';
-
 export function workspaceExcerpt(chars){
   if(chars.length<=8)return chars.join('');
   // A short last clause can reverse the meaning of the entire proposition.
@@ -27,7 +25,18 @@ const workspaceColumns=width=>Math.max(1,Math.min(6,Math.floor(width/120)));
 // One- and two-column screens need separate arrangements. On the desktop,
 // resizing the navigator must preserve the entire user-arranged canvas.
 export const workspaceSize=width=>Math.min(3,workspaceColumns(width));
-const shape=node=>({node,hw:Math.max(47,nodeCaption(node).length*4.5+9),hh:18});
+export const badgeWidth=code=>Math.max(22,code.length*9+12);
+
+// Reserve space for an excerpt when placing propositions. Switching captions
+// only changes the visible rims and their ports, never the saved centres.
+function workspaceCard(node,snippets){
+  const prop=node.kind==='prop';
+  const width=22+node.number.length*9+badgeWidth(prop?node.label:node.type);
+  return prop && snippets?{hw:Math.max(47,width/2),hh:18}:{hw:width/2,hh:14};
+}
+export function compactCards(points){
+  return new Map(Array.from(points,([id,p])=>[id,p.node.kind==='prop'?{...p,...workspaceCard(p.node,false)}:p]));
+}
 const valid=p=>Number.isFinite(p?.x) && Number.isFinite(p.y);
 
 // Project the desired centre onto the nearest free part of the plane. A
@@ -82,7 +91,7 @@ function grid(props,width,height,existing){
 export function workspaceLayout(base,positions,{width,height}){
   const points=new Map();
   const origin={x:base.width/2,y:Math.min(height,base.height)/2};
-  const ordered=Array.from(base.points.values(),p=>shape(p.node));
+  const ordered=Array.from(base.points.values(),({node})=>({node,...workspaceCard(node,true)}));
   function place(p,at){
     const id=p.node.id;
     points.set(id,p);

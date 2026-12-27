@@ -2,6 +2,7 @@ import React,{useLayoutEffect,useRef} from 'react';
 import {relationBase} from './annotationRules';
 import {connectionCandidate,relatedPropositions} from './graphEditing';
 import {makeId} from './makeId';
+import {badgeWidth} from './workspaceLayout';
 import GraphCanvas from './GraphCanvas';
 import {RelationControls} from './RelationPanel';
 import {CommonTools} from './StudioTools';
@@ -10,13 +11,15 @@ import './practice-graph.css';
 
 function nodeLabel(node,hw,excerpt){
   const code=node.kind==='prop'?node.label:node.type;
-  const width=Math.min(hw*2-35,Math.max(30,code.length*8+10));
-  const y=excerpt?-7:0;
+  const width=badgeWidth(code);
+  const y=excerpt?-7:0,half=excerpt?8:9;
+  const inset=node.kind==='prop'?7:9;
   const available=hw*2-10;
-  return <g className="aw-node-label" data-ink={node.base} aria-hidden="true">
-    <text x={9-hw} y={y+4}>{node.number}</text>
-    <rect x={hw-width-7} y={y-7} width={width} height="14" rx="3"/>
-    <text className="aw-node-code" x={hw-width/2-7} y={y+4} textAnchor="middle">{code}</text>
+  return <g className="aw-node-label" data-ink={node.base} data-compact={!excerpt||undefined} aria-hidden="true">
+    <text x={inset-hw} y={y+4.5}>{node.number}</text>
+    <rect x={hw-width-inset} y={y-half} width={width} height={2*half} rx="4"/>
+    <text className="aw-node-code" x={hw-width/2-inset} y={y+4.5} textAnchor="middle"
+      textLength={code.length>4?width-12:undefined} lengthAdjust="spacingAndGlyphs">{code}</text>
     {excerpt && <text className="aw-node-excerpt" y="12" textAnchor="middle"
       textLength={excerpt.length*11>available?available:undefined} lengthAdjust="spacingAndGlyphs">{excerpt}</text>}
   </g>;

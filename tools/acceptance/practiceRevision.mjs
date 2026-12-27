@@ -132,6 +132,9 @@ await runBrowserCheck(async({account,pageFor})=>{
   await node('p4').dragTo(node('p5'));
   await checkNodes(8);
 
+  assert.equal(await canvas.locator('.aw-node-excerpt').count(),0);
+  await button(studio,'显示命题文字').click();
+  await checkNodes(8);
   assert.match(await node('p5').textContent(),/不予支持/);
   assert.match(await node('p2').textContent(),/11000元/);
   await button(studio,'进入复核修订').click();

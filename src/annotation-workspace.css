@@ -80,6 +80,7 @@
 .aw-entry:after{content:"";position:absolute;bottom:0;height:1px;background:#e5eaf1;left:13px;right:10px}
 .aw-entry .aw-num{font:12px/20px var(--mono);color:var(--muted);min-width:25px;flex:none}
 .aw-entry .aw-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.aw-entry .aw-subtype{display:none}
 .aw-entry strong{color:var(--tone);font:600 12px/20px var(--ui-font);text-align:right}
 .aw-studio .aw-entry[aria-current=true]{background:#f0f1f3;outline:none}
 .aw-entry[aria-current=true] .aw-num{color:var(--navy);font-weight:650}
@@ -102,6 +103,12 @@
   .aw-studio[data-mode=graph] .aw-entry[aria-current=true] .aw-summary{display:block;line-height:1.5}
   .aw-studio .aw-entry .aw-num{font-size:16px;font-weight:600}
   .aw-studio .aw-entry strong{font-size:15px}
+  .aw-studio .aw-entry:has(.aw-subtype){flex-wrap:wrap;align-content:center;row-gap:0;padding-block:4px}
+  .aw-entry:has(.aw-subtype) strong{white-space:normal;overflow-wrap:anywhere}
+  .aw-entry .aw-subtype{
+    display:block;flex-basis:100%;color:var(--tone);font:500 12px/16px var(--ui-font);
+    text-align:right;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;
+  }
   .aw-entry:after{left:8px;right:8px}
   .aw-list p{padding-inline:6px;font-size:12px}
 }

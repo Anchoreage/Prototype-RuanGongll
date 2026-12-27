@@ -1,7 +1,7 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
-import {freePosition,workspaceSize,workspaceExcerpt,workspaceLayout} from './workspaceLayout';
+import {freePosition,workspaceSize,workspaceExcerpt,workspaceLayout,compactCards} from './workspaceLayout';
 import {workspacePaths} from './workspacePaths';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes,workspaceFrame} from './graphEditorLayout';
 
@@ -119,12 +119,13 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     if(changed)setPositions(new Map([...positions,...next]));
     else persist(key,next);
   },[free,disabled,view.width,view.height,key,layout,positions]);
+  const cards=useMemo(()=>free && !snippets?compactCards(layout.points):layout.points,[free,snippets,layout]);
   // During a drag only the dragged card moves. Resolve collisions on release.
   const points=useMemo(()=>{
-    if(!relocation || !layout.points.has(relocation.id))return layout.points;
+    if(!relocation || !cards.has(relocation.id))return cards;
     const {id,x,y}=relocation;
-    return new Map(layout.points).set(id,{...layout.points.get(id),x,y});
-  },[layout,relocation]);
+    return new Map(cards).set(id,{...cards.get(id),x,y});
+  },[cards,relocation]);
   const excerpts=useMemo(()=>{
     if(!snippets)return null;
     const items=new Map();

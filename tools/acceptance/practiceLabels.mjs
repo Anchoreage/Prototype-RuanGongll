@@ -21,7 +21,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   for(const [width,height] of [[1280,720],[390,844],[375,667]]){
     const mobile=width<900;
     const p=await pageFor(student,'work',{mobile,viewport:{width,height}});
-    const {studio,prose,mode,marks,tool,choose,row,review}=practiceEditor(p);
+    const {studio,prose,mode,marks,tool,choose,row,node,review}=practiceEditor(p);
     const press=target=>mobile?target.tap():target.click();
     const label='现代法科-'+width+'x'+height;
     const gm=['GM-L','GM-I','GM-U','GM-M','GM-O'];
@@ -89,6 +89,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
     await settled(p);
     await selectedRow(row(1));
     assert.equal(await row(1).locator('strong').innerText(),'GM-L');
+    assert.ok(await row(1).locator('.aw-subtype').isHidden(),'宽栏保留命题摘要，不重复显示子类名称');
     assert.equal(await tool('GM-L').getAttribute('aria-pressed'),'true','浏览时保留所选工具');
     const [item]=await controls(row(1));
     const list=await studio.locator('.aw-list').boundingBox();
@@ -103,6 +104,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
       await divider.press('Home');
       await settled(p);
       assert.equal(await divider.getAttribute('aria-valuenow'),await divider.getAttribute('aria-valuemin'));
+      assert.equal((await studio.locator('.aw-nav').boundingBox()).width,104,'最窄命题栏宽度');
       await press(row(1));
       await selectedRow(row(1));
       assert.ok(await row(1).locator('.aw-num').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=14),
@@ -113,7 +115,32 @@ await runBrowserCheck(async ({account,pageFor})=>{
     assert.equal((await controls(fields)).length,4,'编号和类型应全部可见且互不重叠');
     assert.ok(await fields.evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)),'编号和类型不截断');
     await screenshot(p,'切割侧栏类型-'+label);
+    if(!mobile){
+      assert.ok(await row(1).locator('.aw-subtype').isVisible(),'切割时最窄栏显示完整子类名称');
+      assert.equal(await row(1).locator('.aw-subtype').innerText(),'法律条文');
+      await press(mode('label'));
+      await choose('GM');
+      await press(marks.nth(1));
+      assert.equal(await row(2).locator('strong').innerText(),'GM');
+      assert.equal(await row(2).locator('.aw-subtype').count(),0,'只标主类时不推断子类');
+      await choose('GM-U');
+      await press(marks.nth(1));
+      await settled(p);
+      assert.equal(await row(2).locator('strong').innerText(),'GM-U');
+      assert.equal(await row(2).locator('.aw-subtype').innerText(),'习惯与行业惯例');
+      const details=studio.locator('.aw-entry .aw-num,.aw-entry strong,.aw-entry .aw-subtype');
+      assert.equal((await controls(details)).length,6,'最窄栏中两行编号、代码和子类名称均可见且不重叠');
+      assert.ok(await details.evaluateAll(els=>els.every(el=>
+        el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1 &&
+        el.parentElement.scrollWidth<=el.parentElement.clientWidth+1)),'长子类名与代码不截断也不撑宽命题栏');
+      await screenshot(p,'最窄命题栏子类-'+label);
+      await press(mode('graph'));
+      await node('p1').hover();
+      await row(1).locator('.aw-summary').waitFor();
+      await selectedRow(row(1));
+      assert.equal((await controls(row(1).locator('.aw-subtype,.aw-summary'))).length,2,'图上定位后子类与展开的全文均可见');
+    }
     await p.context().close();
   }
-  console.log('PASS  默认非命题、按主类切换子类、复核主标签、侧栏浅灰选中、最窄侧栏编号与切割页类型可见性');
+  console.log('PASS  默认非命题、按主类切换子类、复核主标签、侧栏浅灰选中、最窄侧栏编号与完整子类、图上定位展开全文');
 });

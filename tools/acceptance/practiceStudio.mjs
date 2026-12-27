@@ -79,6 +79,9 @@ await runBrowserCheck(async ({pageFor,account})=>{
     console.log('PASS  选择工具后标注、连续标注、擦除和撤销');
     await mode('graph').click();
     await node('p1').waitFor();
+    assert.equal(await studio.locator('.aw-node-excerpt').count(),0);
+    await button(studio,'显示命题文字').click();
+    assert.equal(await studio.locator('.aw-node-excerpt').count(),example.props.length);
     const reference=projection(example);
     for(const [i,relation] of example.rels.entries()){
       const [start,end]=[...relation.sources,relation.target];
@@ -136,6 +139,27 @@ await runBrowserCheck(async ({pageFor,account})=>{
     }
     await checkLayout(p,'完整论证图');
     await shot('06-十条关系');
+    const centers=()=>studio.locator('[data-graph-node]').evaluateAll(cards=>cards.map(n=>n.getAttribute('transform')));
+    const expanded=await centers();
+    await button(studio,'隐藏命题文字').click();
+    assert.deepEqual(await centers(),expanded,'切换文字时不重排节点');
+    assert.ok(await studio.locator('[data-graph-node]').evaluateAll(cards=>cards.every(card=>{
+      const [number,code]=card.querySelectorAll('text');
+      const rect=card.querySelector('rect').getBoundingClientRect();
+      const badge=card.querySelector('.aw-node-label rect').getBoundingClientRect();
+      const a=number.getBoundingClientRect(),b=code.getBoundingClientRect();
+      return rect.left<a.left && a.right<badge.left && badge.left<b.left && b.right<badge.right && badge.right<rect.right;
+    })),'多位编号和子类型在精简节点内不挤压、不截断');
+    await shot('06-精简节点');
+    const divider=studio.getByRole('separator',{name:'命题栏宽度'});
+    await divider.press('Home');
+    await settled(p);
+    assert.deepEqual(await centers(),expanded,'收窄命题栏不改变已排好的关系图');
+    assert.equal(await row(1).locator('.aw-subtype').innerText(),'法律条文');
+    await studio.locator('.graph-editor-scroll').click({position:{x:25,y:25}});
+    await shot('06-窄栏与精简节点');
+    await divider.press('End');
+    await settled(p);
     await studio.locator('.aw-links [data-number=r3]').click();
     const nested=studio.locator('.aw-nested');
     assert.deepEqual(await nested.locator('b').allTextContents(),['p4','p5','p2']);

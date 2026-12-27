@@ -39,7 +39,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   const [cutStart,setCutStart]=useState(null);
   const [side,setSide]=useState('');
   const [zoom,setScale]=useState({paper:100,graph:100});
-  const [compact,setCompact]=useState(false);
+  const [compact,setCompact]=useState(true);
   const [error,setError]=useState(null);
   const [glance,setGlance]=useState(null);
   const [located,setLocated]=useState(graph?relationFocus||active:null);

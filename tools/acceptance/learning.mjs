@@ -497,6 +497,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await mode('graph').click();
   await choose('S');
   const firstNode=node('p1'),formula=node('r1');
+  assert.equal(await studio.locator('.aw-node-excerpt').count(),0,'关系构建默认不显示原文');
+  await button(studio,'显示命题文字').click();
+  await firstNode.locator('.aw-node-excerpt').waitFor();
   await firstNode.click();
   await resume.click();
   assert.equal(await review.count(),0,'尚在连线时不能提交');

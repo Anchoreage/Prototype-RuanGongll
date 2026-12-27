@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE} from '../src/data.js';
 import {graphEditorNodes} from '../src/graphEditing.js';
 import {editorLayout} from '../src/graphEditorLayout.js';
-import {workspaceLayout} from '../src/workspaceLayout.js';
+import {workspaceLayout,compactCards} from '../src/workspaceLayout.js';
 import {workspacePaths} from '../src/workspacePaths.js';
 
 function boxes(coords){
@@ -82,14 +82,14 @@ test('竖排、负坐标与横排障碍均绕行，同一路径反向时不另�
   }
 });
 
-test('课程样例十条关系逐次加入，组合、匹配、反对与嵌套关系避开卡片，长平行线分道',()=>{
+for(const compact of [true,false])test((compact?'精简':'带文字')+'模式，课程样例十条关系逐次加入，组合、匹配、反对与嵌套关系避开卡片，长平行线分道',()=>{
   const {props,rels}=GUIDE_EXAMPLE;
   const desk={width:776/1.4,height:754/1.4};
   let layout={points:new Map()},paths;
   for(let i=0;i<=rels.length;i++){
     const graph=graphEditorNodes(props,rels.slice(0,i));
     layout=workspaceLayout(editorLayout(graph,desk.width,true,true),layout.points,desk);
-    paths=verify(layout);
+    paths=verify(compact?{...layout,points:compactCards(layout.points)}:layout);
   }
   const lanes=[];
   for(const {path,from,to} of paths){

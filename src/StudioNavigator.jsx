@@ -97,6 +97,7 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
       <div className="aw-scroll aw-list" onPointerLeave={()=>onPreview(null)} onBlur={()=>onPreview(null)}>
         {rows.map(p=>{
           const chosen=p.id===current,summary=text.slice(p.start,p.end);
+          const subtype=guide.subtypes?.find(t=>t.code===p.label);
           return <button className="aw-entry" key={p.id} data-number={nums[p.id]}
             ref={chosen?selected:null} aria-current={chosen||undefined}
             data-ink={labelBase(p.label,guide)}
@@ -105,6 +106,7 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
             onClick={()=>onLocate(p.id)}>
             <span className="aw-num">{nums[p.id]}</span><span className="aw-summary">{summary}</span>
             <strong>{p.label || '—'}</strong>
+            {subtype && <span className="aw-subtype">{subtype.name}</span>}
           </button>;
         })}
         {!rows.length && <p>{props.length?'没有待标命题':'尚未切割'}</p>}
