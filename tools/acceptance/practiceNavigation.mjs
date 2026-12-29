@@ -4,25 +4,26 @@ import {button,runBrowserCheck} from './session.mjs';
 import {checkLayout,screenshot,settled} from './support/layout.mjs';
 import {glyph,practiceEditor} from './support/practice.mjs';
 
-// Watch the rendered row across selection changes, including the frames
-// before the click returns. Do not assume the implementation uses CSS.
-async function sampleRow(row,action){
-  const log=await row.evaluateHandle(el=>{
-    const heights=[];
+// Sample before the click returns. Measure the SVG rim itself so the text
+// inside a shrinking node cannot inflate the reported size.
+async function sampleSizes(target,action){
+  const log=await target.evaluateHandle(el=>{
+    const sizes=[];
     let frame;
     function sample(){
-      heights.push(el.getBoundingClientRect().height);
+      const {width,height}=(el.querySelector(':scope > rect')??el).getBoundingClientRect();
+      sizes.push({width,height,caption:!!el.querySelector('.aw-node-excerpt')});
       frame=requestAnimationFrame(sample);
     }
     sample();
     return async()=>{
       const start=performance.now();
-      while(performance.now()-start<750 && (heights.length<10 ||
-        new Set(heights.slice(-8)).size>1 || heights.at(-1)===heights[0])){
+      while(performance.now()-start<750 && (sizes.length<10 ||
+        new Set(sizes.slice(-8).map(s=>s.height)).size>1 || sizes.at(-1).height===sizes[0].height)){
         await new Promise(requestAnimationFrame);
       }
       cancelAnimationFrame(frame);
-      return heights;
+      return sizes;
     };
   });
   await action();
@@ -31,9 +32,18 @@ async function sampleRow(row,action){
   return frames;
 }
 
+function checkMotion(frames,axis,expand,reduced,label){
+  const a=frames[0][axis],b=frames.at(-1)[axis];
+  assert.ok((expand?b-a:a-b)>10,label+'应随展开增大、收回减小');
+  const mid=frames.filter(s=>s[axis]>Math.min(a,b)+1 && s[axis]<Math.max(a,b)-1);
+  if(reduced)assert.equal(mid.length,0,label+'应在减少动态效果时直接就位');
+  else assert.ok(new Set(mid.map(s=>Math.round(s[axis]))).size>=3,label+'应经过多个可见的中间尺寸');
+  return mid;
+}
+
 await runBrowserCheck(async({account,pageFor})=>{
   const p=await pageFor(await account('练习工具栏'),'work',{viewport:{width:1440,height:900}});
-  const {studio,prose,mode,marks,choose,row}=practiceEditor(p);
+  const {studio,prose,mode,marks,choose,row,node,setCaptions}=practiceEditor(p);
   const bar=studio.locator('.aw-toolbar');
   const header=studio.locator('.aw-tool-panel > header');
   async function historyOrder(){
@@ -45,7 +55,8 @@ await runBrowserCheck(async({account,pageFor})=>{
   await p.locator('.login-welcome').waitFor({state:'hidden'});
   await historyOrder();
   await choose('cut');
-  for(const {start,end} of example.props.slice(0,3)){
+  const pieces=[example.props[2],example.props[4]];
+  for(const {start,end} of pieces){
     await p.mouse.click(...await glyph(prose,start));
     await p.mouse.click(...await glyph(prose,end-1));
   }
@@ -69,26 +80,39 @@ await runBrowserCheck(async({account,pageFor})=>{
     const a=path.getPointAtLength(0),b=path.getPointAtLength(24);
     return Math.abs(a.x-b.x)>15 && Math.abs(a.y-b.y)>15;
   })),'隐藏时眼睛应有斜杠');
-  await show.click();
-  await iconOnly(hide);
-  assert.equal(await hide.locator('svg circle').count(),1,'显示时使用睁眼图标');
-  assert.equal(await captions.count(),3);
-  await screenshot(p,'关系工具-显示文字');
-  await hide.click();
-  assert.equal(await captions.count(),0);
-
   await p.emulateMedia({reducedMotion:'reduce'});
-  await row(1).click();await settled(p);
-  const long=row(3);
+  await row(2).click();await settled(p);
+  const long=row(1);
   for(const reduced of [false,true]){
     await p.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
     for(const expand of [true,false]){
-      const frames=await sampleRow(long,()=>row(expand?3:1).click());
-      const a=frames[0],b=frames.at(-1);
-      assert.ok((expand?b-a:a-b)>10,'长命题应随选中状态展开和收回');
-      const mid=frames.filter(h=>h>Math.min(a,b)+1 && h<Math.max(a,b)-1);
-      if(reduced)assert.equal(mid.length,0,'减少动态效果时直接就位');
-      else assert.ok(new Set(mid.map(Math.round)).size>=3,'展开和收回应经过多个可见高度');
+      const frames=await sampleSizes(node('p1'),()=>setCaptions(expand));
+      const mid=checkMotion(frames,'width',expand,reduced,'命题节点宽度');
+      checkMotion(frames,'height',expand,reduced,'命题节点高度');
+      assert.equal(await captions.count(),expand?pieces.length:0);
+      if(!expand){
+        assert.ok(mid.every(s=>s.caption),'节点收回途中应保留正文');
+        continue;
+      }
+      await iconOnly(hide);
+      assert.equal(await hide.locator('svg circle').count(),1,'显示时使用睁眼图标');
+      const cards=await Promise.all(['p1','p2'].map(id=>node(id).evaluate(el=>{
+        const rim=el.querySelector(':scope > rect'),text=el.querySelector('text.aw-node-excerpt');
+        const {width,height}=rim.getBBox();
+        const b=rim.getBoundingClientRect(),t=text.getBoundingClientRect();
+        return {width,height,lines:text.querySelectorAll('tspan').length,content:text.textContent,
+          font:getComputedStyle(text).fontSize,inside:b.left<t.left && t.right<b.right && b.top<t.top && t.bottom<b.bottom};
+      })));
+      const [wide,short]=cards;
+      assert.deepEqual(cards.map(c=>c.content),pieces.map(({start,end})=>example.text.slice(start,end)));
+      assert.ok(cards.every(c=>c.inside && c.font==='11px'),'正文保持原字号且不越出节点');
+      assert.ok(wide.width>94*1.6 && wide.width<94*2.4 && wide.lines>1,'长句换行，宽度接近原来两倍');
+      assert.ok(short.width<wide.width*.85 && short.height<wide.height && short.lines===1,'短句只占一行并收回留白');
+      if(!reduced)await screenshot(p,'关系工具-显示文字');
+    }
+    for(const expand of [true,false]){
+      const frames=await sampleSizes(long,()=>row(expand?1:2).click());
+      checkMotion(frames,'height',expand,reduced,'左栏长命题高度');
       if(expand){
         assert.equal(await long.getAttribute('aria-current'),'true');
         assert.ok(await long.locator('.aw-summary').evaluate(el=>
@@ -98,5 +122,5 @@ await runBrowserCheck(async({account,pageFor})=>{
     }
   }
   await checkLayout(p,'命题展开和工具栏');
-  console.log('PASS  三点右侧撤销重做、右栏眼睛图标、命题展开与收回、减少动态效果');
+  console.log('PASS  三点右侧撤销重做、右栏眼睛图标、长短句排版、节点与左栏展开收回、减少动态效果');
 });

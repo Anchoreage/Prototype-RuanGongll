@@ -12,7 +12,7 @@ const sentences=pieces.map(({start,end})=>example.text.slice(start,end));
 
 await runBrowserCheck(async({account,pageFor})=>{
   const p=await pageFor(await account('关系对照'),'work',{viewport:{width:1440,height:900}});
-  const {studio,prose,mode,marks,choose,node,row}=practiceEditor(p);
+  const {studio,prose,mode,marks,choose,node,row,setCaptions}=practiceEditor(p);
   const submit=button(studio,'提交并对照');
   const canvas=studio.locator('.graph-editor-scroll');
   const detail=studio.locator('.aw-relation-detail');
@@ -141,7 +141,7 @@ await runBrowserCheck(async({account,pageFor})=>{
   await checkNodes(8);
 
   assert.equal(await canvas.locator('.aw-node-excerpt').count(),0);
-  await button(studio,'显示命题文字').click();
+  await setCaptions(true);
   await checkNodes(8);
   assert.match(await node('p5').textContent(),/不予支持/);
   assert.match(await node('p2').textContent(),/11000元/);

@@ -6,7 +6,7 @@ import {glyph,practiceEditor} from './support/practice.mjs';
 
 await runBrowserCheck(async({account,pageFor})=>{
   const p=await pageFor(await account('画布拖动'),'work',{viewport:{width:1440,height:900}});
-  const {studio,prose,mode,marks,choose,node,row}=practiceEditor(p);
+  const {studio,prose,mode,marks,choose,node,row,setCaptions}=practiceEditor(p);
   const canvas=studio.locator('.graph-editor-scroll');
   const first=node('p1'),second=node('p2');
   const center=async el=>{
@@ -42,16 +42,16 @@ await runBrowserCheck(async({account,pageFor})=>{
   const [number,code]=await fonts();
   assert.ok(number>=14 && code>=13,'精简节点放大编号和类型字号');
   await screenshot(p,'仅编号-选中p1预览p2');
-  await button(studio,'显示命题文字').click();
+  await setCaptions(true);
   await near(first,position,'展开文字保持中心');
   const original=await first.boundingBox();
   assert.ok(original.width>=115 && original.height>=45,'带文字节点留足两行空间');
   assert.ok((await first.locator('.aw-node-excerpt').boundingBox()).height>=14);
   await second.hover();
   await screenshot(p,'带文字-选中p1预览p2');
-  await button(studio,'隐藏命题文字').click();
+  await setCaptions(false);
   assert.deepEqual(await first.boundingBox(),compact,'再次隐藏恢复原大小和位置');
-  await button(studio,'显示命题文字').click();
+  await setCaptions(true);
   const [x,y]=await center(second),top=box.y+46;
   await drag(await center(first),box.x+80,top);
   await near(first,[box.x+80,top],'可以拖进上方留白');

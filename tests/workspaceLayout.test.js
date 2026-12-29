@@ -3,6 +3,7 @@ import test from 'node:test';
 import {GUIDE_EXAMPLE as sample} from '../src/data.js';
 import {graphEditorNodes} from '../src/graphEditing.js';
 import {alignedPoint,editorLayout} from '../src/graphEditorLayout.js';
+import {workspaceCaptions} from '../src/workspaceCaptions.js';
 import {arrangeJoints,freePosition,moveWorkspaceCards,workspaceDragIds,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions} from '../src/workspaceLayout.js';
 
 const desk={width:776/1.4,height:754/1.4};
@@ -189,6 +190,24 @@ test('长图的十条嵌套、组合及反对关系逐次接入，已布局的�
     }
     assert.equal(saved.size,23);
   }
+});
+
+test('节点按正文实际宽度收紧，换行不拆金额，空间不足保留末尾否定',()=>{
+  const measure=s=>Array.from(s).reduce((w,c)=>w+(/[0-9]/.test(c)?6:11),0);
+  function show(text){
+    const card={x:0,y:0,hw:47,hh:18,node:{kind:'prop',start:0,end:text.length}};
+    const {lines,hw}=workspaceCaptions(new Map([['p',card]]),text,measure).get('p');
+    assert.ok(lines.length>=1 && lines.length<=3 && hw<=94);
+    assert.equal(2*hw,Math.max(...lines.map(measure))+12);
+    return lines;
+  }
+  assert.deepEqual(show('本院不予支持。'),['本院不予支持。']);
+  const amount='被告应当向原告支付人民币11,000元。';
+  const lines=show(amount);
+  assert.equal(lines.join(''),amount);
+  assert.ok(lines.some(line=>line.includes('11,000元')));
+  assert.match(show('原告主张'+'合同成立，'.repeat(12)+'本院不予支持。').join(''),/^原告主张.*….*本院不予支持$/);
+  assert.deepEqual(show('。'.repeat(50)),['…']);
 });
 
 test('图上短句不重复，长句保留末尾否定和首尾完整字符',()=>{

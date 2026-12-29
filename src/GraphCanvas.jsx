@@ -1,7 +1,8 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
-import {arrangeJoints,compactCards,moveWorkspaceCards,workspaceDragIds,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions} from './workspaceLayout';
+import {arrangeJoints,compactCards,moveWorkspaceCards,workspaceDragIds,workspaceSize,workspaceLayout,workspacePositions} from './workspaceLayout';
+import useWorkspaceCards from './useWorkspaceCards';
 import {workspacePaths} from './workspacePaths';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes,workspaceFrame} from './graphEditorLayout';
 
@@ -130,23 +131,23 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     if(updated)setPositions(updated);
     else persist(key,saved);
   },[free,disabled,view.width,view.height,key,layout,positions]);
-  const cards=useMemo(()=>free && !snippets?compactCards(layout.points):layout.points,[free,snippets,layout]);
+  const {cards,captions,progress}=useWorkspaceCards(layout.points,free,snippets,text,viewport,view.width/unit);
   // Move the selected card or J group freely until the pointer is released.
   const points=useMemo(()=>{
     if(!relocation || !cards.has(relocation.id))return cards;
     return moveWorkspaceCards(cards,relocation);
   },[cards,relocation]);
   const excerpts=useMemo(()=>{
+    if(free)return captions;
     if(!snippets)return null;
     const items=new Map();
     for(const node of nodes){
       if(node.kind!=='prop')continue;
       const chars=Array.from(text.slice(node.start,node.end).trim().replace(/\s+/g,' '));
-      if(chars.length)items.set(node.id,free?workspaceExcerpt(chars):
-        chars.length>8?chars.slice(0,8).join('')+'…':chars.join(''));
+      if(chars.length)items.set(node.id,chars.length>8?chars.slice(0,8).join('')+'…':chars.join(''));
     }
     return items;
-  },[snippets,nodes,text,free]);
+  },[snippets,nodes,text,free,captions]);
   // Anchor the unmoved graph. Extending the canvas for a dragged node must
   // not recenter every other node or consume part of the pointer movement.
   const frame=fitOnResize ? view.height/zoom : view.height/Math.min(zoom,1);
@@ -462,7 +463,8 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
       onPointerLeave={()=>{if(!drag.current)setLine(null);}}>
       <div ref={plane} className="graph-editor-plane" style={{height:height*zoom,width:width*zoom,'--node-label-size':labelSize+'px'}}
         onPointerUp={end} onPointerCancel={cancel} onLostPointerCapture={cancel}>
-        <svg viewBox={[-offsetX,-offset,width,height].join(' ')} preserveAspectRatio="none" role="group" aria-label="命题与关系图节点">
+        <svg viewBox={[-offsetX,-offset,width,height].join(' ')} preserveAspectRatio="none" role="group" aria-label="命题与关系图节点"
+          data-caption-motion={free && progress!==Number(snippets) || undefined}>
           <defs><marker id={marker} markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11"
             viewBox="0 0 8 8" refX="7.5" refY="4" orient="auto">
             <path d="M0 0 L8 4 L0 8Z" fill="context-stroke"/>
@@ -505,7 +507,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             <rect x={-hw} y={-hh} width={2*hw} height={2*hh} rx={node.kind==='relation'?hh:7}/>
             {node.kind==='prop' && <line className="ge-type-mark" aria-hidden="true"
               x1={-hw+3} x2={-hw+3} y1={6-hh} y2={hh-6}/>}
-            {renderLabel?renderLabel(node,hw,excerpts?.get(node.id)):<NodeLabel node={node} hw={hw} excerpt={excerpts?.get(node.id)}/>}
+            {renderLabel?renderLabel(node,hw,excerpts?.get(node.id),progress):<NodeLabel node={node} hw={hw} excerpt={excerpts?.get(node.id)}/>}
           </g>)}
           {Motion && <Motion points={points} edges={edges} excerpts={excerpts} renderLabel={renderLabel}/>}
           {endpoints.map(edge=>{

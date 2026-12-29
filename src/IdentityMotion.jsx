@@ -125,8 +125,9 @@ export default function IdentityMotion({points,excerpts,edges,renderLabel}){
     if(change){
       setPlan(matchMedia('(prefers-reduced-motion: reduce)').matches?null:change);
     }else if(plan && (edges!==plan.after || excerpts!==plan.labels)){
-      // Layout persistence can re-create the same geometry on the next paint.
-      if(excerpts!==plan.labels || plan.destinations.some(p=>{
+      // Saving the new centres recomputes wrapping on the next paint. Only
+      // an actual visibility or geometry change interrupts the transition.
+      if(!!excerpts!==!!plan.labels || plan.destinations.some(p=>{
         const card=points.get(p.node.id);
         return !card || card.x!==p.x || card.y!==p.y || card.hw!==p.hw || card.hh!==p.hh;
       }))setPlan(null);

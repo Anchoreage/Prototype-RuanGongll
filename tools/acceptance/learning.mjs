@@ -407,7 +407,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.getByRole('heading',{name:'工作概览'}).waitFor();
   await p.setViewportSize({width:1280,height:720});
   await button(p,'自主练习').click();
-  const {studio,mode,marks,choose,tool,row,node}=practiceEditor(p);
+  const {studio,mode,marks,choose,tool,row,node,setCaptions}=practiceEditor(p);
   const submit=button(studio,'提交并对照');
   await p.getByRole('region',{name:'标注原文'}).waitFor();
   assert.ok(await submit.isDisabled(),'新建练习不能空稿提交');
@@ -486,7 +486,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await choose('S');
   const firstNode=node('p1'),formula=node('r1');
   assert.equal(await studio.locator('.aw-node-excerpt').count(),0,'关系构建默认不显示原文');
-  await button(studio,'显示命题文字').click();
+  await setCaptions(true);
   await firstNode.locator('.aw-node-excerpt').waitFor();
   await firstNode.click();
   assert.ok(await submit.isDisabled(),'尚在连线时不能提交');
@@ -510,7 +510,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await p.setViewportSize({width:320,height:640});
   const chart=studio.locator('.graph-editor-scroll');
   await button(studio,'完整工具板').click();
-  await button(studio,'隐藏命题文字').click();
+  await setCaptions(false);
   await studio.locator('.aw-shade').waitFor({state:'hidden'});
   assert.ok(await chart.evaluate(el=>el.clientHeight>=140),'窄屏应保留可用画布');
   assert.equal(await studio.locator('.aw-node-excerpt').count(),0);

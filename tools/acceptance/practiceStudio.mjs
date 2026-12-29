@@ -23,7 +23,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
   const user=await account('自主练习验收');
   const p=await pageFor(user,'work',{viewport:{width:1440,height:900}});
   const record=()=>readRecord(p,user.id);
-  const {studio,mode,tool,row,node,prose,marks,choose}=practiceEditor(p);
+  const {studio,mode,tool,row,node,prose,marks,choose,setCaptions}=practiceEditor(p);
   const submit=button(studio,'提交并对照');
   const options=()=>button(studio,'练习选项').click();
   const shot=async name=>screenshot(p,name);
@@ -86,12 +86,12 @@ await runBrowserCheck(async ({pageFor,account})=>{
     await mode('graph').click();
     await node('p1').waitFor();
     assert.equal(await studio.locator('.aw-node-excerpt').count(),0);
-    await button(studio,'显示命题文字').click();
+    await setCaptions(true);
     assert.equal(await studio.locator('.aw-node-excerpt').count(),example.props.length);
     const reference=projection(example);
     for(const [i,relation] of example.rels.entries()){
       const [start,end]=[...relation.sources,relation.target];
-      if(relation.id==='R4')await button(studio,'隐藏命题文字').click();
+      if(relation.id==='R4')await setCaptions(false);
       await choose(relation.type);
       if(relation.id==='R1'){
         await node(start).dragTo(node(end));
@@ -139,7 +139,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
         assert.deepEqual(projection((await record()).attempt),reference.slice(0,i));
         await button(studio,'重做').click();
         assert.deepEqual(projection((await record()).attempt),reference.slice(0,i+1));
-        await button(studio,'显示命题文字').click();
+        await setCaptions(true);
         console.log('PASS  p7 起点 → 固定 p4 → 左栏和图中悬浮预览 → 仍正确连接 p8，撤销一次仅删除 r4');
       }
     }
@@ -147,7 +147,7 @@ await runBrowserCheck(async ({pageFor,account})=>{
     await shot('06-十条关系');
     const centers=()=>studio.locator('[data-graph-node]').evaluateAll(cards=>cards.map(n=>n.getAttribute('transform')));
     const expanded=await centers();
-    await button(studio,'隐藏命题文字').click();
+    await setCaptions(false);
     assert.deepEqual(await centers(),expanded,'切换文字时不重排节点');
     assert.ok(await studio.locator('[data-graph-node]').evaluateAll(cards=>cards.every(card=>{
       const [number,code]=card.querySelectorAll('text');

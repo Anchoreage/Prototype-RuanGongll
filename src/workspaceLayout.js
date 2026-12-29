@@ -1,9 +1,9 @@
-export function workspaceExcerpt(chars){
-  if(chars.length<=8)return chars.join('');
+export function workspaceExcerpt(chars,limit=9){
+  if(chars.length<limit)return chars.join('');
   // A short last clause can reverse the meaning of the entire proposition.
   let end=chars.length;
   while(end && /[，。！？；：、,.!?;:]/.test(chars[end-1]))end--;
-  if(end<=8)return chars.slice(0,end).join('');
+  if(end<limit)return chars.slice(0,end).join('');
   // Never present a fragment of an amount as though it were the whole sum.
   const digit=i=>/[0-9０-９]/.test(chars[i]);
   const number=i=>digit(i) || (/[.,，．]/.test(chars[i]) && digit(i-1) && digit(i+1));
@@ -11,9 +11,9 @@ export function workspaceExcerpt(chars){
     while(i && number(i-1) && number(i))i--;
     return i;
   }
-  const tail=start(end-4);
-  if(end-tail>7)return chars.slice(0,start(8)).join('')+'…';
-  const head=start(Math.min(4,9-(end-tail)));
+  const tail=start(end-Math.floor((limit-1)/2));
+  if(end-tail>limit-2)return chars.slice(0,start(limit-1)).join('')+'…';
+  const head=start(Math.min(Math.ceil((limit-1)/2),limit-(end-tail)));
   return chars.slice(0,head).join('')+'…'+chars.slice(tail,end).join('');
 }
 

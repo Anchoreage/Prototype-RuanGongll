@@ -31,7 +31,7 @@ async function observeMotion(studio){
 await runBrowserCheck(async({account,pageFor})=>{
   const p=await pageFor(await account('同一关系合并'),'work',{viewport:{width:1440,height:900}});
   await p.emulateMedia({reducedMotion:'no-preference'});
-  const {studio,prose,mode,marks,choose,node,row}=practiceEditor(p);
+  const {studio,prose,mode,marks,choose,node,row,setCaptions}=practiceEditor(p);
   const motion=studio.locator('svg [data-identity-motion]');
   const pair=node('p1/p2');
   const position=id=>node(id).getAttribute('transform');
@@ -155,7 +155,7 @@ await runBrowserCheck(async({account,pageFor})=>{
   const merged=node(group);
   await merged.click();
   await button(studio,'解散关系').waitFor();
-  await button(studio,'显示命题文字').click();
+  await setCaptions(true);
   assert.equal(await merged.locator('.aw-node-excerpt').count(),1);
   await merged.press('ArrowRight');
   assert.notEqual(await position(group),saved,'合并节点仍是可移动的完整对象');
@@ -174,7 +174,7 @@ await runBrowserCheck(async({account,pageFor})=>{
   assert.equal(await expression('r2'),'S(p2, p5)','解散跨组关系后恢复对原分组的引用');
   await button(studio,'撤销').click();await finished();
   assert.equal(await position(group),moved,'撤销解散后恢复移动过的合并框');
-  await button(studio,'隐藏命题文字').click();
+  await setCaptions(false);
   assert.equal(await position(group),moved);
   await button(studio,'提交并对照').click();
   await button(p,'回看原始标注').click();

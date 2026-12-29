@@ -5,6 +5,7 @@ import {graphEditorNodes} from '../src/graphEditing.js';
 import {editorLayout} from '../src/graphEditorLayout.js';
 import {workspaceLayout,compactCards} from '../src/workspaceLayout.js';
 import {workspacePaths} from '../src/workspacePaths.js';
+import {captionFrame,workspaceCaptions} from '../src/workspaceCaptions.js';
 
 function boxes(coords){
   return new Map(Object.entries(coords).map(([id,[x,y]])=>
@@ -107,6 +108,29 @@ for(const compact of [true,false])test((compact?'精简':'带文字')+'模式，
       }
       y0=y;x0=x;
     }
+  }
+});
+
+test('文字展开、轻微回弹与收起中，十条关系仍连在边缘，命题不相互遮挡或换位',()=>{
+  const {props,rels,text}=GUIDE_EXAMPLE;
+  const size={width:776/1.4,height:754/1.4};
+  let layout={points:new Map()};
+  for(let i=0;i<=rels.length;i++){
+    const graph=graphEditorNodes(props,rels.slice(0,i));
+    layout=workspaceLayout(editorLayout(graph,size.width,true,true),layout.points,size);
+  }
+  const compact=compactCards(layout.points);
+  const captions=workspaceCaptions(layout.points,text,s=>s.length*11,size.width);
+  for(const t of [.45,.85,1.02,1,.6,0]){
+    const points=captionFrame(compact,captions,t);
+    for(const [id,p] of points){
+      const start=compact.get(id);
+      assert.deepEqual([p.x,p.y],[start.x,start.y]);
+      if(p.node.kind==='relation')assert.equal(p,start);
+      for(const q of points.values())if(p!==q)assert.ok(
+        Math.abs(p.x-q.x)>p.hw+q.hw || Math.abs(p.y-q.y)>p.hh+q.hh);
+    }
+    verify({points,edges:layout.edges});
   }
 });
 

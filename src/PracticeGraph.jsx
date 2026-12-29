@@ -3,6 +3,8 @@ import {relationBase} from './annotationRules';
 import {connectionCandidate,relatedPropositions} from './graphEditing';
 import {makeId} from './makeId';
 import {badgeWidth} from './workspaceLayout';
+import {lineHeight} from './workspaceCaptions';
+import {ease} from './workspaceMotion';
 import IdentityMotion from './IdentityMotion';
 import JointMotion from './JointMotion';
 import GraphCanvas from './GraphCanvas';
@@ -11,21 +13,24 @@ import {CommonTools} from './StudioTools';
 import './graphEditor.css';
 import './practice-graph.css';
 
-function nodeLabel(node,hw,excerpt){
+function nodeLabel(node,hw,caption,progress=1){
   const code=node.mixed?'':node.kind==='prop'?node.label:node.type;
   const width=badgeWidth(code);
-  const y=excerpt?-7:0,half=excerpt?8:9;
+  const y=caption?(11-caption.hh)*progress:0;
   const inset=node.kind==='prop'?7:9;
-  const available=hw*2-10;
-  return <g className="aw-node-label" data-ink={node.base} data-compact={!excerpt||undefined} aria-hidden="true">
+  return <g className="aw-node-label" data-ink={node.base} aria-hidden="true">
     <text x={code?inset-hw:0} textAnchor={code?'start':'middle'} y={y+4.5}>{node.number}</text>
     {code && <>
-      <rect x={hw-width-inset} y={y-half} width={width} height={2*half} rx="4"/>
+      <rect x={hw-width-inset} y={y-9} width={width} height={18} rx="4"/>
       <text className="aw-node-code" x={hw-width/2-inset} y={y+4.5} textAnchor="middle"
         textLength={code.length>4?width-12:undefined} lengthAdjust="spacingAndGlyphs">{code}</text>
     </>}
-    {excerpt && <text className="aw-node-excerpt" y="12" textAnchor="middle"
-      textLength={excerpt.length*11>available?available:undefined} lengthAdjust="spacingAndGlyphs">{excerpt}</text>}
+    {caption && <svg x={3-hw} y={y+10} width={2*hw-6} height={Math.max(0,(2*caption.hh-22)*progress)}
+      overflow="hidden" opacity={ease(progress,.55,.98)}>
+      <text className="aw-node-excerpt" textAnchor={caption.lines.length===1?'middle':'start'}>
+        {caption.lines.map((line,i)=><tspan key={i} x={caption.lines.length===1?hw-3:3} y={11+i*lineHeight}>{line}</tspan>)}
+      </text>
+    </svg>}
   </g>;
 }
 

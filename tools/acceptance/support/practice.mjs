@@ -27,6 +27,11 @@ export function practiceEditor(page){
   const tool=(name,quick=false)=>studio.locator((quick?'.aw-quick':'.aw-tools')+' button[data-tool="'+name+'"]');
   const row=n=>studio.locator('.aw-list .aw-entry[data-number="p'+n+'"]');
   const node=key=>studio.locator('.aw-center [data-number="'+key.toLowerCase()+'"]');
+  async function setCaptions(visible){
+    await button(studio,visible?'显示命题文字':'隐藏命题文字').click();
+    await studio.locator('.aw-node-excerpt').first().waitFor({state:visible?'visible':'detached'});
+    await studio.locator('.aw-graph [data-caption-motion]').first().waitFor({state:'detached'});
+  }
   async function choose(code){
     const quick=await studio.locator('.aw-quick').isVisible();
     const parent=code.match(/^(SM|GM)-/)?.[1];
@@ -38,5 +43,5 @@ export function practiceEditor(page){
     else await control.click();
     assert.equal(await control.getAttribute('aria-pressed'),'true',code+' 工具');
   }
-  return {studio,prose,marks,mode,tool,row,node,choose};
+  return {studio,prose,marks,mode,tool,row,node,choose,setCaptions};
 }
