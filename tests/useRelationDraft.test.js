@@ -33,7 +33,7 @@ test('changing relation type retains the updated selection for the next edit',()
     draft=>draft.choose(draft.choices.find(item=>item.code==='A')),
     (draft,focus)=>{
       assert.deepEqual(draft.op,{step:'view',id:'link'});
-      assert.equal(draft.tool,'edit');
+      assert.deepEqual(draft.choices,[]);
       assert.equal(draft.pending,false);
       assert.equal(focus,'link');
       assert.equal(draft.current.type,'A');
@@ -51,19 +51,39 @@ test('changing relation type retains the updated selection for the next edit',()
 
 test('creating and removing relations finish idle and clear deleted focus',()=>{
   exercise([],
-    draft=>draft.save(relation),
+    draft=>draft.start('a'),
+    (draft,focus)=>{
+      assert.deepEqual(draft.op,{step:'target',from:'a'});
+      assert.equal(focus,'a');
+      assert.equal(draft.pending,true);
+      assert.deepEqual(draft.choices,[]);
+      draft.save(relation);
+    },
     (draft,focus)=>{
       assert.equal(draft.op.step,'idle');
-      assert.equal(draft.tool,'create');
+      assert.equal(draft.pending,false);
       assert.equal(focus,'link');
       draft.inspect(focus);
     },
     draft=>draft.remove(draft.op.id),
     (draft,focus)=>{
       assert.equal(draft.op.step,'idle');
-      assert.equal(draft.tool,'create');
+      assert.equal(draft.pending,false);
       assert.equal(focus,null);
       assert.ok(!draft.byId.has('link'));
+    }
+  );
+});
+
+test('cancelling a pending endpoint leaves the saved graph and focus clean',()=>{
+  exercise([relation],
+    draft=>draft.start('b'),
+    draft=>draft.cancel(),
+    (draft,focus)=>{
+      assert.equal(draft.op.step,'idle');
+      assert.equal(focus,null);
+      assert.ok(draft.byId.has('link'));
+      assert.equal(draft.pending,false);
     }
   );
 });

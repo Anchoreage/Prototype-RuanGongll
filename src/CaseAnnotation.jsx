@@ -1,14 +1,14 @@
 import {reviewSessionKey} from './reviewFocus';
-import {useEditHistory} from './EditHistory';
+import {useEditHistory} from './useEditHistory';
 import CaseStudio from './CaseStudio';
 import ArgumentRoles from './ArgumentRoles.jsx';
 import React, {useState} from 'react';
 import {identityIndex,isPropositionLabel,numbering,relationBase,validateRelations} from './annotationRules';
 import Dialog from './Dialog';
-import {versionFromSpans,VersionView,Figures} from './VersionEditor';
+import {versionFromSpans} from './editSession';
+import {VersionView} from './VersionView';
 import {useCaseChanges} from './CaseControls';
 import Adjudicate from './Adjudicate';
-export {VersionView,versionFromSpans} from './VersionEditor';
 
 function AnnotationConfirmation({version,guide,busy,onClose,onConfirm}) {
   const {props,rels}=version;
@@ -42,7 +42,7 @@ function Annotation({item,user,act,busy,draftRef}) {
     // Each author keeps the IDs of their own approved propositions.
     if(item.elementDecision)return {props:item.elements[user.id].props,rels:previous?.rels||[]};
     return versionFromSpans(item.unified,previous||item.elements?.[user.id]);
-  },busy||previous?.submitted,()=>setError(''),{shortcuts:false});
+  },busy||previous?.submitted,()=>setError(''));
   useCaseChanges(history.dirty);
   const version=history.value;
   React.useImperativeHandle(draftRef,()=>version,[version]);
@@ -75,4 +75,3 @@ export default function CaseAnnotation({item,user,act,busy,draftRef}) {
     {item.annotations?.[user.id]?.submitted && <VersionView guide={item.guide} text={item.text} version={item.annotations[user.id]}/>}
   </section>;
 }
-export {Figures};

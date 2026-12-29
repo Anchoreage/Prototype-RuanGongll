@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {caseRequest,STAGES} from './CaseApi';
 import {Drawer,useUnsavedChanges} from './SharedUI';
 import {MarkedText} from './MarkedText';
-import {VersionView} from './VersionEditor';
+import {VersionView} from './VersionView';
 import {authorName} from './CaseTeam';
 import {makeId} from './makeId';
 import {purposeError,purposeNames} from './casePurpose';

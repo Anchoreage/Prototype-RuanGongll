@@ -38,23 +38,6 @@ export async function identityOptions(p){
   await menu.waitFor({state:'hidden'});
   return ids;
 }
-export async function checkRelationDraft(p) {
-  const editor=p.locator('.graph-editor');
-  await button(editor,'从列表连线').click();
-  await button(p,'p1 作为起点').click();
-  await p.locator('.version-form summary').click();
-  await p.locator('.version-form summary').click();
-  await button(p,'p2 作为终点').click();
-  await editor.locator('[data-relation-type=J]').waitFor();
-  await button(editor,'取消图上操作').click();
-  await button(p,'p1 作为起点').waitFor();
-}
-export async function linkNodes(p,a,b,type='S') {
-  await button(p,'图节点 '+a).click();await button(p,'图节点 '+b).click();
-  const choice=p.locator('.graph-editor [data-relation-type="'+type+'"]');
-  assert.equal(await choice.getAttribute('aria-disabled'),'false');
-  await choice.click();
-}
 export const entrySizes=[[1440,900],[1280,720],[1024,820],[390,844],[320,700]];
 export async function assertStudioTheme(p){
   await p.locator('html[data-theme="legaltech"]').waitFor();

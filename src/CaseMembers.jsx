@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {caseRequest,STAGES} from './CaseApi';
-import {VersionView} from './CaseAnnotation';
+import {VersionView} from './VersionView';
 import {MarkedText} from './MarkedText';
 import {authorName} from './CaseTeam';
 import {membershipError} from './casePurpose';

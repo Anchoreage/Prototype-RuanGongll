@@ -8,7 +8,6 @@
 .teaching-space .case-detail:has(>.teaching-trial .aw-studio)>:is(.page-heading,.workspace-views),
 .teaching-space .assignment:has(.draft-conflict) .teaching-lock { display:none }
 
-.case-ui .assignment .attempt { padding:12px;gap:10px }
 .assignment-instructions { font-size:14px;min-width:0 }
 .assignment-instructions[open] { width:100% }
 .assignment-instructions>summary { color:var(--accent);cursor:pointer }
@@ -26,7 +25,6 @@
 @media (max-width:850px) {
   .assignment-instructions[open] { grid-column:1/-1 }
   .assignment-instructions>summary { font-size:13px }
-  .case-ui .assignment .attempt { padding:8px }
 }
 @media (max-width:560px) {
   .dialog.answer-review { padding:16px }

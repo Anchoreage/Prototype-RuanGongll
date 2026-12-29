@@ -1,34 +1,21 @@
 import {validateRelations} from './annotationRules.js';
-import {editsForCopy,transferVersion,withoutDependents} from './textEdits.js';
+import {editsForCopy,transferVersion} from './textEdits.js';
 
-// Preserve offsets into the original UTF-16 string. Normalization is for new
-// selections only. An explicit one-character adjustment remains exact.
-const separators=/^[，。；！？,;!?.]$/u;
-const betweenDigits=(text,i)=>/[.,，]/u.test(text[i]) && /\p{Nd}/u.test(text[i-1]) && /\p{Nd}/u.test(text[i+1]);
-// Native textareas expose both CRLF and a supplementary character as one
-// cursor step. Never let a manual adjustment bisect either sequence.
+// Draft labels belong to exact ranges in the approved cut.
+export function versionFromSpans(spans,saved) {
+  const byStart=new Map(saved?.props?.map(p=>[p.start,p]));
+  return {
+    props:spans.map(({start,end})=>{
+      const previous=byStart.get(start);
+      return previous?.end===end?previous:{id:'unit-'+start+'-'+end,start,end,label:''};
+    }),
+    rels:saved?.rels || []
+  };
+}
+
+// Original UTF-16 offsets must not bisect a CRLF or a surrogate pair.
 const split=(text,i)=>i>0 && i<text.length &&
   ((text[i-1]==='\r' && text[i]==='\n') || (/[\uD800-\uDBFF]/.test(text[i-1]) && /[\uDC00-\uDFFF]/.test(text[i])));
-
-export function stepBoundary(text,range,edge,delta){
-  let pos=range[edge]+delta;
-  if(split(text,pos))pos+=delta;
-  const next={...range,[edge]:pos};
-  return next.start>=0 && next.end<=text.length && next.end>next.start ? next : range;
-}
-
-export function selectedSpan(text,{start,end},spans,editing){
-  while(start<end && /\s/u.test(text[start]))start++;
-  while(end>start && /\s/u.test(text[end-1]))end--;
-  // A drag beginning on the previous sentence's stop should not steal it.
-  while(start<end && separators.test(text[start]) && !betweenDigits(text,start))start++;
-  while(start<end && /\s/u.test(text[start]))start++;
-  if(start<end && separators.test(text[end])){
-    const limit=spans.reduce((pos,p)=>p!==editing && p.end>end ? Math.min(pos,p.start) : pos,text.length);
-    while(end<limit && separators.test(text[end]) && !betweenDigits(text,end))end++;
-  }
-  return {start,end};
-}
 
 export function rangeError(text,{start,end}){
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>text.length||start>=end||
@@ -42,7 +29,7 @@ export function rangeError(text,{start,end}){
 // server still checks the owning task, revision, permissions and submission.
 export function previewEdit({text,guide,props,rels=[],submitted},edit){
   if(submitted)return {error:'已提交的版本不能修改。'};
-  let next=props,links=rels;
+  let next=props;
   const {kind,target,range}=edit;
   if(target && !props.includes(target))return {error:'原片段已变化，请重新选择。'};
   if(kind==='text'){
@@ -51,20 +38,15 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
     return {after:{...result,text:edit.text,textEdits},removed:props.length-result.props.length,
       removedRelations:rels.length-result.rels.length};
   }
-  if(kind==='relations')links=edit.rels;
-  else if(kind==='remove'){
+  if(kind==='remove'){
     if(!target)return {error:'请选择要移除的片段。'};
     next=props.filter(p=>p!==target);
-    if(edit.cascade)links=withoutDependents(rels,[target.id]);
   }else if(kind==='labels'){
     const ids=new Set(edit.ids);
     if(!ids.size || props.filter(p=>ids.has(p.id)).length!==ids.size)return {error:'原片段已变化，请重新选择。'};
     if(edit.label!=='' && ![...guide.tags,...(guide.subtypes||[])].some(t=>t.code===edit.label))return {error:'当前指南不含此标签。'};
     next=props.map(p=>ids.has(p.id) && p.label!==edit.label?{...p,label:edit.label}:p);
     if(next.every((p,i)=>p===props[i]))return {unchanged:true};
-  }else if(kind==='label'){
-    if(!target)return {error:'请选择要标注的片段。'};
-    next=props.map(p=>p===target?{...p,label:edit.label}:p);
   }else if(kind==='split'||kind==='divide'){
     if(!target)return {error:'请选择要调整的片段。'};
     const index=props.indexOf(target);
@@ -98,14 +80,14 @@ export function previewEdit({text,guide,props,rels=[],submitted},edit){
   }else return {error:'未知的编辑操作。'};
   if(guide){
     let relationId;
-    const error=validateRelations(next,links,{guide,onInvalidEndpoint:id=>{relationId=id;}});
+    const error=validateRelations(next,rels,{guide,onInvalidEndpoint:id=>{relationId=id;}});
     if(error){
-      const index=links.findIndex(r=>r.id===relationId);
+      const index=rels.findIndex(r=>r.id===relationId);
       const subject=index===-1?'已有关系':'关系 r'+(index+1);
       return {error:'请先调整'+subject+'。'+error,relationId};
     }
   }
-  return {after:{props:next,rels:links},removedRelations:rels.length-links.length};
+  return {after:{props:next,rels}};
 }
 
 // Only the current snapshot crosses the storage boundary. Undo stacks belong

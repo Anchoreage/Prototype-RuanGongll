@@ -1,11 +1,10 @@
 import React,{useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {showRange} from './AnnotationSource';
 import {labelBase} from './annotationRules';
 import {COURSE_CASE} from './courseCase';
 import {makeId} from './makeId';
 import {studioBoundary,studioCut} from './studioCuts';
 import {insideNumber} from './cutSelection';
-import {adjacentRow,hitGlyph,hitOffset,paperTarget,surfaceRange} from './textPointer';
+import {adjacentRow,hitGlyph,hitOffset,paperTarget,showRange,surfaceRange} from './textPointer';
 import {ToolIcon} from './StudioTools';
 import './studio-paper.css';
 

@@ -1,7 +1,8 @@
 import React,{useMemo,useRef,useState} from 'react';
-import {VersionView,Figures,versionFromSpans} from './VersionEditor';
+import {versionFromSpans} from './editSession';
+import {VersionView,Figures} from './VersionView';
 import {ReviewStudio} from './CaseStudio';
-import {useEditHistory} from './EditHistory';
+import {useEditHistory} from './useEditHistory';
 import {useCaseChanges} from './CaseControls';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import Dialog from './Dialog';
@@ -105,7 +106,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const refs=useReviewLocations(item,model,targets);
   const chosen=authors.includes(source)?source:'';
   const history=useEditHistory(()=>saved?.customDraft?versionFromSpans(item.unified,saved.customDraft):null,
-    busy || !!detail || returnMode || source!=='custom',feedback,{shortcuts:false});
+    busy || !!detail || returnMode || source!=='custom',feedback);
   const draft=history.value;
   const payload={source,itemReview:result?.record,customDraft:draft??undefined,reason,expertOpinion,
     returnMode,targets,returnReason,locations:refs.draftLocations};

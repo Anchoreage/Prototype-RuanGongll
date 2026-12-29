@@ -1,4 +1,3 @@
-import {makeId} from './makeId.js';
 import {rangeError} from './editSession.js';
 
 // Both clicks include the character under the pointer. Stored ranges use
@@ -29,7 +28,6 @@ const pairs=new Map([
   ['”','“'],['’','‘'],['」','「'],['』','『'],['》','《'],['〉','〈'],
   ['）','（'],[')','('],['】','【'],[']','['],['"','"'],["'","'"]
 ]);
-const openers=new Set(pairs.values());
 // An apostrophe inside a word must neither close nor reopen a single quote.
 const wordChar=/[\p{Script=Latin}\p{Nd}]/u;
 function apostrophe(text,i){
@@ -54,10 +52,9 @@ function closingScan(text){
   };
 }
 
-// Keep stop clusters and matched closing marks together. A manual boundary
-// can also stop at a comma, while pre-splitting keeps clauses in one sentence.
-function* punctuationEnds(text,start,limit,closes,clauses=false){
-  const ends=i=>stop(text,i) && (clauses || !/[，,]/u.test(text[i]));
+// Pre-splitting keeps clauses together and consumes matched closing marks.
+function* punctuationEnds(text,start,limit,closes){
+  const ends=i=>stop(text,i) && !/[，,]/u.test(text[i]);
   for(let i=start;i<limit;i++){
     if(text[i]==='\r' || text[i]==='\n'){
       let end=i;
@@ -69,15 +66,6 @@ function* punctuationEnds(text,start,limit,closes,clauses=false){
       yield i+1;
     }
   }
-}
-
-export function punctuationSteps(text,range,limit=text.length){
-  let shrink=null,expand=null;
-  for(const end of punctuationEnds(text,range.start,limit,closingScan(text),true)){
-    if(end>range.end){expand={...range,end};break;}
-    if(end<range.end)shrink={...range,end};
-  }
-  return {shrink,expand};
 }
 
 // Return only additions. Existing spans can be bare research cuts or labeled
@@ -130,41 +118,4 @@ export function pick(text,a,b,spans=[],smart=true){
   const requested=end,closes=closingScan(text);
   while(smart && end<limit && (stop(text,end) || closes(end)))end++;
   return {start,end,extra:text.slice(requested,end),error:''};
-}
-
-export function nextStart(text,from,spans=[]){
-  if(!Number.isInteger(from) || from<0 || from>=text.length)return null;
-  let pos=charStart(text,from),opening=null;
-  const remaining=spans.filter(p=>p.end>pos).sort((a,b)=>a.start-b.start);
-  const closes=closingScan(text);
-  let index=0;
-  while(pos<text.length){
-    const taken=remaining[index];
-    if(taken && taken.start<=pos){
-      pos=Math.max(pos,taken.end);
-      opening=null;
-      index++;
-      continue;
-    }
-    const c=String.fromCodePoint(text.codePointAt(pos));
-    if(!/[\s\p{P}]/u.test(c))return opening??pos;
-    if(openers.has(c) && !closes(pos))opening??=pos;
-    else if(!/\s/u.test(c))opening=null;
-    pos+=c.length;
-  }
-  return null;
-}
-
-export function candidate(text,spans,{anchor,target,split},index,smart){
-  if(split && (index<target.start || index>=target.end))return {error:'请在当前命题中选择分界。'};
-  const result=pick(text,anchor,index,target?spans.filter(p=>p!==target):spans,smart);
-  if(split && !result.error && (result.end>=target.end || rangeError(text,{start:result.end,end:target.end}))){
-    return {...result,error:'分界右侧需保留正文。'};
-  }
-  return result;
-}
-
-export function cutOperation({split,target},range){
-  if(split)return {kind:'split',target,offset:range.end,ids:[makeId(),makeId()]};
-  return target?{kind:'adjust',target,range}:{kind:'add',range,id:makeId()};
 }

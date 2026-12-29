@@ -349,8 +349,8 @@ export default function LectureRoom({lesson:current,course,token,focusId,showMap
       {!step?<p className="lesson-empty" role="status">{model.message}</p>
       :map?<>
         <div className="graph-editor lesson-map">
-          <GraphCanvas key={choice.key} ref={graph} nodes={model.nodes} text={model.text} guide={model.guide} visible disabled
-            selected={[]} focusId={focus} onPick={pick} fitOnResize/>
+          <GraphCanvas key={choice.key} ref={graph} nodes={model.nodes} text={model.text} guide={model.guide} disabled
+            selected={[]} focusId={focus} onPick={pick}/>
         </div>
         {ink}
       </>:<div className="lesson-board" key={step.id}>

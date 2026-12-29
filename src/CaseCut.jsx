@@ -1,211 +1,15 @@
-import {useEditHistory} from './EditHistory';
-import {useAnnotationKeys} from './useAnnotationKeys';
+import {useEditHistory} from './useEditHistory';
 import React, {useMemo, useRef, useState} from 'react';
 import {useCaseChanges} from './CaseControls';
 import CaseStudio,{caseRecord} from './CaseStudio';
 import AnnotationEditor from './AnnotationEditor';
-import {versionFromSpans} from './VersionEditor';
+import {versionFromSpans} from './editSession';
 import {CutOptions,StudioMenu} from './StudioToolbar';
 import {authorName} from './CaseTeam';
 import {canUnify} from './casePurpose';
 import {cutGaps} from './textEdits';
-import {validateRelations} from './annotationRules';
-import {autoSplitByPunctuation,pick} from './cutSelection';
-import {makeId} from './makeId';
-import {previewEdit,rangeError} from './editSession';
-import {selectionOffsets} from './textPointer';
-import BoundaryControls from './BoundaryControls';
 import Dialog from './Dialog';
-import SegmentDialog from './SegmentDialog';
-import {AdjustableWorkspace,MarkedText} from './MarkedText';
-import PracticePaper,{PaperText} from './PracticePaper';
-
-export function SpanList({spans,text,onRemove,onMerge,onLocate,onAdjust,onSegment,current,rels=[],onInspect,saveOnInspect,More}) {
-  if (!spans?.length) return <p className="case-hint">暂无已框选片段。</p>;
-  const references=new Map();
-  rels.forEach((r,i)=>{
-    for(const id of [...r.sources,r.target]){
-      if(id==null)continue;
-      if(!references.has(id))references.set(id,[]);
-      references.get(id).push({id:r.id,name:'r'+(i+1)});
-    }
-  });
-  return <ol className="case-spans">{spans.map(({start,end,id},index)=>{
-    const next=spans[index+1];
-    const adjacent=next && !text.slice(end,next.start).trim();
-    const own=references.get(id);
-    const blocked=own || (adjacent && references.get(next.id));
-    const edits=<>
-      {onSegment && (More || start===current) && <>
-        {next?.start===end && <button type="button" className="button" onClick={()=>onSegment(index,'divide')}>移动共享分界</button>}
-        <button type="button" className="button" onClick={()=>onSegment(index,'split')} disabled={!!own || end-start<2}>拆分片段</button>
-      </>}
-      {onMerge && adjacent &&
-        <button type="button" className="button" disabled={!!blocked} onClick={()=>onMerge(index)}
-          aria-label={'合并片段 '+(index+1)+' 与 '+(index+2)}>与下段合并</button>}
-      {onRemove && <button type="button" className="button span-remove" disabled={!!own} onClick={()=>onRemove(index)}
-        aria-label={'移除片段 '+(index+1)}>移除</button>}
-    </>;
-    const offsets=<small>[{start}, {end})</small>;
-    return <li key={start+'-'+end} aria-current={start===current?'true':undefined}>
-      {More && <b>p{index+1}</b>}
-      <span>{text.slice(start,end)}</span>
-      {More && offsets}
-      <div>
-        {!More && offsets}
-        {onLocate && <button type="button" className="button" onClick={()=>onLocate(index)}
-          aria-label={'定位片段 '+(index+1)}>定位</button>}
-        {onAdjust && <button type="button" className="button" onClick={()=>onAdjust(index)}
-          aria-label={'调整片段 '+(index+1)+' 的边界'}>调整边界</button>}
-        {More?<More number={index+1}>{edits}</More>:edits}
-      </div>
-      {blocked && <p className="case-hint">{own?'本段':'下段'}被 {blocked.map(r=>r.name).join('、')} 引用。可直接改界，合并或移除前请先调整关系。
-        {onInspect && blocked.map(r=><button key={r.id} type="button" className="case-link" onClick={()=>onInspect(r.id,id)}>{saveOnInspect?'保存并查看':'查看'} {r.name}</button>)}
-      </p>}
-    </li>;
-  })}</ol>;
-}
-
-// A modal keeps pending boundary changes out of the parent form until confirmed.
-function AdjustCut({session,target,onApply,onCancel}){
-  const [range,setRange]=useState({start:target.start,end:target.end});
-  return <BoundaryControls modal session={session} target={target} range={range} onRange={setRange} onApply={onApply} onCancel={onCancel}/>;
-}
-
-export function SpanEditor({text,guide,spans:cuts,version,onChange,onInspect,saveOnInspect,gaps,unifying=false,returnTo,More,onAnnotate,cutView,allowAutoSplit=false}){
-  const content=useRef(null),list=useRef(null),reader=useRef(null),dragged=useRef(false);
-  const [error,setError]=useState('');
-  const [current,setCurrent]=useState(null);
-  const [pending,setPending]=useState(null);
-  const [target,setTarget]=useState(null);
-  const [segment,setSegment]=useState(null);
-  const spans=version?.props??cuts;
-  const session={text,guide,props:spans,rels:version?.rels};
-  const currentSpan=spans.find(p=>p.start===current)??null;
-  const selected=useMemo(()=>new Set(currentSpan?[currentSpan.id??currentSpan.start]:[]),[currentSpan]);
-  const additions=useMemo(()=>allowAutoSplit===true?autoSplitByPunctuation(text,spans):[],[allowAutoSplit,text,spans]);
-  gaps??=spans.length?cutGaps(text,spans):[];
-  const gap=gaps.find(g=>g.index>0 && g.index<spans.length) || gaps[0];
-  function reset(){
-    setCurrent(null);setPending(null);setError('');
-    window.getSelection()?.removeAllRanges();
-  }
-  function apply(after,start){
-    setError('');setCurrent(start??null);setPending(null);setTarget(null);setSegment(null);
-    onChange(version?after:after.props);
-  }
-  function edit(operation,start){
-    const {after,error}=previewEdit(session,operation);
-    if(error){setError(error);return;}
-    apply(after,start);
-    return after;
-  }
-  function autoSplit(){
-    if(allowAutoSplit!==true || !additions.length)return;
-    // Research cuts store only offsets. Candidate drafts share a single
-    // ID namespace with relations and must preserve all existing references.
-    const links=new Set(version?.rels?.map(r=>r.id));
-    const fresh=additions.map(p=>{
-      if(!version)return {start:p.start,end:p.end};
-      return links.has(p.id)?{...p,id:makeId()}:p;
-    });
-    const props=[...spans,...fresh].sort((a,b)=>a.start-b.start);
-    const problem=version && validateRelations(props,version.rels??[],{guide});
-    if(problem){setError(problem);return;}
-    apply({...version,props},fresh[0].start);
-  }
-  function locate(index,fromText=false){
-    const span=spans[index];
-    if(!span)return;
-    reader.current?.clear();
-    reader.current?.collapse();
-    setCurrent(span.start);setPending(null);setError('');
-    if(fromText){
-      const entry=list.current?.querySelectorAll('li')[index];
-      if(entry){
-        const box=entry.parentElement;
-        box.scrollTop+=entry.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/3;
-      }
-    }else content.current?.scrollIntoView({block:'nearest'});
-  }
-  function locateKey(key){
-    const index=spans.findIndex(p=>(p.id??p.start)===key);
-    if(index!==-1)locate(index,true);
-  }
-  function pickText(){
-    if(reader.current?.expanded)return;
-    const offsets=selectionOffsets(content.current);
-    if(!offsets)return;
-    dragged.current=true;
-    window.getSelection()?.removeAllRanges();
-    const picked=pick(text,offsets.start,offsets.end-1,spans,true);
-    const problem=picked.error || rangeError(text,picked);
-    if(problem){setError(problem);setPending(null);return;}
-    reader.current?.clear();
-    setCurrent(null);setError('');
-    setPending({...picked,owner:spans});
-  }
-  function commitPending(){
-    if(!pending || pending.owner!==spans)return;
-    edit({kind:'add',id:makeId(),range:pending},pending.start);
-  }
-  useAnnotationKeys({onClear:()=>{
-    if(reader.current?.expanded){reader.current.collapse();return;}
-    if(!document.querySelector('.lesson-cut-options:popover-open')){reader.current?.clear();reset();}
-  }});
-  React.useEffect(()=>{
-    if(!returnTo)return;
-    const index=spans.findIndex(p=>p.id===returnTo);
-    if(index!==-1)locate(index,true);
-    else setError('原片段已变更，请重新选择。');
-  },[returnTo]);
-  function includePunctuation(){
-    const piece=spans[Math.max(0,gap.index-1)];
-    const range=gap.index?{start:piece.start,end:gap.end}:{start:gap.start,end:piece.end};
-    edit({kind:'adjust',target:piece,range},range.start);
-  }
-  const activePending=pending && pending.owner===spans?pending:null;
-  const punctuation=gap && /^\p{P}+$/u.test(gap.value);
-  const trailing=gap?.index===spans.length;
-  const progress=trailing && !punctuation && !unifying;
-  const sample=gap && [...gap.value.slice(0,30)].slice(0,14).join('');
-  const notice=gap && <div className="case-actions cut-gap" data-progress={progress||undefined} role="status">
-    <span>{progress?'文末仍有原文未切割':gaps.length+' 处未切 · '+(trailing?'文末':gap.index?'第 '+gap.index+'、'+(gap.index+1)+' 段之间':'文首')+
-      '「'+sample+(sample.length<gap.value.length?'…':'')+'」'}</span>
-    <button type="button" className="case-link" onClick={()=>{
-      reader.current?.showGap(gap);
-      content.current?.scrollIntoView({block:'center'});
-    }}>定位未切原文</button>
-    {punctuation && <button type="button" className="button" onClick={includePunctuation}>{gap.index?'并入前段':'并入后段'}</button>}
-  </div>;
-  return <><AdjustableWorkspace cut original={<PracticePaper ref={reader} content={content} session={session}
-    current={currentSpan} selected={selected} editable adjusting={!!target} selecting={!!activePending}
-    dragged={dragged} onDrag={pickText} onLocate={locateKey} reset={reset}
-    apply={(after,_msg,startOffset)=>apply(after,startOffset)} adjust={()=>setTarget(currentSpan)}
-    autoSplit={allowAutoSplit===true?{disabled:!additions.length,onClick:autoSplit}:null}
-    actionExtra={activePending?<>
-      <span className="cut-preview" role="status">将加入「{text.slice(activePending.start,activePending.end)}」</span>
-      <button type="button" onClick={commitPending}>加入所选片段</button>
-    </>:null}
-    onConfirmSelection={activePending?commitPending:null}
-    onAnnotate={onAnnotate} scrollCache={cutView}
-    details={<>{error && <p className="case-error" role="alert">{error}</p>}{!unifying && notice}</>}>
-    <PaperText session={session} current={currentSpan} selected={selected} preview={activePending} editable/>
-  </PracticePaper>} annotations={<div className="case-detail" ref={list}>
-    <h3>切割片段（{spans.length}）</h3>
-    <SpanList spans={spans} text={text} current={current} onLocate={locate} rels={session.rels} More={More}
-      onRemove={i=>edit({kind:'remove',target:spans[i]},null)}
-      onSegment={(i,kind)=>setSegment({target:spans[i],kind})}
-      onMerge={i=>spans[i].label || spans[i+1].label?setSegment({target:spans[i],kind:'merge'}):
-        edit({kind:'merge',target:spans[i],id:makeId()},spans[i].start)}
-      onAdjust={i=>setTarget(spans[i])} onInspect={onInspect} saveOnInspect={saveOnInspect}/>
-  </div>}/>
-    {segment && <SegmentDialog session={session} {...segment} onCancel={()=>setSegment(null)} onApply={apply}/>}
-    {target && <AdjustCut session={session} target={target} onCancel={()=>setTarget(null)}
-      onApply={apply}/>}
-    {unifying && notice}
-  </>;
-}
+import {MarkedText,SpanList} from './MarkedText';
 
 export default function CaseCut({item,user,act,busy,draftRef}) {
   const isReviewer=item.reviewerId===user.id || item.reviewerIds?.includes(user.id);
@@ -214,11 +18,11 @@ export default function CaseCut({item,user,act,busy,draftRef}) {
   // IDs live only in this editor so a moving boundary keeps its selection.
   // Research drafts, conflict copies and decisions contain offsets only.
   const history=useEditHistory(()=>versionFromSpans(own?.spans||[]),
-    busy || (item.stage==='cut'?own?.submitted||!isAnnotator:!isReviewer||!canUnify(item)),null,{shortcuts:false});
+    busy || (item.stage==='cut'?own?.submitted||!isAnnotator:!isReviewer||!canUnify(item)));
   const {value:version}=history;
   const spans=useMemo(()=>version.props.map(({start,end})=>({start,end})),[version.props]);
   const editor=useRef(null);
-  const gaps=React.useMemo(()=>spans.length?cutGaps(item.text,spans):[],[item.text,spans]);
+  const gaps=useMemo(()=>spans.length?cutGaps(item.text,spans):[],[item.text,spans]);
   const [reason,setReason]=useState('');
   const [confirmation,setConfirmation]=useState(null);
   const cancel=()=>setConfirmation(null);

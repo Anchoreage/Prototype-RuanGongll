@@ -92,11 +92,11 @@ html,body { height:100%;overflow:hidden;overscroll-behavior:none }
 .studio-person { margin-left:auto }
 .studio-body>main { flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:none;padding:var(--gutter) }
 .studio-body>main>*:not(.case-focus,.lt-showcase) { max-width:1750px }
-.case-content,.marked-prose,.case-unit-list,.practice-props { overscroll-behavior:none }
+.marked-prose { overscroll-behavior:none }
 .practice-bar { display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);margin-bottom:18px }
 .practice-bar>span { margin-right:auto }
 .practice-bar select { width:auto }
-html[data-theme=legaltech] :is(.case-spans li small,.unit-label,.lt-tag-btn kbd) {
+html[data-theme=legaltech] :is(.case-spans li small,.lt-tag-btn kbd) {
   font-family:var(--mono);font-weight:500;
 }
 .navigation-sheet { border:0;margin:0;max-height:100dvh;height:100dvh;padding:0;width:min(300px,88vw);color:var(--ink) }
@@ -176,9 +176,6 @@ html[data-theme] .button:disabled,html[data-theme] .button.primary:disabled {
   background:var(--type-soft,var(--subtle));color:var(--type-ink,var(--ink))
 }
 .studio .guide-type small { color:var(--muted) }
-.studio .version-editor mark[data-label=SM-C]:not(.draft-selection) {
-  text-decoration:underline double;text-decoration-thickness:1px;text-underline-offset:3px;
-}
 .page-notice {
   position:fixed;z-index:100;inset-inline:0;margin-inline:auto;bottom:max(18px,env(safe-area-inset-bottom));
   width:max-content;max-width:calc(100vw - 24px);pointer-events:none;
@@ -223,16 +220,7 @@ html[data-theme] .button:disabled,html[data-theme] .button.primary:disabled {
   .studio-bar .studio-person span { display:none }
 }
 
-.case-ui .version-editor :is(.case-unit,.version-relations li)[aria-current=true] {
-  box-shadow:inset 3px 0 var(--green);background:var(--green-soft);
-}
-.case-ui .version-editor [aria-current=true] .unit-locate b { color:var(--on-accent);background:var(--green) }
-
 @media (prefers-reduced-motion:no-preference) {
-  .pane-toggle svg { transition:transform .19s ease }
-  .version-editor :is(.case-unit,.version-relations li,.marked-prose mark,.unit-locate b) {
-    transition:background-color .15s,color .15s,box-shadow .15s;
-  }
   .graph-editor .graph-object rect { transition:stroke .15s,fill .15s }
   .graph-editor .graph-object text { transition:fill .15s }
   .graph-editor .ge-edge { transition:stroke .15s,stroke-width .16s,opacity .16s }
@@ -248,7 +236,6 @@ button.lecture-launch {
 }
 button.lecture-launch:hover { background:var(--subtle);color:var(--ink) }
 .studio-bar .lecture-launch { margin-inline-start:auto }
-.ge-heading .lecture-launch { height:30px;font-size:13px;padding:0 5px }
 @media(max-width:480px){
   .studio-bar .lecture-launch {font-size:13px;gap:3px}
   .studio-bar .lecture-launch svg {display:none}

@@ -172,70 +172,13 @@ html[data-theme="legaltech"] :where(input,select,textarea:not(.case-source)):foc
   border-color:#1E3A5F;box-shadow:0 0 0 3px rgba(30,58,95,.12);
 }
 
-/* ==========================================================================
-   Authentic Legal Paper & Chisel-Tip Highlighter Ink in Real Workbench
-   ========================================================================== */
-html[data-theme="legaltech"] .case-content,
 html[data-theme="legaltech"] .marked-original .marked-prose {
   color:#0F172A;
   background-color:var(--doc-paper);
   background-image:var(--lt-paper-grain);
   font-family:var(--doc-font);
 }
-html[data-theme="legaltech"] .case-content mark {
-  padding:2px 5px 1px;margin:0 1px;
-  border-radius:5px 2px 6px 3px / 3px 5px 2px 6px;
-  box-decoration-break:clone;-webkit-box-decoration-break:clone;
-  transition:box-shadow .18s,filter .18s,background-position .24s;
-}
-html[data-theme="legaltech"] .case-content mark.mark-SF {
-  color:#1E3A8A;
-  background:linear-gradient(103deg,rgba(147,197,253,.42) 0%,rgba(219,234,254,.92) 7%,rgba(191,219,254,.72) 92%,rgba(147,197,253,.48) 100%);
-  box-shadow:inset 0 -2px 0 rgba(59,130,246,.32);
-}
-html[data-theme="legaltech"] .case-content mark.mark-SM {
-  color:#991B1B;
-  background:linear-gradient(103deg,rgba(252,165,165,.40) 0%,rgba(254,226,226,.94) 7%,rgba(254,202,202,.72) 92%,rgba(252,165,165,.46) 100%);
-  box-shadow:inset 0 -2px 0 rgba(239,68,68,.30);
-}
-html[data-theme="legaltech"] .case-content mark.mark-GF {
-  color:#92400E;
-  background:linear-gradient(103deg,rgba(252,211,77,.46) 0%,rgba(254,243,199,.95) 7%,rgba(253,230,138,.74) 92%,rgba(252,211,77,.52) 100%);
-  box-shadow:inset 0 -2px 0 rgba(217,119,6,.30);
-}
-html[data-theme="legaltech"] .case-content mark.mark-GM {
-  color:#5B21B6;
-  background:linear-gradient(103deg,rgba(196,181,253,.42) 0%,rgba(237,233,254,.95) 7%,rgba(221,214,254,.76) 92%,rgba(196,181,253,.50) 100%);
-  box-shadow:inset 0 -2px 0 rgba(124,58,237,.30);
-}
-html[data-theme="legaltech"] .case-content mark.selected {
-  box-shadow:0 0 0 2px #0F172A,0 2px 8px rgba(15,23,42,.12);
-}
 
-html[data-theme="legaltech"] .tag.type-SF { background:var(--lt-entity-bg);color:var(--lt-entity-fg);border-radius:5px }
-html[data-theme="legaltech"] .tag.type-SM { background:var(--lt-oblig-bg);color:var(--lt-oblig-fg);border-radius:5px }
-html[data-theme="legaltech"] .tag.type-GF { background:var(--lt-cond-bg);color:var(--lt-cond-fg);border-radius:5px }
-html[data-theme="legaltech"] .tag.type-GM { background:var(--lt-conseq-bg);color:var(--lt-conseq-fg);border-radius:5px }
-
-/* The margin rule stays in the numbering gutter when a reader resizes the pane. */
-html[data-theme="legaltech"] .version-editor .marked-original .marked-prose {
-  padding-left:3.3em;
-  background-image:linear-gradient(to right,transparent 2.85em,#b652453d 2.85em calc(2.85em + 1px),transparent calc(2.85em + 1px)),var(--lt-paper-grain);
-}
-html[data-theme="legaltech"] .version-editor .marked-prose mark[role=button] {
-  background:none;color:var(--ink);border-radius:3px;
-  box-shadow:0 1px rgb(75 93 116 / .11);
-}
-html[data-theme="legaltech"] .version-editor .marked-prose mark[role=button]::before {
-  right:calc(100% + .96em);color:var(--type-ink,var(--muted));font-weight:600;
-}
-html[data-theme="legaltech"] .version-editor .marked-prose mark:is(:hover,[data-related],[aria-current]) {
-  background:linear-gradient(104deg,transparent, var(--type-soft,var(--green-soft)) 5% 94%,transparent) left 65% / 100% 92% no-repeat;
-  box-shadow:inset 0 -1px var(--type-ink,var(--accent-line));
-}
-html[data-theme="legaltech"] .version-editor .marked-prose mark[aria-current] {
-  box-shadow:inset 3px 0 var(--type-ink,var(--accent)),inset 0 -1px var(--type-ink,var(--accent));
-}
 html[data-theme="legaltech"] .overview-numbers strong {
   font-family:var(--ui-font);font-weight:700;font-variant-numeric:tabular-nums;color:#0F172A;
 }

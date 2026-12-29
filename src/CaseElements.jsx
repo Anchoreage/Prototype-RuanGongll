@@ -1,8 +1,9 @@
 import {reviewSessionKey} from './reviewFocus';
-import {useEditHistory} from './EditHistory';
+import {useEditHistory} from './useEditHistory';
 import CaseStudio from './CaseStudio';
 import React,{useMemo,useState} from 'react';
-import {VersionView,versionFromSpans} from './VersionEditor';
+import {versionFromSpans} from './editSession';
+import {VersionView} from './VersionView';
 import {useCaseChanges} from './CaseControls';
 import Dialog from './Dialog';
 import {labelChildren} from './labelGuidance';
@@ -70,7 +71,7 @@ export function ElementHistory({item,user}) {
 }
 
 function ElementEditor({item,previous,busy,act,draftRef,user}) {
-  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>setError(''),{shortcuts:false});
+  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>setError(''));
   useCaseChanges(history.dirty);
   const version=history.value;
   React.useImperativeHandle(draftRef,()=>version,[version]);

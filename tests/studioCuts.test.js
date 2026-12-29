@@ -20,6 +20,7 @@ test('空稿逐段点击首字和末字，切出原文含标点的全部 13 段'
   }
   assert.equal(doc.props.length,13);
   assert.equal(new Set(doc.props.map(p=>p.id)).size,13);
+  assert.equal(doc.props.map(p=>doc.text.slice(p.start,p.end)).join(''),doc.text);
 });
 
 test('两点之间只切所选原文，允许补切首段与未带标点的末段，金额不可拆开',()=>{
@@ -48,6 +49,53 @@ test('在已切片段内点选首尾，保留两侧原文，焦点落在所选�
     assert.equal(revise(history,'undo').present,doc);
   }
   assert.ok(studioCut(doc,0,5).unchanged);
+});
+
+test('拆分可吸附逗号，不能切断金额、侵入下一段或破坏已有引用',()=>{
+  const text='先付500元，后付余款。次日。';
+  const target={id:'a',label:'SF',start:0,end:text.indexOf('次')};
+  const next={id:'b',label:'SM',start:target.end,end:text.length};
+  const doc={text,props:[target,next],guide:DEFAULT_GUIDE};
+  for(const i of [2,3,target.end])assert.ok(studioCut(doc,0,i).error);
+  assert.ok(studioCut(doc,0,target.end-2).unchanged);
+  const edit=studioCut(doc,0,text.indexOf('元'));
+  const {props}=change(doc,edit);
+  assert.deepEqual(props.map(p=>[text.slice(p.start,p.end),p.label]),[['先付500元，',''],['后付余款。',''],['次日。','SM']]);
+  assert.equal(props[2],next);
+  assert.equal(new Set(props.map(p=>p.id)).size,3);
+  const rels=[{id:'r1',sources:['a'],target:'b',type:'S'}];
+  assert.equal(previewEdit({...doc,rels},edit).relationId,'r1');
+});
+
+test('调界跨过 CRLF，点击扩展汉字的任一 UTF-16 单元均保留完整字符',()=>{
+  const text='甲\r\n𠮷乙';
+  const left={start:0,end:1},right={start:5,end:6};
+  const doc={text,props:[left,right]};
+  for(const offset of [1,2]){
+    assert.ok(studioBoundary(doc,{target:left,edge:'end'},offset).unchanged);
+  }
+  for(const offset of [3,4]){
+    const a=change(doc,studioBoundary(doc,{target:left,edge:'end'},offset));
+    const b=change(doc,studioBoundary(doc,{target:right,edge:'start'},offset));
+    assert.deepEqual(a.props,[{start:0,end:5},right]);
+    assert.deepEqual(b.props,[left,{start:3,end:6}]);
+    const paired=studioBoundary(a,{target:a.props[0],edge:'end',paired:true},0);
+    assert.deepEqual(change(a,paired).props,[left,{start:1,end:6}]);
+  }
+});
+
+test('手动缩小开头只移动当前边界，禁止越过相邻命题或复用过期选择',()=>{
+  const text='本案中，已付。判决。';
+  const target={id:'a',label:'SF',start:0,end:text.indexOf('判')};
+  const props=[target,{id:'b',label:'SM',start:target.end,end:text.length}];
+  const rels=[{id:'r1',sources:['a'],target:'b',type:'S'}];
+  const doc={text,props,rels,guide:DEFAULT_GUIDE};
+  const edge={target,edge:'start'};
+  assert.ok(studioBoundary(doc,edge,target.end).error);
+  const after=change(doc,studioBoundary(doc,edge,text.indexOf('已')));
+  assert.deepEqual(after.props[0],{...target,start:text.indexOf('已')});
+  assert.equal(after.rels,rels);
+  assert.match(studioBoundary(after,edge,0).error,/原片段已变化/);
 });
 
 test('相邻命题可单独缩进两侧、保留未切原文并重新贴合，标签和关系不变',()=>{

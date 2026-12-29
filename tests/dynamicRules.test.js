@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_GUIDE} from '../src/data.js';
 import {guideSnapshot} from '../src/guideSchema.js';
-import {canonicalizeRelations,checkRelation,expression,isPropositionLabel,labelBase,relationBase,relationOptions,validateRelations} from '../src/annotationRules.js';
+import {canonicalizeRelations,checkRelation,expression,isPropositionLabel,labelBase,relationBase,validateRelations} from '../src/annotationRules.js';
 import {editGraphRelation,graphEditorNodes,removeGraphRelation} from '../src/graphEditing.js';
 import {buildGraphFigures} from '../src/caseGraph.js';
 import {validateExpression} from '../src/relationExpression.js';
@@ -28,21 +28,20 @@ const support=rel('s','TEST-S',['m'],'p6'),attack=rel('a','OPPOSE',['p4'],'s');
 const ab=rel('ab','ALIAS',['p2','p1']),bc=rel('bc','ALIAS',['p3','p2']);
 const rels=[joint,match,support,attack,ab,bc];
 
-test('表单按指南基础类型、同一组代表命题和组合前提过滤端点',()=>{
-  const ids=nodes=>nodes.map(n=>n.id);
-  const options=(type,first)=>relationOptions(type,props,rels,guide,first);
-  assert.deepEqual(ids(options('MAP').sources),['p3','p4','p6','j']);
-  assert.deepEqual(ids(options('MAP','j').targets),['p5']);
-  assert.deepEqual(ids(options('TEST-S','m').targets),['p6']);
-  assert.deepEqual(ids(options('S','p4').targets),['p3','p5','p6']);
-  assert.deepEqual(ids(options('OPPOSE','j').targets),['p5','p6','s','a']);
-  assert.deepEqual(ids(options('ALIAS').sources),['p1','p2','p3','p4','p5','p6']);
-  assert.ok(!options('S').sources.some(n=>['p7','ab','bc'].includes(n.id)));
+test('统一编辑器依据指南校验组合与匹配，按同一组的有效端点编辑连线',()=>{
+  const connect=(type,from,to,links=rels)=>editGraphRelation(props,links,rel('added',type,[from],to),guide);
+  const alias=connect('S','p4','p1');
+  assert.ifError(alias.error);
+  assert.equal(alias.rels.at(-1).target,'p3');
+  assert.match(connect('S','p7','p6').error,/非命题/);
+  assert.match(connect('S','ab','p6').error,/同一关系/);
+  assert.match(connect('TEST-S','m','p1').error,/前提/);
+  assert.ifError(connect('MAP','j','p5',[joint]).error);
+  assert.match(connect('MAP','j','p6',[joint]).error,/一般规范/);
   const mixed=rel('mix','J',['p5','p6']);
-  assert.ok(!relationOptions('M',props,[mixed],guide).sources.includes(mixed));
+  assert.match(connect('M','mix','p5',[mixed]).error,/个别判断/);
   const nested=[...rels,rel('group','J',['p4','s'])];
-  assert.equal(checkRelation(rel('attack','A',['group'],'s'),props,nested,guide),null);
-  assert.ok(relationOptions('A',props,nested,guide,'group').targets.includes(support));
+  assert.ifError(connect('OPPOSE','group','s',nested).error);
 });
 
 test('按指南上级判定命题及匹配方向，图节点和多层公式保留用户代码',()=>{

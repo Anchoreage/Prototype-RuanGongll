@@ -16,7 +16,8 @@ import CaseElements,{ElementHistory} from './CaseElements';
 import CaseComparison from './CaseComparison';
 import DraftConflict from './DraftConflict';
 import {validateCaseReference} from './caseReference';
-import CaseAnnotation, {Figures, VersionView} from './CaseAnnotation';
+import CaseAnnotation from './CaseAnnotation';
+import {Figures,VersionView} from './VersionView';
 
 function SubmissionArchive({item,authors}) {
   const [open,setOpen]=useState(false);

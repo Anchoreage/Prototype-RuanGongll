@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {caseRequest} from './CaseApi';
-import {VersionView} from './CaseAnnotation';
+import {VersionView} from './VersionView';
 import TeachingPublication,{canPublishCase} from './TeachingPublication';
 import {resultLabel} from './casePurpose';
 

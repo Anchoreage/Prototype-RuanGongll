@@ -1,12 +1,11 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {numbering,relationBase,validateRelations} from './annotationRules';
+import {numbering,orderedSpans,relationBase,validateRelations} from './annotationRules';
 import {relatedPropositions} from './graphEditing';
 import {workspaceIdentity} from './workspaceIdentity';
 import {previewEdit} from './editSession';
 import {autoSplitByPunctuation} from './cutSelection';
 import {makeId} from './makeId';
 import {paperEditAllowed,studioViews,tabForView,viewForTab} from './studioAccess';
-import {orderedSpans} from './MarkedText';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {useRelationDraft} from './useRelationDraft';
 import useStudioPosition from './useStudioPosition';
@@ -27,7 +26,7 @@ const hints={cut:'点首字，再点末字',cancel:'点段取消，点线合并'
 export default function AnnotationEditor({
   ref,title,text,guide,version,locked=false,disabled=false,actorId,recordId,layoutKey,
   onChange,undo,redo,onSave,notice:outsideNotice,notify:outsideNotify,problem:externalError,savedMessage,status,
-  options,renderPrimary,historyLabel,scope='full',stageTitle
+  options,renderPrimary,historyLabel,scope='full',stageTitle,guidance
 }){
   const allowed=studioViews(scope);
   const editable=!locked && !disabled;
@@ -267,7 +266,7 @@ export default function AnnotationEditor({
   const hint=graph?(target?nums[target]+(['J','I'].includes(relationBase(tool,guide))?' + 选择另一个成员':' → 选择第二个节点'):tool==='erase'?'点击连线或关系节点擦除':
     tool==='select'?'选择关系，或拖动节点调整位置':'依次点击两个节点，或拖动连线'):
     cutStart!=null?'点末字，点空白取消':hints[tool];
-  const message=problem || (draft.pending && target?hint:null) || notice || (locked?'已提交 · 只读':draft.notice || hint || savedMessage);
+  const message=problem || (draft.pending && target?hint:null) || notice || (locked?'已提交 · 只读':guidance || draft.notice || hint || savedMessage);
   return <div className="aw-studio" ref={root} data-mode={mode} data-scope={scope} data-side={side} inert={disabled}>
     <StudioToolbar {...{locked,mode,onUndo,onRedo,allowed,stageTitle,historyLabel}} onMode={switchMode}
       options={typeof options==='function'?options(submitBlocked,pinned):options} primary={renderPrimary?.(submitBlocked)}/>

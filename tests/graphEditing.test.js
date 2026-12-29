@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {editGraphRelation, graphEditorNodes, removeGraphRelation, planRelationRemoval, pendingConnection, toggleMember, connectionCandidate} from '../src/graphEditing.js';
+import {editGraphRelation, graphEditorNodes, relatedPropositions, removeGraphRelation, planRelationRemoval, toggleMember, connectionCandidate} from '../src/graphEditing.js';
 import {expression,validateRelations} from '../src/annotationRules.js';
 import {GUIDE_EXAMPLE} from '../src/data.js';
 
@@ -99,16 +99,12 @@ test('有向边改向保留原 ID，反对关系可指向被编辑后的支持�
   }
 });
 
-test('点选或拖放只形成临时端点，类型确定后才能生成有向或成员关系',()=>{
-  const start=pendingConnection({step:'idle'},null,'first');
-  assert.deepEqual(start,{step:'target',from:'first'});
-  assert.deepEqual(pendingConnection(start,null,'first'),{step:'idle'});
-  assert.deepEqual(pendingConnection(start,null,null),{step:'idle'});
-  const pair=pendingConnection(start,null,'second');
-  assert.deepEqual(pair,pendingConnection({step:'idle'},'first','second'));
+test('先选关系工具，按指南区分有向端点与无向成员，保留成员顺序和数量',()=>{
+  const endpoints=['first','second'];
   const guide={relations:[{code:'E',base:'S'},{code:'G',base:'J'}]};
-  assert.deepEqual(connectionCandidate('new','E',[pair.from,pair.to],guide),rel('new','E',['first'],'second'));
-  assert.deepEqual(connectionCandidate('new','G',[pair.from,pair.to],guide),rel('new','G',['first','second']));
+  assert.deepEqual(connectionCandidate('new','E',endpoints,guide),rel('new','E',['first'],'second'));
+  assert.deepEqual(connectionCandidate('new','G',endpoints,guide),rel('new','G',['first','second']));
+  assert.deepEqual(connectionCandidate('g','G',[...endpoints,'third'],guide),rel('g','G',['first','second','third']));
 });
 
 test('多层依赖汇合只删除一次，成员替换不改变其余关系',()=>{
@@ -146,4 +142,12 @@ test('重连另一端或给组合加成员时保留原始同一组引用，解�
   assert.equal(expression('s',props,added.rels),'S(p3, p7)');
   const split=planRelationRemoval(props,added.rels,'i');
   assert.equal(expression('s',props,split.rels),'S(p1, p7)');
+});
+
+test('从选中关系展开相关命题，包含被反对关系的两端，去重且不串到其他分支',()=>{
+  const links=[rel('j','J',['first','second']),rel('s','S',['j'],'third'),
+    rel('a','A',['first'],'s'),rel('otherUse','S',['second'],'spare')];
+  const index=new Map(graphEditorNodes(props,links).map(node=>[node.id,node]));
+  assert.deepEqual(relatedPropositions(index,'a').map(node=>node.id),['first','second','third']);
+  assert.deepEqual(relatedPropositions(index,'second').map(node=>node.id),['second']);
 });

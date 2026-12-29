@@ -1,4 +1,4 @@
-import {cutOperation,pick} from './cutSelection.js';
+import {pick} from './cutSelection.js';
 import {rangeError} from './editSession.js';
 import {makeId} from './makeId.js';
 
@@ -19,7 +19,7 @@ export function studioCut(session,anchor,offset,smart=true){
   const result=cutPreview(session,anchor,offset,smart);
   const {range,target}=result;
   if(!range)return result;
-  if(!target)return cutOperation({},range);
+  if(!target)return {kind:'add',range,id:makeId()};
   // An interior selection keeps both flanks in the same undoable operation.
   const offsets=[range.start,range.end].filter(i=>i>target.start && i<target.end);
   if(!offsets.length)return {unchanged:true};

@@ -6,7 +6,7 @@ import {Drawer,LeaveScope,canLeave,useUnsavedChanges} from './SharedUI';
 import {GuideContents,GuideLibrary,GuideSelection,useGuides} from './GuideLibrary';
 import CaseComparison from './CaseComparison';
 import {spanKey} from './reviewComparison';
-import {SpanList} from './CaseCut';
+import {SpanList} from './MarkedText';
 
 function CutDifferences({cuts,item,round,agreement,annotatorIds}){
   const authors=annotatorIds??Object.keys(cuts);

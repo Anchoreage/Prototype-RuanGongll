@@ -26,13 +26,14 @@
 .case-ui .case-list li { padding:9px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .case-ui .case-list small { display:block; }
 .case-ui .case-link { background:transparent; color:var(--green); border:0; padding:4px; text-decoration:underline; }
-.case-ui .case-unit-list,.case-ui .case-spans,.case-ui .case-version { max-height:28rem; overflow:auto; }
+.case-ui .case-spans,.case-ui .case-version { max-height:28rem; overflow:auto; }
 .case-ui .case-spans,.case-ui .case-version ol,.case-ui .case-version ul { margin:0; padding-left:25px; }
-.case-ui .case-spans li,.case-ui .case-version li { padding:4px 0; line-height:1.65; overflow-wrap:anywhere; }
-.case-ui .case-spans li>div { display:flex; gap:10px; align-items:center; }
-.case-ui .case-unit { display:grid; grid-template-columns:minmax(0,1fr) minmax(125px,210px); gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); }
-.case-ui .case-unit>span,.case-ui dd,.case-ui code { overflow-wrap:anywhere; }
-.case-ui .case-unit b { color:var(--green); }
+.case-ui .case-version li { padding:4px 0; line-height:1.65; overflow-wrap:anywhere; }
+.case-ui .case-spans li { padding:8px; border-bottom:1px solid var(--border); line-height:1.65; overflow-wrap:anywhere; }
+.case-ui .case-spans li::marker { color:var(--green); font-weight:600; }
+.case-ui .case-spans li>span { white-space:pre-wrap; }
+.case-ui .case-spans li>small { display:block; margin-top:6px; font-variant-numeric:tabular-nums; }
+.case-ui dd,.case-ui code { overflow-wrap:anywhere; }
 .case-ui .case-figures { display:grid; gap:8px; margin-top:8px; }
 .case-ui figure { margin:0; overflow:auto; border:1px solid var(--border); background:white; }
 .case-ui figure img { display:block; height:auto; }
@@ -44,7 +45,6 @@
 .case-ui .case-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 @media(max-width:720px) {
   .case-ui .case-columns,.case-ui .case-people { grid-template-columns:1fr; gap:10px; }
-  .case-ui .case-unit { grid-template-columns:minmax(0,1fr); }
   .case-ui .case-box { padding:14px; }
 }
 .case-ui .teaching-confirm { display:flex; gap:9px; align-items:center; }

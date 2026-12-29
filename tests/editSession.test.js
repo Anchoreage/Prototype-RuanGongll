@@ -1,46 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_GUIDE as guide,GUIDE_EXAMPLE} from '../src/data.js';
-import {openSession,previewEdit,rangeError,revise,selectedSpan,stepBoundary} from '../src/editSession.js';
+import {openSession,previewEdit,rangeError,revise,versionFromSpans} from '../src/editSession.js';
+import {studioBoundary} from '../src/studioCuts.js';
 import {initialRuns,editTextDraft,replayEdits} from '../src/textEdits.js';
 
-test('新选区仅自动吸附空闲的尾标点，原文、内部标点和数字保持原样',()=>{
-  const sample=(text,selection,spans=[])=>{
-    const {start,end}=selectedSpan(text,selection,spans);
-    return text.slice(start,end);
-  };
-  for(const stop of [...'，。；！？,;!?.','？！']){
-    const text=' 甲'+stop+'乙';
-    assert.equal(sample(text,{start:0,end:2}),'甲'+stop);
-    assert.equal(sample(text,{start:2,end:text.length}),'乙');
-    assert.equal(sample(text,{start:1,end:2},[{start:2,end:text.length}]),'甲');
-  }
-  const text='“甲、乙”支付11,000.50元。';
-  const end=text.indexOf('元')+1;
-  assert.equal(sample(text,{start:0,end}),text);
-  for(const token of [',','.'])assert.equal(sample(text,{start:0,end:text.indexOf(token)}),text.split(token)[0]);
+test('按统一切割生成工作稿，只有边界完全相同的命题才沿用原编号和类型',()=>{
+  const spans=[{start:0,end:2},{start:4,end:8},{start:8,end:12}];
+  const saved={props:[
+    {...spans[2],id:'c',label:'SM'},
+    {start:4,end:7,id:'old',label:'GF'},
+    {...spans[0],id:'a',label:'SF'}
+  ],rels:[{id:'r',type:'S',sources:['a'],target:'c'}]};
+  const initial=versionFromSpans(spans);
+  assert.deepEqual(initial.props.map(p=>p.label),['','','']);
+  assert.deepEqual(initial.rels,[]);
+  const restored=versionFromSpans(spans,saved);
+  assert.deepEqual(restored.props,[saved.props[2],initial.props[1],saved.props[0]]);
+  assert.deepEqual(restored.rels,saved.rels);
+  assert.equal(saved.props[1].label,'GF');
+});
+
+test('原文坐标必须落在完整字符边界，禁止拆开代理对或 CRLF',()=>{
   assert.ok(rangeError(' ，。',{start:0,end:3}));
-  assert.equal(rangeError('𠮷。',{start:0,end:2}),'');
-  assert.ok(rangeError('𠮷。',{start:0,end:1}));
-  assert.deepEqual(stepBoundary('甲\r\n乙',{start:0,end:1},'end',1),{start:0,end:3});
-  assert.ok(rangeError('甲\r\n乙',{start:0,end:2}));
-  assert.deepEqual(stepBoundary('甲𠮷。',{start:0,end:1},'end',1),{start:0,end:3});
-  assert.deepEqual(stepBoundary('甲𠮷。',{start:0,end:3},'end',-1),{start:0,end:1});
+  for(const unit of ['𠮷','😀','\r\n']){
+    const text='甲'+unit+'乙';
+    assert.equal(rangeError(text,{start:0,end:3}),'');
+    assert.equal(rangeError(text,{start:1,end:4}),'');
+    assert.match(rangeError(text,{start:0,end:2}),/完整字符/);
+    assert.match(rangeError(text,{start:2,end:4}),/完整字符/);
+  }
 });
 
 test('按原命题修改同标签边界，一次撤销与恢复，同一稿保留嵌套关系和稳定编号',()=>{
   const draft=structuredClone({...GUIDE_EXAMPLE,guide});
   const target=draft.props[1];
   target.end--;
-  const range=selectedSpan(draft.text,target,draft.props,target);
-  const {after}=previewEdit(draft,{kind:'adjust',target,range});
+  const edit=studioBoundary(draft,{target,edge:'end'},target.end);
+  const {after}=previewEdit(draft,edit);
   assert.deepEqual(after.props,GUIDE_EXAMPLE.props);
   assert.equal(after.rels,draft.rels);
-  assert.ok(previewEdit(draft,{kind:'adjust',target,range:{...range,end:range.end+1}}).error);
+  assert.ok(previewEdit(draft,{...edit,range:{...edit.range,end:edit.range.end+1}}).error);
   assert.ok(previewEdit(draft,{kind:'remove',target}).error);
-  assert.ok(previewEdit(draft,{kind:'label',target,label:'Non-O'}).error);
-  assert.ok(previewEdit({...draft,submitted:true},{kind:'adjust',target,range}).error);
-  assert.equal(previewEdit(draft,{kind:'remove',target,cascade:true}).removedRelations,2);
+  assert.match(previewEdit(draft,{kind:'labels',ids:[target.id],label:'Non-O'}).error,/请先调整/);
+  assert.ok(previewEdit({...draft,submitted:true},edit).error);
+  assert.match(previewEdit(draft,{kind:'remove',target,cascade:true}).error,/请先调整/,'切割操作不可隐式删除依赖关系');
   const original=openSession(draft);
   const changed=revise(original,s=>({...s,...after}));
   const undone=revise(changed,'undo');
@@ -93,7 +97,7 @@ test('共享边界仅改变两段坐标，拒绝脱离的区间、空段、纯�
   for(const point of [0,2,6,text.length-1,text.length])assert.ok(divide(point).error);
   assert.ok(divide(5,props[1]).error);
   assert.ok(previewEdit({...session,props:[props[0],{...props[1],start:5}]},{kind:'divide',target:props[0],offset:3}).error);
-  assert.ok(previewEdit(session,{kind:'split',target:props[0],ids:['x','y'],offset:1}).error);
+  assert.ok(previewEdit(session,{kind:'split',target:props[0],ids:['x','y'],offsets:[1]}).error);
   assert.ok(previewEdit(session,{kind:'merge',target:props[0],id:'x'}).error);
 });
 
@@ -101,7 +105,7 @@ test('拆合生成新片段，整组可撤销；无指南稿只保存边界',()=
   const text='甲乙丙丁';
   const target={start:0,end:4,id:'a',label:'SF'};
   const current={guide,text,props:[target]};
-  const split={kind:'split',target,ids:['b','c'],offset:2};
+  const split={kind:'split',target,ids:['b','c'],offsets:[2]};
   const {after}=previewEdit(current,split);
   assert.deepEqual(after.props,[{id:'b',start:0,end:2,label:''},{id:'c',start:2,end:4,label:''}]);
   const plain=previewEdit({...current,guide:null},split);

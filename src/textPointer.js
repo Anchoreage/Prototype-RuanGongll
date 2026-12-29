@@ -102,14 +102,10 @@ export function adjacentRow(root,offset,side,direction,column,allowed){
   return best;
 }
 
-export function selectionOffsets(root){
-  const selected=window.getSelection();
-  if(!selected?.rangeCount || selected.isCollapsed || !root?.contains(selected.anchorNode) ||
-    !root.contains(selected.focusNode))return null;
-  const range=selected.getRangeAt(0);
-  const before=range.cloneRange();
-  before.selectNodeContents(root);
-  before.setEnd(range.startContainer,range.startOffset);
-  const start=before.toString().length;
-  return {start,end:start+range.toString().length};
+export function showRange(el,range){
+  const rect=range?.getClientRects()[0];
+  if(!rect || !el.clientHeight)return;
+  const bounds=el.getBoundingClientRect();
+  if(rect.top<bounds.top+14 || rect.bottom>bounds.bottom-5)
+    el.scrollTop+=rect.top-bounds.top-el.clientHeight*.27;
 }

@@ -28,22 +28,9 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .case-ui.teaching-space .case-columns { align-items:stretch; }
 .case-ui.teaching-space .case-columns > .teaching-picks { height:100%; display:flex; flex-direction:column; }
 .case-ui.teaching-space .case-columns > .teaching-picks > .teach-pick-list { flex:1; }
-.teaching-space .version-editor { --graph-editor-height:clamp(420px,calc(100dvh - 300px),680px); }
 .teaching-space h2 { color:var(--ink); }
 .teaching-space .teach-detail-title h1 { margin:0; font-size:clamp(18px,1.6vw,23px); line-height:1.45; overflow-wrap:anywhere; }
 .teach-save-status { color:var(--success); font-size:13px; font-weight:600; }
-.teaching-space .version-editor .annotation-pane .case-unit select {
-  white-space:nowrap; overflow-wrap:normal; text-overflow:ellipsis; min-width:min(100%,10rem); max-width:100%;
-}
-@container annotation-column (max-width:180px) {
-  .teaching-space .version-editor .annotation-pane .case-unit select { padding-inline:4px; font-size:12px; }
-}
-.teaching-space .version-editor .marked-original .marked-prose,
-.teaching-space .version-editor .annotation-pane :is(.case-unit-list,.version-relations) {
-  scroll-padding-block:16px; padding-block:16px 24px;
-  mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 calc(100% - 10px),transparent);
-}
-.teaching-space .version-editor .version-form[open] { padding-block:10px 16px; scroll-padding-block:12px; }
 .teaching-space h3 { font:600 16px/1.5 var(--ui-font); }
 .teaching-space :is(p,small,b,strong,h2,h3,label) { overflow-wrap:anywhere; }
 .teaching-space small,.teaching-space .case-hint { color:var(--muted); font-size:13px; line-height:1.65; }

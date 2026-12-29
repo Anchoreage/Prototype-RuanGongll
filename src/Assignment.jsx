@@ -8,17 +8,16 @@ import {Drawer,useUnsavedChanges} from './SharedUI';
 import {Status} from './TeachingUI';
 import {taskAudience,taskStatus} from './teachingProgress';
 import {caseRequest} from './CaseApi';
-import {identityIndex,isPropositionLabel,numbering,relationBase,validateRelations} from './annotationRules';
-import {orderedSpans} from './MarkedText';
+import {identityIndex,isPropositionLabel,numbering,orderedSpans,relationBase,validateRelations} from './annotationRules';
 import {labelChildren} from './labelGuidance';
 import ArgumentRoles from './ArgumentRoles.jsx';
 import TeachingFeedback from './TeachingFeedback';
 import LectureLaunch from './LectureLaunch';
-import {Figures,VersionView} from './VersionEditor';
+import {Figures,VersionView} from './VersionView';
 import DraftConflict from './DraftConflict';
 import {CopyNotice,TextEditor} from './TemporaryText';
 import {cutGaps} from './textEdits';
-import {useEditHistory} from './EditHistory';
+import {useEditHistory} from './useEditHistory';
 import Dialog from './Dialog';
 import './assignment.css';
 
@@ -241,7 +240,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
   const disabled=busy || writing==='manual';
   const history=useEditHistory(()=>({props:orderedSpans(attempt.props),rels:attempt.rels}),disabled||!!editing,()=>{
     setStatus('');setPaused(false);
-  },{shortcuts:false});
+  });
   const {value:version,dirty}=history;
   useUnsavedChanges(!rehearsal && (dirty || !!editing || paused),'作业还有未保存的修改，确认放弃并离开吗？',
     !rehearsal && writing && '正在保存当前作业，保存完成后可离开。');

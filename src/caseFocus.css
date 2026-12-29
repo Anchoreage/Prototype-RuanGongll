@@ -6,7 +6,6 @@
 :root {
   --editor-title:clamp(18px,1.25vw,20px);
   --editor-heading:17px;
-  --editor-prose:clamp(15px,1vw,16px);
 }
 .case-ui .case-detail.case-focus { padding:0 12px 12px;grid-template-columns:minmax(0,1fr);gap:10px;font-size:14px }
 .case-ui .case-focus .case-box h2 { font-size:18px;-webkit-text-stroke:0 }
@@ -57,85 +56,6 @@
   padding:14px 0 4px;margin-bottom:-4px;
   justify-content:flex-end;
 }
-.case-ui .case-focus .annotation-session { padding:0;grid-template-columns:minmax(0,1fr);gap:0;border:0;background:transparent }
-.annotation-session>h2:not(.case-sr),.annotation-session>p { padding:5px 15px }
-.annotation-session>p { margin-bottom:10px }
-.version-editor {
-  --graph-editor-height:clamp(470px,68dvh,800px);
-  min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-}
-.case-focus .annotation-session .version-editor[data-graph=true] { --graph-editor-height:max(460px,calc(100dvh - 172px)) }
-.case-ui .version-editor .marked-original { gap:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:var(--graph-editor-height) }
-.case-ui .version-editor :is(.marked-original,.annotation-pane)>h3 {
-  font:700 var(--editor-heading)/1.45 var(--ui-font);margin:0;min-height:48px;
-  border-bottom:1px solid var(--border);padding:9px 13px;
-}
-.case-ui .version-editor .marked-prose { padding:12px 12px 12px 3em;max-height:none;border:0;white-space:normal;line-height:1.8;font-size:var(--editor-prose);font-family:var(--doc-font) }
-.marked-prose mark[role=button] { cursor:pointer }
-.case-ui .marked-prose mark[aria-current] { background:var(--green-soft);box-shadow:0 2px var(--green) }
-.version-editor .annotation-pane { display:flex;flex-direction:column;gap:0;height:var(--graph-editor-height) }
-.version-tabs { display:flex;margin:9px;max-width:290px }
-.version-tabs button { background:var(--surface);border:1px solid var(--accent-line);flex:1;padding:6px 8px;font-size:14px;font-weight:600;min-height:34px }
-.version-tabs button:first-child { border-radius:var(--radius) 0 0 var(--radius) }
-.version-tabs button:last-child { border-radius:0 var(--radius) var(--radius) 0 }
-.version-tabs button[aria-pressed=true] { background:var(--green);border-color:var(--green);color:var(--on-accent) }
-.case-ui .version-editor :is(.case-unit-list,.version-relations) { margin:0 8px;max-height:none;overflow:auto;flex:1;border-top:1px solid var(--border);padding-block:6px 14px;scroll-padding-block:8px }
-.case-ui .version-editor .case-unit { padding:4px 7px;min-height:54px;display:flex;flex-wrap:wrap;gap:6px;align-items:center }
-.case-ui .version-editor .case-unit select { font-size:13px;padding:6px;flex:1;min-width:min(100%,120px) }
-.version-editor .unit-locate { border:0;align-items:center;display:flex;text-align:left;gap:8px;background:none;min-width:0;min-height:36px;padding:4px 0;flex:1 1 130px;font-size:14px }
-.version-editor .unit-locate b { font:600 14px/1.5 var(--ui-font);border-radius:min(5px,var(--radius));background:var(--green-soft);color:var(--green);padding:1px 6px }
-.version-editor .unit-locate code { overflow-wrap:anywhere;white-space:normal }
-.version-editor .unit-text { overflow-wrap:anywhere;line-height:1.6 }
-.unit-label { border-radius:min(5px,var(--radius));border:1px solid var(--accent-line);background:var(--subtle);font:600 13px/1.4 var(--ui-font);padding:1px 6px;white-space:nowrap }
-.case-ui .version-editor :is(.case-unit,.version-relations li):is(:hover,[aria-current=true]) { background:var(--green-soft);border-radius:min(6px,var(--radius)) }
-.case-ui .version-editor [aria-current=true] .unit-locate b { background:var(--green-soft) }
-.case-ui .version-summary summary { color:inherit }
-html[data-theme=legaltech] .version-editor .case-unit .unit-label {
-  background:var(--type-soft,var(--subtle));color:var(--type-ink,var(--muted));
-  border-color:transparent;
-}
-html[data-theme=legaltech] .version-editor .case-unit select {
-  box-shadow:inset 3px 0 var(--type-ink,transparent);
-}
-.version-form { overflow:auto;max-height:60%;border-top:1px solid var(--border);padding:6px 12px }
-.version-form .case-people { grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)) }
-.version-summary { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 13px;border-top:1px solid var(--border);color:var(--summary-ink,var(--brand));font-size:13px }
-.case-ui .version-editor .unit-locate { flex-wrap:wrap }
-.version-editor .unit-excerpt { display:none }
-.case-ui .version-editor .case-unit[aria-current] .unit-excerpt,
-.case-ui .version-editor .annotation-pane[role=tabpanel] .unit-excerpt,
-.case-ui .version-editor .original-pane[data-folded]~.annotation-pane .unit-excerpt {
-  display:block;flex-basis:100%;font-weight:400;
-}
-.case-ui .version-editor .version-relations .case-link {
-  border:1px solid var(--border);border-radius:var(--radius);padding:6px 9px;text-decoration:none;
-}
-.pane-tabs { display:flex;border-bottom:1px solid var(--border) }
-.pane-tabs button {
-  flex:1;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);
-  min-height:40px;padding:7px 4px 4px;font-size:14px;
-}
-.pane-tabs button[aria-selected=true] { font-weight:700;color:var(--green);border-color:var(--green);background:var(--green-soft) }
-.pane-viewport { --excerpt-height:36px }
-.pane-excerpt {
-  display:flex;align-items:center;gap:12px;justify-content:space-between;min-height:var(--excerpt-height);
-  border:0;border-bottom:1px solid var(--border);background:var(--subtle);color:var(--green);
-  padding:6px 10px;width:100%;font-weight:600;font-size:13px;white-space:nowrap;
-}
-.pane-excerpt span { text-align:left;color:var(--ink);font-weight:400;overflow:hidden;text-overflow:ellipsis }
-.case-ui .version-editor .pane-tabs~.panes-graph { display:block }
-.case-ui .version-editor .panes-graph>.workspace-pane[hidden] { display:none }
-.pane-excerpt + .panes-graph { --excerpt-space:var(--excerpt-height) }
-/* Practice panes already share the available height with their status bar. */
-.case-ui .version-editor:not(.workbench) .pane-tabs~.panes-graph :is(.marked-original,.annotation-pane,.graph-editor:not(.ge-full)) {
-  height:max(360px,calc(100vh - 250px - var(--excerpt-space,0px)));
-  height:max(360px,calc(100dvh - 250px - var(--excerpt-space,0px)));
-}
-.case-ui .version-editor .pane-tabs~.panes-graph .marked-prose { max-height:none }
-@container pane-space (max-width:600px) {
-  .case-ui .panes-labels .marked-original { height:35dvh }
-  .version-editor .panes-labels .annotation-pane { height:auto;max-height:65dvh }
-}
 @media (max-width:1100px) {
   .case-focus .case-focus-bar { gap:8px;padding:8px 12px;font-size:14px }
   .case-focus-bar h1 { padding:0 8px }
@@ -179,9 +99,6 @@ html[data-theme=legaltech] .version-editor .case-unit select {
   .case-wizard .workflow-steps { display:grid;grid-template-columns:repeat(3,1fr);gap:6px 2px;white-space:normal;padding-inline:4px }
   .case-wizard .workflow-steps li { flex-direction:column;gap:4px;font-size:12px }
   .case-wizard .workflow-steps li::after { display:none }
-  .version-summary { padding:5px 8px;gap:1px 6px;font-size:12px }
-  .version-summary details { order:1 }
-  .version-summary details:not([open]) summary span { display:none }
 }
 @media (max-width:395px) {
   .focus-commands { gap:4px }
@@ -190,127 +107,4 @@ html[data-theme=legaltech] .version-editor .case-unit select {
 }
 @media (max-width:345px) {
   .case-focus-bar .focus-info svg { display:none }
-}
-.version-summary details { max-width:100% }
-.version-summary details[open] { flex-basis:100%;order:2 }
-.version-summary details[open] .teaching-table { color:var(--ink) }
-.pane-toggle { display:none }
-@container pane-space (min-width:760px) {
-  .panes-graph>.workspace-pane { position:relative }
-  .panes-graph .pane-toggle {
-    position:absolute;top:8px;right:5px;
-    display:flex;justify-content:center;align-items:center;
-    width:32px;height:32px;padding:0;color:var(--muted);
-    border:0;border-radius:calc(var(--radius) * .6);background:transparent;
-  }
-  .panes-graph .pane-toggle:is(:hover,:focus-visible) { color:var(--ink);background:var(--subtle) }
-  .panes-graph [data-folded]+.pane-separator { visibility:hidden }
-  .panes-graph>.workspace-pane[data-folded] {
-    height:var(--graph-editor-height);border-right:1px solid var(--border);background:var(--subtle);
-  }
-  .panes-graph [data-folded]>.pane-toggle {
-    inset:0;flex-direction:column;gap:12px;justify-content:flex-start;
-    width:100%;height:100%;padding-top:14px;color:var(--ink);
-  }
-  .panes-graph [data-folded]>.pane-toggle:is(:hover,:focus-visible) { background:var(--green-soft);color:var(--green) }
-  .panes-graph [data-folded]>.pane-toggle svg { transform:rotate(180deg) }
-  .panes-graph [data-folded]>.pane-toggle span { writing-mode:vertical-rl;letter-spacing:.15em;font-size:14px }
-  .case-ui .version-editor .pane-viewport .panes-graph>.workspace-pane[data-folded]>:not(.pane-toggle) { display:none }
-}
-@container graph-space (max-width:500px) {
-  .graph-editor header.ge-heading { flex-wrap:wrap;padding-inline:8px;gap:4px }
-  .graph-editor .ge-heading .ge-divider { display:none }
-  .graph-editor .ge-tabs .ge-button { padding-inline:7px }
-}
-@container graph-space (max-width:420px) {
-  /* The selected workspace tab already names the diagram. */
-  .diagram-pane[role=tabpanel] .graph-editor header.ge-heading h3 { display:none }
-  .diagram-pane[role=tabpanel] .graph-editor header.ge-heading .lecture-launch span { display:none }
-  .diagram-pane[role=tabpanel] .graph-editor header.ge-heading .ge-tabs { margin-inline:auto }
-}
-@container graph-space (max-width:335px) {
-  .diagram-pane .graph-editor header.ge-heading h3 { display:none }
-  .graph-editor header.ge-heading .ge-tabs { flex:1 }
-  .graph-editor header.ge-heading .ge-tabs .ge-button { flex:1;padding-inline:4px }
-}
-.case-ui .version-editor .marked-prose mark {
-  display:block;margin:0 0 9px;padding:2px 5px;white-space:pre-wrap;
-  background:var(--subtle);box-shadow:none;border-radius:min(5px,var(--radius));
-}
-.case-ui .version-editor .marked-prose mark:nth-of-type(even) { background:var(--paper) }
-.case-ui .version-editor .marked-prose mark::before {
-  position:absolute;left:auto;right:calc(100% + 6px);top:1px;
-  font:600 0.92em/2 var(--ui-font);color:var(--green);
-}
-.case-ui .version-editor .marked-prose mark:is(:hover,[data-related]) { background:var(--green-soft) }
-.case-ui .version-editor .marked-prose mark[aria-current] { background:var(--green-soft);box-shadow:inset 3px 0 var(--green) }
-
-@supports not (height:100dvh) {
-  .version-editor { --graph-editor-height:clamp(470px,68vh,800px) }
-  .case-focus .annotation-session .version-editor[data-graph=true] { --graph-editor-height:max(460px,calc(100vh - 172px)) }
-}
-
-@supports not (container-type:inline-size) {
-  @media (max-width:1100px) {
-    .version-editor .panes-graph { display:flex;flex-direction:column;align-items:stretch }
-    .version-editor .panes-graph>.pane-separator { display:none }
-  }
-  @media (max-width:760px) {
-    .adjustable-panes { display:flex;flex-direction:column;align-items:stretch }
-    .adjustable-panes>.pane-separator { display:none }
-    .graph-editor .ge-heading .lecture-launch span { display:none }
-  }
-}
-
-/* Keep the same three panels mounted when a short screen borrows space
-   from the introductory rows. Full screen is a separate explicit command. */
-.pane-chrome { display:none }
-@media (max-width:875px) {
-  .diagram-pane[role=tabpanel] .graph-editor:not(.ge-full) .ge-edit .ge-toolbar { padding-block:3px }
-  .diagram-pane[role=tabpanel] .ge-edit :is(.ge-toolbar,.ge-zoom) .ge-button {
-    min-width:44px;min-height:44px;justify-content:center
-  }
-  .diagram-pane[role=tabpanel] .ge-zoom .ge-divider { margin-inline:1px }
-  /* Leave the theme's shadow clearance in force. */
-  :where(.diagram-pane[role=tabpanel]) .ge-canvas .ge-bottom { padding:3px 6px 5px;gap:6px }
-  .diagram-pane[role=tabpanel] .ge-overview { width:72px;height:48px }
-  .diagram-pane[role=tabpanel] .ge-selection { flex:none }
-}
-@media (max-width:875px) and (max-height:740px) {
-  .pane-viewport[data-graph-chrome] { position:relative }
-  .pane-viewport[data-graph-chrome] .pane-tabs { padding-right:84px }
-  .pane-viewport[data-graph-chrome] .pane-tabs button { min-height:44px }
-  .pane-chrome {
-    display:block;position:absolute;right:0;top:0;width:84px;height:44px;
-    font-size:13px;color:var(--accent);background:var(--subtle);border:0;border-left:1px solid var(--border);
-  }
-  [data-graph-chrome=compact]>.pane-excerpt,
-  [data-graph-chrome=compact] .graph-editor:not(.ge-full):has(.ge-edit:not([hidden])) .ge-heading,
-  .case-focus:has(.annotation-session [data-graph-chrome=compact])>.workflow-steps { display:none }
-  .case-ui .case-focus:has(.annotation-session [data-graph-chrome=compact]) { gap:4px }
-  .case-ui .version-editor [data-graph-chrome=compact] .panes-graph .graph-editor:not(.ge-full) {
-    height:max(300px,calc(100dvh - 156px)) !important;
-  }
-  .case-ui .assignment .attempt [data-graph-chrome=compact] .graph-editor:not(.ge-full) {
-    height:max(300px,calc(100dvh - 196px)) !important;
-  }
-  [data-graph-chrome=compact] .ge-edit>.ge-selection { height:104px;order:3;border-top:1px solid var(--border) }
-}
-@media (min-width:650px) and (max-width:875px) and (max-height:500px) {
-  .case-focus:has(.annotation-session [data-graph-chrome=compact]) .case-focus-bar {
-    grid-template-columns:32px minmax(0,1fr) 56px auto auto;grid-template-areas:'back title state info commands';
-    padding-block:3px;
-  }
-  .case-focus:has(.annotation-session [data-graph-chrome=compact]) .focus-navigation { margin-left:0 }
-  .case-ui .case-focus .version-editor [data-graph-chrome=compact] .graph-editor:not(.ge-full) {
-    height:max(245px,calc(100dvh - 108px)) !important;
-  }
-  [data-graph-chrome=compact] .ge-edit>.ge-selection { height:52px;min-height:52px;padding-block:3px }
-  [data-graph-chrome=compact] .ge-selection .ge-button { min-height:44px }
-  [data-graph-chrome=compact] .ge-canvas { flex-direction:row }
-  [data-graph-chrome=compact] .ge-canvas .ge-bottom {
-    flex-direction:column-reverse;align-items:center;justify-content:center;gap:8px;
-    background:var(--surface);border-left:1px solid var(--border);
-  }
-  [data-graph-chrome=compact] .ge-bottom .ge-overview { width:164px;height:min(20dvh,80px) }
 }

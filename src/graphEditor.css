@@ -9,18 +9,8 @@
   color:var(--ink);
   background:var(--surface);
 }
-.graph-editor {
-  height:var(--graph-editor-height,clamp(470px,71vh,780px));
-  border:1px solid var(--border);
-  border-radius:var(--radius,8px);
-  overflow:hidden;
-}
-@supports (height:100dvh) {
-  .graph-editor { height:var(--graph-editor-height,clamp(470px,71dvh,780px)) }
-}
-.workbench + .graph-editor { margin-top:18px }
-.workspace-pane .graph-editor { border:0;border-radius:0 }
-.graph-editor.ge-full,.diagram-view.ge-full {
+.graph-editor { overflow:hidden }
+.diagram-view.ge-full {
   position:fixed;
   inset:0;
   z-index:1000;
@@ -34,18 +24,8 @@
   border:0;
   border-radius:0;
 }
-.graph-editor .ge-heading,.ge-toolbar,.ge-selection,.ge-bottom,.ge-zoom,.ge-tabs,.ge-diagram-heading {
+.ge-selection,.ge-bottom,.ge-zoom,.ge-diagram-heading {
   display:flex;align-items:center;gap:6px;flex-shrink:0;min-width:0;
-}
-.ge-heading {
-  min-height:48px;
-  padding:7px 12px 7px 14px;
-  border-bottom:1px solid var(--border);
-}
-.graph-editor .ge-heading h3 {
-  margin:0 auto 0 0;
-  font:700 var(--editor-heading)/1.45 var(--ui-font);
-  color:var(--ink);
 }
 .ge-button {
   appearance:none;
@@ -71,19 +51,6 @@
 .ge-button:not(:disabled):hover { background:var(--green-soft);color:var(--accent) }
 .ge-button[aria-pressed=true] { color:var(--accent);font-weight:600;background:var(--green-soft) }
 .ge-divider { height:20px;width:1px;background:var(--border);margin:0 5px;flex:none }
-.ge-tabs { gap:0;border:1px solid var(--border);border-radius:min(6px,var(--radius)) }
-.ge-tabs .ge-button { padding-inline:15px;font-size:14px;min-height:29px }
-.ge-edit { min-height:0;flex:1;display:flex;flex-direction:column;position:relative }
-.ge-edit[hidden] { display:none }
-.ge-toolbar { min-height:44px;gap:10px;padding:6px 14px;flex-wrap:wrap }
-.ge-toolbar .ge-button { padding-inline:10px }
-.ge-toolbar [data-tool="help"] { margin-left:auto;color:var(--muted) }
-.ge-short-label { display:inline }
-.ge-edit .ge-toolbar .ge-button { font-size:14px;min-height:34px }
-.ge-edit .ge-toolbar [data-tool=new][aria-pressed=true] {
-  background:var(--accent);color:var(--on-accent);font-weight:650;
-}
-.ge-edit .ge-toolbar [data-tool=new][aria-pressed=true]:hover { filter:brightness(.93) }
 .ge-selection {
   min-height:46px;
   max-height:140px;
@@ -93,15 +60,13 @@
   flex-wrap:wrap;
 }
 .ge-selection .ge-button { font-size:14px }
-.ge-selection .ge-form { margin-left:auto;color:var(--accent);font-weight:600;background:var(--green-soft) }
 .ge-selection [data-tool="close"] { margin-left:auto }
 .ge-selection [data-tool="remove"] { color:var(--red,#92352a) }
 .ge-selection [data-tool="check"]:enabled {
   background:var(--accent);color:var(--on-accent);
 }
 
-.ge-quiet,.ge-selection span { color:var(--muted);font-size:14px }
-.ge-omitted { display:inline-block;padding:3px 8px;border-radius:5px;background:var(--subtle);color:var(--muted);font-size:13px }
+.ge-selection span { color:var(--muted);font-size:14px }
 .ge-preview {
   position:absolute;
   background:var(--surface);
@@ -109,32 +74,14 @@
   border:1px solid var(--border);
   border-radius:min(7px,var(--radius));
   box-shadow:0 4px 18px rgb(0 0 0 / .1);
-  z-index:4;
+  z-index:2;
+  pointer-events:none;
   overflow-wrap:anywhere;
   font-size:13px;
   line-height:1.6;
   text-align:left;
 }
-/* Keep canvas help docked above the canvas so it never obscures nodes while working. */
-.ge-help {
-  flex-shrink:0;
-  background:var(--subtle);
-  padding:6px 10px 8px;
-  border-top:1px solid var(--border);
-  border-bottom:1px solid var(--border);
-  overflow-wrap:anywhere;
-  font-size:14px;
-  line-height:1.55;
-  text-align:left;
-}
-.ge-help [role=group] { display:flex;flex-wrap:wrap;gap:2px }
-.ge-help .ge-button { padding-inline:6px;font-size:14px }
-.ge-help [data-tool=close] { margin-left:auto }
-/* Size once to the longest topic so switching topics leaves the canvas still. */
-.ge-help-body { display:grid }
-.ge-help-body p { grid-area:1/1;line-height:1.5 }
-.ge-help-body p[aria-hidden=true] { visibility:hidden }
-.ge-help p,.ge-preview p { color:var(--ink);margin:4px 0 0 }
+.ge-preview p { color:var(--ink);margin:4px 0 0 }
 .ge-empty { margin:auto;padding:24px;text-align:center;color:var(--muted) }
 .ge-canvas {
   min-height:0;
@@ -161,13 +108,6 @@
 /* Keep fractional device pixels from toggling both scrollbars on every
    ResizeObserver pass as the drawing plane follows the available space. */
 .graph-editor-scroll { flex:1;scrollbar-gutter:stable }
-/* Let the page grow on short screens. Never use the zoomed SVG dimensions
-   to measure the viewport that determines its scale. */
-:is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)):not(.ge-full) { min-height:var(--graph-canvas-min,min-content) }
-:is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)) :is(.ge-edit,.ge-canvas) { min-height:min-content }
-:is(.practice-graph .graph-editor,.graph-editor:has(.ge-help)) .graph-editor-scroll {
-  contain:size;min-height:var(--graph-canvas-min,148px);
-}
 .graph-editor-scroll:active,.diagram-view figure:active { cursor:grabbing }
 .graph-editor-plane>svg { display:block;width:100%;height:100%;overflow:visible }
 .graph-editor-plane .ge-edge,.graph-editor-drag,.graph-editor-plane .ge-align { fill:none;stroke:var(--graph-wire);stroke-width:1.35;pointer-events:none }
@@ -187,8 +127,6 @@
   font:600 var(--node-label-size,14px)/1 var(--ui-font);
   pointer-events:none;
 }
-.graph-object:has(.ge-snippet) text { font-size:12px }
-.graph-object text.ge-snippet { font-size:11px;font-weight:400 }
 .ge-type-mark { display:none;pointer-events:none }
 .graph-object[data-trace="unrelated"] rect { stroke:var(--accent-line);fill:var(--surface) }
 .graph-object[data-trace="unrelated"] text { fill:var(--muted) }
@@ -201,7 +139,6 @@
 .graph-object.editing rect { fill:var(--edit-bg);stroke:var(--edit-ink);stroke-width:2 }
 .graph-object.editing text { fill:var(--edit-ink) }
 .graph-object:hover rect,.graph-object:focus-visible rect { stroke:var(--accent);stroke-width:2.8 }
-.ge-preview { pointer-events:none;z-index:2 }
 .ge-preview p { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden }
 .ge-bottom { justify-content:flex-end;align-items:flex-end;padding:4px 15px 15px;gap:16px }
 .ge-overview,.ge-zoom {
@@ -249,38 +186,14 @@
 /* Older browsers cannot measure the containing pane. Keep actions reachable
    even when the split view leaves less room than the viewport suggests. */
 @supports not (container-type:inline-size) {
-  .graph-editor .ge-heading,.ge-bottom { flex-wrap:wrap }
-  .ge-toolbar { gap:4px;padding-inline:8px }
-  .ge-toolbar .ge-button { padding-inline:5px }
-}
-@container graph-space (max-width:395px) {
-  .ge-toolbar [data-tool=select] .ge-short-label { display:none }
-  .ge-toolbar [data-tool=move][aria-pressed=false] .ge-short-label { display:none }
-}
-@container graph-space (min-width:451px) and (max-width:549.99px) {
-  .ge-toolbar {gap:6px;padding-inline:9px}
-  .ge-toolbar .ge-button {padding-inline:7px}
-}
-@container graph-space (min-width:550px) and (max-width:609.99px) {
-  .ge-toolbar { gap:6px;padding-inline:9px }
-  .ge-toolbar .ge-button { padding-inline:7px }
+  .ge-bottom { flex-wrap:wrap }
 }
 @container graph-space (max-width:450px) {
-  .ge-heading { padding-inline:9px;gap:4px }
-  .ge-tabs .ge-button { font-size:13px;padding:5px 9px }
-  .ge-toolbar { gap:4px;padding:7px 8px }
-  .ge-toolbar .ge-button { padding:5px;min-width:30px }
   .ge-divider { margin-inline:2px }
   .ge-bottom { gap:14px;padding:8px 10px 10px;justify-content:space-between }
   .ge-overview { width:76px;height:44px }
-  .ge-selection { gap:2px;padding-inline:6px }
 }
 @container graph-space (max-width:335px) {
-  .ge-heading { flex-wrap:wrap }
-  .ge-toolbar { gap:1px;padding-inline:2px }
-  .ge-toolbar .ge-button { padding-inline:4px;min-width:32px }
-  .ge-tabs .ge-button { padding-inline:5px }
-  .ge-heading .ge-divider,.ge-toolbar .ge-divider { display:none }
   .ge-bottom { padding-inline:6px;gap:10px }
   .ge-zoom .ge-button { min-width:26px;padding-inline:4px }
   .ge-overview { width:66px;height:48px }
@@ -317,59 +230,3 @@ html[data-theme=legaltech] .graph-object[aria-current=true] .ge-type-mark { stro
 .ge-handle:hover circle:last-child { fill:var(--accent) }
 .graph-object[data-snap] rect { stroke:var(--accent);stroke-width:3;stroke-dasharray:4 2 }
 .graph-editor-drag { vector-effect:non-scaling-stroke }
-.version-editor .version-relations li { gap:3px;align-items:center }
-.version-relations .unit-locate code {
-  font:500 14px/1.55 var(--ui-font);
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
-}
-.version-relations [aria-current] .unit-locate code { display:block }
-.relation-panel-controls { display:none }
-.annotation-pane[role=tabpanel] .relation-panel-controls { display:block }
-.relation-panel-controls .ge-selection[data-step=idle] { display:none }
-.practice-relation-panel { display:flex;min-height:0;flex:1;flex-direction:column }
-.version-form summary { font-weight:600;color:var(--accent);padding:7px 0;cursor:pointer }
-.version-form input[type=search] { width:100%;padding:8px;font-size:14px }
-.relation-endpoints { display:grid;gap:4px;margin-top:6px }
-.relation-endpoints button {
-  text-align:left;overflow-wrap:anywhere;white-space:normal;border:0;min-height:40px;
-  padding:6px 8px;background:var(--surface);color:var(--ink);font-size:14px;line-height:1.5;
-}
-.relation-endpoints button:is(:hover,[aria-pressed=true]) {
-  background:var(--green-soft);color:var(--accent);
-}
-@container graph-space (max-width:590px) {
-  .ge-selection { align-content:center;gap:4px;padding:5px 8px }
-  .ge-selection .relation-type { padding-inline:6px }
-  .ge-selection .ge-button { font-size:13px }
-}
-@container graph-space (max-width:450px) {
-  .ge-selection { order:3;min-height:100px;padding-bottom:max(5px,env(safe-area-inset-bottom));border-top:1px solid var(--border) }
-  .ge-selection .ge-button { min-width:44px;min-height:44px }
-  .ge-selection[data-step=choose] { display:grid;grid-template-columns:repeat(5,minmax(44px,1fr));gap:2px }
-  .ge-selection[data-step=choose] strong { grid-column:1/-2;grid-row:1;padding-left:5px }
-  .ge-selection[data-step=choose] [data-tool=close] { grid-column:-2/-1;grid-row:1 }
-  .ge-selection .relation-type { padding-inline:2px;gap:2px }
-  .ge-selection .graph-editor-error { grid-column:1/-1 }
-  .ge-selection .relation-type b { font-size:12px }
-}
-.ge-edit .ge-toolbar [data-tool=search] { margin-left:auto }
-.ge-edit .ge-toolbar [data-tool=search] + [data-tool=help] { margin-left:0 }
-.ge-search { display:flex;gap:4px;align-items:center;width:100% }
-.ge-search input[type=search] {
-  min-width:0;width:0;flex:1;font-size:14px;padding:5px 9px;
-  height:34px;min-height:34px;color:var(--ink);background:var(--surface);
-  border:1px solid var(--accent-line);border-radius:min(6px,var(--radius));
-}
-.ge-search span { font:500 13px/1.3 var(--ui-font);white-space:nowrap;color:var(--muted) }
-.graph-object[data-match] rect { stroke:var(--accent);stroke-width:3 }
-.graph-object[data-match]:not([aria-current]) rect { fill:var(--green-soft) }
-.graph-object[data-muted] { opacity:.18 }
-
-/* Preserve the workspace on a short laptop display without putting the
-   minimap over the bottom row of the argument. */
-@media (max-height:875px) {
-  @container graph-space (min-width:451px) {
-    .graph-editor:not(.lesson-map) .ge-bottom { padding-block:4px 10px }
-    .graph-editor:not(.lesson-map) .ge-overview { width:88px;height:50px }
-  }
-}

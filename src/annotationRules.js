@@ -23,9 +23,11 @@ export function relationBase(code,guide) {
   return directed.has(type) || unordered.has(type) ? type : null;
 }
 
+export const orderedSpans=spans=>[...spans].sort((a,b)=>a.start-b.start || a.end-b.end);
+
 export function numbering(props, rels) {
   const map = Object.create(null);
-  [...props].sort((a,b) => a.start-b.start || a.end-b.end).forEach((p,i) => {map[p.id] = 'p'+(i+1);});
+  orderedSpans(props).forEach((p,i) => {map[p.id] = 'p'+(i+1);});
   rels.forEach((r,i) => {map[r.id] = 'r'+(i+1);});
   return map;
 }
@@ -33,7 +35,7 @@ export function numbering(props, rels) {
 // Compute the closure once, independent of relation order. All members, including
 // those connected by overlapping I rows, share the last element in text order.
 export function identityIndex(props,rels,guide) {
-  const order = new Map([...props].sort((a,b) => a.start-b.start || a.end-b.end).map((p,i) => [p.id,i]));
+  const order = new Map(orderedSpans(props).map((p,i) => [p.id,i]));
   const representative = new Map();
   function root(id) {
     let parent = id;
@@ -119,36 +121,6 @@ function matchingSource(id,prop,rel,guide) {
   return individual(id) || (group && relationBase(group.type,guide)==='J' && group.sources.every(individual));
 }
 const matchingTarget=(p,guide)=>['GM','GF'].includes(labelBase(p?.label,guide));
-
-// New relations use the same effective identity members as final validation.
-// Keep all propositions available when editing the identity groups themselves.
-export function relationOptions(code,props,rels,guide,first) {
-  const base=relationBase(code,guide);
-  const elements=props.filter(p=>isPropositionLabel(p.label,guide));
-  if(base==='I')return {sources:elements,targets:[]};
-  const {root}=identityIndex(props,rels,guide);
-  const nodes=[...elements.filter(p=>root(p.id)===p.id),...rels.filter(r=>relationBase(r.type,guide)!=='I')];
-  if(base==='J')return {sources:nodes,targets:[]};
-  const prop=new Map(elements.map(p=>[p.id,p]));
-  const rel=new Map(canonicalizeRelations(props,rels,guide).map(r=>[r.id,r]));
-  const sources=base==='M'?nodes.filter(n=>matchingSource(n.id,prop,rel,guide)):nodes;
-  const excluded=new Set();
-  if(sources.some(n=>n.id===first))excluded.add(first);
-  for(const id of excluded){
-    const r=rel.get(id);
-    if(r && ['J','M'].includes(relationBase(r.type,guide))){
-      r.sources.forEach(ref=>excluded.add(ref));
-      if(r.target)excluded.add(r.target);
-    }
-  }
-  const targets=nodes.filter(n=>{
-    // A may attack a supporting relation even when it belongs to a joint premise.
-    if(n.id===first || (prop.has(n.id) && excluded.has(n.id)))return false;
-    if(base==='M')return matchingTarget(n,guide);
-    return prop.has(n.id) || (base==='A' && ['S','A'].includes(relationBase(n.type,guide)));
-  });
-  return {sources,targets};
-}
 
 function checkEndpoints(r, prop, rel, guide, legacy=false) {
   const type=relationBase(r.type,guide);

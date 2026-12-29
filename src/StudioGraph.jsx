@@ -8,7 +8,7 @@ import {ease} from './workspaceMotion';
 import IdentityMotion from './IdentityMotion';
 import JointMotion from './JointMotion';
 import GraphCanvas from './GraphCanvas';
-import {RelationControls} from './RelationPanel';
+import {RelationControls} from './RelationControls';
 import {CommonTools} from './StudioTools';
 import './graphEditor.css';
 import './studio-graph.css';
@@ -65,7 +65,7 @@ export default function StudioGraph({draft,session,diagram,layoutKey,focusId,pre
     if(op.step==='remove' || op.step==='direction' || op.step==='type')return;
     if(drawing){
       if(op.from)connect(op.from,id);
-      else draft.connect(null,id);
+      else draft.start(id);
     }else if(identity || byId.get(id)?.kind==='relation'){
       const relation=identity?(identity.includes(focusId)?focusId:identity.at(-1)):id;
       if(tool!=='erase' || (identity?.length>1 && !identity.includes(focusId)))draft.inspect(relation);
@@ -92,7 +92,7 @@ export default function StudioGraph({draft,session,diagram,layoutKey,focusId,pre
       draft={canvasDraft} disabled={readOnly} focusId={canvasId(focusId)} previewId={canvasId(previewId)}
       revealId={canvasId(revealId)??null} selected={active.map(canvasId)}
       workspaceScale={1.4}
-      editingId={op.id} moving={moving} snap creating={drawing} choice={{group}}
+      editingId={op.id} moving={moving} creating={drawing} grouping={group}
       snippets={!compact} renderLabel={nodeLabel} zoomPercent={zoom} onZoomChange={setZoom}
       Motion={IdentityMotion} JointMotion={JointMotion}
       onConnect={(a,b)=>connect(originalId(a),originalId(b))} onPick={pick} onPreview={id=>onPreview(originalId(id))} onPickEdge={draft.pending?null:id=>{

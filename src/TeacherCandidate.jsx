@@ -1,4 +1,4 @@
-import {useEditHistory} from './EditHistory';
+import {useEditHistory} from './useEditHistory';
 import {ReleaseResult,ReleaseScope,releaseLabel} from './PublicationControls';
 import TeachingTrial from './TeachingTrial';
 import {PublishedGraph} from './Assignment';
@@ -88,7 +88,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
-  const history=useEditHistory(()=>({props:[],rels:[]}),busy||!!trial,changed,{shortcuts:false});
+  const history=useEditHistory(()=>({props:[],rels:[]}),busy||!!trial,changed);
   const version=history.value;
   const dirty=!!candidate && (history.dirty || Object.keys(edits).length>0 || title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || ''));
   const published=candidate?.status==='published' && !dirty;
