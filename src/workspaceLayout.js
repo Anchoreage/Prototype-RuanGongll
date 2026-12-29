@@ -42,7 +42,7 @@ const valid=p=>Number.isFinite(p?.x) && Number.isFinite(p.y);
 // Project the desired centre onto the nearest free part of the plane. A
 // minimum is either on the requested row or level with a box's outer margin.
 // For each such row, merge the occupied spans outwards from the requested x.
-export function freePosition(points,id,at){
+export function freePosition(points,id,at,bounds){
   const {hw,hh}=points.get(id);
   const obstacles=[];
   for(const [other,p] of points){
@@ -50,7 +50,9 @@ export function freePosition(points,id,at){
     const dx=hw+p.hw+gap,dy=hh+p.hh+gap;
     obstacles.push({left:p.x-dx,right:p.x+dx,top:p.y-dy,bottom:p.y+dy});
   }
-  const {x,y}=at;
+  const {left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity}=bounds??{};
+  const x=Math.max(left,Math.min(right,at.x)),y=Math.max(top,Math.min(bottom,at.y));
+  if(left>right || top>bottom)return null;
   if(!obstacles.some(o=>o.left<x && o.right>x && o.top<y && o.bottom>y))return {x,y};
   const rows=new Set([y]);
   for(const o of obstacles){rows.add(o.bottom);rows.add(o.top);}
@@ -58,15 +60,103 @@ export function freePosition(points,id,at){
   const rightward=obstacles.sort((a,b)=>a.left-b.left);
   let best,dist=Infinity;
   for(const row of rows){
-    if(Math.abs(row-y)>=dist)continue;
-    let left=x,right=x;
-    for(const o of leftward)if(o.top<row && row<o.bottom && o.left<left && left<o.right)left=o.left;
-    for(const o of rightward)if(o.top<row && row<o.bottom && o.left<right && right<o.right)right=o.right;
-    const column=x-left<right-x?left:right;
+    if(row<top || row>bottom || Math.abs(row-y)>=dist)continue;
+    let lo=x,hi=x;
+    for(const o of leftward)if(o.top<row && row<o.bottom && o.left<lo && lo<o.right)lo=o.left;
+    for(const o of rightward)if(o.top<row && row<o.bottom && o.left<hi && hi<o.right)hi=o.right;
+    if(lo<left && hi>right)continue;
+    const column=hi>right || (lo>=left && x-lo<hi-x)?lo:hi;
     const d=Math.hypot(column-x,row-y);
     if(d<dist){dist=d;best={x:column,y:row};}
   }
   return best;
+}
+
+// Apply only to the editable practice canvas. A join is an initial placement,
+// not a constraint on later drags. Keep its previous centres with the layout,
+// never in the annotation. A proposition can participate in successive joins.
+export function arrangeJoints(layout,positions,viewport){
+  const {points}=layout;
+  const returning=[];
+  for(const [id,p] of points){
+    let home=positions.get(id)?.beforeJoint;
+    if(!home)continue;
+    let at;
+    while(home){
+      const joint=points.get(home.id)?.node;
+      if(joint?.base==='J' && joint.sources.includes(id))break;
+      at=home;
+      home=home.beforeJoint;
+    }
+    if(at)returning.push({p,at,home});
+  }
+  // Clear both slots before restoring either member. If an old slot has
+  // since been occupied, move only the returning card to the nearest gap.
+  for(const {p} of returning)points.delete(p.node.id);
+  for(const {p,at,home} of returning){
+    const id=p.node.id;
+    points.set(id,p);
+    points.set(id,{...p,...freePosition(points,id,at),beforeJoint:home});
+  }
+  for(const {node,hw,hh} of points.values()){
+    if(node.base!=='J' || node.sources.length!==2 || positions.has(node.id))continue;
+    const pair=node.sources.map(id=>points.get(id));
+    if(!pair.every(p=>p?.node.kind==='prop' && valid(positions.get(p.node.id))))continue;
+    pair.sort((a,b)=>a.y-b.y || a.x-b.x || a.node.start-b.node.start);
+    const [a,b]=pair;
+    const step=hh+Math.max(a.hh,b.hh)+gap+2;
+    // Reserve the entire column, including its two short wires, at once.
+    const obstacles=new Map(points);
+    obstacles.delete(a.node.id);
+    obstacles.delete(b.node.id);
+    // Allow subpixel rounding when the three independent boxes are restored.
+    const column={hw:Math.max(hw,a.hw,b.hw)+.01,hh:step+Math.max(a.hh,b.hh)+.01};
+    obstacles.set(node.id,column);
+    const middle={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const bounds=viewport && {
+      left:viewport.left+column.hw+4,right:viewport.right-column.hw-4,
+      top:viewport.top+column.hh+4,bottom:viewport.bottom-column.hh-4
+    };
+    const centre=freePosition(obstacles,node.id,middle,bounds)??freePosition(obstacles,node.id,middle);
+    points.set(node.id,{...points.get(node.id),...centre});
+    for(const p of pair){
+      const {id}=p.node;
+      const beforeJoint={id:node.id,x:p.x,y:p.y,beforeJoint:positions.get(id)?.beforeJoint};
+      points.set(id,{...p,x:centre.x,y:centre.y+(p===a?-step:step),beforeJoint});
+    }
+  }
+  return layout;
+}
+
+// The in-memory cache can retain hidden nodes for undo. Only the current
+// canvas and the coordinates needed to unfold it belong in local storage.
+export function workspacePositions(points,positions){
+  const next=new Map();
+  let changed=false;
+  for(const [id,p] of points){
+    const {x,y,node}=p;
+    const old=positions.get(id);
+    const beforeJoint='beforeJoint' in p?p.beforeJoint:old?.beforeJoint;
+    const joint=node.base==='J'||undefined;
+    next.set(id,{x,y,beforeJoint,joint});
+    if(old?.legacy || old?.foldedInto || old?.x!==x || old?.y!==y ||
+      old?.beforeJoint!==beforeJoint || old?.joint!==joint)changed=true;
+    if(node.identity)for(const member of node.members){
+      const prior=positions.get(member);
+      if(prior?.foldedInto!==id)changed=true;
+      next.set(member,{x:prior?.x??x,y:prior?.y??y,foldedInto:id,beforeJoint:prior?.beforeJoint});
+    }
+  }
+  // A redo must be able to place the joint again. Keep the other cached
+  // centres (including folded identity groups) for undo as before.
+  const removed=[];
+  for(const [id,at] of positions)if(at?.joint && !next.has(id))removed.push(id);
+  if(changed || removed.length){
+    const updated=new Map([...positions,...next]);
+    for(const id of removed)updated.delete(id);
+    return {updated};
+  }
+  return {saved:next};
 }
 
 function grid(props,width,height,existing){

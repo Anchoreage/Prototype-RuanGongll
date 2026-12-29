@@ -1,43 +1,16 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
+import {blend,ease,wireMotion} from './workspaceMotion';
 
-const blend=(a,b,t)=>a+(b-a)*t;
-function ease(t,start,end){
-  const x=Math.max(0,Math.min(1,(t-start)/(end-start)));
-  return x*x*(3-2*x);
-}
-
-// The two routed paths can have different numbers of bends. Sample only the
-// affected wires, once at the start, so they travel with the moving boxes.
-function wireMotion(svg,{before,after,parts,group,split}){
-  const paths=svg.querySelectorAll(':scope > path.ge-edge');
+function identityWires(svg,{before,after,parts,group,split}){
   const ids=new Set(parts.map(p=>p.node.id));
   const wasMoving=id=>split?id===group.node.id:ids.has(id);
   const isMoving=id=>split?ids.has(id):id===group.node.id;
-  const moving=[];
-  function sample(d){
-    const curve=document.createElementNS(svg.namespaceURI,'path');
-    curve.setAttribute('d',d);
-    const length=curve.getTotalLength();
-    return Array.from({length:41},(_,i)=>curve.getPointAtLength(length*i/40));
-  }
-  after.forEach((edge,i)=>{
+  return wireMotion(svg,after,edge=>{
     const from=isMoving(edge.from);
     if(!from && !isMoving(edge.to))return;
-    const old=before.find(e=>e.owner===edge.owner && (from?
+    return before.find(e=>e.owner===edge.owner && (from?
       wasMoving(e.from) && e.to===edge.to:wasMoving(e.to) && e.from===edge.from));
-    const path=paths[i];
-    if(!path || !old || old.path===edge.path)return;
-    const start=sample(old.path),end=sample(edge.path);
-    let last=edge.path;
-    moving.push(t=>{
-      // An immediate undo or reconnect may already have reused this SVG path.
-      if(path.getAttribute('d')!==last)return;
-      last=t>=1?edge.path:'M'+start.map((p,j)=>
-        blend(p.x,end[j].x,t)+' '+blend(p.y,end[j].y,t)).join(' L');
-      path.setAttribute('d',last);
-    });
   });
-  return t=>moving.forEach(update=>update(t));
 }
 
 // Animate a transient layer in the SVG's own coordinates. It has no hit
@@ -50,7 +23,7 @@ function IdentityTransition({plan,renderLabel,onFinish}){
     const svg=layer.current.ownerSVGElement;
     const boxes=destinations.map(p=>svg.querySelector('[data-graph-node="'+CSS.escape(p.node.id)+'"]'));
     if(boxes.some(box=>!box)){onFinish();return;}
-    const wires=wireMotion(svg,plan);
+    const wires=identityWires(svg,plan);
     for(const box of boxes)box.style.opacity='0';
     const travel=Math.max(...parts.map(p=>Math.hypot(p.x-group.x,p.y-group.y)));
     const duration=450+Math.min(140,travel*.65);

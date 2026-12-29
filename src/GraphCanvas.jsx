@@ -1,7 +1,7 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
-import {freePosition,workspaceSize,workspaceExcerpt,workspaceLayout,compactCards} from './workspaceLayout';
+import {arrangeJoints,freePosition,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions,compactCards} from './workspaceLayout';
 import {workspacePaths} from './workspacePaths';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes,workspaceFrame} from './graphEditorLayout';
 
@@ -89,7 +89,7 @@ function NodeLabel({node,hw,excerpt}){
 }
 
 export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,snippets=false,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false,
-  zoomPercent,onZoomChange,onPreview,previewId,revealId,renderLabel,onPickEdge,workspaceScale,Motion,creating=draft?.tool==='create'}) {
+  zoomPercent,onZoomChange,onPreview,previewId,revealId,renderLabel,onPickEdge,workspaceScale,Motion,JointMotion,creating=draft?.tool==='create'}) {
   const {controls,pan,viewport,view,zoom:level,scale,keyboard,fit,fitted}=usePanZoom({onWheelZoom:onZoomChange});
   const free=workspaceScale!=null;
   const unit=workspaceScale??1,zoom=level*unit;
@@ -103,27 +103,32 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const [line,setLine]=useState(null),[guides,setGuides]=useState(null),[hover,setHover]=useState(null);
   const vertical=!fitOnResize || view.width<780;
   const base=useMemo(()=>editorLayout(nodes,view.width/unit,vertical,free),[nodes,view.width,unit,vertical,free]);
-  const layout=useMemo(()=>free?workspaceLayout(base,positions,{width:view.width/unit,height:view.height/unit}):placedLayout(base,positions),
-    [base,positions,free,view.height,unit]);
+  // Only a newly connected pair needs the current scroll window. Panning a
+  // completed diagram must not recalculate or constrain the saved layout.
+  const placing=useMemo(()=>free && !disabled && nodes.some(n=>n.base==='J' && !positions.has(n.id)),
+    [nodes,positions,free,disabled]);
+  const windowAtJoin=placing?view:null,scaleAtJoin=placing?zoom:null,compactAtJoin=placing && !snippets;
+  const layout=useMemo(()=>{
+    if(!free)return placedLayout(base,positions);
+    const placed=workspaceLayout(base,positions,{width:view.width/unit,height:view.height/unit});
+    if(disabled)return placed;
+    let area;
+    if(windowAtJoin){
+      const prior=new Map([...placed.points].filter(([id])=>positions.has(id)));
+      const frame=workspaceFrame({width:0,height:0},compactAtJoin?compactCards(prior):prior,windowAtJoin);
+      const left=windowAtJoin.x/scaleAtJoin-frame.offsetX,top=windowAtJoin.y/scaleAtJoin-frame.offset;
+      area={left,top,right:left+view.width/scaleAtJoin,bottom:top+view.height/scaleAtJoin};
+    }
+    return arrangeJoints(placed,positions,area);
+  },[base,positions,free,view.width,view.height,unit,disabled,windowAtJoin,scaleAtJoin,compactAtJoin]);
   // Record the proposed centres once, after the real viewport is measured.
   // Keep the old centres of folded propositions so a split can restore them
   // even after reopening the draft.
   useLayoutEffect(()=>{
     if(!free || disabled || !view.width || !view.height)return;
-    const next=new Map();
-    let changed=false;
-    for(const [id,{x,y,node}] of layout.points){
-      next.set(id,{x,y});
-      const old=positions.get(id);
-      if(old?.legacy || old?.foldedInto || old?.x!==x || old?.y!==y)changed=true;
-      if(node.identity)for(const member of node.members){
-        const prior=positions.get(member);
-        if(prior?.foldedInto!==id)changed=true;
-        next.set(member,{x:prior?.x??x,y:prior?.y??y,foldedInto:id});
-      }
-    }
-    if(changed)setPositions(new Map([...positions,...next]));
-    else persist(key,next);
+    const {updated,saved}=workspacePositions(layout.points,positions);
+    if(updated)setPositions(updated);
+    else persist(key,saved);
   },[free,disabled,view.width,view.height,key,layout,positions]);
   const cards=useMemo(()=>free && !snippets?compactCards(layout.points):layout.points,[free,snippets,layout]);
   // During a drag only the dragged card moves. Resolve collisions on release.
@@ -279,7 +284,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   function store(next,id){
     if(free && id){
       if(!layout.points.has(id))return;
-      next.set(id,freePosition(layout.points,id,next.get(id)));
+      next.set(id,{...positions.get(id),...freePosition(layout.points,id,next.get(id))});
     }
     setPositions(next);
     if(!free)persist(key,next);
@@ -462,6 +467,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             viewBox="0 0 8 8" refX="7.5" refY="4" orient="auto">
             <path d="M0 0 L8 4 L0 8Z" fill="context-stroke"/>
           </marker></defs>
+          {JointMotion && !disabled && <JointMotion key={key} points={points} edges={edges} renderLabel={renderLabel}/>}
           {edges.map(({from,to,owner,type,arrow,path},i)=>{
             const highlighted=context?context.has(owner):owner===editingId ||
               (free && (owner===previewId || owner===active)) ||

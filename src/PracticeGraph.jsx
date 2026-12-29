@@ -4,6 +4,7 @@ import {connectionCandidate,relatedPropositions} from './graphEditing';
 import {makeId} from './makeId';
 import {badgeWidth} from './workspaceLayout';
 import IdentityMotion from './IdentityMotion';
+import JointMotion from './JointMotion';
 import GraphCanvas from './GraphCanvas';
 import {RelationControls} from './RelationPanel';
 import {CommonTools} from './StudioTools';
@@ -88,7 +89,7 @@ export default function PracticeGraph({draft,session,diagram,layoutKey,focusId,p
       workspaceScale={1.4}
       editingId={op.id} moving={moving} snap creating={drawing} choice={{group}}
       snippets={!compact} renderLabel={nodeLabel} zoomPercent={zoom} onZoomChange={setZoom}
-      Motion={IdentityMotion}
+      Motion={IdentityMotion} JointMotion={JointMotion}
       onConnect={(a,b)=>connect(originalId(a),originalId(b))} onPick={pick} onPreview={id=>onPreview(originalId(id))} onPickEdge={draft.pending?null:id=>{
         if(tool==='erase' || readOnly)pick(id);
         else draft.inspect(id);

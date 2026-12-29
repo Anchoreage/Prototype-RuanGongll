@@ -3,7 +3,7 @@ import test from 'node:test';
 import {GUIDE_EXAMPLE as sample} from '../src/data.js';
 import {graphEditorNodes} from '../src/graphEditing.js';
 import {editorLayout} from '../src/graphEditorLayout.js';
-import {freePosition,workspaceSize,workspaceExcerpt,workspaceLayout} from '../src/workspaceLayout.js';
+import {arrangeJoints,freePosition,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions} from '../src/workspaceLayout.js';
 
 const desk={width:776/1.4,height:754/1.4};
 const spans=[2,7,8,10,11].map(i=>sample.props[i]);
@@ -27,6 +27,61 @@ function coordinates(points){
 function preserved(saved,points){
   for(const [id,at] of saved)assert.deepEqual(coordinates(points).get(id),at,id+' 原位保留');
 }
+
+function practice(props,rels,saved=new Map()){
+  const base=editorLayout(graphEditorNodes(props,rels),desk.width,true,true);
+  const viewport={left:-desk.width/2,right:desk.width/2,top:-desk.height/2,bottom:desk.height/2};
+  const draw=positions=>arrangeJoints(workspaceLayout(base,positions,desk),positions,viewport).points;
+  const first=draw(saved);
+  const {updated}=workspacePositions(first,saved);
+  const positions=updated??saved;
+  const settled=draw(positions);
+  preserved(coordinates(first),settled);
+  const stored=workspacePositions(settled,positions).saved;
+  assert.ok(stored,'布局应在记录位置后稳定');
+  return new Map(JSON.parse(JSON.stringify([...stored])));
+}
+
+test('密集图中组合优先在视口内上下排列，其他卡片原位不动，解散可恢复',()=>{
+  const {props,rels}=sample;
+  const original=practice(props,[]);
+  const grouped=practice(props,rels.slice(0,1),original);
+  const a=grouped.get('P4'),b=grouped.get('P5'),j=grouped.get('R1');
+  assert.equal(a.x,j.x);
+  assert.equal(b.x,j.x);
+  assert.ok(a.y+52<=j.y && j.y+52<=b.y);
+  assert.ok(Math.abs(j.x)+47<desk.width/2 && a.y-18>-desk.height/2 && b.y+18<desk.height/2);
+  for(const [id,p] of original)if(!['P4','P5'].includes(id))assert.deepEqual(grouped.get(id),p);
+  assert.deepEqual(practice(props,[],grouped),original);
+});
+
+test('组合后手动移动并重开仍保持新位置，解散遇到旧位置被占只避让返回的命题',()=>{
+  const props=spans.slice(0,3),joint={id:'joint',type:'J',sources:['P3','P8']};
+  const original=practice(props,[]);
+  original.set('P3',{x:-220,y:0});
+  original.set('P8',{x:30,y:0});
+  const grouped=practice(props,[joint],original);
+  grouped.get('P3').x-=40;
+  grouped.set('P9',original.get('P8'));
+  const moved=practice(props,[joint],grouped);
+  assert.deepEqual(moved,grouped);
+  const released=practice(props,[],moved);
+  assert.deepEqual(released.get('P3'),original.get('P3'));
+  assert.deepEqual(released.get('P9'),original.get('P8'));
+  assert.ok(Math.abs(released.get('P8').y-released.get('P9').y)>=56);
+});
+
+test('同一命题参与两次组合，逐次解散恢复各次聚拢前的位置',()=>{
+  const props=spans.slice(0,3);
+  const one={id:'one',type:'J',sources:['P3','P8']};
+  const two={id:'two',type:'J',sources:['P8','P9']};
+  const original=practice(props,[]);
+  const grouped=practice(props,[one],original);
+  const both=practice(props,[one,two],grouped);
+  const back=practice(props,[one],both);
+  assert.deepEqual(back,grouped);
+  assert.deepEqual(practice(props,[],back),original);
+});
 
 test('两支支持、移位、换向与撤销不带动无关卡片，补切后仍可沿原位续连',()=>{
   const first=spans.slice(0,3);
