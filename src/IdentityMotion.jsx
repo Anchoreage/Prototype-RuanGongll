@@ -7,10 +7,12 @@ function ease(t,start,end){
 }
 
 // The two routed paths can have different numbers of bends. Sample only the
-// affected wires, once at the start, so they travel with the joining boxes.
-function wireMotion(svg,{before,after,parts,target}){
+// affected wires, once at the start, so they travel with the moving boxes.
+function wireMotion(svg,{before,after,parts,group,split}){
   const paths=svg.querySelectorAll(':scope > path.ge-edge');
   const ids=new Set(parts.map(p=>p.node.id));
+  const wasMoving=id=>split?id===group.node.id:ids.has(id);
+  const isMoving=id=>split?ids.has(id):id===group.node.id;
   const moving=[];
   function sample(d){
     const curve=document.createElementNS(svg.namespaceURI,'path');
@@ -19,10 +21,10 @@ function wireMotion(svg,{before,after,parts,target}){
     return Array.from({length:41},(_,i)=>curve.getPointAtLength(length*i/40));
   }
   after.forEach((edge,i)=>{
-    const from=edge.from===target.node.id;
-    if(!from && edge.to!==target.node.id)return;
+    const from=isMoving(edge.from);
+    if(!from && !isMoving(edge.to))return;
     const old=before.find(e=>e.owner===edge.owner && (from?
-      ids.has(e.from) && e.to===edge.to:ids.has(e.to) && e.from===edge.from));
+      wasMoving(e.from) && e.to===edge.to:wasMoving(e.to) && e.from===edge.from));
     const path=paths[i];
     if(!path || !old || old.path===edge.path)return;
     const start=sample(old.path),end=sample(edge.path);
@@ -40,26 +42,37 @@ function wireMotion(svg,{before,after,parts,target}){
 
 // Animate a transient layer in the SVG's own coordinates. It has no hit
 // targets or draft state. A new operation can interrupt it immediately.
-function Converge({plan,renderLabel,onFinish}){
-  const {target,parts,oldLabels,labels}=plan;
-  const layer=useRef(null);
-  const [t,setTime]=useState(0);
+function IdentityTransition({plan,renderLabel,onFinish}){
+  const {group,parts,split,destinations,partLabels,groupLabels}=plan;
+  const layer=useRef(null),playhead=useRef(null);
+  const [t,setTime]=useState(split?1:0);
   useLayoutEffect(()=>{
     const svg=layer.current.ownerSVGElement;
-    const box=svg.querySelector('[data-graph-node="'+CSS.escape(target.node.id)+'"]');
-    if(!box)return;
+    const boxes=destinations.map(p=>svg.querySelector('[data-graph-node="'+CSS.escape(p.node.id)+'"]'));
+    if(boxes.some(box=>!box)){onFinish();return;}
     const wires=wireMotion(svg,plan);
-    wires(0);
-    box.style.opacity='0';
-    const travel=Math.max(...parts.map(p=>Math.hypot(p.x-target.x,p.y-target.y)));
+    for(const box of boxes)box.style.opacity='0';
+    const travel=Math.max(...parts.map(p=>Math.hypot(p.x-group.x,p.y-group.y)));
     const duration=450+Math.min(140,travel*.65);
+    // The same timeline runs both ways. Skip the settled tail on release,
+    // and reverse an interrupted gesture exactly where the last frame left it.
+    const last=playhead.current;
+    const reversing=last?.id===group.node.id && last.split!==split;
+    const from=reversing?last.time:(split?0.8:0);
+    function draw(time){
+      playhead.current={id:group.node.id,split,time};
+      const pull=ease(time,0,.72);
+      wires(split?1-pull:pull);
+      setTime(time);
+    }
+    draw(from);
     const start=performance.now();
     let frame;
     function tick(now){
-      const progress=Math.max(0,(now-start)/duration);
-      if(progress>=1){onFinish();return;}
-      wires(ease(progress,0,.72));
-      setTime(progress);
+      const elapsed=Math.max(0,(now-start)/duration);
+      const time=split?from-elapsed:from+elapsed;
+      if(split?time<=0:time>=1){onFinish();return;}
+      draw(time);
       frame=requestAnimationFrame(tick);
     }
     frame=requestAnimationFrame(tick);
@@ -67,7 +80,7 @@ function Converge({plan,renderLabel,onFinish}){
     return ()=>{
       cancelAnimationFrame(frame);
       svg.removeEventListener('pointerdown',onFinish,true);
-      box.style.removeProperty('opacity');
+      for(const box of boxes)box.style.removeProperty('opacity');
       wires(1);
     };
   },[plan]);
@@ -79,34 +92,52 @@ function Converge({plan,renderLabel,onFinish}){
   const spring=1-Math.exp(-11*u)*(Math.cos(14*u)+11/14*Math.sin(14*u));
   const contact=ease(t,.12,.43);
   const forms=parts.map(p=>{
-    const x=blend(p.x,target.x,pull),y=blend(p.y,target.y,pull);
-    const hw=blend(p.hw*(1-.13*contact),target.hw,spring);
-    const hh=blend(p.hh*(1-.08*contact),target.hh,spring);
+    const x=blend(p.x,group.x,pull),y=blend(p.y,group.y,pull);
+    const hw=blend(p.hw*(1-.13*contact),group.hw,spring);
+    const hh=blend(p.hh*(1-.08*contact),group.hh,spring);
     return {key:p.node.id,x:x-hw,y:y-hh,width:hw*2,height:hh*2,rx:7+5*(contact-spring)};
   });
   const [a,b]=forms;
   const separation=Math.max(Math.abs(a.x+a.width/2-b.x-b.width/2)*2/(a.width+b.width),
     Math.abs(a.y+a.height/2-b.y-b.height/2)*2/(a.height+b.height));
-  const fade=ease(separation,.88,1.42);
-  return <g ref={layer} data-identity-motion="" aria-hidden="true" pointerEvents="none">
+  const fade=ease(separation,.84,1.24);
+  // A dissolved group has no selection outline. Ease back to the idle rim.
+  const rim=split?0.2+0.8*ease(t,0,.24):1;
+  return <g ref={layer} data-identity-motion={split?'split':'merge'} aria-hidden="true" pointerEvents="none">
     <g className="aw-merge-shell">
       {/* All fills above all strokes produce one continuous outline at contact. */}
       {forms.map(({key,...rect})=><rect key={key} data-merge-source="" {...rect} stroke="#183960"
-        strokeWidth={2.5+1.5*contact} fill="white"/>)}
+        strokeOpacity={rim} strokeWidth={2.5+1.5*contact} fill="white"/>)}
       {forms.map(({key,...rect})=><rect key={key} {...rect} fill="white"/>)}
     </g>
     {parts.map((p,i)=>{
       const form=forms[i];
       return <g key={p.node.id} className="graph-object prop" opacity={fade}
         transform={'translate('+(form.x+form.width/2)+' '+(form.y+form.height/2)+') scale('+Math.min(1,form.width/(2*p.hw))+')'}>
-        {renderLabel(p.node,p.hw,oldLabels?.get(p.node.id))}
+        {renderLabel(p.node,p.hw,partLabels?.get(p.node.id))}
       </g>;
     })}
-    <g className="graph-object prop" opacity={1-ease(separation,.16,1.02)}
-      transform={'translate('+target.x+' '+target.y+')'}>
-      {renderLabel(target.node,target.hw,labels?.get(target.node.id))}
+    <g className="graph-object prop" opacity={1-ease(separation,.32,.98)}
+      transform={'translate('+group.x+' '+group.y+')'}>
+      {renderLabel(group.node,group.hw,groupLabels?.get(group.node.id))}
     </g>
   </g>;
+}
+
+// Only animate a full partition of the same propositions. A subgroup that
+// survives dissolution is itself a single moving rectangle.
+function identityChange(before,after,split){
+  const joined=split?before:after,separate=split?after:before;
+  for(const [id,group] of joined.points){
+    if(!group.node.identity || separate.points.has(id))continue;
+    const members=new Set(group.node.members);
+    const parts=Array.from(separate.points.values()).filter(p=>p.node.kind==='prop' &&
+      p.node.members.every(key=>members.has(key)));
+    if(parts.length<2 || parts.reduce((n,p)=>n+p.node.members.length,0)!==members.size)continue;
+    return {group,parts,split,destinations:split?parts:[group],
+      groupLabels:joined.excerpts,partLabels:separate.excerpts,
+      before:before.edges,after:after.edges,labels:after.excerpts};
+  }
 }
 
 export default function IdentityMotion({points,excerpts,edges,renderLabel}){
@@ -114,23 +145,19 @@ export default function IdentityMotion({points,excerpts,edges,renderLabel}){
   const [plan,setPlan]=useState(null);
   useLayoutEffect(()=>{
     const old=previous.current;
-    previous.current={points,excerpts,edges};
+    const next={points,excerpts,edges};
+    previous.current=next;
     if(!old)return;
-    if(plan && (edges!==plan.after || excerpts!==plan.labels)){
+    const change=identityChange(old,next,false) || identityChange(old,next,true);
+    if(change){
+      setPlan(matchMedia('(prefers-reduced-motion: reduce)').matches?null:change);
+    }else if(plan && (edges!==plan.after || excerpts!==plan.labels)){
       // Layout persistence can re-create the same geometry on the next paint.
-      const card=points.get(plan.target.node.id);
-      if(!card || card.x!==plan.target.x || card.y!==plan.target.y ||
-        card.hw!==plan.target.hw || card.hh!==plan.target.hh || excerpts!==plan.labels)setPlan(null);
-    }
-    for(const [id,target] of points){
-      if(!target.node.identity || old.points.has(id))continue;
-      const members=new Set(target.node.members);
-      const parts=Array.from(old.points.values()).filter(p=>p.node.kind==='prop' &&
-        p.node.members.every(key=>members.has(key)));
-      if(parts.length<2 || matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
-      setPlan({target,parts,oldLabels:old.excerpts,labels:excerpts,before:old.edges,after:edges});
-      break;
+      if(excerpts!==plan.labels || plan.destinations.some(p=>{
+        const card=points.get(p.node.id);
+        return !card || card.x!==p.x || card.y!==p.y || card.hw!==p.hw || card.hh!==p.hh;
+      }))setPlan(null);
     }
   },[points,edges,excerpts]);
-  return plan?<Converge plan={plan} renderLabel={renderLabel} onFinish={()=>setPlan(null)}/>:null;
+  return plan?<IdentityTransition plan={plan} renderLabel={renderLabel} onFinish={()=>setPlan(null)}/>:null;
 }

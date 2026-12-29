@@ -6,16 +6,16 @@ import {glyph,practiceEditor} from './support/practice.mjs';
 
 // Sample what was actually drawn in the viewport, independently of the
 // animation clock, path implementation, and screenshot capture speed.
-async function observeMerge(studio){
+async function observeMotion(studio){
   const log=await studio.evaluateHandle(root=>{
     const samples=[];
     let frame;
     function sample(){
       const motion=root.querySelector('svg [data-identity-motion]');
-      if(motion)samples.push(Array.from(motion.querySelectorAll('[data-merge-source]'),el=>{
+      if(motion)samples.push({boxes:Array.from(motion.querySelectorAll('[data-merge-source]'),el=>{
         const {x,y,width,height}=el.getBoundingClientRect();
         return [x+width/2,y+height/2];
-      }));
+      }),wires:Array.from(root.querySelectorAll('.ge-edge'),el=>el.getAttribute('d')).join('|')});
       frame=requestAnimationFrame(sample);
     }
     sample();
@@ -52,12 +52,12 @@ await runBrowserCheck(async({account,pageFor})=>{
   await mode('graph').click();await choose('I');
   await settled(p);
   const before=await Promise.all(['p1','p2','p5'].map(position));
-  const stop=await observeMerge(studio);
+  const stop=await observeMotion(studio);
   await node('p1').dragTo(node('p2'));
   await motion.waitFor({state:'attached'});
   await screenshot(p,'同一关系-合并中');
   await finished();
-  const frames=(await stop()).filter(sample=>sample.length===2);
+  const frames=(await stop()).map(sample=>sample.boxes).filter(boxes=>boxes.length===2);
   assert.ok(frames.length>=3,'至少三帧能看到两个原节点靠拢');
   const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v);
   const [a,b]=frames[0];
@@ -90,7 +90,22 @@ await runBrowserCheck(async({account,pageFor})=>{
   assert.equal(await node('p5').count(),1);
   await choose('select');
   await studio.locator('.aw-links [data-number=r1]').click();
-  await button(studio,'解散关系').click();await finished();
+  const stopSplit=await observeMotion(studio);
+  await button(studio,'解散关系').click();
+  await studio.locator('[data-identity-motion="split"]').waitFor({state:'attached'});
+  await screenshot(p,'同一关系-解散中');
+  await finished();
+  const split=(await stopSplit()).filter(({boxes})=>boxes.length===2);
+  assert.ok(split.length>=3,'至少三帧能看到合并框分开');
+  const [left,right]=split[0].boxes;
+  assert.ok(distance(left,right)<3,'解散的两个矩形应从同一位置出发');
+  assert.ok(split.some(({boxes:[c,d]})=>distance(left,c)>5 && distance(right,d)>5 &&
+    distance(c,d)>20),'两个矩形都应向外移动');
+  assert.ok(new Set(split.map(sample=>sample.wires)).size>=3,'解散时已有连线应跟随节点移动');
+  const paths=(selector='.ge-edge')=>studio.locator(selector).evaluateAll(els=>els.map(el=>el.getAttribute('d')));
+  assert.deepEqual(await paths(),await paths('.ge-edge-hit'),'解散完成后连线应与交互区域重合');
+  assert.deepEqual(await Promise.all(['p1','p2','p5'].map(position)),before,'解散完成后两端回到原位，其他命题不动');
+  for(const id of ['p1','p2'])assert.equal(await node(id).evaluate(el=>getComputedStyle(el).opacity),'1');
   assert.equal(await pair.count(),0);
   assert.equal(await studio.locator('.graph-object.prop').count(),5);
   assert.equal(await expression('r1'),'S(p2, p5)','解散后保留原有支持关系');
@@ -100,7 +115,6 @@ await runBrowserCheck(async({account,pageFor})=>{
   await choose('A');
   await node('p5').click();await node('p3').click();
   assert.equal(await expression('r3'),'A(p5, p3)');
-  const paths=()=>studio.locator('.ge-edge').evaluateAll(els=>els.map(el=>el.getAttribute('d')));
   const originalWires=await paths();
   await choose('I');
   await node('p4').click();await node('p3').click();
@@ -111,7 +125,7 @@ await runBrowserCheck(async({account,pageFor})=>{
   assert.equal(await expression('r3'),'A(p5, p3)');
   assert.deepEqual(await paths(),originalWires,'合并期间撤销应恢复原来的实际路径');
   await p.emulateMedia({reducedMotion:'reduce'});
-  const reduced=await observeMerge(studio);
+  const reduced=await observeMotion(studio);
   await choose('I');
   await node('p3').click();await node('p4').click();
   await node('p3/p4').waitFor();
@@ -120,7 +134,11 @@ await runBrowserCheck(async({account,pageFor})=>{
   const group='p1/p2/p3/p4';
   await node(group).waitFor();
   await finished();
-  assert.equal((await reduced()).length,0,'减少动态效果下直接合并');
+  await button(studio,'撤销').click();await finished();
+  await pair.waitFor();await node('p3/p4').waitFor();
+  await button(studio,'重做').click();await finished();
+  await node(group).waitFor();
+  assert.equal((await reduced()).length,0,'减少动态效果下直接合并与拆分');
   assert.equal(await studio.locator('.graph-object.prop').count(),2);
   assert.equal(await expression('r2'),'S(p4, p5)');
   assert.equal(await expression('r3'),'A(p5, p4)');
@@ -142,6 +160,20 @@ await runBrowserCheck(async({account,pageFor})=>{
   await merged.press('ArrowRight');
   assert.notEqual(await position(group),saved,'合并节点仍是可移动的完整对象');
   const moved=await position(group);
+  const cancelSplit=await observeMotion(studio);
+  await button(studio,'解散关系').click();
+  await button(studio,'确认解散').waitFor();
+  await button(studio,'取消图上操作').click();
+  assert.equal((await cancelSplit()).length,0,'取消解散时不应播放动画');
+  assert.equal(await position(group),moved);
+  await button(studio,'解散关系').click();
+  await button(studio,'确认解散').click();
+  await studio.locator('[data-identity-motion="split"] .aw-node-excerpt').first().waitFor({state:'attached'});
+  await finished();
+  await pair.waitFor();await node('p3/p4').waitFor();
+  assert.equal(await expression('r2'),'S(p2, p5)','解散跨组关系后恢复对原分组的引用');
+  await button(studio,'撤销').click();await finished();
+  assert.equal(await position(group),moved,'撤销解散后恢复移动过的合并框');
   await button(studio,'隐藏命题文字').click();
   assert.equal(await position(group),moved);
   await button(studio,'提交并对照').click();
