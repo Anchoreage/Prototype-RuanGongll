@@ -2,6 +2,7 @@ import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {caseForAttempt,numbering,practiceSubmission} from './data';
 import {relationBase} from './annotationRules';
 import {relatedPropositions} from './graphEditing';
+import {workspaceIdentity} from './workspaceIdentity';
 import {previewEdit} from './editSession';
 import {orderedSpans} from './MarkedText';
 import {useAnnotationKeys} from './useAnnotationKeys';
@@ -52,7 +53,9 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   // Looking at a proposition never changes the current operation or the saved draft.
   const pinned=nums[relationFocus||active]?relationFocus||active:null;
   const focusId=glance?.id??pinned;
-  const listId=glance?.source==='list'?glance.row:focusId;
+  const diagram=useMemo(()=>graph?workspaceIdentity(draft.nodes,text):null,[graph,draft.nodes,text]);
+  const reading=glance?.source==='list'?glance.row:focusId;
+  const listId=graph && draft.byId.get(reading)?.base==='I'?diagram.originalId(diagram.canvasId(reading)):reading;
   const revealId=glance?.source==='list'?glance.id:located;
   function preview(id,source){
     // Keep the expanded row still when crossing from a node to the list.
@@ -199,7 +202,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
       <StudioNavigator {...{session,nums,mode}} current={listId} onLocate={locate}
         onPreview={id=>preview(id,'list')} open={side==='browse'} onClose={()=>setSide('')}/>
       <div className="aw-center" style={graph?undefined:{'--cursor':toolCursor(tool,guide)}}>
-        {graph?<PracticeGraph {...graphProps}/>:
+        {graph?<PracticeGraph {...graphProps} diagram={diagram}/>:
           <StudioPaper {...{content,session,title,nums,mode,tool,focusId,cutStart,setCutStart}} ref={paper} zoom={level}
             onPin={pin} onEdit={edit} onNotice={notify}/>}
       </div>

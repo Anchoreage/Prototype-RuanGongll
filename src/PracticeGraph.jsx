@@ -3,6 +3,7 @@ import {relationBase} from './annotationRules';
 import {connectionCandidate,relatedPropositions} from './graphEditing';
 import {makeId} from './makeId';
 import {badgeWidth} from './workspaceLayout';
+import IdentityMotion from './IdentityMotion';
 import GraphCanvas from './GraphCanvas';
 import {RelationControls} from './RelationPanel';
 import {CommonTools} from './StudioTools';
@@ -10,28 +11,35 @@ import './graphEditor.css';
 import './practice-graph.css';
 
 function nodeLabel(node,hw,excerpt){
-  const code=node.kind==='prop'?node.label:node.type;
+  const code=node.mixed?'':node.kind==='prop'?node.label:node.type;
   const width=badgeWidth(code);
   const y=excerpt?-7:0,half=excerpt?8:9;
   const inset=node.kind==='prop'?7:9;
   const available=hw*2-10;
   return <g className="aw-node-label" data-ink={node.base} data-compact={!excerpt||undefined} aria-hidden="true">
-    <text x={inset-hw} y={y+4.5}>{node.number}</text>
-    <rect x={hw-width-inset} y={y-half} width={width} height={2*half} rx="4"/>
-    <text className="aw-node-code" x={hw-width/2-inset} y={y+4.5} textAnchor="middle"
-      textLength={code.length>4?width-12:undefined} lengthAdjust="spacingAndGlyphs">{code}</text>
+    <text x={code?inset-hw:0} textAnchor={code?'start':'middle'} y={y+4.5}>{node.number}</text>
+    {code && <>
+      <rect x={hw-width-inset} y={y-half} width={width} height={2*half} rx="4"/>
+      <text className="aw-node-code" x={hw-width/2-inset} y={y+4.5} textAnchor="middle"
+        textLength={code.length>4?width-12:undefined} lengthAdjust="spacingAndGlyphs">{code}</text>
+    </>}
     {excerpt && <text className="aw-node-excerpt" y="12" textAnchor="middle"
       textLength={excerpt.length*11>available?available:undefined} lengthAdjust="spacingAndGlyphs">{excerpt}</text>}
   </g>;
 }
 
-export default function PracticeGraph({draft,session,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
-  const {nodes,byId,op,readOnly}=draft;
+export default function PracticeGraph({draft,session,diagram,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
+  const {byId,op,readOnly}=draft;
   const {guide,text}=session;
+  const {nodes,canvasId,originalId,groups}=diagram;
   const drawing=!readOnly && !!relationBase(tool,guide);
   const moving=!readOnly && tool==='select' && !draft.pending;
   const active=op.members || (op.from?[op.from]:[]);
   const group=['J','I'].includes(relationBase(tool,guide));
+  // A combined box has a layout ID only. Every edit still targets an original
+  // proposition or a specific, independently removable identity record.
+  const canvasDraft={...draft,op:{...op,from:canvasId(op.from)},
+    reconnect:(part,id)=>draft.reconnect(part,originalId(id))};
 
   // The pointer chooses endpoints, never the relationship type. Validation
   // and the single undoable write are shared with other formal editors.
@@ -39,16 +47,23 @@ export default function PracticeGraph({draft,session,layoutKey,focusId,previewId
     if(!drawing || from===to){draft.cancel();return;}
     draft.save(connectionCandidate(makeId(),tool,[from,to],guide));
   }
-  function pick(id){
+  function pick(key){
+    const identity=groups.get(key)?.identity;
+    const id=originalId(key);
     if(readOnly){onPin(id);return;}
-    if(op.step==='members' || op.step==='reconnect'){draft.pick(id);return;}
+    if(op.step==='members'){
+      draft.pick(op.members.find(member=>canvasId(member)===key)??id);
+      return;
+    }
+    if(op.step==='reconnect'){draft.pick(id);return;}
     if(op.step==='remove' || op.step==='direction' || op.step==='type')return;
     if(drawing){
       if(op.from)connect(op.from,id);
       else draft.connect(null,id);
-    }else if(byId.get(id)?.kind==='relation'){
-      if(tool==='erase')draft.remove(id);
-      else draft.inspect(id);
+    }else if(identity || byId.get(id)?.kind==='relation'){
+      const relation=identity?(identity.includes(focusId)?focusId:identity.at(-1)):id;
+      if(tool!=='erase' || (identity?.length>1 && !identity.includes(focusId)))draft.inspect(relation);
+      else draft.remove(relation);
     }else{
       if(op.id)draft.reset();
       onPin(id);
@@ -68,11 +83,13 @@ export default function PracticeGraph({draft,session,layoutKey,focusId,previewId
       }
     }}>
     {nodes.length?<GraphCanvas key={layoutKey} layoutKey={layoutKey} nodes={nodes} text={text} guide={guide}
-      draft={draft} disabled={readOnly} focusId={focusId} previewId={previewId} revealId={revealId??null} selected={active}
+      draft={canvasDraft} disabled={readOnly} focusId={canvasId(focusId)} previewId={canvasId(previewId)}
+      revealId={canvasId(revealId)??null} selected={active.map(canvasId)}
       workspaceScale={1.4}
       editingId={op.id} moving={moving} snap creating={drawing} choice={{group}}
       snippets={!compact} renderLabel={nodeLabel} zoomPercent={zoom} onZoomChange={setZoom}
-      onConnect={connect} onPick={pick} onPreview={onPreview} onPickEdge={draft.pending?null:id=>{
+      Motion={IdentityMotion}
+      onConnect={(a,b)=>connect(originalId(a),originalId(b))} onPick={pick} onPreview={id=>onPreview(originalId(id))} onPickEdge={draft.pending?null:id=>{
         if(tool==='erase' || readOnly)pick(id);
         else draft.inspect(id);
       }}/>
@@ -114,7 +131,7 @@ function RelationDetail({draft,session,node,tool,previewId,onPreview,onLocate}){
     <div className="aw-link-title">
       <span>{from?'连线中':node.number}</span>
       <b>{entry?.name||code}</b>
-      <span>{members.map(key=>draft.name(key)||'…').join(group?' + ':' → ')}</span>
+      <span>{members.map(key=>draft.name(key)||'…').join(base==='I'?' / ':group?' + ':' → ')}</span>
     </div>
     <div className="aw-passages aw-scroll">{members.map(passage)}</div>
   </div>;
@@ -156,7 +173,7 @@ export function PracticeRelationTools({draft,session,tool,setTool,focusId,previe
           onPointerLeave={()=>onPreview(null)}
           onClick={()=>onLocate(n.id)}>
           <small>{n.number}</small><b>{n.type}</b>
-          <span>{n.sources.map(draft.name).join(' + ')}{n.target && ' → '+draft.name(n.target)}</span>
+          <span>{n.sources.map(draft.name).join(n.base==='I'?' / ':' + ')}{n.target && ' → '+draft.name(n.target)}</span>
         </button>)}
       </div>
     </>}

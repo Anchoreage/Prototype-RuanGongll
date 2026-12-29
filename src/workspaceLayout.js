@@ -31,7 +31,7 @@ export const badgeWidth=code=>Math.max(22,code.length*9+12);
 // only changes the visible rims and their ports, never the saved centres.
 function workspaceCard(node,snippets){
   const prop=node.kind==='prop';
-  const width=22+node.number.length*9+badgeWidth(prop?node.label:node.type);
+  const width=22+node.number.length*9+(node.mixed?0:badgeWidth(prop?node.label:node.type));
   return prop && snippets?{hw:Math.max(47,width/2),hh:18}:{hw:width/2,hh:14};
 }
 export function compactCards(points){
@@ -103,9 +103,27 @@ export function workspaceLayout(base,positions,{width,height}){
   let incremental=false;
   for(const p of ordered){
     const saved=positions.get(p.node.id);
-    if(!valid(saved))continue;
+    if(!valid(saved) || saved.foldedInto)continue;
     if(!saved.legacy)incremental=true;
     place(p,saved.legacy?{x:saved.x*base.width-origin.x,y:saved.y-origin.y}:saved);
+  }
+  // A new identity joins the visible boxes, not the individual hidden
+  // propositions. Existing neighbours get first claim on their positions.
+  for(const p of ordered){
+    const {node}=p;
+    if(points.has(node.id))continue;
+    const saved=positions.get(node.id);
+    if(saved?.foldedInto && valid(saved)){
+      place(p,saved);
+      incremental=true;
+    }else if(node.identity){
+      const ids=new Set(node.members.map(id=>positions.get(id)?.foldedInto??id));
+      const boxes=Array.from(ids,id=>positions.get(id)).filter(valid);
+      if(!boxes.length)continue;
+      const mean=axis=>boxes.reduce((sum,b)=>sum+b[axis],0)/boxes.length;
+      place(p,{x:mean('x'),y:mean('y')});
+      incremental=true;
+    }
   }
   if(!incremental && (base.edges.length || points.size)){
     // Imported or legacy diagram: keep its existing ranked reading order.

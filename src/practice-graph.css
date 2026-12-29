@@ -8,6 +8,7 @@
 .aw-graph .graph-editor-scroll { contain:size;scroll-padding:10px;overflow-anchor:none }
 .aw-graph .graph-object > rect { fill:#fff;stroke:#c7d3e2;stroke-width:1.2 }
 .aw-graph .graph-object > .ge-type-mark { display:none }
+.aw-merge-shell { filter:drop-shadow(0 1.5px 1.5px rgb(30 58 95 / .12)) }
 .aw-graph .graph-object:is([data-preview],:focus-visible,[data-snap]) > rect {
   stroke:#587493;stroke-width:1.6;stroke-dasharray:4 3;
 }

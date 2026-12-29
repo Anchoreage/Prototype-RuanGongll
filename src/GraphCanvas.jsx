@@ -89,7 +89,7 @@ function NodeLabel({node,hw,excerpt}){
 }
 
 export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true,selected,editingId,focusId,moving,snap,snippets=false,disabled,draft,choice,matches,isolated,onPick,onConnect,fitOnResize=false,reviewing=false,
-  zoomPercent,onZoomChange,onPreview,previewId,revealId,renderLabel,onPickEdge,workspaceScale,creating=draft?.tool==='create'}) {
+  zoomPercent,onZoomChange,onPreview,previewId,revealId,renderLabel,onPickEdge,workspaceScale,Motion,creating=draft?.tool==='create'}) {
   const {controls,pan,viewport,view,zoom:level,scale,keyboard,fit,fitted}=usePanZoom({onWheelZoom:onZoomChange});
   const free=workspaceScale!=null;
   const unit=workspaceScale??1,zoom=level*unit;
@@ -106,15 +106,21 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   const layout=useMemo(()=>free?workspaceLayout(base,positions,{width:view.width/unit,height:view.height/unit}):placedLayout(base,positions),
     [base,positions,free,view.height,unit]);
   // Record the proposed centres once, after the real viewport is measured.
-  // Keep removed IDs in memory for undo, but save only the visible draft.
+  // Keep the old centres of folded propositions so a split can restore them
+  // even after reopening the draft.
   useLayoutEffect(()=>{
     if(!free || disabled || !view.width || !view.height)return;
     const next=new Map();
     let changed=false;
-    for(const [id,{x,y}] of layout.points){
+    for(const [id,{x,y,node}] of layout.points){
       next.set(id,{x,y});
       const old=positions.get(id);
-      if(old?.legacy || old?.x!==x || old?.y!==y)changed=true;
+      if(old?.legacy || old?.foldedInto || old?.x!==x || old?.y!==y)changed=true;
+      if(node.identity)for(const member of node.members){
+        const prior=positions.get(member);
+        if(prior?.foldedInto!==id)changed=true;
+        next.set(member,{x:prior?.x??x,y:prior?.y??y,foldedInto:id});
+      }
     }
     if(changed)setPositions(new Map([...positions,...next]));
     else persist(key,next);
@@ -481,7 +487,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
             data-match={matches?.has(node.id)||undefined} data-muted={context && !context.has(node.id)||undefined}
             data-snap={preview && to.node?.id===node.id || undefined} data-trace={direction(node.id)} className={'graph-object '+node.kind+(editingId===node.id?' editing':'')}
             transform={'translate('+x+' '+y+')'} aria-label={'图节点 '+node.number}
-            aria-description={node.kind==='prop'?text.slice(node.start,node.end):node.label}
+            aria-description={node.description??(node.kind==='prop'?text.slice(node.start,node.end):node.label)}
             tabIndex={0} aria-pressed={selected.includes(node.id)} aria-current={node.id===active||undefined}
             onPointerEnter={()=>{if(!drag.current)inspect(node.id);}} onPointerLeave={()=>inspect(null)}
             onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))inspect(node.id);}} onBlur={()=>inspect(null)}
@@ -495,6 +501,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
               x1={-hw+3} x2={-hw+3} y1={6-hh} y2={hh-6}/>}
             {renderLabel?renderLabel(node,hw,excerpts?.get(node.id)):<NodeLabel node={node} hw={hw} excerpt={excerpts?.get(node.id)}/>}
           </g>)}
+          {Motion && <Motion points={points} edges={edges} excerpts={excerpts} renderLabel={renderLabel}/>}
           {endpoints.map(edge=>{
             const source=edge.to===editingId;
             const part=source?'source':'target';
