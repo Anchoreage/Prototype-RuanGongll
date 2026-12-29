@@ -1,44 +1,18 @@
-.case-ui .assignment[data-draft] { gap:10px }
+/* Drafts use the same full-height canvas as independent practice. Leave
+   the task list, text editor, conflict comparison and feedback in normal flow. */
+.studio-body>main:has(.teaching-space .aw-studio):not(:has(.draft-conflict)) { padding:0;overflow:hidden }
+.studio-body>main>.teaching-space:has(.aw-studio):not(:has(.draft-conflict)) { max-width:none;height:100% }
+.teaching-space .case-detail:has(.aw-studio):not(:has(.draft-conflict)),
+.teaching-space .teaching-lock:has(.aw-studio),.teaching-space .aw-studio { height:100%;min-height:0 }
+.teaching-space .case-detail:has(.aw-studio) { display:block }
+.teaching-space .case-detail:has(>.teaching-trial .aw-studio)>:is(.page-heading,.workspace-views),
+.teaching-space .assignment:has(.draft-conflict) .teaching-lock { display:none }
+
 .case-ui .assignment .attempt { padding:12px;gap:10px }
-.case-ui .assignment[data-draft] .teach-detail-title { display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:10px 14px }
-.case-ui .assignment[data-draft] .teach-detail-title .case-bar { justify-content:flex-start;min-width:0;flex:1;gap:10px }
-.case-ui .assignment[data-draft] .teach-detail-title h1 { font-size:18px;overflow-wrap:anywhere }
 .assignment-instructions { font-size:14px;min-width:0 }
 .assignment-instructions[open] { width:100% }
 .assignment-instructions>summary { color:var(--accent);cursor:pointer }
 
-.case-ui .assignment .teaching-editor { gap:10px;grid-template-columns:minmax(0,1fr) }
-.assignment .attempt-bar { gap:6px 12px }
-.assignment .attempt-bar .case-actions { gap:6px;margin-left:auto;justify-content:end }
-.attempt-tools { display:flex;align-items:center;gap:inherit;flex-wrap:wrap;min-width:0 }
-.attempt-bar :is(.button,.case-link) { min-height:34px;font-size:13px;white-space:nowrap }
-.attempt-bar .button { padding:6px 10px }
-.attempt-status { color:var(--muted);font-size:13px;line-height:1.4;min-width:5em;text-align:end }
-.answer-checklist,.answer-checklist>* { display:flex;align-items:center;gap:8px }
-.answer-checklist { flex-wrap:wrap;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums }
-.answer-checklist>* {
-  min-height:32px;padding:4px 11px;border:1px solid var(--border);border-radius:20px;
-  color:var(--ink);background:var(--subtle);white-space:nowrap;
-}
-.answer-checklist button { font:inherit;color:var(--accent) }
-.answer-checklist span button { padding:0;border:0;background:transparent;color:var(--edit-ink) }
-.answer-checklist button:hover:enabled { text-decoration:underline }
-.answer-checklist button:disabled { opacity:1;color:var(--ink);cursor:default }
-.answer-checklist small { font-weight:400 }
-
-/* The checklist replaces the paper's duplicate progress row. Keep the panes
-   independently scrollable even when the role summary below them expands. */
-.assignment .practice-area .reading-progress { display:none }
-.assignment .practice-area .workbench { height:auto }
-.assignment .practice-area .pane-viewport { flex:none;height:clamp(484px,100dvh - 264px,920px) }
-.assignment .practice-graph .graph-editor:not(.ge-full) { --graph-canvas-min:clamp(210px,100dvh - 560px,360px) }
-.assignment .annotation-paper [data-cut-gap] { background:#ffe5a2;color:#513005 }
-.assignment .annotation-paper .draft-selection { background:#cfe4ff;color:#15274a;outline:1px solid var(--accent-line) }
-.assignment .version-summary { min-height:34px }
-.assignment .practice-notice { margin-left:auto }
-.assignment .practice-item .unit-locate { flex-wrap:nowrap }
-.assignment .practice-list-head { flex-wrap:wrap;gap:3px 8px }
-.assignment .practice-list-head .case-link { font-size:13px }
 .answer-review { display:grid;gap:13px;grid-template-columns:minmax(0,1fr);max-height:calc(100dvh - 32px) }
 .answer-review .dialog-heading,.dialog.answer-review>p { margin:0 }
 .dialog.answer-review>p { font-size:14px;line-height:1.6 }
@@ -50,29 +24,10 @@
 .review-gaps button { flex:none;height:32px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 
 @media (max-width:850px) {
-  .case-ui .assignment[data-draft] .teach-detail-title { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:7px 10px }
-  .case-ui .assignment[data-draft] .teach-detail-title .case-bar { grid-row:1;grid-column:1/-1 }
-  .case-ui .assignment[data-draft] .teach-detail-title>.button { justify-self:start;min-height:30px;font-size:13px;padding:4px 7px }
   .assignment-instructions[open] { grid-column:1/-1 }
   .assignment-instructions>summary { font-size:13px }
   .case-ui .assignment .attempt { padding:8px }
-  .assignment .attempt-bar { display:grid;grid-template-columns:minmax(0,1fr) }
-  .assignment .attempt-bar .case-actions { margin:0;gap:4px }
-  .assignment .attempt-bar .button { flex:none;padding-inline:7px }
-  .attempt-bar .attempt-status { margin-right:auto;text-align:start }
-  .assignment .practice-area .pane-viewport { height:max(440px,100dvh - 350px) }
-  .assignment .practice-area [data-graph-chrome=compact] { height:max(420px,100dvh - 166px) }
 }
 @media (max-width:560px) {
-  .answer-checklist { display:grid;grid-template-columns:1fr auto 1fr;gap:5px;font-size:12px }
-  .answer-checklist>* { flex-direction:column;justify-content:center;gap:0;padding:3px 6px;border-radius:10px;height:100% }
-  .attempt-bar .attempt-tools { flex-basis:100%;justify-content:end }
-  .attempt-bar .attempt-status { font-size:12px;min-width:0;overflow-wrap:anywhere }
-  .attempt-bar .practice-history .icon-button { width:32px;height:32px }
-  .assignment .attempt-bar .case-actions .button { flex:1 1 40%;padding-inline:5px;font-size:13px }
   .dialog.answer-review { padding:16px }
-}
-@container pane-space (width < 760px) {
-  .assignment .practice-area .annotation-pane[role=tabpanel]>h3 { display:none }
-  .assignment .practice-assistant .label-board { flex-basis:min(60%,100% - 136px) }
 }

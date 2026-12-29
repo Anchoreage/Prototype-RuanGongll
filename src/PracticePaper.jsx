@@ -2,9 +2,10 @@ import React,{useState,useLayoutEffect,useRef,useImperativeHandle} from 'react';
 import {ReadingTools,PropositionRows,useReadingView,showRange} from './AnnotationSource';
 import {labelBase} from './annotationRules';
 import {candidate,cutOperation} from './cutSelection';
-import {hitOffset,surfaceRange} from './textPointer';
+import {hitOffset,paperTarget,surfaceRange} from './textPointer';
 import {previewEdit} from './editSession';
 import Icon from './Icon';
+import './practice.css';
 
 const spanKey=p=>p.id??p.start;
 function charSize(text,i){return text.codePointAt(i)>65535?2:1;}
@@ -133,7 +134,7 @@ export default function PracticePaper({ref,content,session,current,selected,onLo
       '已切出命题'+(picked.extra?'，已补「'+picked.extra+'」':'')+'。',!step.target?picked.start:null);
   }
   function pointer(e){
-    const mark=e.target.closest('mark[data-number]');
+    const mark=paperTarget(e).closest('mark[data-number]');
     if(mark && !step?.target && point==null)return Number(mark.dataset.start);
     return hitOffset(content.current,e.clientX,e.clientY);
   }

@@ -11,7 +11,7 @@ import GraphCanvas from './GraphCanvas';
 import {RelationControls} from './RelationPanel';
 import {CommonTools} from './StudioTools';
 import './graphEditor.css';
-import './practice-graph.css';
+import './studio-graph.css';
 
 function nodeLabel(node,hw,caption,progress=1){
   const code=node.mixed?'':node.kind==='prop'?node.label:node.type;
@@ -34,7 +34,7 @@ function nodeLabel(node,hw,caption,progress=1){
   </g>;
 }
 
-export default function PracticeGraph({draft,session,diagram,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
+export default function StudioGraph({draft,session,diagram,layoutKey,focusId,previewId,revealId,onPreview,onPin,tool,compact,zoom,setZoom,openTools,closeTools}){
   const {byId,op,readOnly}=draft;
   const {guide,text}=session;
   const {nodes,canvasId,originalId,groups}=diagram;
@@ -143,7 +143,7 @@ function RelationDetail({draft,session,node,tool,previewId,onPreview,onLocate}){
   </div>;
 }
 
-export function PracticeRelationTools({draft,session,tool,setTool,focusId,previewId,onPreview,onLocate}){
+export function RelationTools({draft,session,tool,setTool,focusId,previewId,onPreview,onLocate}){
   const {nodes,byId,op,readOnly}=draft;
   const links=nodes.filter(n=>n.kind==='relation');
   const actions=useRef(null);

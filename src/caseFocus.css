@@ -302,11 +302,9 @@ html[data-theme=legaltech] .version-editor .case-unit select {
   }
   [data-graph-chrome=compact]>.pane-excerpt,
   [data-graph-chrome=compact] .graph-editor:not(.ge-full):has(.ge-edit:not([hidden])) .ge-heading,
-  .case-focus:has(.annotation-session [data-graph-chrome=compact])>.workflow-steps,
-  .assignment[data-draft]:has([data-graph-chrome=compact]) :is(.teach-detail-title,.attempt-bar .teach-steps) { display:none }
+  .case-focus:has(.annotation-session [data-graph-chrome=compact])>.workflow-steps { display:none }
   .case-ui .case-focus:has(.annotation-session [data-graph-chrome=compact]) { gap:4px }
   .case-ui .version-editor [data-graph-chrome=compact] .panes-graph .graph-editor:not(.ge-full) {
-    /* Also overrides the student workspace height rules. */
     height:max(300px,calc(100dvh - 156px)) !important;
   }
   .case-ui .assignment .attempt [data-graph-chrome=compact] .graph-editor:not(.ge-full) {

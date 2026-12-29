@@ -54,7 +54,8 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   await p.getByRole('heading',{name:'个人作业'}).waitFor();
   await p.getByRole('button',{name:'查看任务',exact:true}).first().click();
   await button(p,'领取作业').click();
-  await p.getByRole('heading',{name:'独立切割'}).waitFor();
+  await p.getByRole('region',{name:'标注原文'}).waitFor();
+  assert.equal(await p.locator('.aw-studio').getAttribute('data-mode'),'cut');
   await button(t,'刷新分派与进度').click();
   await button(t,'分派明细').click();
   await field(t,'作业状态').selectOption('draft');

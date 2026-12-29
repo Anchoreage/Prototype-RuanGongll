@@ -1,232 +1,61 @@
-import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {caseForAttempt,numbering,practiceSubmission} from './data';
-import {relationBase} from './annotationRules';
-import {relatedPropositions} from './graphEditing';
-import {workspaceIdentity} from './workspaceIdentity';
-import {previewEdit} from './editSession';
-import {orderedSpans} from './MarkedText';
-import {useAnnotationKeys} from './useAnnotationKeys';
-import {useRelationDraft} from './useRelationDraft';
-import usePracticePosition from './usePracticePosition';
-import StudioToolbar,{StudioStatus} from './StudioToolbar';
-import StudioNavigator from './StudioNavigator';
-import {PaperTools,QuickTools,toolCursor} from './StudioTools';
-import StudioPaper from './StudioPaper';
-import PracticeGraph,{PracticeRelationTools} from './PracticeGraph';
-import Icon from './Icon';
-import './annotation-workspace.css';
-
-const modes={cut:'cut',proposition:'label',relation:'graph'};
-const titles={cut:'切割工具',label:'标注工具',graph:'关系工具'};
-const defaults={cut:'cut',label:'SF',graph:'S'};
-const hints={cut:'点首字，再点末字',cancel:'点段取消，点线合并',adjust:'单击调一侧，双击联动'};
+import React,{useMemo,useState} from 'react';
+import {caseForAttempt,practiceSubmission} from './data';
+import {numbering,canonicalizeRelations} from './annotationRules';
+import AnnotationEditor from './AnnotationEditor';
+import {StudioMenu} from './StudioToolbar';
+import {downloadJSON} from './downloadJSON.js';
+import {PracticeTime} from './PracticeRecords';
+import {Drawer} from './SharedUI';
+import {GuideContents} from './GuideLibrary';
+import {ToolIcon} from './StudioTools';
 
 export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback,onRestart,onRecords,onSave,notify,notice}){
   const {state,change,undo,redo,canUndo,canRedo,recordId}=workspace;
-  const {rels,guide,submitted:locked}=state;
   const {title,text}=caseForAttempt(state);
-  const props=useMemo(()=>orderedSpans(state.props),[state.props]);
-  const session=useMemo(()=>({props,rels,guide,text,submitted:locked}),[props,rels,guide,text,locked]);
-  const nums=useMemo(()=>numbering(props,rels),[props,rels]);
   const {structureError,reason}=useMemo(()=>practiceSubmission(state),[state]);
-  const {content,tab,setTab,active,setActive,relationFocus,setRelationFocus}=
-    usePracticePosition(actorId,recordId,session,true,{separateCut:true});
-  const mode=modes[tab],graph=mode==='graph';
-  const root=useRef(null),paper=useRef(null),leaveGraph=useRef(null);
-  const [tool,setTool]=useState(locked?'select':defaults[mode]);
-  const [cutStart,setCutStart]=useState(null);
-  const [side,setSide]=useState('');
-  const [zoom,setScale]=useState({paper:100,graph:100});
-  const [compact,setCompact]=useState(true);
-  const textToggle=compact?'显示命题文字':'隐藏命题文字';
-  const [error,setError]=useState(null);
-  const [glance,setGlance]=useState(null);
-  const [located,setLocated]=useState(graph?relationFocus||active:null);
-  const draft=useRelationDraft(guide,props,rels,{
-    readOnly:locked,record:recordId,onFocus:pin,
-    onChange(next,id){
-      if(locked)return;
-      change(s=>({...s,rels:next}));
-      pin(id);
-    }
-  });
+  const options=<PracticeOptions {...{workspace,title,text,structureError,onGuide,onRecords,onRestart,onSave}}/>;
+  function renderPrimary(pending){
+    if(state.submitted)return <button className="aw-primary" aria-label="返回学习反馈" onClick={onFeedback}>反馈</button>;
+    const disabled=pending || reason;
+    return <button className="aw-primary" aria-label="提交并对照" disabled={!!disabled}
+      title={disabled||'提交后锁定本次标注，与课程示例对照'} onClick={onSubmit}>提交<span>并对照</span></button>;
+  }
+  return <AnnotationEditor {...{title,text,actorId,recordId,onSave,notify,notice,options,renderPrimary}}
+    guide={state.guide} version={state} locked={state.submitted} historyLabel="练习编辑历史"
+    layoutKey={'practice:'+actorId+':'+state.startedAt+':formal'} onChange={next=>change(s=>({...s,...next}))}
+    undo={canUndo?undo:null} redo={canRedo?redo:null} problem={workspace.storageError||structureError}
+    savedMessage={workspace.savedAt?'本机已保存':'仅存当前浏览器'}/>;
+}
 
-  // Looking at a proposition never changes the current operation or the saved draft.
-  const pinned=nums[relationFocus||active]?relationFocus||active:null;
-  const focusId=glance?.id??pinned;
-  const diagram=useMemo(()=>graph?workspaceIdentity(draft.nodes,text):null,[graph,draft.nodes,text]);
-  const reading=glance?.source==='list'?glance.row:focusId;
-  const listId=graph && draft.byId.get(reading)?.base==='I'?diagram.originalId(diagram.canvasId(reading)):reading;
-  const revealId=glance?.source==='list'?glance.id:located;
-  function preview(id,source){
-    // Keep the expanded row still when crossing from a node to the list.
-    // Collapsing it here would move the next target between hover and click.
-    if(id || source==='graph')clearTimeout(leaveGraph.current);
-    if(!id){
-      const release=()=>setGlance(old=>old?.source===source?null:old);
-      if(source==='graph')leaveGraph.current=setTimeout(release,140);
-      else release();
-      return;
-    }
-    setGlance(old=>old?.source===source && old.id===id?old:
-      {id,source,row:old?.source==='list'?old.row:old?.id??pinned});
+function PracticeOptions({workspace,title,text,structureError,onGuide,onRecords,onRestart,onSave}){
+  const {state,recordName,savedAt,unsaved}=workspace;
+  const {props,rels,guide,submitted}=state;
+  const [guideOpen,setGuideOpen]=useState(false);
+  function exportResult(){
+    downloadJSON({
+      ...state,rels:submitted||structureError?rels:canonicalizeRelations(props,rels,guide),
+      caseTitle:title,caseText:text,offsetEncoding:'UTF-16',numbering:numbering(props,rels)
+    },'法律论证标注结果.json');
   }
-  function pin(id){
-    clearTimeout(leaveGraph.current);
-    setLocated(null);
-    setGlance(null);
-    setError(null);
-    // A freshly added relation may not be in the previous snapshot's index.
-    setActive(id??null);
-    setRelationFocus(null);
-  }
-  // Reading the original while drawing a line never changes the operation.
-  // When inspecting a relation, keep its actions only for its own passages.
-  function includesPassage(relation,id){
-    return relatedPropositions(draft.byId,relation).some(p=>p.id===id);
-  }
-  function locate(id){
-    if(graph && !draft.pending && !locked){
-      if(draft.byId.get(id)?.kind==='relation')draft.inspect(id);
-      else if(draft.op.id && !includesPassage(draft.op.id,id))draft.reset();
-    }
-    pin(id);
-    setSide('');
-    if(graph)setLocated(id);
-    else paper.current?.reveal(id);
-  }
-  function showTools(){
-    if(root.current?.clientWidth<=878)setSide('tools');
-  }
-  useLayoutEffect(()=>{
-    const observer=new ResizeObserver(([entry])=>{
-      if(entry.contentRect.width>878)setSide('');
-    });
-    observer.observe(root.current);
-    return ()=>{observer.disconnect();clearTimeout(leaveGraph.current);};
-  },[]);
-
-  function setZoom(value){
-    const level=Math.min(graph?180:150,Math.max(graph?40:80,Math.round(value)));
-    const key=graph?'graph':'paper';
-    setScale(z=>z[key]===level?z:{...z,[key]:level});
-    return level;
-  }
-  function choose(next,{keepOpen=false}={}){
-    if(locked)return;
-    if(graph && (next!==tool || draft.op.step!=='target'))draft.reset();
-    paper.current?.clear();
-    setTool(next);
-    setError(null);
-    if(!keepOpen)setSide('');
-    if(notice)notify('');
-  }
-  function switchMode(next){
-    setSide('');
-    if(next===mode)return;
-    if(graph && !draft.ready())return;
-    paper.current?.clear();
-    draft.reset();
-    pin(null);
-    setTab(next==='graph'?'relation':next==='label'?'proposition':'cut');
-    setTool(locked?'select':defaults[next]);
-    if(notice)notify('');
-  }
-  function edit(command,id){
-    if(locked)return false;
-    const result=previewEdit(session,command);
-    if(result.error){setError(result);return false;}
-    pin(id);
-    if(!result.unchanged)change(s=>({...s,...result.after}));
-    if(notice)notify('');
-    return true;
-  }
-  function inspectDependency(){
-    const id=error.relationId;
-    switchMode('graph');
-    setTool('select');
-    draft.inspect(id);
-    setLocated(id);
-  }
-  function clear(){
-    if(side){setSide('');return;}
-    if(graph && draft.pending){draft.cancel();return;}
-    paper.current?.clear();
-    if(cutStart!=null)return;
-    draft.reset();
-    pin(null);
-    setTool('select');
-    if(notice)notify('');
-  }
-  // Restore only the selection, never a pending edit or deletion plan from
-  // the previous snapshot. The restored relation may itself have disappeared.
-  const resumeRelation=useRef(null);
-  useLayoutEffect(()=>{
-    const id=resumeRelation.current;
-    resumeRelation.current=null;
-    if(!id || !draft.byId.has(id))return;
-    // Restoring the selection on a phone must not open a drawer over the graph.
-    if(root.current.clientWidth>878)draft.inspect(id);
-    else pin(id);
-  },[props,rels]);
-  function restore(action,message){
-    paper.current?.clear();
-    draft.reset();
-    resumeRelation.current=graph && draft.op.step==='view'?draft.op.id:null;
-    pin(graph?pinned:null);
-    action();
-    notify(message);
-  }
-  const onUndo=!locked && canUndo?()=>restore(undo,'已撤销。'):null;
-  const onRedo=!locked && canRedo?()=>restore(redo,'已重做。'):null;
-  useAnnotationKeys({onUndo,onRedo,onClear:clear,onSave:locked?null:onSave,
-    onLabel:!locked && mode==='label'?code=>choose(code):null});
-  const submitBlocked=draft.pending?'请先完成或取消正在编辑的关系。':
-    cutStart!=null?'请先完成或取消切割。':reason;
-  const level=graph?zoom.graph:zoom.paper;
-  const graphProps={draft,session,focusId:pinned,previewId:glance?.id,revealId,tool,setTool:choose,compact,zoom:level,setZoom,
-    layoutKey:'practice:'+actorId+':'+state.startedAt+':formal',openTools:showTools,
-    closeTools:()=>setSide(''),onPin:pin,onPreview:id=>preview(id,'graph')};
-  const problem=workspace.storageError || error?.error || draft.error || structureError;
-  const target=draft.op.from;
-  const hint=graph?(target?nums[target]+(['J','I'].includes(relationBase(tool,guide))?' + 选择另一个成员':' → 选择第二个节点'):tool==='erase'?'点击连线或关系节点擦除':
-    tool==='select'?'选择关系，或拖动节点调整位置':'依次点击两个节点，或拖动连线'):
-    cutStart!=null?'点末字，点空白取消':hints[tool];
-  const message=problem || (draft.pending && target?hint:null) || notice || (locked?'已提交 · 只读':draft.notice || hint ||
-    (workspace.savedAt?'本机已保存':'仅存当前浏览器'));
-  return <div className="aw-studio" ref={root} data-mode={mode} data-side={side}>
-    <StudioToolbar {...{workspace,title,text,nums,structureError,onGuide,onRecords,onRestart,onSave,
-      onUndo,onRedo,onFeedback,mode}} onMode={switchMode}
-      submitBlocked={submitBlocked} onSubmit={onSubmit}/>
-    <div className="aw-body">
-      {side && <button className="aw-shade" aria-label="收起侧栏" onClick={()=>setSide('')}/>}
-      <StudioNavigator {...{session,nums,mode}} current={listId} onLocate={locate}
-        onPreview={id=>preview(id,'list')} open={side==='browse'} onClose={()=>setSide('')}/>
-      <div className="aw-center" style={graph?undefined:{'--cursor':toolCursor(tool,guide)}}>
-        {graph?<PracticeGraph {...graphProps} diagram={diagram}/>:
-          <StudioPaper {...{content,session,title,nums,mode,tool,focusId,cutStart,setCutStart}} ref={paper} zoom={level}
-            onPin={pin} onEdit={edit} onNotice={notify}/>}
+  return <>
+    <StudioMenu label="练习选项">
+      <div className="aw-record"><strong>{recordName||title}</strong>
+        {recordName && <span>{title}</span>}
+        {savedAt && !unsaved?<span>本机已存 · <PracticeTime value={savedAt} compact/></span>:<span>仅存当前浏览器 · 按账号区分</span>}
       </div>
-      {(!locked||graph) && <div className="aw-palette">
-        <aside className="aw-dock aw-tool-panel" aria-label="工具面板">
-          <header><h2>{locked?'论证关系':titles[mode]}</h2>
-            {graph && <button type="button" className="aw-compact" aria-label={textToggle} title={textToggle}
-              aria-pressed={!compact} onClick={()=>{setCompact(value=>!value);setSide('');}}>
-              <Icon name={compact?'eyeOff':'eye'} size={21}/>
-            </button>}
-            <button className="aw-close" aria-label="关闭工具" onClick={()=>setSide('')}><Icon name="close"/></button>
-          </header>
-          <div className="aw-scroll aw-tools" key={mode}>
-            {graph?<PracticeRelationTools {...graphProps} onLocate={locate}/>:<PaperTools {...{mode,tool,guide}} onPick={choose}/>}
-            {mode==='cut' && tool==='select' && active && <button className="aw-remove"
-              onClick={()=>{if(edit({kind:'remove',target:props.find(p=>p.id===active)},null))setSide('');}}>
-              <Icon name="trash" size={16}/>移除片段 {nums[active]}</button>}
-          </div>
-        </aside>
-      </div>}
-    </div>
-    <QuickTools {...{mode,guide,tool,side,locked}} onPick={choose} onSide={next=>setSide(next===side?'':next)}/>
-    <StudioStatus {...{mode,session,message,setZoom}} zoom={level} error={!!problem}
-      onInspect={error?.relationId?inspectDependency:null}/>
-  </div>;
+      <button aria-label="查看指南" onClick={()=>setGuideOpen(true)}><ToolIcon name="book"/>指南 {guide.version}</button>
+      <button onClick={onRecords}><ToolIcon name="folder"/>练习记录</button>
+      <button aria-label="开始新的独立练习" onClick={onRestart}><ToolIcon name="plus"/>新建练习</button>
+      {!submitted && <button aria-label="保存标注草稿" aria-keyshortcuts="Control+s Meta+s" onClick={onSave}>
+        <ToolIcon name="save"/>保存草稿</button>}
+      <button disabled={!props.length} onClick={exportResult}><ToolIcon name="download"/>导出标注</button>
+    </StudioMenu>
+    {guideOpen && <Drawer title={'标注指南 · '+guide.version} onClose={()=>setGuideOpen(false)}>
+      <div className="case-ui case-detail"><GuideContents guide={guide}/></div>
+      <div className="case-ui case-actions teach-drawer-actions">
+        <button className="button" onClick={()=>{setGuideOpen(false);onGuide();}}>打开完整指南页<ToolIcon name="arrow" size={16}/></button>
+        <button className="button primary" onClick={()=>setGuideOpen(false)}>继续练习</button>
+      </div>
+    </Drawer>}
+  </>;
 }

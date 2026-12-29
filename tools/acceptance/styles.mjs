@@ -1,4 +1,4 @@
-import {markAnswer} from './support/labels.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,captureEvidence,closeLogin,field,login,openLogin,promoteLead,promoteTeacher,runBrowserCheck,selectIdentity,assertStudioTheme} from './session.mjs';
@@ -153,8 +153,9 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await login(p,student.username,student.password);
   await button(p,'自主练习').click();
   await p.getByRole('region',{name:'标注原文'}).waitFor();
+  await button(p,'练习选项').click();
   await button(p,'查看指南').click();
-  await p.getByRole('region',{name:'练习指引'}).waitFor();
+  await p.getByRole('dialog',{name:/标注指南/}).waitFor();
   await button(p,'继续练习').click();
   assert.equal(await button(p,'用户与身份管理').count(),0);
 
@@ -177,7 +178,12 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await original.waitFor();
   await rendered(s);
   assert.equal(await button(s,'用户与身份管理').count(),0);
-  await markAnswer(s,spans[0]);
+  const {mode,marks,choose}=practiceEditor(s);
+  for(const offset of [spans[0].start,spans[0].end-1])await s.mouse.click(...await glyph(original,offset));
+  await mode('label').click();
+  await choose('SF');
+  await marks.first().click();
+  assert.equal(await marks.first().getAttribute('data-label'),'SF');
   assert.equal(await original.locator('mark[data-number]').textContent(),example.text.slice(0,spans[0].end));
   assert.equal((await api(task,student)).attempt.revision,attempt.revision);
   await rendered(t);

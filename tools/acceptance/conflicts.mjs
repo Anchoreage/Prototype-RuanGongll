@@ -1,8 +1,9 @@
-import {assignLabel,propMark,markAnswer} from './support/labels.mjs';
+import {assignLabel,propMark} from './support/labels.mjs';
+import {glyph} from './support/practice.mjs';
 import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {button,field,runBrowserCheck,caseAction,captureEvidence,selectIdentity} from './session.mjs';
+import {button,field,runBrowserCheck,caseAction,captureEvidence} from './session.mjs';
 
 await runBrowserCheck(async ({account,api,pageFor})=>{
   const t=await account('复核教师'),a=await account('练习甲'),b=await account('练习乙');
@@ -12,8 +13,15 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const base={title:'并发保存复验',text,type:'普通裁判文书'};
   const {case:c}=await api('/cases',t,{...base,annotatorIds:[a.id,b.id],reviewerId:t.id});
   const path='/cases/'+c.id;
+  const paper=p=>p.getByRole('region',{name:'标注原文',exact:true});
   async function add(p,{start,end}){
-    await field(p,'裁判理由原文').evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b);},[start,end]);
+    const source=paper(p);
+    await source.scrollIntoViewIfNeeded();
+    await p.mouse.move(...await glyph(source,start,.2));
+    await p.mouse.down();
+    await p.mouse.move(...await glyph(source,end-1,.8),{steps:5});
+    await p.mouse.up();
+    assert.equal(await source.locator('[data-selection-preview]').textContent(),text.slice(start,end));
     await button(p,'加入所选片段').click();
   }
   async function backup(p) {
@@ -38,7 +46,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function open(actor){
     const p=await pageFor(actor,'cases');
     await p.locator('[data-open-case]').click();
-    await field(p,'裁判理由原文').waitFor();
+    await paper(p).waitFor();
     return p;
   }
   const [x,y,z]=await Promise.all([open(a),open(a),open(b)]);
@@ -157,25 +165,4 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await captureEvidence(review.locator('.draft-conflict'),'并存的裁定与重标稿');
   await button(review,'载入服务器版本').click();
   console.log('PASS  成员、边界、要素复核、重标及两套意见冲突备份，干净刷新与跨轮次零版本重载');
-
-  const props=spans.map((s,i)=>({...s,id:'p'+i,label:i?'SM':'SF'}));
-  const {candidates:[candidate]}=await api('/teaching/import',t,{records:[{...base,props,rels:[],source:'合成样本'}]});
-  const {standard:s}=await api('/teaching/candidates/'+candidate.id+'/publish',t,{revision:candidate.revision,confirmed:true});
-  const route='/standards/'+s.id;
-  await api('/teaching/assign',t,{userIds:[a.id],standardIds:[s.id]});
-  await api(route+'/claim',a,{});
-  for (const p of [x,y]){
-    if(p===y)p.once('dialog',d=>d.accept());
-    await button(p,'返回案件列表').click();
-    await selectIdentity(p,'student');
-    await button(p,'我的作业').click();
-    await button(p,'继续作业').click();
-    await p.getByRole('region',{name:'标注原文'}).waitFor();
-  }
-  await markAnswer(x,spans[0]);await markAnswer(y,spans[1]);
-  await button(x,'保存作业草稿').click();await x.getByText('作业草稿已保存。').waitFor();
-  await button(y,'保存作业草稿').click();
-  await verifyConflict(y,'保存作业草稿','作业冲突');
-  assert.equal((await api(route,a)).attempt.props[0].start,0);
-  console.log('PASS  旧答卷无法覆盖新答卷，可对照、下载本地副本并载入服务器版本');
 });

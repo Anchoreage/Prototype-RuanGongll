@@ -5,7 +5,7 @@ import {COURSE_CASE} from './courseCase';
 import {makeId} from './makeId';
 import {studioBoundary,studioCut} from './studioCuts';
 import {insideNumber} from './cutSelection';
-import {adjacentRow,hitGlyph,hitOffset,surfaceRange} from './textPointer';
+import {adjacentRow,hitGlyph,hitOffset,paperTarget,surfaceRange} from './textPointer';
 import {ToolIcon} from './StudioTools';
 import './studio-paper.css';
 
@@ -94,6 +94,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   const prose=useRef(null),line=useRef(null),press=useRef(null),caret=useRef(null);
   const anchor=useRef(null),lastTap=useRef(null);
   const [selection,setSelection]=useState(null);
+  const [gap,setGap]=useState(null);
   const cutting=mode==='cut' && !submitted;
   const adjusting=cutting && tool==='adjust';
   const scissors=cutting && tool==='cut';
@@ -119,6 +120,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     anchor.current.hidden=true;
     setCutStart(null);
     setSelection(null);
+    setGap(null);
   }
   useLayoutEffect(()=>{
     if(!props.length)return;
@@ -160,11 +162,22 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
       document.removeEventListener('click',outside,true);
     };
   },[cutStart,zoom]);
+  useLayoutEffect(()=>{
+    if(!gap || !CSS.highlights)return;
+    CSS.highlights.set('reading-gap',new Highlight(gap));
+    const timer=setTimeout(()=>setGap(null),2200);
+    return ()=>{clearTimeout(timer);CSS.highlights.delete('reading-gap');};
+  },[gap]);
+  function revealRange({start,end},highlight=false){
+    const range=surfaceRange(prose.current,start,end);
+    showRange(content.current,range);
+    setGap(highlight?range:null);
+  }
   useImperativeHandle(ref,()=>({
-    clear,
+    clear,revealRange,
     reveal(id){
       const p=props.find(item=>item.id===id);
-      if(p)showRange(content.current,surfaceRange(prose.current,p.start,p.end));
+      if(p)revealRange(p);
     }
   }));
 
@@ -267,8 +280,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   function down(e){
     if(!e.isPrimary || e.button!==0)return;
     caret.current=null;
-    // A phone may retarget a tap to the next, shorter proposition.
-    const hit=e.pointerType==='touch'?document.elementFromPoint(e.clientX,e.clientY)??e.target:e.target;
+    const hit=paperTarget(e);
     const handle=hit.closest('.aw-boundary');
     const index=hit.closest('mark')?.dataset.index;
     let target=props[index],edge=handle?.dataset.edge;

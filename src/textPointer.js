@@ -21,6 +21,12 @@ function glyphAt(node,offset,x,y){
   return null;
 }
 
+// Mobile browsers can retarget a tap to a nearby clickable mark. Read the
+// original pointer coordinates before the synthesized click is repositioned.
+export function paperTarget(event){
+  return event.pointerType==='touch'?document.elementFromPoint(event.clientX,event.clientY)??event.target:event.target;
+}
+
 export function hitGlyph(root,x,y){
   const caret=document.caretPositionFromPoint?.(x,y);
   const range=caret?null:document.caretRangeFromPoint?.(x,y);

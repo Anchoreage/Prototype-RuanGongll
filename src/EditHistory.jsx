@@ -3,7 +3,7 @@ import Icon from './Icon';
 import {openSession,revise} from './editSession';
 import {useAnnotationKeys} from './useAnnotationKeys';
 
-export function useEditHistory(initial,disabled,onChange){
+export function useEditHistory(initial,disabled,onChange,{shortcuts=true}={}){
   const [state,set]=useState(()=>openSession(initial()));
   const [saved,confirm]=useState(state.present);
   function reset(value){set(openSession(value));confirm(value);}
@@ -14,7 +14,7 @@ export function useEditHistory(initial,disabled,onChange){
   }
   const undo=disabled || !state.past.length?null:()=>apply('undo');
   const redo=disabled || !state.future.length?null:()=>apply('redo');
-  useAnnotationKeys({onUndo:undo,onRedo:redo});
+  useAnnotationKeys(shortcuts?{onUndo:undo,onRedo:redo}:{});
   return {value:state.present,dirty:state.present!==saved,confirm,change:value=>apply(()=>value),reset,undo,redo};
 }
 

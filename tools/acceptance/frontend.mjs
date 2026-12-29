@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {glyph,practiceEditor} from './support/practice.mjs';
 import {GUIDE_EXAMPLE as sample} from '../../src/data.js';
 import {promoteTeacher,promoteLead,button,captureEvidence,checkEntry,closeLogin,field,login,openLogin,runBrowserCheck,selectIdentity,currentIdentity} from './session.mjs';
 
@@ -84,7 +85,7 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   await p.locator('.version-relations .unit-locate').first().click();
   assert.ok(await original.evaluateAll(marks=>marks.filter(m=>m.dataset.related).length)>=2);
   await button(p,'要素 13').click();
-  await p.locator('[data-number="p7"]').click();
+  await p.locator('.marked-original mark[data-number="p7"]').click();
   await p.locator('.case-unit[aria-current] b').getByText('p7',{exact:true}).waitFor();
   assert.equal(await button(p,'图节点 p7').getAttribute('data-trace'),'current');
   await p.locator('.case-unit .unit-locate').nth(3).click();
@@ -122,13 +123,15 @@ await runBrowserCheck(async({api,account,pageFor,base})=>{
   await button(p,'继续作业').waitFor();
   await button(p,'工作概览').click();
   await button(p,'进入任务').first().click();
-  await button(p,'返回我的作业').waitFor();
-  await field(p,'裁判理由原文').evaluate(el=>{el.focus();el.setSelectionRange(0,6);});
-  await button(p,'加入所选片段').click();
+  const {prose,studio,marks}=practiceEditor(p);
+  await prose.waitFor();
+  for(const i of [0,5])await p.mouse.click(...await glyph(prose,i));
+  assert.equal(await marks.first().innerText(),sample.text.slice(0,6));
   p.once('dialog',d=>d.dismiss());
   await selectIdentity(p,'admin');
   assert.equal(await currentIdentity(p),'student','取消离开作业应保留原身份');
-  await button(p,'保存作业草稿').click();
+  await button(studio,'作业选项').click();
+  await button(studio,'保存作业草稿').click();
   await p.getByText('作业草稿已保存。',{exact:true}).waitFor();
   await selectIdentity(p,'admin');
   await field(p,'搜索人员').fill('王明');

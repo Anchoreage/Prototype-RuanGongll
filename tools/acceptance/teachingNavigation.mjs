@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {glyph,practiceEditor} from './support/practice.mjs';
 import {button,captureEvidence,field,login,promoteTeacher,runBrowserCheck} from './session.mjs';
 
 const example={
@@ -35,7 +36,13 @@ await runBrowserCheck(async ({api,account,pageFor,base})=>{
     const initialId=await first.getAttribute('data-open-task');
     await first.click();
     await p.waitForURL(base+'/#teaching/'+initialId);
-    await p.getByText('练习要求第'+(ids.indexOf(initialId)+1)+'版',{exact:true}).waitFor();
+    async function checkInstructions(id){
+      await button(p,'任务要求与指南').click();
+      const guide=p.getByRole('dialog',{name:'任务要求与指南'});
+      await guide.getByText('练习要求第'+(ids.indexOf(id)+1)+'版',{exact:true}).waitFor();
+      await button(guide,'关闭详情').click();
+    }
+    await checkInstructions(initialId);
     await p.goBack();
     await button(p,'下一页').click();
     const pager=p.locator('.teach-pager').getByText('第 2 / 2 页');
@@ -48,7 +55,6 @@ await runBrowserCheck(async ({api,account,pageFor,base})=>{
     const previous=await scroll();
     assert.ok(previous>0,'应滚动到列表下部再进入详情');
     const url=base+'/#teaching/'+task;
-    const instructions=p.getByText('练习要求第'+(ids.indexOf(task)+1)+'版',{exact:true});
     async function checkReturn(){
       await p.waitForURL(base+'/#'+route);
       await pager.waitFor();
@@ -60,13 +66,13 @@ await runBrowserCheck(async ({api,account,pageFor,base})=>{
     assert.equal(await search.inputValue(),'导航');
     await open.click();
     await p.waitForURL(url);
-    await instructions.waitFor();
+    await checkInstructions(task);
     await p.reload();
-    await instructions.waitFor();
+    await checkInstructions(task);
     await p.goBack();
     await checkReturn();
     await p.goForward();
-    await instructions.waitFor();
+    await checkInstructions(task);
     await button(p,isTeacher?'返回教学管理':'返回我的作业').click();
     await checkReturn();
     await captureEvidence(p.locator('main'),isTeacher?'教师返回同名任务':'学生返回同名任务');
@@ -76,9 +82,13 @@ await runBrowserCheck(async ({api,account,pageFor,base})=>{
   const {p,task,url,open}=await checkDirectory(student,false);
   await open.click();
   await button(p,'领取作业').click();
-  const text=field(p,'裁判理由原文');
-  await text.evaluate(el=>{el.focus();el.setSelectionRange(0,4);});
-  await button(p,'加入所选片段').click();
+  const {studio,prose:text,marks}=practiceEditor(p);
+  async function cut(){
+    await text.waitFor();
+    for(const i of [0,2])await p.mouse.click(...await glyph(text,i));
+    assert.equal(await marks.first().innerText(),example.text.slice(0,4));
+  }
+  await cut();
   let discard=false;
   const dialogs=[];
   p.on('dialog',async d=>{
@@ -91,6 +101,7 @@ await runBrowserCheck(async ({api,account,pageFor,base})=>{
   await text.waitFor();
   assert.equal(dialogs.length,1,'取消浏览器后退只确认一次');
   discard=true;
+  await button(studio,'作业选项').click();
   await button(p,'返回我的作业').click();
   await field(p,'搜索教学任务').waitFor();
   assert.equal(dialogs.length,2,'确认页面返回只询问一次');
@@ -105,15 +116,14 @@ await runBrowserCheck(async ({api,account,pageFor,base})=>{
     await gate.promise;
     await route.continue();
   });
-  await text.evaluate(el=>{el.focus();el.setSelectionRange(0,4);});
-  await Promise.all([p.waitForRequest('**/attempt'),button(p,'加入所选片段').click()]);
+  await Promise.all([p.waitForRequest('**/attempt'),cut()]);
   try{
     await p.goBack();
     await p.waitForURL(url);
     assert.equal(dialogs.length,2,'保存中的后退应直接拦截，不能让用户丢弃正在写入的修改');
     await p.getByText('正在保存当前作业，保存完成后可离开。',{exact:true}).waitFor();
   }finally{gate.resolve();}
-  await p.locator('.attempt-status').getByText('已保存',{exact:true}).waitFor();
+  await p.locator('.attempt-status').filter({hasText:/^已保存$/}).waitFor();
   await p.goBack();
   await button(p,'进入任务').first().waitFor();
 

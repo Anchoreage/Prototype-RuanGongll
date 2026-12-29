@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {button,captureEvidence,checkEntry,checkEntrySizes,field,root,runBrowserCheck,selectIdentity,currentIdentity,identityMenu} from './session.mjs';
+import {practiceEditor} from './support/practice.mjs';
 
 async function checkIdentityMenu(page){
   const toggle=button(page,'切换身份'),menu=identityMenu(page);
@@ -64,23 +65,29 @@ await runBrowserCheck(async({data,pageFor})=>{
   assert.deepEqual(await metrics.locator('strong').allTextContents(),['1','1','1','0']);
   assert.equal(await page.locator('[data-open-case]').count(),0);
   await button(page,'进入任务').click();
-  await button(page,'图节点 r3').waitFor();
+  const {studio,mode,node,tool}=practiceEditor(page);
+  await mode('graph').click();
+  await node('r3').waitFor();
   await page.setViewportSize({width:390,height:844});
-  const graph=page.locator('.graph-editor');
-  await page.getByRole('tab',{name:'论证图'}).click();
-  await button(graph,'图节点 r3').click();
-  await button(graph,'图节点 p5').click();
-  await button(graph,'S 支持').waitFor();
-  const node=button(graph,'图节点 p5');
-  const width=(await node.boundingBox()).width;
-  const zoom=await graph.locator('.ge-zoom').innerText();
-  assert.ok(width>65,'手机上应能读清帆船案节点');
-  await page.getByRole('tab',{name:'原文'}).click();
-  await button(page,'复核并提交').click();
-  await graph.getByText('请先完成或取消正在编辑的关系。').waitFor();
-  assert.equal(await graph.locator('.ge-zoom').innerText(),zoom,'校验不应改变编辑区缩放');
-  assert.ok(Math.abs((await node.boundingBox()).width-width)<1,'节点尺寸变化应小于一个像素');
-  await button(graph,'取消图上操作').click();
+  await tool('S',true).click();
+  const target=node('p5'),submitReview=button(studio,'复核并提交');
+  assert.ok((await target.boundingBox()).width>65,'手机上应能读清帆船案节点');
+  await button(studio,'放大').click();
+  const zoom=button(studio,'恢复原始大小');
+  const scale=await zoom.innerText();
+  assert.equal(scale,'110%');
+  // The second click now commits the link. Keep only its start selected.
+  await node('r3').click();await target.hover();
+  const width=(await target.boundingBox()).width;
+  assert.ok(await submitReview.isDisabled(),'连线中不可复核提交');
+  await mode('label').click();
+  await studio.getByText('请先完成或取消正在编辑的关系。').waitFor();
+  assert.equal(await mode('graph').getAttribute('aria-pressed'),'true');
+  assert.equal(await node('r3').getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('Escape');
+  assert.ok(await submitReview.isEnabled(),'取消连线后可复核');
+  assert.equal(await zoom.innerText(),scale,'校验不应改变编辑区缩放');
+  assert.ok(Math.abs((await target.boundingBox()).width-width)<1,'节点尺寸变化应小于一个像素');
   await page.setViewportSize({width:1280,height:720});
   await button(page,'工作概览').click();
   await metrics.waitFor();

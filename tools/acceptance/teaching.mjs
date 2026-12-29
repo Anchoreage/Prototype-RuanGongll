@@ -1,7 +1,25 @@
-import {assignLabel,chooseLabel,propMark} from './support/labels.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {captureEvidence,runBrowserCheck,finalizeExample,button,field,promoteTeacher,promoteLead} from './session.mjs';
+import {checkLayout,controls,settled} from './support/layout.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
+
+const openExample={
+  title:'公开练习 · 履行与结算',text:'已履行。应结清。',
+  props:[{id:'a',start:0,end:4,label:'SF'},{id:'b',start:4,end:8,label:'SM'}],
+  rels:[{id:'r',type:'S',sources:['a'],target:'b'}]
+};
+
+// Hold a real autosave until the next edit or graph selection has happened.
+async function duringAutosave(p,edit,interact){
+  const delayed=Promise.withResolvers();
+  await p.route('**/attempt',async route=>{await delayed.promise;await route.continue();},{times:1});
+  try{
+    await Promise.all([p.waitForRequest('**/attempt'),edit()]);
+    await interact();
+  }finally{delayed.resolve();}
+  await p.locator('.attempt-status').filter({hasText:/^已保存$/}).waitFor();
+}
 
 await runBrowserCheck(async ({api,account,pageFor})=>{
   const teacher=await account('验收教师'), student=await account('独立学生');
@@ -12,102 +30,146 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await empty.getByRole('link',{name:'去自主练习'}).click();
   await empty.waitForURL(/#work$/);
   await empty.close();
-  const finalized=await finalizeExample({api,teacher,annotators,example});
-  const t=await pageFor(teacher,'publications/'+finalized.id);
-  assert.ok(await button(t,'确认发布教学标准').isDisabled());
-  assert.ok(await t.getByRole('radio',{name:'仅限指定学生'}).isChecked());
-  await t.getByRole('radio',{name:'允许站内学生自行领取'}).check();
-  await t.getByRole('checkbox',{name:/已核对定稿/}).check();
-  await button(t,'确认发布教学标准').click();
-  await t.getByText(/已发布《/).waitFor();
+  const instructions='请核对切割边界，并标出支持关系。';
+  async function publish(material,open=false){
+    const finalized=await finalizeExample({api,teacher,annotators,example:material});
+    const t=await pageFor(teacher,'publications/'+finalized.id);
+    assert.ok(await button(t,'确认发布教学标准').isDisabled());
+    assert.ok(await t.getByRole('radio',{name:'仅限指定学生'}).isChecked());
+    if(open)await t.getByRole('radio',{name:'允许站内学生自行领取'}).check();
+    await field(t,'作业说明').fill(instructions);
+    await t.getByRole('checkbox',{name:/已核对定稿/}).check();
+    await button(t,'确认发布教学标准').click();
+    await t.getByText(/已发布《/).waitFor();
+    return t;
+  }
+  const t=await publish(example);
   await t.getByRole('link',{name:'分派此版本'}).click();
   await t.getByText('已选《'+example.title+'》版本 1',{exact:true}).waitFor();
   assert.equal(await t.getByRole('checkbox',{checked:true}).count(),1);
   assert.equal(await t.getByRole('checkbox',{name:'甲（甲）'}).count(),0);
-  const p=await pageFor(student,'teaching');
-  await button(p,'查看任务').click();
-  await button(p,'领取作业').click();
-  assert.equal(await p.getByRole('heading',{name:'逐项反馈'}).count(),0);
-  const [first,second,third]=example.props;
-  for(const [start,end] of [[first.start+1,first.end],[second.start,second.end],[third.start,third.end]]) {
-    await field(p,'裁判理由原文').evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b);},[start,end]);
-    await button(p,'加入所选片段').click();
+  await t.getByRole('checkbox',{name:'独立学生（独立学生）'}).check();
+  await button(t,'确认批量分派').click();
+  await t.getByText(/新增 1 项分派/).waitFor();
+  const publisher=await publish(openExample,true);
+  await publisher.close();
+  const p=await pageFor(student,'teaching',{mobile:true});
+  const {studio,prose,marks,mode,choose,node,row}=practiceEditor(p);
+  const savedStatus=p.locator('.attempt-status').filter({hasText:'作业草稿已保存'});
+  const option=async name=>{
+    await button(studio,'作业选项').click();
+    await button(studio,name).click();
+  };
+  const submit=async()=>{
+    await button(studio,'复核并提交').click();
+    const review=p.getByRole('dialog',{name:'提交复核'});
+    await button(review,'提交作业并查看反馈').click();
+    await p.getByRole('heading',{name:'逐项反馈'}).waitFor();
+    assert.equal(await studio.count(),0,'已提交作业不可再次编辑');
+  };
+  async function claim(group,material){
+    const table=p.getByRole('table',{name:group});
+    await table.getByText(material.title,{exact:true}).waitFor();
+    const task=button(table,'查看任务');
+    const id=await task.getAttribute('data-open-task');
+    await task.click();
+    await button(p,'领取作业').click();
+    await prose.waitFor();
+    assert.equal(await prose.textContent(),material.text);
+    assert.equal(await marks.count(),0,'领取后从空白答卷开始');
+    assert.equal(await p.getByRole('heading',{name:'逐项反馈'}).count(),0);
+    assert.equal(await mode('cut').getAttribute('aria-pressed'),'true');
+    assert.equal((await controls(studio.locator('.aw-modes button'))).length,3);
+    assert.equal(await button(studio,'提交并对照').count(),0);
+    const path='/standards/'+id;
+    const {standard,standardAnswer}=await api(path,student);
+    assert.equal(standard.access,group==='个人作业'?'assigned':'open');
+    assert.equal(standard.assigned,group==='个人作业');
+    assert.equal(standardAnswer,undefined,'作答前不得泄露标准标注');
+    return path;
   }
-  await button(p,'完成切割，开始标注').click();
-  assert.equal(await p.locator('.teach-steps li').count(),4);
-  const instructions=p.locator('.assignment-instructions');
-  assert.ok(await instructions.evaluate(node=>node.open),'切换到要素步骤不能自动收起任务说明');
-  await instructions.locator(':scope > summary').click();
-  const opened=await instructions.evaluate(node=>node.open);
-  await p.locator('.label-board').waitFor();
-  assert.equal(await p.locator('.label-group button').count(),16);
-  const delayed=Promise.withResolvers();
-  await p.route('**/attempt',async route=>{await delayed.promise;await route.continue();},{times:1});
-  const firstWrite=p.waitForRequest(r=>r.url().endsWith('/attempt'));
-  await propMark(p,1).click();
-  await button(p,'多选').click();
-  await propMark(p,3).click();
-  await chooseLabel(p,'GM-L');
-  await firstWrite;
-  await button(p,'取消选择').click();
-  await assignLabel(p,2,'SF');
-  await button(p,'撤销').click();
-  assert.equal(await propMark(p,2).getAttribute('data-label'),'');
-  await button(p,'重做').click();
-  const secondWrite=p.waitForRequest(r=>r.url().endsWith('/attempt'));
-  delayed.resolve();
-  const pending=(await secondWrite).postDataJSON();
-  assert.deepEqual(pending.props.map(prop=>prop.label),['GM-L','SF','GM-L'],'慢请求期间应保留最新草稿');
-  await p.locator('.attempt-status').getByText('已保存',{exact:true}).waitFor();
-  assert.equal(await instructions.evaluate(node=>node.open),opened,'自动保存时保持任务说明展开状态');
-  await button(p,'撤销').click();
-  await button(p,'撤销').click();
-  assert.deepEqual(await p.locator('.marked-original mark').evaluateAll(nodes=>nodes.map(n=>n.dataset.label)),['','',''],'一笔批量赋值应整组撤销');
-  await button(p,'重做').click();
-  await button(p,'重做').click();
-  // Keep the first endpoint selected through the pending autosave.
-  await assignLabel(p,2,'SM');
-  await p.locator('.label-group [data-label="SF"]').click();
-  const flushed=p.waitForResponse(r=>r.url().endsWith('/attempt') && r.ok());
-  await button(p,'进入关系构建').click();
-  await button(p,'图节点 p2').click();
-  await flushed;
-  await p.locator('.attempt-status').getByText('已保存',{exact:true}).waitFor();
-  await button(p,'图节点 p3').click();
-  await p.locator('.graph-editor [data-relation-type="S"]').click();
-  await button(p,'调整布局').click();
-  await button(p,'吸附对齐').click();
-  const node=button(p,'图节点 p2'),other=button(p,'图节点 p3');
-  await node.scrollIntoViewIfNeeded();
-  const start=await node.boundingBox(),fixed=await other.boundingBox();
+  const assignedPath=await claim('个人作业',example);
+  await checkLayout(p,'指定作业工作区');
+  for(const panel of ['.aw-nav','.aw-center','.aw-tool-panel']){
+    assert.ok(await studio.locator(panel).isVisible(),panel+' 应在桌面工作区可见');
+  }
+  await option('任务要求与指南');
+  const guide=p.getByRole('dialog',{name:'任务要求与指南'});
+  await guide.getByText(instructions,{exact:true}).waitFor();
+  await p.keyboard.press('Escape');
+  await guide.waitFor({state:'hidden'});
+  await option('编辑临时文本');
+  assert.equal(await field(p,'临时文本').inputValue(),example.text);
+  await button(p,'取消编辑').click();
+  const [first,second,third]=example.props;
+  const cuts=[{...first,start:first.start+1},second,third];
+  await choose('cut');
+  for(const {start,end} of cuts){
+    await p.mouse.click(...await glyph(prose,start));
+    await p.mouse.click(...await glyph(prose,end-1));
+  }
+  assert.deepEqual(await marks.allTextContents(),cuts.map(({start,end})=>example.text.slice(start,end)));
+  await option('保存作业草稿');
+  await savedStatus.waitFor();
+  await mode('label').click();
+  const undo=button(studio,'撤销'),redo=button(studio,'重做');
+  const labels=()=>marks.evaluateAll(nodes=>nodes.map(n=>n.dataset.label));
+  await duringAutosave(p,async()=>{
+    await choose('GM-L');
+    await marks.first().click();
+    await marks.last().click();
+  },async()=>{
+    await choose('SM');await marks.nth(1).click();
+    await undo.click();
+    assert.deepEqual(await labels(),['GM-L','','GM-L']);
+    await redo.click();
+  });
+  const {attempt:draft}=await api(assignedPath,student);
+  assert.deepEqual(draft.props.map(prop=>prop.label),['GM-L','SM','GM-L'],'慢请求期间应保留最新草稿');
+  await undo.click();await undo.click();
+  assert.deepEqual(await labels(),['GM-L','',''],'同一工具连续标注的片段可逐次撤销');
+  await redo.click();await redo.click();
+  await captureEvidence(studio,'指定作业要素标注');
+  const source=node('p2'),other=node('p3');
+  await duringAutosave(p,async()=>{
+    await choose('SF');await marks.nth(1).click();
+  },async()=>{
+    await mode('graph').click();await choose('S');
+    await source.click();
+  });
+  assert.equal(await source.getAttribute('aria-pressed'),'true','自动保存不能取消连线起点');
+  await other.click();
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p2, p3)');
+  await undo.click();
+  assert.equal(await node('r1').count(),0);
+  await redo.click();await node('r1').waitFor();
+  await choose('select');
+  await settled(p);
+  const start=await source.boundingBox(),fixed=await other.boundingBox();
   const x=start.x+start.width/2,y=start.y+start.height/2;
+  await p.keyboard.down('Alt');
   await p.mouse.move(x,y);await p.mouse.down();
   await p.mouse.move(x,y+58,{steps:8});await p.mouse.up();
-  const moved=await node.boundingBox(),position=await node.getAttribute('transform');
+  await p.keyboard.up('Alt');
+  const moved=await source.boundingBox(),position=await source.getAttribute('transform');
   assert.ok(Math.abs(moved.y-start.y-58)<2,'拖拽应跟随指针');
   assert.ok(Math.abs((await other.boundingBox()).y-fixed.y)<2,'拖动时其他节点不应跳动');
   const saved=p.waitForResponse(r=>r.url().endsWith('/attempt') && r.ok());
   await p.keyboard.press('Control+s');await saved;
-  await p.locator('fieldset.teaching-lock:enabled').waitFor();
-  await p.getByText('作业草稿已保存。',{exact:true}).waitFor();
-  assert.equal(await button(p,'关系 1').getAttribute('aria-pressed'),'true');
-  await button(p,'图节点 r1').waitFor();
-  assert.equal(await button(p,'返回连线').getAttribute('aria-pressed'),'true');
-  assert.ok(Math.abs((await node.boundingBox()).y-moved.y)<2,'保存草稿不应推移画布');
-  await p.reload();await node.waitFor();
-  assert.equal(await node.getAttribute('transform'),position,'返回作业应恢复节点布局');
-  assert.equal(await propMark(p,2).getAttribute('data-label'),'SF');
-  await p.locator('.teach-steps button').filter({hasText:'要素标注'}).click();
-  await assignLabel(p,2,'IS');
-  assert.equal(await propMark(p,2).getAttribute('data-label'),'SF');
-  await button(p,'查看 r1').click();
-  await p.locator('.version-relations [aria-current]').waitFor();
-  await button(p,'复核并提交').click();
-  await button(p,'提交作业并查看反馈').click();
-  await p.getByRole('heading',{name:'逐项反馈'}).waitFor();
+  await savedStatus.waitFor();
+  assert.ok(Math.abs((await source.boundingBox()).y-moved.y)<2,'保存草稿不应推移画布');
+  await p.reload();await node('r1').waitFor();
+  assert.equal(await source.getAttribute('transform'),position,'返回作业应恢复节点布局');
+  assert.equal(await row(2).locator('strong').innerText(),'SF');
+  await mode('label').click();
+  await choose('IS');await marks.nth(1).click();
+  assert.equal(await marks.nth(1).getAttribute('data-label'),'SF','不能将被引用的命题改成非命题');
+  await button(studio,'查看关系').click();
+  assert.equal(await studio.locator('.aw-links [aria-current]').getAttribute('title'),'S(p2, p3)');
+  await captureEvidence(studio,'指定作业关系构建');
+  await submit();
   assert.equal(await p.locator('.teaching-space h1').count(),1);
-  const [standard]=(await api('/standards',student)).standards;
-  const {attempt}=await api('/standards/'+standard.id,student);
+  const {attempt}=await api(assignedPath,student);
   assert.equal(attempt.status,'submitted');
   assert.equal(attempt.feedback.summary.elements.expected,13);
   assert.equal(attempt.feedback.summary.elements.actual,3);
@@ -135,5 +197,38 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await p.waitForURL('**/#teaching/submitted');
   await button(p,'查看作业反馈').click();
   await p.getByRole('heading',{name:'逐项反馈'}).waitFor();
-  console.log('PASS  教师明确发布、独立切割、草稿恢复、定稿锁定、三个维度反馈与手机浏览');
+  console.log('PASS  指定分派、逐字切割、慢保存、撤销重做、关系布局恢复、提交锁定与三维反馈');
+
+  await button(p,'返回我的作业').click();
+  await p.getByRole('button',{name:/^公开练习 /}).click();
+  await p.setViewportSize({width:390,height:844});
+  const openPath=await claim('公开练习',openExample);
+  await checkLayout(p,'公开练习手机工作区');
+  await choose('cut');
+  for(const {start,end} of openExample.props){
+    await p.touchscreen.tap(...await glyph(prose,start));
+    await p.touchscreen.tap(...await glyph(prose,end-1));
+  }
+  await mode('label').tap();
+  for(const [i,prop] of openExample.props.entries()){
+    await choose(prop.label);await marks.nth(i).tap();
+  }
+  await mode('graph').tap();await choose('S');
+  await node('p1').tap();await node('p2').tap();
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
+  await checkLayout(p,'公开练习手机连线');
+  await captureEvidence(studio,'公开练习手机连线');
+  await option('保存作业草稿');
+  await savedStatus.waitFor();
+  await option('返回我的作业');
+  await p.getByRole('button',{name:/^作答中 /}).click();
+  await button(p,'继续作业').click();
+  await node('r1').waitFor();
+  await submit();
+  const {attempt:openAttempt}=await api(openPath,student);
+  assert.equal(openAttempt.status,'submitted');
+  assert.equal(openAttempt.feedback.summary.elements.labelCorrect,2);
+  assert.equal(openAttempt.feedback.summary.relations.correct,1);
+  assert.deepEqual((await api(assignedPath,student)).attempt,attempt,'个人作业与公开练习必须独立保存');
+  console.log('PASS  公开领取、触屏切割标注和连线、返回续做、正确反馈与两份答卷隔离');
 });

@@ -1,6 +1,8 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createDraftWriter} from './draftWriter';
-import {useAnnotationKeys} from './useAnnotationKeys';
+import AnnotationEditor from './AnnotationEditor';
+import {StudioMenu} from './StudioToolbar';
+import {ToolIcon} from './StudioTools';
 import {GuideRules} from './GuideLibrary';
 import {Drawer,useUnsavedChanges} from './SharedUI';
 import {Status} from './TeachingUI';
@@ -16,9 +18,8 @@ import {Figures,VersionView} from './VersionEditor';
 import DraftConflict from './DraftConflict';
 import {CopyNotice,TextEditor} from './TemporaryText';
 import {cutGaps} from './textEdits';
-import {useEditHistory,EditHistory} from './EditHistory';
+import {useEditHistory} from './EditHistory';
 import Dialog from './Dialog';
-import FreeEditor from './FreeEditor';
 import './assignment.css';
 
 export default function Assignment({id,token,onExit,onBack,user,identity,onAssign}) {
@@ -63,25 +64,26 @@ export default function Assignment({id,token,onExit,onBack,user,identity,onAssig
     }finally{lock.current=false;setBusy(false);}
   }
   const {standard,attempt}=record || {};
-  const back=<button className="button" disabled={busy} onClick={onBack}>{identity==='teacher'?'返回教学管理':'返回我的作业'}</button>;
-  return <div className="case-detail assignment" data-draft={attempt?.status==='draft'||undefined}>
-    {attempt?.status!=='draft' && <div className="case-bar">{back}
+  const draft=attempt?.status==='draft';
+  const backLabel=identity==='teacher'?'返回教学管理':'返回我的作业';
+  return <div className="case-detail assignment" data-draft={draft||undefined}>
+    {!draft && <div className="case-bar"><button className="button" disabled={busy} onClick={onBack}>{backLabel}</button>
       <span className="teach-save-status" role="status">{message}</span>
     </div>}
-    {error && <p className="case-error" role="alert">{error}</p>}
+    {!draft && error && <p className="case-error" role="alert">{error}</p>}
     {standard ? <>
       {conflict && <DraftConflict guide={standard.guide} title={standard.title} text={standard.text} local={conflict.local}
         remote={conflict.latest.attempt} onReload={()=>{setRecord(conflict.latest);setReload(n=>n+1);setConflict(null);}}/>}
-      <section className="panel case-box teach-detail-title">{attempt?.status==='draft' && back}<div className="case-bar"><h1>{standard.title}</h1>{standard.managedByMe?<span>我发布的任务</span>:<Status value={taskStatus(standard)}/>}</div>
+      {!draft && <section className="panel case-box teach-detail-title"><div className="case-bar"><h1>{standard.title}</h1>{standard.managedByMe?<span>我发布的任务</span>:<Status value={taskStatus(standard)}/>}</div>
         <Instructions standard={standard}/>
         {standard.managedByMe && <PublishedTask key={standard.id} standard={standard} token={token} onAssign={onAssign} onExit={onExit}/>}
         {!attempt && (standard.canClaim ? <div className="case-actions"><button className="button primary" disabled={busy} onClick={()=>update('claim',{},'已领取作业。')}>领取作业</button></div> : !standard.managedByMe && <p>{standard.claimRestriction}</p>)}
-      </section>
-      {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
+      </section>}
+      {!draft && attempt && <CopyNotice standard={standard} attempt={attempt}/>}
       {attempt?.status==='submitted' ? <><AnswerSteps/><TeachingFeedback guide={standard.guide} feedback={attempt.feedback}
         text={standard.text} answerText={attempt.text || standard.text} expectedGraph={record.standardAnswer} actualGraph={attempt}
         reasons={{...record.standardAnswer?.elementReasons,...record.standardAnswer?.relationReasons}}/></> :
-       attempt && <AttemptEditor key={reload} actorId={user.id} record={record} draftRef={submittedDraft}
+       attempt && <AttemptEditor key={reload} actorId={user.id} record={record} draftRef={submittedDraft} {...{error,onBack,backLabel}}
          busy={busy||!!conflict} save={(data,auto)=>update('attempt',data,data.submit?'作业已提交并锁定。':'',auto)}/>}
     </> : !error && <p role="status">正在读取教学任务…</p>}
   </div>;
@@ -136,12 +138,17 @@ function Instructions({standard}){
   return <>
     <button type="button" className="button assignment-instructions" aria-haspopup="dialog" aria-expanded={open}
       onClick={()=>setOpen(true)}>任务要求与指南</button>
-    {open && <Drawer title="任务要求与指南" onClose={()=>setOpen(false)}>
-      <p>{standard.type} · {standard.teacherName} · 标准版本 {standard.version} · 指南 {standard.guide.version}</p>
-      {standard.instructions && <p className="case-original">{standard.instructions}</p>}
-      <GuideRules guide={standard.guide}/>
-    </Drawer>}
+    {open && <TaskGuide standard={standard} onClose={()=>setOpen(false)}/>}
   </>;
+}
+
+function TaskGuide({standard,attempt,onClose}){
+  return <Drawer title="任务要求与指南" onClose={onClose}>
+    <p>{[standard.type,standard.teacherName,standard.version && '标准版本 '+standard.version,'指南 '+standard.guide.version].filter(Boolean).join(' · ')}</p>
+    {standard.instructions && <p className="case-original">{standard.instructions}</p>}
+    {attempt && <CopyNotice standard={standard} attempt={attempt}/>}
+    <GuideRules guide={standard.guide}/>
+  </Drawer>;
 }
 
 // Kept for submitted answers and the teacher's local rehearsal.
@@ -161,21 +168,7 @@ function completion({props,rels},text,guide){
   };
 }
 
-function AnswerChecklist({version,progress,onGap,onMissing}){
-  const {props,rels}=version;
-  const {gaps,missing,isolated}=progress;
-  const labeled=props.length-missing.length;
-  return <div className="answer-checklist" role="group" aria-label="作答进度">
-    <span>已切 {props.length} 段
-      {!!gaps.length && <button type="button" title="定位下一处未切原文" onClick={()=>onGap()}>{gaps.length} 处未切</button>}
-    </span>
-    <button type="button" title={missing.length?'定位下一处未标注要素':'没有待标注要素'}
-      disabled={!missing.length} onClick={onMissing}>已标 {labeled}/{props.length}</button>
-    <span>关系 {rels.length} 条{!!props.length && <small>{isolated.length} 项未连线</small>}</span>
-  </div>;
-}
-
-function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,busy,rehearsal}){
+function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,rehearsal}){
   const {props,rels}=version;
   const {gaps,missing,isolated,nums}=progress;
   const invalid=validateRelations(props,rels,{guide});
@@ -188,7 +181,7 @@ function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,busy,r
     return <div className="review-links">{items.map(p=>
       <button key={p.id} className="case-link" onClick={()=>onProp(p,expand)}>{nums[p.id]}</button>)}</div>;
   }
-  return <Dialog title="提交复核" className="answer-review" busy={busy} onClose={onClose}>
+  return <Dialog title="提交复核" className="answer-review" onClose={onClose}>
     <p><strong>{props.length} 个要素 · {rels.length} 条关系</strong>　{rehearsal?'本次试做仅生成预览，不计入进度。':'提交后答卷将锁定。'}</p>
     {!props.length?<p className="case-error" role="alert">请至少切出并标注一个要素。</p>
       :missing.length?<div className="case-error">{missing.length} 个要素尚未标注，点击编号补标
@@ -216,9 +209,10 @@ function AnswerReview({version,progress,guide,onGap,onProp,onClose,submit,busy,r
         </div>:null;
       })}
     </div>
+    {!!rels.length && <ArgumentRoles version={version} guide={guide}/>}
     <div className="case-actions">
-      <button className="button" disabled={busy} onClick={onClose}>继续修改</button>
-      <button className="button primary" disabled={busy || !!missing.length || !!invalid || !props.length} onClick={submit}>{rehearsal?'模拟提交并查看反馈':'提交作业并查看反馈'}</button>
+      <button className="button" onClick={onClose}>继续修改</button>
+      <button className="button primary" disabled={!!missing.length || !!invalid || !props.length} onClick={submit}>{rehearsal?'模拟提交并查看反馈':'提交作业并查看反馈'}</button>
     </div>
   </Dialog>;
 }
@@ -231,10 +225,13 @@ function answerPayload(version){
 
 // Only completed edits are queued. One writer owns the revision and an
 // explicit action always waits for the preceding automatic save to settle.
-export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false}){
+export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false,onBack,backLabel,error}){
   const {standard,attempt}=record;
   const [editing,setEditing]=useState('');
   const [review,setReview]=useState(false);
+  const [instructions,setInstructions]=useState(false);
+  const [notice,notify]=useState('');
+  const editor=useRef(null);
   const [writer]=useState(()=>createDraftWriter(attempt.revision));
   const [writing,setWriting]=useState('');
   const [status,setStatus]=useState('');
@@ -244,7 +241,7 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
   const disabled=busy || writing==='manual';
   const history=useEditHistory(()=>({props:orderedSpans(attempt.props),rels:attempt.rels}),disabled||!!editing,()=>{
     setStatus('');setPaused(false);
-  });
+  },{shortcuts:false});
   const {value:version,dirty}=history;
   useUnsavedChanges(!rehearsal && (dirty || !!editing || paused),'作业还有未保存的修改，确认放弃并离开吗？',
     !rehearsal && writing && '正在保存当前作业，保存完成后可离开。');
@@ -278,67 +275,52 @@ export function AttemptEditor({record,busy,save,actorId,draftRef,rehearsal=false
     history.reset({props:result.attempt.props,rels:result.attempt.rels});
     setEditing('');
   }
-  useAnnotationKeys({onSave:editing?null:()=>write(data)});
-  const actions=<div className="attempt-tools">
-    <span role="status" className="attempt-status">{writing?'保存中…':dirty && !paused?(rehearsal?'试做中':'未保存'):status}</span>
-    <button type="button" className="case-link" onClick={()=>setEditing('edit')}>编辑临时文本</button>
-    {attempt.text && <button type="button" className="case-link" onClick={()=>setEditing('restore')}>恢复题面原文</button>}
-    <EditHistory history={history}/>
-  </div>;
-  return <section className="panel case-box attempt">
-    <h2 className="case-sr">作业答卷</h2>
-    <fieldset disabled={disabled} inert={disabled} className="teaching-lock">
-      {editing?<TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
-        cancel={()=>setEditing('')} save={saveText}/>
-        :<AnswerWorkspace standard={standard} text={text} version={version} change={history.change} actorId={actorId}
-          actions={actions} saveDraft={()=>write(data)} disabled={disabled} rehearsal={rehearsal} review={review} setReview={setReview}
-          submit={()=>{setReview(false);write({...data,submit:true});}}/>}
-    </fieldset>
-  </section>;
-}
+  // Reuse the editor's status strip for the save receipt, then restore
+  // the normal progress count. Failed saves remain visible until retried.
+  useEffect(()=>{
+    if(!status || paused)return;
+    const timer=setTimeout(()=>setStatus(''),2800);
+    return ()=>clearTimeout(timer);
+  },[status,paused,writing]);
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=setTimeout(()=>notify(''),2400);
+    return ()=>clearTimeout(timer);
+  },[notice]);
 
-function AnswerWorkspace({standard,text,version,change,actorId,actions,saveDraft,disabled,rehearsal,review,setReview,submit}){
-  const {guide}=standard;
-  const {props,rels}=version;
-  const editor=useRef(null);
-  const [notice,setNotice]=useState(null);
-  const progress=useMemo(()=>completion(version,text,guide),[version,text,guide]);
-  const record=rehearsal?null:'assignment:'+standard.id+':'+standard.version;
-
-  function jumpProp(p,expand=false){
-    setReview(false);
-    editor.current?.jumpProp(p,expand);
-  }
-  function jumpMissing(){
-    setReview(false);
-    editor.current?.jumpMissing(progress.missing[0]);
-  }
-  function jumpGap(gap){
-    setReview(false);
-    editor.current?.jumpGap(gap);
-  }
-  function check(){
-    if(editor.current?.ready()===false)return;
-    setReview(true);
-  }
-
-  const header=<div className="case-bar attempt-bar">
-    <AnswerChecklist version={version} progress={progress} onGap={jumpGap} onMissing={jumpMissing}/>
-    <div className="case-actions">{actions}
-      <button type="button" className="button" onClick={saveDraft} aria-keyshortcuts="Control+s Meta+s"
-        title="保存草稿 (Ctrl / ⌘ + S)">{rehearsal?'暂存试做':'保存作业草稿'}</button>
-      <button type="button" className="button primary" aria-haspopup="dialog" onClick={check}>复核并提交</button>
+  const {guide,title}=standard;
+  const saveStatus=writing?'保存中…':dirty && !paused?(rehearsal?'试做中':'未保存'):status;
+  const onSave=()=>write(data);
+  const options=<StudioMenu label={rehearsal?'试做选项':'作业选项'}>
+    <div className="aw-record"><strong>{title}</strong>
+      {rehearsal && <span>学生视角 · 本次试做</span>}
+      {attempt.text && <span>我的临时文本</span>}
     </div>
-  </div>;
-
+    <button onClick={onSave} aria-keyshortcuts="Control+s Meta+s"><ToolIcon name="save"/>{rehearsal?'暂存试做':'保存作业草稿'}</button>
+    <button onClick={()=>setInstructions(true)} aria-haspopup="dialog"><ToolIcon name="book"/>任务要求与指南</button>
+    <button onClick={()=>setEditing('edit')}><ToolIcon name="pen"/>编辑临时文本</button>
+    {attempt.text && <button onClick={()=>setEditing('restore')}><ToolIcon name="undo"/>恢复题面原文</button>}
+    <button onClick={onBack}><ToolIcon name="back"/>{backLabel}</button>
+  </StudioMenu>;
+  function renderPrimary(pending){
+    return <button className="aw-primary" aria-label="复核并提交" aria-haspopup="dialog" disabled={!!pending}
+      title={pending||undefined} onClick={()=>setReview(true)}>复核<span>并提交</span></button>;
+  }
   return <>
-    <FreeEditor ref={editor} className="teaching-editor" title={standard.title} text={text} guide={guide}
-      props={props} rels={rels} actorId={actorId} recordKey={record}
-      layoutKey={actorId && standard.id?standard.id+':'+actorId+':1':null}
-      disabled={disabled} header={header} notice={notice?.version===version?notice.message:''}
-      onChange={(after,msg)=>{change(after);if(msg)setNotice({version:after,message:msg});}}
-      footer={!!rels.length && <ArgumentRoles version={version} guide={guide}/>}/>
-    {!disabled && review && <AnswerReview version={version} progress={progress} guide={guide} busy={disabled} rehearsal={rehearsal}
-      onGap={jumpGap} onProp={jumpProp} onClose={()=>setReview(false)} submit={submit}/>}
+    <fieldset disabled={disabled} inert={disabled} className="teaching-lock teaching-editor">
+      {editing?<>{error && <p className="case-error" role="alert">{error}</p>}
+        <TextEditor standard={standard} attempt={attempt} version={version} restore={editing==='restore'}
+          cancel={()=>setEditing('')} save={saveText}/></>
+        :<AnnotationEditor ref={editor} {...{title,text,guide,version,actorId,disabled,options,renderPrimary,onSave,notice,notify}}
+          recordId={rehearsal?null:'assignment:'+standard.id+':'+standard.version}
+          layoutKey={rehearsal?null:standard.id+':'+actorId+':1'}
+          undo={history.undo} redo={history.redo} onChange={history.change} problem={error}
+          status={saveStatus && <span className="attempt-status" role="status">{saveStatus}</span>}/>}
+    </fieldset>
+    {instructions && <TaskGuide {...{standard,attempt}} onClose={()=>setInstructions(false)}/>}
+    {!disabled && review && <AnswerReview {...{version,guide,rehearsal}} progress={completion(version,text,guide)}
+      onGap={gap=>{setReview(false);editor.current.jumpGap(gap);}}
+      onProp={(p,expand)=>{setReview(false);editor.current.jumpProp(p,expand);}}
+      onClose={()=>setReview(false)} submit={()=>{setReview(false);write({...data,submit:true});}}/>}
   </>;
 }

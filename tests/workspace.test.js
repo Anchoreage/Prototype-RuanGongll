@@ -3,38 +3,41 @@ import assert from 'node:assert/strict';
 import {feedback,freshAttempt,practiceSubmission} from '../src/data.js';
 import {restoreAttempt} from '../src/useWorkspace.js';
 import {practiceStore} from '../src/practiceStore.js';
-import {initialPosition} from '../src/usePracticePosition.js';
+import {initialPosition} from '../src/useStudioPosition.js';
 
 test('续做时按当前练习里仍存在的 ID 定位命题或关系',()=>{
   const attempt=freshAttempt(true);
   const prop=attempt.props[1],relation=attempt.rels[0];
   const saved={tab:'relation',pane:2,top:126,focusId:relation.id};
   assert.deepEqual(initialPosition(saved,attempt),{
-    tab:'relation',pane:2,top:126,prop:undefined,relationId:relation.id
+    tab:'relation',top:126,prop:undefined,relationId:relation.id
   });
   assert.equal(initialPosition({focusId:prop.id},attempt).prop,prop);
   assert.deepEqual(initialPosition(saved,freshAttempt()),{
-    tab:'relation',pane:2,top:126,prop:undefined,relationId:null
+    tab:'relation',top:126,prop:undefined,relationId:null
   });
 });
 
-test('缺失或异常的练习位置回退到原文和命题标注',()=>{
+test('缺失或异常的视图位置在空稿时回退到切割',()=>{
   const attempt=freshAttempt();
   for(const saved of [null,{},'旧记录',{tab:'other',pane:3,top:-1},{pane:'1',top:Infinity}]){
     assert.deepEqual(initialPosition(saved,attempt),{
-      tab:'proposition',pane:0,top:0,prop:undefined,relationId:null
+      tab:'cut',top:0,prop:undefined,relationId:null
     });
   }
 });
 
-test('自主练习从空白切割开始，续做时识别切割、要素和关系视图',()=>{
+test('统一编辑器恢复三种视图，兼容旧作业保存的双页签位置',()=>{
   const blank=freshAttempt(),draft=freshAttempt(true);
-  assert.equal(initialPosition(null,blank,true).tab,'cut');
-  assert.equal(initialPosition(null,draft,true).tab,'proposition');
+  assert.equal(initialPosition(null,blank).tab,'cut');
+  assert.equal(initialPosition(null,draft).tab,'proposition');
   for(const tab of ['cut','proposition','relation']){
-    assert.equal(initialPosition({tab},draft,true).tab,tab);
+    assert.equal(initialPosition({tab},draft).tab,tab);
   }
-  assert.equal(initialPosition({tab:'cut'},draft).tab,'proposition','教学入口保留原有页签');
+  const old={tab:'proposition',pane:1,top:98,focusId:draft.props[1].id};
+  assert.equal(initialPosition(old,blank).tab,'cut');
+  assert.deepEqual(initialPosition(old,draft),{tab:'proposition',prop:draft.props[1],relationId:null,top:98});
+  assert.equal(initialPosition({tab:'proposition'},blank).tab,'proposition','新版明确选择的视图应保留');
 });
 
 function practiceStorage(){
