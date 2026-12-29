@@ -140,10 +140,10 @@ export function workspaceFrame(base,points,view){
   return {offsetX,offset,width:offsetX+right+view.width,height:offset+bottom+view.height};
 }
 
-export function alignedPoint(points,id,x,y,threshold) {
+export function alignedPoint(points,id,x,y,threshold,moving) {
   const guides={};
   for (const p of points.values()) {
-    if (p.node.id===id) continue;
+    if (p.node.id===id || moving?.has(p.node.id)) continue;
     if (Math.abs(x-p.x)<Math.min(threshold,Math.abs(x-(guides.x??Infinity)))) guides.x=p.x;
     if (Math.abs(y-p.y)<Math.min(threshold,Math.abs(y-(guides.y??Infinity)))) guides.y=p.y;
   }

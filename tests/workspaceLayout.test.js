@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {GUIDE_EXAMPLE as sample} from '../src/data.js';
 import {graphEditorNodes} from '../src/graphEditing.js';
-import {editorLayout} from '../src/graphEditorLayout.js';
-import {arrangeJoints,freePosition,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions} from '../src/workspaceLayout.js';
+import {alignedPoint,editorLayout} from '../src/graphEditorLayout.js';
+import {arrangeJoints,freePosition,moveWorkspaceCards,workspaceDragIds,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions} from '../src/workspaceLayout.js';
 
 const desk={width:776/1.4,height:754/1.4};
 const spans=[2,7,8,10,11].map(i=>sample.props[i]);
@@ -28,10 +28,10 @@ function preserved(saved,points){
   for(const [id,at] of saved)assert.deepEqual(coordinates(points).get(id),at,id+' 原位保留');
 }
 
-function practice(props,rels,saved=new Map()){
+function practice(props,rels,saved=new Map(),compact=true){
   const base=editorLayout(graphEditorNodes(props,rels),desk.width,true,true);
   const viewport={left:-desk.width/2,right:desk.width/2,top:-desk.height/2,bottom:desk.height/2};
-  const draw=positions=>arrangeJoints(workspaceLayout(base,positions,desk),positions,viewport).points;
+  const draw=positions=>arrangeJoints(workspaceLayout(base,positions,desk),positions,viewport,compact).points;
   const first=draw(saved);
   const {updated}=workspacePositions(first,saved);
   const positions=updated??saved;
@@ -49,10 +49,52 @@ test('密集图中组合优先在视口内上下排列，其他卡片原位不�
   const a=grouped.get('P4'),b=grouped.get('P5'),j=grouped.get('R1');
   assert.equal(a.x,j.x);
   assert.equal(b.x,j.x);
-  assert.ok(a.y+52<=j.y && j.y+52<=b.y);
+  const step=28+26*2/3;
+  assert.ok(Math.abs(j.y-a.y-step)<.001 && Math.abs(b.y-j.y-step)<.001);
   assert.ok(Math.abs(j.x)+47<desk.width/2 && a.y-18>-desk.height/2 && b.y+18<desk.height/2);
   for(const [id,p] of original)if(!['P4','P5'].includes(id))assert.deepEqual(grouped.get(id),p);
   assert.deepEqual(practice(props,[],grouped),original);
+});
+
+test('带文字创建组合也把可见间距缩短三分之一，旧布局仅收紧仍在默认位置的组合',()=>{
+  const props=spans.slice(0,3),rels=[{id:'j',type:'J',sources:['P3','P8']}];
+  const expanded=practice(props,rels,practice(props,[]),false);
+  const j=expanded.get('j');
+  assert.ok(Math.abs(j.y-expanded.get('P3').y-32-22*2/3)<.001);
+  assert.deepEqual(practice(props,rels,expanded),expanded,'切换精简视图不重排');
+  const prior=structuredClone(expanded);
+  prior.get('P3').y=j.y-54;
+  prior.get('P8').y=j.y+54;
+  const tighter=practice(props,rels,prior);
+  assert.ok(Math.abs(j.y-tighter.get('P3').y-28-26*2/3)<.001);
+  prior.get('P3').x+=15;
+  assert.deepEqual(practice(props,rels,prior),prior,'手动移过的旧组合应保持原位');
+});
+
+test('组合拖动时成员之间不吸附，松手避让碰到成员的障碍物，保留相对位置和解散记录',()=>{
+  const props=spans.slice(0,3),rels=[{id:'j',type:'J',sources:['P3','P8']}];
+  const original=practice(props,[]),saved=practice(props,rels,original);
+  saved.get('P3').x-=60;
+  const base=editorLayout(graphEditorNodes(props,rels),desk.width,true,true);
+  const {points}=workspaceLayout(base,saved,desk);
+  const ids=workspaceDragIds(points,'j');
+  assert.deepEqual(ids,new Set(['j','P3','P8']));
+  assert.deepEqual(workspaceDragIds(points,'P3'),new Set(['P3']));
+  const top=points.get('P3'),anchor=points.get('j'),obstacle=points.get('P9');
+  assert.deepEqual(alignedPoint(points,'j',top.x+1,top.y-1,5,ids).guides,{});
+  const move={id:'j',ids,x:obstacle.x-(top.x-anchor.x),y:obstacle.y-(top.y-anchor.y)};
+  const preview=moveWorkspaceCards(points,move);
+  assert.equal(preview.get('P3').x,obstacle.x);
+  assert.equal(preview.get('P3').y,obstacle.y);
+  const dropped=moveWorkspaceCards(points,move,saved);
+  assert.deepEqual(dropped.get('P9'),saved.get('P9'));
+  assert.ok(Math.abs(dropped.get('P3').y-obstacle.y)>=56 || Math.abs(dropped.get('P3').x-obstacle.x)>=114);
+  for(const id of ids)for(const axis of ['x','y']){
+    const offset=points.get(id)[axis]-anchor[axis];
+    assert.ok(Math.abs(dropped.get(id)[axis]-dropped.get('j')[axis]-offset)<.001);
+  }
+  assert.deepEqual(practice(props,rels,dropped),dropped);
+  assert.deepEqual(practice(props,[],dropped),original);
 });
 
 test('组合后手动移动并重开仍保持新位置，解散遇到旧位置被占只避让返回的命题',()=>{

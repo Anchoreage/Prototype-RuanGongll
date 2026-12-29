@@ -1,7 +1,7 @@
 import React,{useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {usePanZoom} from './DiagramView';
 import {Tool} from './GraphTools';
-import {arrangeJoints,freePosition,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions,compactCards} from './workspaceLayout';
+import {arrangeJoints,compactCards,moveWorkspaceCards,workspaceDragIds,workspaceSize,workspaceExcerpt,workspaceLayout,workspacePositions} from './workspaceLayout';
 import {workspacePaths} from './workspacePaths';
 import {alignedPoint,clamp,editorLayout,editorPath,nodeCaption,placedLayout,reasoningContext,traceNodes,workspaceFrame} from './graphEditorLayout';
 
@@ -119,7 +119,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
       const left=windowAtJoin.x/scaleAtJoin-frame.offsetX,top=windowAtJoin.y/scaleAtJoin-frame.offset;
       area={left,top,right:left+view.width/scaleAtJoin,bottom:top+view.height/scaleAtJoin};
     }
-    return arrangeJoints(placed,positions,area);
+    return arrangeJoints(placed,positions,area,!windowAtJoin || compactAtJoin);
   },[base,positions,free,view.width,view.height,unit,disabled,windowAtJoin,scaleAtJoin,compactAtJoin]);
   // Record the proposed centres once, after the real viewport is measured.
   // Keep the old centres of folded propositions so a split can restore them
@@ -131,11 +131,10 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     else persist(key,saved);
   },[free,disabled,view.width,view.height,key,layout,positions]);
   const cards=useMemo(()=>free && !snippets?compactCards(layout.points):layout.points,[free,snippets,layout]);
-  // During a drag only the dragged card moves. Resolve collisions on release.
+  // Move the selected card or J group freely until the pointer is released.
   const points=useMemo(()=>{
     if(!relocation || !cards.has(relocation.id))return cards;
-    const {id,x,y}=relocation;
-    return new Map(cards).set(id,{...cards.get(id),x,y});
+    return moveWorkspaceCards(cards,relocation);
   },[cards,relocation]);
   const excerpts=useMemo(()=>{
     if(!snippets)return null;
@@ -284,18 +283,19 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   function store(next,id){
     if(free && id){
       if(!layout.points.has(id))return;
-      next.set(id,{...positions.get(id),...freePosition(layout.points,id,next.get(id))});
+      next=moveWorkspaceCards(layout.points,next,positions);
     }
     setPositions(next);
     if(!free)persist(key,next);
   }
   function shift(id,x,y,align=false){
     const {hw,hh}=points.get(id);
-    const point=alignedPoint(points,id,x,y,align?7/zoom:0);
-    const next=new Map(positions);
-    next.set(id,free?{x:point.x,y:point.y}:
-      {x:clamp(point.x,hw+6,width-hw-6)/width,y:clamp(point.y,hh+6,base.height+800)});
+    const ids=free?workspaceDragIds(cards,id):null;
+    const point=alignedPoint(points,id,x,y,align?7/zoom:0,ids);
     setGuides(align?point.guides:null);
+    if(free)return {id,ids,x:point.x,y:point.y};
+    const next=new Map(positions);
+    next.set(id,{x:clamp(point.x,hw+6,width-hw-6)/width,y:clamp(point.y,hh+6,base.height+800)});
     return next;
   }
   function keydown(e,id){
@@ -347,7 +347,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
   function moveNode(start,{clientX,clientY,altKey}){
     const x=start.origin.x+(clientX-start.x)/zoom,y=start.origin.y+(clientY-start.y)/zoom;
     start.next=shift(start.id,x,y,snap&&!altKey);
-    if(free)setRelocation({id:start.id,...start.next.get(start.id)});
+    if(free)setRelocation(start.next);
     else setPositions(start.next);
   }
   function move(e){

@@ -79,6 +79,8 @@ await runBrowserCheck(async({account,pageFor})=>{
   for(const id of ['p1','p2']){
     assert.ok(Math.abs(joined[id].x-r1.x)<2,'组合成员与组合节点纵向对齐');
     assert.ok(distance(joined[id],r1)<distance(original[id],r1),'两个成员均向组合节点靠近');
+    const gap=Math.abs(joined[id].y-r1.y)-(joined[id].height+r1.height)/2;
+    assert.ok(Math.abs(gap-26*1.4*2/3)<2,'精简视图中命题与组合节点的可见间距应缩短三分之一');
   }
   await screenshot(p,'组合-上下聚拢');
   await choose('select');await node('r1').click();
@@ -95,6 +97,40 @@ await runBrowserCheck(async({account,pageFor})=>{
   for(const id of ['p1','p2','r1'])assert.ok(distance(undone[id],joined[id])<2,'撤销恢复组合位置');
   await button(studio,'重做').click();await node('r1').waitFor({state:'detached'});await settled(p);
   assert.equal((await rec.stop()).length,0,'减少动态效果下聚拢与解散均应立即就位');
+
+  await button(studio,'撤销').click();await node('r1').waitFor();await settled(p);
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await choose('select');
+  const dragView=await observe(studio);
+  async function drag(id,dx,dy){
+    const start=await dragView.positions();
+    const {x,y}=start[id];
+    await p.mouse.move(x,y);await p.mouse.down();
+    async function check(fraction,phase){
+      await settled(p);
+      const now=await dragView.positions();
+      for(const key of ['p1','p2','r1','p3']){
+        const moves=id==='r1'?key!=='p3':key===id;
+        const target=moves?{x:start[key].x+dx*fraction,y:start[key].y+dy*fraction}:start[key];
+        assert.ok(distance(now[key],target)<2,phase+' 拖动 '+id+' 时 '+key+' 的位置应为 '+JSON.stringify(target)+'，实际 '+JSON.stringify(now[key]));
+      }
+    }
+    await p.mouse.move(x+dx/2,y+dy/2,{steps:5});
+    await check(.5,'拖动中');
+    await p.mouse.move(x+dx,y+dy,{steps:5});await p.mouse.up();
+    await check(1,'松手后');
+  }
+  await drag('r1',82,126);
+  await drag('p1',-94,-52);
+  await drag('r1',-58,-50);
+  const moved=await dragView.positions();
+  await dragView.stop();
+  await screenshot(p,'组合-单独移位再整体拖动');
+  await p.reload();await node('r1').waitFor();await settled(p);
+  await choose('select');await node('r1').click();
+  const {start:reopened,end:apart}=await transition('split',()=>button(studio,'解散关系').click());
+  for(const id of ['p1','p2','r1','p3'])assert.ok(distance(reopened[id],moved[id])<2,'刷新保留 '+id+' 的拖动位置');
+  for(const id of ['p1','p2','p3'])assert.ok(distance(apart[id],original[id])<2,'解散后 '+id+' 回到组合前的位置');
   await checkLayout(p,'组合聚拢与解散');
-  console.log('PASS  组合成员上下聚拢、独立显示、解散归位和减少动态效果');
+  console.log('PASS  组合间距、整体与单独拖动、刷新、解散归位和减少动态效果');
 });

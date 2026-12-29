@@ -20,6 +20,10 @@ export function workspaceExcerpt(chars){
 // Coordinates are in unscaled units from the original centre of the page.
 // Keep the size independent of the graph's rank, orientation and caption mode.
 const gap=20;
+const oldJointStep=54;
+const compactHalfHeight=14;
+// Reserve room for both ports even with expanded captions (18 + 14).
+const jointClearance=13;
 const pitch=124;
 const workspaceColumns=width=>Math.max(1,Math.min(6,Math.floor(width/120)));
 // One- and two-column screens need separate arrangements. On the desktop,
@@ -32,23 +36,60 @@ export const badgeWidth=code=>Math.max(22,code.length*9+12);
 function workspaceCard(node,snippets){
   const prop=node.kind==='prop';
   const width=22+node.number.length*9+(node.mixed?0:badgeWidth(prop?node.label:node.type));
-  return prop && snippets?{hw:Math.max(47,width/2),hh:18}:{hw:width/2,hh:14};
+  return prop && snippets?{hw:Math.max(47,width/2),hh:18}:{hw:width/2,hh:compactHalfHeight};
 }
 export function compactCards(points){
   return new Map(Array.from(points,([id,p])=>[id,p.node.kind==='prop'?{...p,...workspaceCard(p.node,false)}:p]));
 }
 const valid=p=>Number.isFinite(p?.x) && Number.isFinite(p.y);
 
+// Only the J handle carries its direct proposition cards. Never follow a
+// shared premise through its other relations.
+export function workspaceDragIds(points,id){
+  const ids=new Set([id]);
+  const {node}=points.get(id);
+  if(node.kind==='relation' && node.base==='J')for(const key of node.sources){
+    if(points.get(key)?.node.kind==='prop')ids.add(key);
+  }
+  return ids;
+}
+
+// Preview from the fixed layout on every frame. On release translate the
+// saved centres by one collision-free delta, keeping their pre-join history.
+export function moveWorkspaceCards(points,move,saved){
+  const {id,ids}=move;
+  const anchor=points.get(id);
+  const target=saved?freePosition(points,id,move,undefined,ids):move;
+  const next=new Map(saved??points);
+  for(const key of ids){
+    const p=points.get(key);
+    if(p)next.set(key,{...next.get(key),x:target.x+(p.x-anchor.x),y:target.y+(p.y-anchor.y)});
+  }
+  return next;
+}
+
+function jointMember(hub,card){
+  return hub?.kind==='relation' && hub.base==='J' && card?.kind==='prop' && hub.sources.includes(card.id);
+}
+
 // Project the desired centre onto the nearest free part of the plane. A
 // minimum is either on the requested row or level with a box's outer margin.
 // For each such row, merge the occupied spans outwards from the requested x.
-export function freePosition(points,id,at,bounds){
-  const {hw,hh}=points.get(id);
+export function freePosition(points,id,at,bounds,moving=new Set([id])){
+  const anchor=points.get(id);
   const obstacles=[];
-  for(const [other,p] of points){
-    if(id===other)continue;
-    const dx=hw+p.hw+gap,dy=hh+p.hh+gap;
-    obstacles.push({left:p.x-dx,right:p.x+dx,top:p.y-dy,bottom:p.y+dy});
+  for(const key of moving){
+    const card=points.get(key);
+    if(!card)continue;
+    // Express each member's forbidden area relative to the handle. Gaps
+    // between manually separated cards remain usable by other nodes.
+    const ox=key===id?0:card.x-anchor.x,oy=key===id?0:card.y-anchor.y;
+    for(const [other,p] of points){
+      if(moving.has(other))continue;
+      const linked=jointMember(card.node,p.node) || jointMember(p.node,card.node);
+      const dx=card.hw+p.hw+gap,dy=card.hh+p.hh+(linked?jointClearance:gap);
+      obstacles.push({left:p.x-ox-dx,right:p.x-ox+dx,top:p.y-oy-dy,bottom:p.y-oy+dy});
+    }
   }
   const {left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity}=bounds??{};
   const x=Math.max(left,Math.min(right,at.x)),y=Math.max(top,Math.min(bottom,at.y));
@@ -75,7 +116,7 @@ export function freePosition(points,id,at,bounds){
 // Apply only to the editable practice canvas. A join is an initial placement,
 // not a constraint on later drags. Keep its previous centres with the layout,
 // never in the annotation. A proposition can participate in successive joins.
-export function arrangeJoints(layout,positions,viewport){
+export function arrangeJoints(layout,positions,viewport,compact=true){
   const {points}=layout;
   const returning=[];
   for(const [id,p] of points){
@@ -99,12 +140,23 @@ export function arrangeJoints(layout,positions,viewport){
     points.set(id,{...p,...freePosition(points,id,at),beforeJoint:home});
   }
   for(const {node,hw,hh} of points.values()){
-    if(node.base!=='J' || node.sources.length!==2 || positions.has(node.id))continue;
+    if(node.kind!=='relation' || node.base!=='J' || node.sources.length!==2)continue;
     const pair=node.sources.map(id=>points.get(id));
     if(!pair.every(p=>p?.node.kind==='prop' && valid(positions.get(p.node.id))))continue;
     pair.sort((a,b)=>a.y-b.y || a.x-b.x || a.node.start-b.node.start);
     const [a,b]=pair;
-    const step=hh+Math.max(a.hh,b.hh)+gap+2;
+    // Reduce the visible wire by one third. Caption toggles keep the saved
+    // centres. Only tighten old groups still in the exact automatic layout.
+    const rims=hh+(compact?compactHalfHeight:Math.max(a.hh,b.hh));
+    const step=oldJointStep-(oldJointStep-rims)/3;
+    if(positions.has(node.id)){
+      const hub=points.get(node.id);
+      if(pair.every(p=>positions.get(p.node.id)?.beforeJoint?.id===node.id &&
+        Math.abs(p.x-hub.x)<.01 && Math.abs(Math.abs(p.y-hub.y)-oldJointStep)<.01)){
+        for(const p of pair)points.set(p.node.id,{...p,y:hub.y+(p===a?-step:step)});
+      }
+      continue;
+    }
     // Reserve the entire column, including its two short wires, at once.
     const obstacles=new Map(points);
     obstacles.delete(a.node.id);
