@@ -9,6 +9,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await api('/teaching/import',teacher,{records:[record]});
   const page=await pageFor(teacher,'teaching/new');
   const click=name=>button(page,name).click();
+  const option=async name=>{await click('核校选项');await click(name);};
   const prompts=[];
   page.on('dialog',async dialog=>{prompts.push(dialog.message());await dialog.dismiss();});
   await field(page,'批量选择文书或定稿文件').setInputFiles({name:'合同纠纷.txt',mimeType:'text/plain',
@@ -17,16 +18,18 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await page.locator('.teaching-editor .button.primary:enabled').first().waitFor();
   assert.ok(await submit.isEnabled());
   await click('核校候选');
+  await option('题面与教学解析');
   await field(page,'候选标题').fill('核校后的标题');
-  await click('已发布');
+  await click('关闭详情');
+  await click('工作概览');
   assert.equal(prompts.length,1);
   assert.match(prompts[0],/2 处/);
-  await click('放弃本次编辑并返回候选列表');
+  await option('放弃本次编辑并返回候选列表');
   assert.equal(prompts.length,2);
   assert.match(prompts[1],/教学候选/);
-  await click('保存候选校正');
+  await option('保存候选校正');
   await page.getByText('已保存候选校正。',{exact:true}).waitFor();
-  await click('返回候选列表');
+  await option('返回候选列表');
   assert.ok(await submit.isEnabled());
   assert.equal(prompts.length,2,'只返回上层时保留待导入材料，不提示放弃');
   await click('已发布');

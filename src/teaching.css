@@ -77,7 +77,6 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 .teaching-space .teach-controls .case-actions :is(input,select) { min-width:0; width:100%; }
 .teaching-space .teach-controls .case-actions button { grid-column:3; white-space:nowrap; }
 .teach-switch { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
-.teaching-space .candidate-tools { gap:4px; }
 .teach-reasons { border-block:1px solid var(--border); padding-block:8px; }
 .teach-reasons summary,.teach-detail-title summary { font-weight:600; }
 .teach-reason-fields { max-height:52dvh; overflow:auto; margin-top:12px; padding:4px 8px 4px 4px; }
@@ -93,10 +92,6 @@ body:has(.teach-drawer[open]) { overflow:hidden; }
 }
 @media(max-width:720px) {
   .case-ui .teach-reason-fields label { grid-template-columns:minmax(0,1fr); gap:6px; }
-}
-.candidate-tools .practice-history .icon-button { width:38px; height:38px; }
-@media(max-width:380px) {
-  .candidate-tools .teach-switch button { padding-inline:4px; }
 }
 .teach-switch button { border:1px solid transparent; background:transparent; color:var(--muted); padding:7px 12px; min-height:36px; border-radius:min(5px,var(--radius)); }
 .teach-switch button[aria-pressed=true] { background:var(--green-soft); border-color:var(--accent-line); color:var(--accent); font-weight:600; }

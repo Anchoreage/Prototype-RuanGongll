@@ -1,16 +1,16 @@
 import {reviewSessionKey} from './reviewFocus';
 import {useEditHistory} from './EditHistory';
-import {useAnnotationKeys} from './useAnnotationKeys';
+import CaseStudio from './CaseStudio';
 import React,{useMemo,useState} from 'react';
-import {VersionEditor,VersionView,versionFromSpans} from './VersionEditor';
-import {DraftActions,useCaseChanges} from './CaseControls';
+import {VersionView,versionFromSpans} from './VersionEditor';
+import {useCaseChanges} from './CaseControls';
 import Dialog from './Dialog';
 import {labelChildren} from './labelGuidance';
 import {authorName as authorAt} from './CaseTeam';
 import {ReviewNavigation,useReviewNavigation} from './CaseComparison';
 import {ReviewOriginal} from './ReviewEvidence';
 import ReviewRecheck from './ReviewRecheck';
-import {CorrectionFeedback,useReturnLocations} from './CorrectionFeedback';
+import {useReturnLocations} from './CorrectionFeedback';
 import {spanKey} from './reviewComparison';
 import './adjudicate.css';
 
@@ -70,10 +70,9 @@ export function ElementHistory({item,user}) {
 }
 
 function ElementEditor({item,previous,busy,act,draftRef,user}) {
-  const [focusRequest,setFocusRequest]=useState(null);
-  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>setError(''));
+  const history=useEditHistory(()=>versionFromSpans(item.unified,previous),busy,()=>setError(''),{shortcuts:false});
   useCaseChanges(history.dirty);
-  const {value:version,change:setVersion}=history;
+  const version=history.value;
   React.useImperativeHandle(draftRef,()=>version,[version]);
   const [error,setError]=useState('');
   const [confirming,setConfirming]=useState(false);
@@ -87,14 +86,8 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
     if(submit)setConfirming(true);
     else act('elements',{props:labeled,submit:false},history);
   }
-  useAnnotationKeys({onSave:()=>{if(!busy)save(false);}});
-  return <section className="panel case-box annotation-session">
-    <h2>要素标注 · 第 {item.elementRound||1} 轮</h2>
-    <CorrectionFeedback item={item} version={version} kind="elements" userId={user.id} reason={previous?.feedback} onLocate={setFocusRequest}/>
-    <VersionEditor item={item} focusRequest={focusRequest} version={version} setVersion={setVersion} elementsOnly busy={busy}/>
-    {error && <p className="case-error" role="alert">{error}</p>}
-    <DraftActions history={history} busy={busy} saveLabel="保存要素草稿" submitLabel="提交要素标注"
-      save={()=>save(false)} submit={()=>save(true)}/>
+  return <>
+    <CaseStudio {...{item,user,history,busy,error}} save={()=>save(false)} submit={()=>save(true)}/>
     {confirming && <Dialog title="确认提交要素标注" busy={busy} onClose={()=>setConfirming(false)}>
       <p>已标注 <strong>{labeled.length}/{version.props.length}</strong> 个要素</p>
       {['GM','SM'].map(code=>{
@@ -113,7 +106,7 @@ function ElementEditor({item,previous,busy,act,draftRef,user}) {
         }}>确认提交</button>
       </div>
     </Dialog>}
-  </section>;
+  </>;
 }
 
 function ElementReview({item,busy,act,draftRef}) {
@@ -168,6 +161,6 @@ export default function CaseElements({item,user,act,busy,draftRef}) {
         <p>完成要素复核后，刷新案件查看下一步。</p>
         {annotator && own?.submitted && <VersionView version={own} text={item.text} guide={item.guide}/>}
       </section>}
-    <ElementHistory item={item} user={user}/>
+    {(!annotator || item.stage!=='elements' || own?.submitted) && <ElementHistory item={item} user={user}/>}
   </>;
 }

@@ -1,16 +1,20 @@
-import {EditHistory,useEditHistory} from './EditHistory';
+import {useEditHistory} from './EditHistory';
 import {ReleaseResult,ReleaseScope,releaseLabel} from './PublicationControls';
 import TeachingTrial from './TeachingTrial';
 import {PublishedGraph} from './Assignment';
 import {expressionFormatter,numbering} from './annotationRules';
 import {rehearsalIssue} from './rehearsal';
-import {useAnnotationKeys} from './useAnnotationKeys';
-import {useUnsavedChanges} from './SharedUI';
+import {Drawer,useUnsavedChanges} from './SharedUI';
+import Dialog from './Dialog';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {caseRequest} from './CaseApi';
 import {resultLabel} from './casePurpose';
-import {SpanEditor} from './CaseCut';
-import {VersionEditor} from './VersionEditor';
+import AnnotationEditor from './AnnotationEditor';
+import ArgumentRoles from './ArgumentRoles.jsx';
+import LectureLaunch from './LectureLaunch';
+import {CutOptions,StudioMenu} from './StudioToolbar';
+import {ToolIcon} from './StudioTools';
+import './candidate.css';
 
 function SourceNotes({c}) {
   const proof=c.provenance || {};
@@ -57,7 +61,7 @@ function History({path,versions,token,report}) {
     finally{setBusy(false);}
   }
   if(!versions?.length)return null;
-  return <section className="panel case-box"><h2>已发布版本</h2><ul className="case-list">{versions.map(v=><li key={v.id}>
+  return <section className="case-detail"><ul className="case-list">{versions.map(v=><li key={v.id}>
     <span>版本 {v.version} · {v.title} · {releaseLabel(v)} · {v.teacherName} · {new Date(v.publishedAt).toLocaleString('zh-CN')}</span>
     <button className="button" disabled={busy} onClick={()=>show(v.id)}>查看版本 {v.version}</button></li>)}</ul>
     {historical && <div className="case-subpanel"><div className="case-bar"><h3>版本 {historical.version} 快照</h3><button className="case-link" onClick={()=>setHistorical(null)}>收起快照</button></div>
@@ -72,28 +76,24 @@ function History({path,versions,token,report}) {
 export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssign}) {
   const path='/teaching/candidates/'+encodeURIComponent(id);
   const [trial,setTrial]=useState(null);
+  const [lecture,setLecture]=useState(null);
   const [candidate,setCandidate]=useState(null);
   const [title,setTitle]=useState('');
   const [instructions,setInstructions]=useState('');
   const [edits,setEdits]=useState({});
   const [showReasons,setShowReasons]=useState(false);
-  const [phase,setPhase]=useState('cut');
-  const [inspect,setInspect]=useState('');
+  const [panel,setPanel]=useState(null);
   const [access,setAccess]=useState('assigned');
   const [approved,setApproved]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
-  const history=useEditHistory(()=>({props:[],rels:[]}),busy||!!trial,changed);
+  const history=useEditHistory(()=>({props:[],rels:[]}),busy||!!trial,changed,{shortcuts:false});
   const version=history.value;
   const dirty=!!candidate && (history.dirty || Object.keys(edits).length>0 || title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || ''));
   const published=candidate?.status==='published' && !dirty;
-  const publication=useRef(null),editor=useRef(null),cutView=useRef(null);
-  useEffect(()=>{
-    if(!published || !message)return;
-    publication.current.focus({preventScroll:true});
-    publication.current.scrollIntoView({block:'center'});
-  },[published,message]);
+  const editor=useRef(null);
+  const canSave=dirty && !!title.trim() && !busy;
   const pending=useRef(false);
   const allowBack=useUnsavedChanges(dirty,'教学候选还有未保存的修改，确认放弃并离开吗？',busy?'正在保存教学候选，请稍后再离开。':null);
   function report(e){if(e.status===401)onExit();else setError(e.message);}
@@ -108,6 +108,11 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     caseRequest(path,token,'GET',undefined,ctrl.signal).then(({candidate:c})=>synchronize(c)).catch(e=>{if(!ctrl.signal.aborted)report(e);});
     return ()=>ctrl.abort();
   },[id,token]);
+  useEffect(()=>{
+    if(!message)return;
+    const timer=setTimeout(()=>setMessage(''),2400);
+    return ()=>clearTimeout(timer);
+  },[message]);
   function changed(){setApproved(false);setError('');setMessage('');}
   function editReason(id,value,original){
     changed();
@@ -120,7 +125,9 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     return Object.fromEntries(entries.filter(([,value])=>value?.trim()));
   }
   async function update(action) {
-    if(pending.current || (action==='publish' && editor.current?.ready()===false))return;
+    if(pending.current || busy)return;
+    if(action==='save' && !canSave)return;
+    if(action==='publish' && (dirty || published || !approved || !editor.current.ready()))return;
     pending.current=true;setBusy(true);setMessage('');setError('');
     try{
       const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version,
@@ -128,11 +135,17 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
         relationReasons:reasons(version.rels,candidate.relationReasons)}:{confirmed:approved,access};
       const result=await caseRequest(path+'/'+action,token,'POST',{...data,revision:candidate.revision});
       synchronize(result.candidate,action==='save'?version:null);
-      setMessage(action==='save'?'已保存候选校正。':'已确认发布标准版本 '+result.standard.version+'。');
+      if(action==='save'){setPanel(null);setMessage('已保存候选校正。');}
     }catch(e){report(e);}
     finally{pending.current=false;setBusy(false);}
   }
-  useAnnotationKeys({onSave:candidate&&!trial?()=>{if(dirty && title.trim() && !busy)update('save');}:null});
+  function save(){update('save');}
+  function close(){
+    if(busy)return;
+    setPanel(null);
+    setApproved(false);
+  }
+  function back(){if(allowBack())onBack();}
   if(trial)return <TeachingTrial material={trial} onBack={()=>setTrial(null)}/>;
   function preview(){
     if(editor.current?.ready()===false)return;
@@ -143,49 +156,86 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     if(issue){setError(issue);return;}
     setError('');setTrial(snapshot);
   }
-  return <div className="case-detail">
-    <div className="case-bar"><button className="button" onClick={()=>{if(allowBack())onBack();}} disabled={busy}>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button>
-      {candidate && <button className="button" disabled={busy} onClick={preview}>以学生视角试做</button>}
-      {!published && <span className="teach-save-status" role="status">{message}</span>}
-    </div>
-    {error && <p role="alert" className="case-error">{error}</p>}
-    {candidate ? <>
-      <section className="panel case-box"><h2>核校教学候选</h2><p>{candidate.type} · 指南 {candidate.guide.version} · {candidate.latestVersion?'最新版本 '+candidate.latestVersion:'待首次发布'}</p>
+  if(!candidate)return <div className="case-detail">
+    <div className="case-bar"><button className="button" onClick={back}>返回候选列表</button></div>
+    {error?<p role="alert" className="case-error">{error}</p>:<p role="status">正在读取候选…</p>}
+  </div>;
+
+  const {guide,text,versions}=candidate;
+  const saveProps={disabled:!canSave,onClick:save,'aria-keyshortcuts':'Control+s Meta+s'};
+  function options(blocked,focusId){
+    return <StudioMenu label="核校选项">
+      <div className="aw-record"><strong>{title||candidate.title}</strong>
+        <span>{candidate.type} · 指南 {guide.version} · {candidate.latestVersion?'最新版本 '+candidate.latestVersion:'待首次发布'}</span>
+      </div>
+      <button {...saveProps}><ToolIcon name="save"/>保存候选校正</button>
+      <button onClick={()=>setPanel('details')} aria-haspopup="dialog"><ToolIcon name="pen"/>题面与教学解析</button>
+      <CutOptions editor={editor} text={text} props={version.props} pending={blocked}/>
+      <button disabled={!!blocked} title={blocked||undefined} onClick={preview}><ToolIcon name="teach"/>以学生视角试做</button>
+      {!!version.rels.length && <button disabled={!!blocked} title={blocked||undefined} onClick={()=>setLecture({focusId})} aria-haspopup="dialog"><ToolIcon name="projector"/>演示此图</button>}
+      {!!versions?.length && <button onClick={()=>setPanel('history')} aria-haspopup="dialog"><ToolIcon name="folder"/>已发布版本</button>}
+      <button onClick={back}><ToolIcon name="back"/>{dirty?'放弃本次编辑并返回候选列表':'返回候选列表'}</button>
+    </StudioMenu>;
+  }
+  function renderPrimary(blocked){
+    if(dirty)return <button className="aw-primary" aria-label="保存校正" {...saveProps}>保存<span>校正</span></button>;
+    return <button className="aw-primary" aria-label={published?'发布结果':'确认发布'} aria-haspopup="dialog"
+      disabled={!!blocked} title={blocked||undefined} onClick={()=>setPanel('release')}>
+      {published?<>发布<span>结果</span></>:<><span>确认</span>发布</>}
+    </button>;
+  }
+  // The editor owns shortcuts on the canvas. The modal uses native text
+  // editing (including undo) and forwards only the existing save shortcut.
+  function detailKey(event){
+    if(!(event.ctrlKey||event.metaKey) || event.altKey || event.shiftKey || event.isComposing || event.key.toLowerCase()!=='s')return;
+    event.preventDefault();
+    if(!event.repeat)save();
+  }
+  const issue=error && <p role="alert" className="case-error">{error}</p>;
+  return <div className="case-detail candidate-workspace">
+    <fieldset className="teaching-lock" disabled={busy} inert={busy}>
+      <AnnotationEditor ref={editor} {...{text,guide,version,actorId,options,renderPrimary}} title={title.trim()||candidate.title}
+        recordId={'candidate:'+id} layoutKey={id+':'+actorId+':1'} disabled={busy}
+        undo={history.undo} redo={history.redo} onChange={history.change} onSave={save}
+        notice={message} notify={setMessage} problem={panel?'':error}
+        status={busy?'正在保存…':dirty?'未保存':null}/>
+    </fieldset>
+    {panel==='details' && <Drawer title="核校教学候选" onClose={close}>
+      <fieldset disabled={busy} className="teaching-editor" onKeyDown={detailKey}>
+        <label>候选标题<input aria-label="候选标题" value={title} maxLength={500} onChange={e=>{changed();setTitle(e.target.value);}}/></label>
+        <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
+        <details className="teach-reasons" open={showReasons} onToggle={e=>setShowReasons(e.currentTarget.open)}>
+          <summary>教学解析 / 讲评提示</summary>
+          <p className="case-hint">学生提交后可在逐项反馈中查看解析。每条最多 1000 字，随候选校正一起保存。</p>
+          {showReasons && <ReasonFields candidate={candidate} version={version} edits={edits} onEdit={editReason}/>}
+        </details>
+        {!!version.rels.length && <ArgumentRoles version={version} guide={guide}/>}
         <SourceNotes c={candidate}/>
-        <fieldset disabled={busy} className="teaching-lock"><div className="teaching-editor">
-          <label>候选标题<input aria-label="候选标题" value={title} maxLength={500} onChange={e=>{changed();setTitle(e.target.value);}}/></label>
-          <label>作业说明<textarea aria-label="作业说明" rows={2} value={instructions} maxLength={5000} onChange={e=>{changed();setInstructions(e.target.value);}}/></label>
-          <div className="case-bar candidate-tools">
-            <div className="teach-switch" role="group" aria-label="校正内容">
-              <button type="button" aria-pressed={phase==='cut'} onClick={()=>{setInspect('');setPhase('cut');}}>校正切割</button>
-              <button type="button" aria-pressed={phase==='annotate'} onClick={()=>setPhase('annotate')}>校正标签与关系</button>
-            </div>
-            <EditHistory history={history}/>
-          </div>
-          {phase==='cut' ? <SpanEditor text={candidate.text} version={version} guide={candidate.guide} onChange={history.change} allowAutoSplit={true}
-            onInspect={id=>{setInspect(id);setPhase('annotate');}} cutView={cutView}
-            onAnnotate={()=>{setInspect('');setPhase('annotate');}}/>
-            : <VersionEditor ref={editor} actorId={actorId} item={candidate} version={version} initialRelationId={inspect} setVersion={history.change} busy={busy}/>}
-          <details className="teach-reasons" open={showReasons} onToggle={e=>setShowReasons(e.currentTarget.open)}>
-            <summary>教学解析 / 讲评提示</summary>
-            <p className="case-hint">学生提交后可在逐项反馈中查看解析。每条最多 1000 字，随候选校正一起保存。</p>
-            {showReasons && <ReasonFields candidate={candidate} version={version} edits={edits} onEdit={editReason}/>}
-          </details>
-          <div className="case-actions"><button className="button" disabled={!dirty||!title.trim()} onClick={()=>update('save')} aria-keyshortcuts="Control+s Meta+s" title="保存草稿 (Ctrl / ⌘ + S)">保存候选校正</button></div>
-        </div></fieldset>
-      </section>
-      {published ? <section className="panel case-box" ref={publication} tabIndex={-1} aria-label="发布结果">
-        <h2>发布结果</h2>
-        <ReleaseResult standard={candidate.versions.at(-1)} onAssign={onAssign}>
-          <button className="button" onClick={onBack}>返回候选列表</button>
+      </fieldset>
+      {issue}
+      <div className="case-actions teach-drawer-actions">
+        <button className="button primary" {...saveProps}>保存候选校正</button>
+      </div>
+    </Drawer>}
+    {lecture && <LectureLaunch lesson={{...version,title,text,guide}} focusId={lecture.focusId} showMap startOpen showTrigger={false} onLeave={()=>setLecture(null)}/>}
+    {panel==='history' && <Drawer title="已发布版本" onClose={close}>
+      {issue}
+      <History path={path} versions={versions} token={token} report={report}/>
+    </Drawer>}
+    {panel==='release' && (published?
+      <Dialog key="result" title="发布结果" onClose={close} className="candidate-release">
+        <ReleaseResult standard={versions.at(-1)} onAssign={onAssign}>
+          <button className="button" onClick={back}>返回候选列表</button>
         </ReleaseResult>
-      </section> : <section className="panel case-box"><h2>逐案确认发布</h2>
+      </Dialog>:
+      <Dialog title="逐案确认发布" busy={busy} onClose={close} className="candidate-release">
+        <strong>{candidate.title}</strong>
         <ReleaseScope value={access} disabled={busy||dirty} onChange={v=>{setAccess(v);setApproved(false);}}/>
         <label className="teaching-confirm"><input type="checkbox" disabled={busy||dirty} checked={approved} onChange={e=>setApproved(e.target.checked)}/>我已核校此案并确认发布此版本。</label>
-        <div className="case-actions"><button className="button primary" disabled={busy||dirty||!approved} onClick={()=>update('publish')}>发布当前标准版本</button></div>
-        {dirty && <p className="case-hint">请先保存本次校正。</p>}
-      </section>}
-      <History path={path} versions={candidate.versions} token={token} report={report}/>
-    </> : !error && <p role="status">正在读取候选…</p>}
+        {issue}
+        <div className="dialog-actions">
+          <button className="button primary" disabled={busy||dirty||!approved} onClick={()=>update('publish')}>发布当前标准版本</button>
+        </div>
+      </Dialog>)}
   </div>;
 }

@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {cutGaps} from './textEdits';
 import {ToolIcon} from './StudioTools';
 
 const views=[['cut','cut','切割',''],['label','pen','要素','标注'],['graph','graph','关系','构建']];
@@ -25,12 +26,27 @@ export function StudioMenu({label,children}){
     </div>;
 }
 
-export default function StudioToolbar({locked,mode,onMode,onUndo,onRedo,options,primary,historyLabel='编辑历史'}){
+// Mounted only while the options menu is open.
+export function CutOptions({editor,text,props,pending}){
+  const gaps=cutGaps(text,props);
+  const gap=gaps.find(g=>g.index>0 && g.index<props.length) || gaps[0];
+  return <>
+    <button disabled={!!pending || !gap} onClick={()=>editor.current.autoSplit()}><ToolIcon name="cut"/>按标点预分句</button>
+    {!!props.length && gap && <>
+      <button disabled={!!pending} onClick={()=>editor.current.jumpGap(gap)}><ToolIcon name="select"/>定位未切原文</button>
+      {/^\p{P}+$/u.test(gap.value) && <button disabled={!!pending} onClick={()=>editor.current.includePunctuation(gap)}>
+        <ToolIcon name="arrow"/>{gap.index?'并入前段':'并入后段'}</button>}
+    </>}
+  </>;
+}
+
+export default function StudioToolbar({locked,mode,onMode,onUndo,onRedo,options,primary,allowed,stageTitle,historyLabel='编辑历史'}){
   return <div className="aw-toolbar" role="group" aria-label="编辑工具">
+    {allowed.length===1?<strong className="aw-stage">{stageTitle}</strong>:
     <div className="aw-modes" role="group" aria-label="工作视图">
-      {views.map(([key,icon,name,suffix])=><button key={key} data-mode={key} aria-pressed={mode===key}
+      {views.filter(([key])=>allowed.includes(key)).map(([key,icon,name,suffix])=><button key={key} data-mode={key} aria-pressed={mode===key}
         aria-label={name+suffix} onClick={()=>onMode(key)}><ToolIcon name={icon}/>{name}<span>{suffix}</span></button>)}
-    </div>
+    </div>}
     {options}
     {!locked && <div className="aw-history" role="group" aria-label={historyLabel}>
       <button aria-label="撤销" title="撤销 (Ctrl / ⌘ + Z)" aria-keyshortcuts="Control+z Meta+z"

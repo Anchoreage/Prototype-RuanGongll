@@ -1,8 +1,11 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {numbering,relationBase} from './annotationRules';
+import {numbering,relationBase,validateRelations} from './annotationRules';
 import {relatedPropositions} from './graphEditing';
 import {workspaceIdentity} from './workspaceIdentity';
 import {previewEdit} from './editSession';
+import {autoSplitByPunctuation} from './cutSelection';
+import {makeId} from './makeId';
+import {paperEditAllowed,studioViews,tabForView,viewForTab} from './studioAccess';
 import {orderedSpans} from './MarkedText';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import {useRelationDraft} from './useRelationDraft';
@@ -15,7 +18,6 @@ import StudioGraph,{RelationTools} from './StudioGraph';
 import Icon from './Icon';
 import './annotation-workspace.css';
 
-const modes={cut:'cut',proposition:'label',relation:'graph'};
 const titles={cut:'切割工具',label:'标注工具',graph:'关系工具'};
 const defaults={cut:'cut',label:'SF',graph:'S'};
 const hints={cut:'点首字，再点末字',cancel:'点段取消，点线合并',adjust:'单击调一侧，双击联动'};
@@ -24,15 +26,24 @@ const hints={cut:'点首字，再点末字',cancel:'点段取消，点线合并'
 // edits cross this boundary. Tool selection and in-flight gestures stay here.
 export default function AnnotationEditor({
   ref,title,text,guide,version,locked=false,disabled=false,actorId,recordId,layoutKey,
-  onChange,undo,redo,onSave,notice,notify,problem:externalError,savedMessage,status,
-  options,renderPrimary,historyLabel
+  onChange,undo,redo,onSave,notice:outsideNotice,notify:outsideNotify,problem:externalError,savedMessage,status,
+  options,renderPrimary,historyLabel,scope='full',stageTitle
 }){
+  const allowed=studioViews(scope);
+  const editable=!locked && !disabled;
+  const [localNotice,setLocalNotice]=useState('');
+  const notice=outsideNotice??localNotice,notify=outsideNotify??setLocalNotice;
+  React.useEffect(()=>{
+    if(!localNotice)return;
+    const timer=setTimeout(()=>setLocalNotice(''),2400);
+    return ()=>clearTimeout(timer);
+  },[localNotice]);
   const {rels}=version;
   const props=useMemo(()=>orderedSpans(version.props),[version.props]);
   const session=useMemo(()=>({props,rels,guide,text,submitted:locked}),[props,rels,guide,text,locked]);
   const nums=useMemo(()=>numbering(props,rels),[props,rels]);
-  const {content,tab,setTab,active,setActive,relationFocus,setRelationFocus}=useStudioPosition(actorId,recordId,session);
-  const mode=modes[tab],graph=mode==='graph';
+  const {content,tab,setTab,active,setActive,relationFocus,setRelationFocus}=useStudioPosition(actorId,recordId,session,scope);
+  const mode=viewForTab[tab],graph=mode==='graph';
   const root=useRef(null),paper=useRef(null),leaveGraph=useRef(null);
   const [tool,setTool]=useState(locked?'select':defaults[mode]);
   const [cutStart,setCutStart]=useState(null);
@@ -44,9 +55,9 @@ export default function AnnotationEditor({
   const [glance,setGlance]=useState(null);
   const [located,setLocated]=useState(graph?relationFocus||active:null);
   const draft=useRelationDraft(guide,props,rels,{
-    readOnly:locked,record:recordId,onFocus:pin,
+    readOnly:locked || !allowed.includes('graph'),record:recordId,onFocus:pin,
     onChange(next,id){
-      if(locked || disabled)return;
+      if(!editable || !graph)return;
       onChange({props:version.props,rels:next});
       pin(id);
     }
@@ -114,7 +125,7 @@ export default function AnnotationEditor({
     return level;
   }
   function choose(next,{keepOpen=false}={}){
-    if(locked)return;
+    if(!editable)return;
     if(graph && (next!==tool || draft.op.step!=='target'))draft.reset();
     paper.current?.clear();
     setTool(next);
@@ -123,30 +134,70 @@ export default function AnnotationEditor({
     if(notice)notify('');
   }
   function switchMode(next){
+    if(disabled || !allowed.includes(next))return false;
     setSide('');
-    if(next===mode)return;
-    if(graph && !draft.ready())return;
+    if(next===mode)return true;
+    if(graph && !draft.ready())return false;
     paper.current?.clear();
     draft.reset();
     pin(null);
-    setTab(next==='graph'?'relation':next==='label'?'proposition':'cut');
+    setTab(tabForView[next]);
     setTool(locked?'select':defaults[next]);
     if(notice)notify('');
+    return true;
   }
   // A review link may open the paper from the graph. Reveal it only
   // after the destination view has mounted and restored its scroll position.
   const [jump,setJump]=useState(null);
+  function ready(){
+    if(!editable || !draft.ready())return false;
+    if(cutStart==null)return true;
+    notify('请先完成或取消切割。');
+    return false;
+  }
+  function prepareCut(){
+    if(!allowed.includes('cut') || !ready() || !switchMode('cut'))return false;
+    paper.current?.clear();
+    setTool('cut');
+    return true;
+  }
   React.useImperativeHandle(ref,()=>({
+    ready,
+    autoSplit(){
+      if(!prepareCut())return;
+      const additions=autoSplitByPunctuation(text,props);
+      if(!additions.length){notify('没有可预分句的原文。');return;}
+      const ids=new Set(rels.map(r=>r.id));
+      for(const p of additions)if(ids.has(p.id))p.id=makeId();
+      const next=orderedSpans([...props,...additions]);
+      const issue=validateRelations(next,rels,{guide});
+      if(issue){setError({error:issue});return;}
+      pin(additions[0].id);
+      onChange({props:next,rels});
+      setJump({passage:additions[0]});
+    },
+    includePunctuation(gap){
+      if(!props.length || !prepareCut())return;
+      const target=props[Math.max(0,gap.index-1)];
+      const range=gap.index?{start:target.start,end:gap.end}:{start:gap.start,end:target.end};
+      applyPaperEdit('cut',{kind:'adjust',target,range},target.id);
+    },
+    locate({id,kind}){
+      const relation=kind==='relation';
+      if(!(relation?rels:props).some(p=>p.id===id)){notify('原标注已变化，请重新选择。');return;}
+      if(relation && !graph && !switchMode('graph'))return;
+      if(relation && !draft.pending && !disabled){draft.inspect(id);setLocated(id);}
+      else locate(id);
+    },
     jumpProp(p,expand){
-      switchMode('label');
+      if(!switchMode('label'))return;
       pin(p.id);
       setTool(expand?p.label:'select');
       setJump({passage:p});
     },
     jumpGap(gap){
-      switchMode('cut');
+      if(!prepareCut())return;
       pin(null);
-      setTool('cut');
       setJump({passage:gap,highlight:true});
     }
   }));
@@ -155,8 +206,9 @@ export default function AnnotationEditor({
     paper.current?.revealRange(jump.passage,jump.highlight);
     setJump(null);
   },[jump]);
-  function edit(command,id){
-    if(locked || disabled)return false;
+  function edit(command,id){return applyPaperEdit(mode,command,id);}
+  function applyPaperEdit(view,command,id){
+    if(!editable || !paperEditAllowed(scope,view,command.kind))return false;
     const result=previewEdit(session,command);
     if(result.error){setError(result);return false;}
     pin(id);
@@ -166,7 +218,7 @@ export default function AnnotationEditor({
   }
   function inspectDependency(){
     const id=error.relationId;
-    switchMode('graph');
+    if(!switchMode('graph'))return;
     setTool('select');
     draft.inspect(id);
     setLocated(id);
@@ -200,7 +252,6 @@ export default function AnnotationEditor({
     action();
     notify(message);
   }
-  const editable=!locked && !disabled;
   const onUndo=editable && undo?()=>restore(undo,'已撤销。'):null;
   const onRedo=editable && redo?()=>restore(redo,'已重做。'):null;
   useAnnotationKeys({onUndo,onRedo,onClear:disabled?null:clear,onSave:editable?onSave:null,
@@ -217,12 +268,13 @@ export default function AnnotationEditor({
     tool==='select'?'选择关系，或拖动节点调整位置':'依次点击两个节点，或拖动连线'):
     cutStart!=null?'点末字，点空白取消':hints[tool];
   const message=problem || (draft.pending && target?hint:null) || notice || (locked?'已提交 · 只读':draft.notice || hint || savedMessage);
-  return <div className="aw-studio" ref={root} data-mode={mode} data-side={side}>
-    <StudioToolbar {...{locked,mode,onUndo,onRedo,options,historyLabel}} onMode={switchMode} primary={renderPrimary(submitBlocked)}/>
+  return <div className="aw-studio" ref={root} data-mode={mode} data-scope={scope} data-side={side} inert={disabled}>
+    <StudioToolbar {...{locked,mode,onUndo,onRedo,allowed,stageTitle,historyLabel}} onMode={switchMode}
+      options={typeof options==='function'?options(submitBlocked,pinned):options} primary={renderPrimary?.(submitBlocked)}/>
     <div className="aw-body">
       {side && <button className="aw-shade" aria-label="收起侧栏" onClick={()=>setSide('')}/>}
       <StudioNavigator {...{session,nums,mode}} current={listId} onLocate={locate}
-        onPreview={id=>preview(id,'list')} open={side==='browse'} onClose={()=>setSide('')}/>
+        showLabels={scope!=='cut'} canFilter={allowed.includes('label')} onPreview={id=>preview(id,'list')} open={side==='browse'} onClose={()=>setSide('')}/>
       <div className="aw-center" style={graph?undefined:{'--cursor':toolCursor(tool,guide)}}>
         {graph?<StudioGraph {...graphProps} diagram={diagram}/>:
           <StudioPaper {...{content,session,title,nums,mode,tool,focusId,cutStart,setCutStart}} ref={paper} zoom={level}
@@ -248,6 +300,6 @@ export default function AnnotationEditor({
     </div>
     <QuickTools {...{mode,guide,tool,side,locked}} onPick={choose} onSide={next=>setSide(next===side?'':next)}/>
     <StudioStatus {...{mode,session,message,status,setZoom}} zoom={level} error={!!problem}
-      onInspect={error?.relationId?inspectDependency:null}/>
+      onInspect={error?.relationId && allowed.includes('graph')?inspectDependency:null}/>
   </div>;
 }

@@ -1,3 +1,4 @@
+import {glyph,practiceEditor} from './support/practice.mjs';
 import assert from 'node:assert/strict';
 import {button,captureEvidence,field,promoteLead,runBrowserCheck} from './session.mjs';
 
@@ -10,12 +11,18 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   const path='/cases/'+c.id;
   const author=await pageFor(a,'cases');
   await author.locator('[data-open-case="'+c.id+'"]').click();
-  await field(author,'裁判理由原文').evaluate(el=>{el.focus();el.setSelectionRange(0,6);});
-  await button(author,'加入所选片段').click();
-  const local=author.getByRole('heading',{name:'切割片段（1）',exact:true});
+  const {studio,prose,marks}=practiceEditor(author);
+  const options=button(studio,'案件选项');
+  async function option(name){
+    await options.click();
+    await button(studio,name).click();
+  }
+  await prose.waitFor();
+  for(const i of [0,4])await author.mouse.click(...await glyph(prose,i));
+  const local=marks.filter({hasText:text.slice(0,6)});
   await local.waitFor();
   const feedback=author.getByRole('dialog',{name:'反馈原文范围'});
-  await button(author,'反馈原文范围').click();
+  await option('反馈原文范围');
   const source=field(feedback,'选取原文范围');
   await source.focus();
   await source.press('Shift+ArrowRight');
@@ -44,7 +51,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal((await api(path,a)).case.sourceReports[0].resolution.decision,'dismiss');
 
   await author.setViewportSize({width:390,height:844});
-  await button(author,'反馈原文范围').click();
+  await option('反馈原文范围');
   await field(feedback,'问题位置').selectOption('start');
   await field(feedback,'问题说明').fill('文首漏掉订立合同的事实。');
   assert.equal(await feedback.locator('span').filter({hasText:'文首遗漏'}).count(),0);
@@ -85,14 +92,15 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await lead.getByRole('link',{name:'打开修正版 v2'}).waitFor();
 
   await author.setViewportSize({width:1365,height:920});
-  await button(author,'保存切割草稿').click();
+  await option('保存切割草稿');
   await author.getByRole('alert').filter({hasText:'草稿版本冲突'}).waitFor();
   await button(author,'下载本地副本').waitFor();
   await button(author,'载入服务器版本').click();
   await author.getByRole('heading',{name:'原案留档 · 独立切割'}).waitFor();
-  assert.equal(await button(author,'保存切割草稿').count(),0);
+  assert.equal(await studio.count(),0);
   await author.getByRole('link',{name:'打开修正版 v2'}).click();
-  assert.equal(await field(author,'裁判理由原文').inputValue(),revised);
+  assert.equal(await prose.textContent(),revised);
+  assert.equal(await marks.count(),0);
   assert.ok(await button(author,'提交独立切割').isDisabled());
   const archived=(await api(path,b)).case;
   assert.deepEqual(archived.cuts[b.id].spans,[{start:6,end:text.length}]);
@@ -101,6 +109,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.deepEqual(child.sourceOrigin,{caseId:c.id,version:1});
   assert.deepEqual(child.cuts,{});
   assert.equal((await api('/cases',owner)).cases.length,2);
+  await options.click();
   await author.getByRole('link',{name:'查看上一版 v1'}).click();
   await author.getByRole('link',{name:'打开修正版 v2'}).waitFor();
   const replacement=await account('原文替补');
@@ -110,6 +119,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   assert.equal(await author.getByRole('link',{name:'打开修正版 v2'}).count(),0);
   const added=await pageFor(replacement,'cases');
   await added.locator('[data-open-case="'+child.id+'"]').click();
+  await button(practiceEditor(added).studio,'案件选项').click();
   await added.getByText('原文 v2 · 上一版 v1',{exact:true}).waitFor();
   assert.equal(await added.getByRole('link',{name:'查看上一版 v1'}).count(),0);
   console.log('PASS  原文反馈、核对源文件、并发确认、只读归档、关联重标及换人后的版本入口');

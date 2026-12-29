@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {button,captureEvidence,checkEntrySizes,closeLogin,currentIdentity,explore,field,openLogin,promoteLead,runBrowserCheck,assertStudioTheme} from './session.mjs';
 import {checkLayout,controls} from './support/layout.mjs';
+import {practiceEditor} from './support/practice.mjs';
 
 await runBrowserCheck(async({pageFor})=>{
   for(const [width,height] of [[1280,720],[390,844],[320,640]]){
@@ -279,15 +280,17 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await post(writer,'annotations',{props:example.props,rels:example.rels,submit:false});
   const q=await pageFor(writer,'cases');
   await q.locator('[data-open-case]').click();
-  await button(q,'关系 10').click();
-  await button(q,'选择图中关系修改').click();
-  await button(q,'图节点 r10').click();
-  await button(q,'移除选中的关系').click();
-  await button(q,'收起原文栏').click();
-  await button(q,'收起要素与关系栏').click();
-  await button(q,'演示此图').click();
+  const {studio,choose,node,tool}=practiceEditor(q);
+  const links=studio.locator('.aw-links button');
+  await links.nth(9).click();
+  await choose('erase');await node('r10').click();
+  assert.equal(await links.count(),9);
+  await links.nth(8).click();
+  await button(studio,'案件选项').click();
+  await button(studio,'演示此图').click();
   const stage=q.locator('dialog.lesson');
   await button(stage,'图节点 r9').waitFor();
+  assert.equal(await button(stage,'图节点 r9').getAttribute('aria-current'),'true');
   assert.equal(await stage.locator('[data-graph-node]').count(),22);
   await button(stage,'图节点 r2').click();
   await button(stage,'讲解此步').click();
@@ -298,10 +301,10 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await stage.locator('.lesson-leaves').getByText(/签收了编号/).waitFor();
   assert.equal(q.url(),editorUrl,'稿件内演示不能覆盖编辑器地址');
   await button(stage,'退出讲解').click();
-  await button(q,'展开原文栏').click();
-  await button(q,'展开要素与关系栏').click();
-  await button(q,'关系 9').waitFor();
+  await stage.waitFor({state:'detached'});
+  assert.equal(await links.count(),9);
+  assert.equal(await tool('erase').getAttribute('aria-pressed'),'true');
   await q.locator('.save-state.dirty').waitFor();
   assert.equal((await api(path,writer)).case.revision,item.revision);
-  console.log('PASS  课堂讲解、聚光灯、案例切换、从登录转到第二屏注册、手机布局与路由、只读展示当前稿、折叠恢复');
+  console.log('PASS  课堂讲解、聚光灯、案例切换、从登录转到第二屏注册、手机布局与路由、只读展示当前稿、原工具保留');
 });

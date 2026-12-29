@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {unzipSync,strFromU8} from 'fflate';
 import assert from 'node:assert/strict';
 import {button,captureEvidence,field,runBrowserCheck,assertStudioTheme,promoteLead} from './session.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
 import {validateCaseReference} from '../../src/caseReference.js';
 
 // Synthetic load test. First and last UI selections exercise range visibility,
@@ -33,21 +34,35 @@ for(const pages of [2,10])await runBrowserCheck(async({account,api,pageFor})=>{
   const p=await pageFor(a,'cases');
   await assertStudioTheme(p);
   await p.locator('[data-open-case]').click();
-  const source=field(p,'裁判理由原文');
+  const {studio,prose,marks,row}=practiceEditor(p);
+  const source=studio.locator('.aw-paper-view');
   await source.waitFor();
+  assert.equal(await prose.textContent(),text);
   assert.ok(await source.evaluate(el=>el.scrollHeight>el.clientHeight));
   await source.evaluate(el=>el.scrollTop=Math.ceil((el.scrollHeight-el.clientHeight)/2));
   assert.ok(await source.evaluate(el=>Math.abs(el.scrollTop/(el.scrollHeight-el.clientHeight)-.5)<.01));
-  await captureEvidence(p.locator('.panes-cut'),'长文阅读-'+pages+'页');
-  await source.evaluate(el=>el.scrollTop=0);
-  for(const span of [spans[0],spans.at(-1)]){
-    await source.evaluate((el,{start,end})=>{el.focus();el.setSelectionRange(start,end);},span);
-    await button(p,'加入所选片段').click();
+  await captureEvidence(studio,'长文阅读-'+pages+'页');
+  const ends=[spans[0],spans.at(-1)];
+  for(const {start,end} of ends){
+    await source.evaluate((el,last)=>el.scrollTop=last?el.scrollHeight:0,start>0);
+    for(const offset of [start,end-1])await p.mouse.click(...await glyph(prose,offset));
   }
-  await button(p,'定位片段 2').click();
-  assert.ok(await source.evaluate(el=>el.scrollTop>0 && el.selectionEnd===el.value.length));
+  assert.deepEqual(await marks.allTextContents(),ends.map(({start,end})=>text.slice(start,end)));
+  for(const n of [1,2]){
+    await row(n).click();
+    const selected=marks.nth(n-1);
+    assert.equal(await selected.getAttribute('aria-current'),'true');
+    assert.ok(await selected.evaluate(el=>{
+      const view=el.closest('.aw-paper-view').getBoundingClientRect(),mark=el.getBoundingClientRect();
+      return mark.top>=view.top-1 && mark.bottom<=view.bottom+1;
+    }),'长文跳转时首尾片段应完整可见');
+  }
   const path='/cases/'+item.id;
-  let revision=item.revision;
+  const saved=p.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith(path+'/cuts'));
+  await p.keyboard.press('Control+s');
+  const draft=(await (await saved).json()).case;
+  assert.deepEqual(draft.cuts[a.id].spans,ends);
+  let revision=draft.revision;
   const act=async(actor,action,body)=>{
     const c=(await api(path+'/'+action,actor,{revision,...body})).case;
     revision=c.revision;

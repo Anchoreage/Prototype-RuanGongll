@@ -1,0 +1,40 @@
+.studio.has-case .studio-body>main:has(.case-focus[data-writing]) { overflow:hidden;display:flex;flex-direction:column }
+.studio.has-case .studio-body>main>.case-ui:has(.case-focus[data-writing]) {
+  display:flex;flex-direction:column;flex:1;max-width:none;min-height:0;width:100%;
+}
+.case-ui .case-detail.case-focus[data-writing] {
+  display:flex;flex-direction:column;flex:1;padding:0;min-height:0;min-width:0;gap:0;
+}
+.case-focus[data-writing]>.source-actions { display:contents }
+.case-focus .aw-toolbar .case-source-actions .source-actions { display:block;padding:0;border:0 }
+.case-focus .aw-toolbar .source-actions .case-link { color:inherit;text-decoration:none }
+.case-focus .aw-toolbar .source-actions span { overflow-wrap:anywhere }
+.case-focus .aw-stage { margin-left:8px;font-size:inherit;font-weight:650;color:var(--navy);white-space:nowrap }
+.case-focus .aw-message { max-width:100%;overflow-wrap:anywhere }
+.case-focus .aw-popover .correction-feedback { padding:8px 12px;overflow-wrap:anywhere;font-size:13px;gap:4px }
+.case-focus .aw-popover .correction-feedback button { height:auto;min-height:32px;justify-content:center;padding:2px 6px }
+.case-focus .aw-studio .aw-dock header h2 { font-size:18px }
+.case-focus .aw-studio .aw-tools h3 { font-size:14px }
+.case-focus:not([data-writing]) .aw-studio {
+  height:clamp(460px,calc(100dvh - 154px),940px);flex:none;
+  border:1px solid var(--line);border-radius:6px;scroll-margin-top:90px;
+}
+.case-focus .rv-editor { min-width:0 }
+@media(min-width:821px) {
+  /* Leave the sticky decision bar and review header outside the canvas. */
+  .case-focus .rv-editor {
+    --review-top:130px;--review-bottom:80px;
+    scroll-margin-top:var(--review-top);
+  }
+  .case-focus .rv-editor .aw-studio {
+    height:clamp(330px,calc(100dvh - var(--review-top) - var(--review-bottom)),940px);
+    scroll-margin-block:var(--review-top) var(--review-bottom);
+  }
+}
+@media(min-width:821px) and (max-width:1120px) {
+  .case-focus .rv-editor { --review-bottom:140px }
+}
+@container editor (max-width:570px) {
+  .case-focus .aw-primary span { display:none }
+  .case-focus .aw-stage { margin-left:4px }
+}

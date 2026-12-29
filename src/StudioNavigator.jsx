@@ -66,12 +66,12 @@ function unfold(row,expanded,animate){
   };
 }
 
-export default function StudioNavigator({session,nums,mode,current,onLocate,onPreview,open,onClose}){
+export default function StudioNavigator({session,nums,mode,showLabels,canFilter,current,onLocate,onPreview,open,onClose}){
   const {props,text,guide}=session;
   const panel=useRef(null),selected=useRef(null),previous=useRef();
   const [onlyMissing,setFilter]=useState(false);
   const graph=mode==='graph',cut=mode==='cut';
-  const filtered=onlyMissing && !cut;
+  const filtered=canFilter && onlyMissing && !cut;
   const rows=filtered?props.filter(p=>!p.label || (graph && current===p.id)):props;
   const filterLabel=filtered?'查看全部命题':'只看待标命题';
   useLayoutEffect(()=>{
@@ -93,7 +93,7 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
   return <>
     <aside className="aw-dock aw-nav" id="aw-nav" ref={panel} aria-label="命题浏览">
       <header><h2>命题</h2><span className="aw-count">{rows.length}</span>
-        {!cut && <button className="aw-filter" title={filterLabel} aria-label={filterLabel}
+        {canFilter && !cut && <button className="aw-filter" title={filterLabel} aria-label={filterLabel}
           aria-pressed={filtered} onClick={()=>setFilter(!onlyMissing)}><ToolIcon name="filter"/></button>}
         <button className="aw-close" aria-label="关闭浏览" onClick={onClose}><ToolIcon name="close"/></button>
       </header>
@@ -108,8 +108,8 @@ export default function StudioNavigator({session,nums,mode,current,onLocate,onPr
             onFocus={e=>{if(graph && e.target.matches(':focus-visible'))onPreview(p.id);}}
             onClick={()=>onLocate(p.id)}>
             <span className="aw-num">{nums[p.id]}</span><span className="aw-summary">{summary}</span>
-            <strong>{p.label || '—'}</strong>
-            {subtype && <span className="aw-subtype">{subtype.name}</span>}
+            {showLabels && <strong>{p.label || '—'}</strong>}
+            {showLabels && subtype && <span className="aw-subtype">{subtype.name}</span>}
           </button>;
         })}
         {!rows.length && <p>{props.length?'没有待标命题':'尚未切割'}</p>}

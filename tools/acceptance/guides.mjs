@@ -1,5 +1,4 @@
-import {assignLabel,propMark} from './support/labels.mjs';
-import {linkNodes} from './session.mjs';
+import {practiceEditor} from './support/practice.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {strFromU8,unzipSync} from 'fflate';
@@ -132,14 +131,17 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const spans=[{start:0,end:5},{start:5,end:item.text.length}];
   await act(a,'cuts',{spans,submit:true});await act(t,'unify',{spans});
   const q=await pageFor(a,'cases');await q.locator('[data-open-case]').click();
-  await assignLabel(q,1,'PAID');await assignLabel(q,2,'SM');
+  const {studio,choose,marks,node}=practiceEditor(q);
+  await choose('SF');await choose('PAID');await marks.first().click();
+  await choose('SM');await marks.nth(1).click();
+  assert.equal(await marks.first().getAttribute('data-label'),'PAID');
   await caseAction(q,'提交要素标注');
-  await propMark(q,1).waitFor({state:'detached'});
+  await studio.waitFor({state:'detached'});
   revision=(await api(path,t)).case.revision;
   await act(t,'approve-elements',{});
   await button(q,'刷新案件').click();
-  await linkNodes(q,'p1','p2','E');
-  await q.locator('.case-list code').filter({hasText:'E(p1, p2)'}).waitFor();
+  await choose('E');await node('p1').click();await node('p2').click();
+  await studio.locator('.aw-links button').filter({hasText:/E.*p1.*→.*p2/}).waitFor();
   await caseAction(q,'提交独立标注');await q.getByText(/独立标注已提交/).first().waitFor();
   revision=(await api(path,t)).case.revision;
   await act(t,'finalize',{sourceUserId:a.id,reason:'冻结版本检查'});

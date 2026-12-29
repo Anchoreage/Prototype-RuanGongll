@@ -1,5 +1,4 @@
-import {assignLabel,propMark} from './support/labels.mjs';
-import {glyph} from './support/practice.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
 import {promoteLead,promoteTeacher} from './session.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -13,16 +12,25 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const base={title:'并发保存复验',text,type:'普通裁判文书'};
   const {case:c}=await api('/cases',t,{...base,annotatorIds:[a.id,b.id],reviewerId:t.id});
   const path='/cases/'+c.id;
-  const paper=p=>p.getByRole('region',{name:'标注原文',exact:true});
+  const propMark=(p,n)=>practiceEditor(p).marks.nth(n-1);
+  const options=p=>button(practiceEditor(p).studio,'案件选项');
+  async function option(p,name){
+    await options(p).click();
+    await button(practiceEditor(p).studio,name).click();
+  }
   async function add(p,{start,end}){
-    const source=paper(p);
-    await source.scrollIntoViewIfNeeded();
-    await p.mouse.move(...await glyph(source,start,.2));
-    await p.mouse.down();
-    await p.mouse.move(...await glyph(source,end-1,.8),{steps:5});
-    await p.mouse.up();
-    assert.equal(await source.locator('[data-selection-preview]').textContent(),text.slice(start,end));
-    await button(p,'加入所选片段').click();
+    const {prose,marks}=practiceEditor(p);
+    // Both sentences end in punctuation absorbed by the editor.
+    for(const i of [start,end-2])await p.mouse.click(...await glyph(prose,i));
+    await marks.filter({hasText:text.slice(start,end)}).waitFor();
+  }
+  async function assignLabel(p,n,label){
+    const {studio,mode,choose}=practiceEditor(p);
+    await studio.waitFor();
+    if(await studio.getAttribute('data-mode')!=='label')await mode('label').click();
+    await choose(label);
+    await propMark(p,n).click();
+    assert.equal(await propMark(p,n).getAttribute('data-label'),label);
   }
   async function backup(p) {
     await p.getByText('草稿版本冲突',{exact:true}).waitFor();
@@ -33,27 +41,29 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function verifyConflict(p,save,label) {
     const conflict=p.getByRole('alert').filter({hasText:'草稿版本冲突'});
     await conflict.waitFor();
-    assert.ok(await button(p,save).isDisabled());
+    assert.ok(await practiceEditor(p).studio.locator('button[aria-label="案件选项"]').isDisabled());
     assert.ok(await conflict.getByText('双方已签字。',{exact:false}).count());
     const local=await backup(p);
     assert.equal((local.props||local.spans)[0].start,6);
     await captureEvidence(conflict,label);
     await button(p,'载入服务器版本').click();
     await conflict.waitFor({state:'detached'});
+    await options(p).click();
     assert.ok(await button(p,save).isEnabled());
-    assert.match(await p.locator('.case-spans,.practice-props').first().innerText(),/双方已签字/);
+    await options(p).click();
+    assert.equal(await propMark(p,1).textContent(),'双方已签字。');
   }
   async function open(actor){
     const p=await pageFor(actor,'cases');
     await p.locator('[data-open-case]').click();
-    await paper(p).waitFor();
+    await practiceEditor(p).prose.waitFor();
     return p;
   }
   const [x,y,z]=await Promise.all([open(a),open(a),open(b)]);
   await add(x,spans[0]);await add(y,spans[1]);await add(z,spans[1]);
-  await button(x,'保存切割草稿').click();await x.getByText('切割草稿已保存。').waitFor();
-  await button(y,'保存切割草稿').click();await verifyConflict(y,'保存切割草稿','切割冲突');
-  await button(z,'保存切割草稿').click();await z.getByText('切割草稿已保存。').waitFor();
+  await option(x,'保存切割草稿');await x.getByText('切割草稿已保存。').waitFor();
+  await option(y,'保存切割草稿');await verifyConflict(y,'保存切割草稿','切割冲突');
+  await option(z,'保存切割草稿');await z.getByText('切割草稿已保存。').waitFor();
   assert.deepEqual((await api(path,a)).case.cuts[a.id].spans,[spans[0]]);
   assert.deepEqual((await api(path,b)).case.cuts[b.id].spans,[spans[1]]);
   await add(y,spans[1]);
@@ -62,9 +72,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.match(await dialog.innerText(),/1 处非空白原文未切割/);
   await button(dialog,'确认提交').click();
   await x.getByText(/你的切割已提交/).waitFor();
-  await button(y,'刷新案件').click();
+  await option(y,'刷新案件');
   await y.getByText('草稿版本冲突',{exact:true}).waitFor();
-  assert.ok(await button(y,'提交独立切割').isDisabled());
+  assert.ok(await practiceEditor(y).studio.locator('button[aria-label="提交独立切割"]').isDisabled());
   console.log('PASS  案件同人冲突、手动刷新、本地备份和不同标注者并行保存');
 
   async function action(actor,name,payload) {
@@ -103,14 +113,14 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
 
   // A clean same-user window should refresh without prompting. Its first
   // unsaved version must then reset even if the next round is also version 0.
-  await button(z,'刷新案件').click();
+  await option(z,'刷新案件');
   await propMark(z,2).waitFor();
   await assignLabel(z,1,'SF');
   await action(t,'members',{annotatorIds:[a.id,b.id,extra.id],reason:'重新统一',confirmReopen:true});
   await action(extra,'cuts',{spans:[spans[0]],submit:true});
   const unified=[{start:0,end:text.length}];
   await action(t,'unify',{spans:unified});
-  await button(z,'刷新案件').click();
+  await option(z,'刷新案件');
   assert.equal((await backup(z)).props.length,2);
   await button(z,'载入服务器版本').click();
   await propMark(z,2).waitFor({state:'detached'});
@@ -145,7 +155,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(relabeled.expertOpinion,'事实判断');
   assert.equal(relabeled.reason,'确认重标');
   assert.equal(relabeled.returnReason,'暂存的退回意见');
-  assert.ok(await button(review,'确认定稿并锁定').isDisabled());
+  assert.ok(await review.locator('button').filter({hasText:'确认定稿并锁定'}).isDisabled());
   assert.equal(await propMark(review,1).getAttribute('data-label'),'SF');
   assert.equal((await api(path,t)).case.stage,'review');
   await button(review,'载入服务器版本').click();

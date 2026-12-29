@@ -360,7 +360,8 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,visible=true
     if(start.pointer!==e.pointerId)return;
     if(!start.moved && Math.hypot(e.clientX-start.x,e.clientY-start.y)<5)return;
     start.moved=true;
-    if(moving){
+    // An endpoint handle reconnects an edge even while the selection tool can move nodes.
+    if(moving && !start.part){
       moveNode(start,e);
       if(free)setLine({clientX:e.clientX,clientY:e.clientY,altKey:e.altKey});
       return;

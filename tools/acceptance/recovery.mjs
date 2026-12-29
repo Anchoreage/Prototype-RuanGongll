@@ -60,7 +60,7 @@ await runBrowserCheck(async({base,account,api,pageFor})=>{
   await q.goForward();
   offline=false;
   await button(q,'重新加载').click();
-  await field(q,'裁判理由原文').waitFor();
+  await q.getByRole('region',{name:'标注原文'}).waitFor();
   assert.equal(new URL(q.url()).hash,'#cases/'+item.id);
   assert.equal(blocked.size,2);
   assert.deepEqual(errors,[]);

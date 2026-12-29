@@ -4,6 +4,7 @@ import {feedback,freshAttempt,practiceSubmission} from '../src/data.js';
 import {restoreAttempt} from '../src/useWorkspace.js';
 import {practiceStore} from '../src/practiceStore.js';
 import {initialPosition} from '../src/useStudioPosition.js';
+import {paperEditAllowed,studioViews} from '../src/studioAccess.js';
 
 test('续做时按当前练习里仍存在的 ID 定位命题或关系',()=>{
   const attempt=freshAttempt(true);
@@ -38,6 +39,35 @@ test('统一编辑器恢复三种视图，兼容旧作业保存的双页签位�
   assert.equal(initialPosition(old,blank).tab,'cut');
   assert.deepEqual(initialPosition(old,draft),{tab:'proposition',prop:draft.props[1],relationId:null,top:98});
   assert.equal(initialPosition({tab:'proposition'},blank).tab,'proposition','新版明确选择的视图应保留');
+});
+
+test('科研阶段限制优先于旧视图和本机偏好，裁定者自由重标不能进入切割',()=>{
+  const draft=freshAttempt(true);
+  for(const [scope,views,tab] of [
+    ['cut',['cut'],'cut'],['elements',['label'],'proposition'],['relations',['graph'],'relation']
+  ]){
+    assert.deepEqual(studioViews(scope),views);
+    for(const stored of ['cut','proposition','relation','unknown']){
+      assert.equal(initialPosition({tab:stored},draft,scope).tab,tab);
+    }
+  }
+  assert.deepEqual(studioViews('fixed'),['label','graph']);
+  assert.equal(initialPosition({tab:'cut'},draft,'fixed').tab,'proposition');
+  assert.equal(initialPosition({tab:'relation'},draft,'fixed').tab,'relation');
+});
+
+test('原文编辑命令同时受阶段和工具所在视图限制',()=>{
+  for(const scope of ['full','cut','elements','relations','fixed']){
+    for(const kind of ['add','adjust','divide','split','merge','remove']){
+      assert.equal(paperEditAllowed(scope,'cut',kind),['full','cut'].includes(scope));
+      assert.equal(paperEditAllowed(scope,'label',kind),false);
+      assert.equal(paperEditAllowed(scope,'graph',kind),false);
+    }
+    assert.equal(paperEditAllowed(scope,'label','labels'),['full','elements','fixed'].includes(scope));
+    assert.equal(paperEditAllowed(scope,'graph','labels'),false);
+    assert.equal(paperEditAllowed(scope,'cut','labels'),false);
+    assert.equal(paperEditAllowed(scope,'cut','unknown'),false);
+  }
 });
 
 function practiceStorage(){

@@ -42,8 +42,9 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   for (const title of ['普通首案','普通次案']) {
     await button(p,'下一条').click();
     await p.getByRole('heading',{name:title,exact:true}).waitFor();
-    await field(p,'裁判理由原文').evaluate(el=>{el.focus();el.setSelectionRange(0,el.value.length);});
-    await button(p,'加入所选片段').click();
+    await button(p,'案件选项').click();
+    await button(p,'按标点预分句').click();
+    assert.equal(await p.locator('.aw-prose mark').count(),1);
     await caseAction(p,'提交独立切割');
     await p.getByText('独立切割已提交。',{exact:true}).waitFor();
   }

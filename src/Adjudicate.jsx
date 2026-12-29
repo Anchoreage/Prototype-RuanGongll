@@ -1,6 +1,7 @@
 import React,{useMemo,useRef,useState} from 'react';
-import {VersionEditor,VersionView,Figures,versionFromSpans} from './VersionEditor';
-import {EditHistory,useEditHistory} from './EditHistory';
+import {VersionView,Figures,versionFromSpans} from './VersionEditor';
+import {ReviewStudio} from './CaseStudio';
+import {useEditHistory} from './EditHistory';
 import {useCaseChanges} from './CaseControls';
 import {useAnnotationKeys} from './useAnnotationKeys';
 import Dialog from './Dialog';
@@ -104,7 +105,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const refs=useReviewLocations(item,model,targets);
   const chosen=authors.includes(source)?source:'';
   const history=useEditHistory(()=>saved?.customDraft?versionFromSpans(item.unified,saved.customDraft):null,
-    busy || !!detail || returnMode || source!=='custom',feedback);
+    busy || !!detail || returnMode || source!=='custom',feedback,{shortcuts:false});
   const draft=history.value;
   const payload={source,itemReview:result?.record,customDraft:draft??undefined,reason,expertOpinion,
     returnMode,targets,returnReason,locations:refs.draftLocations};
@@ -162,8 +163,9 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     feedback();
     if(mode==='custom'){
       if(!draft)history.reset(versionFromSpans(item.unified,active||result?.version||item.annotations[left]));
-      choose('custom');
-    }else if(mode==='all' && editing)choose(model?'itemized':'');
+      return editDraft();
+    }
+    if(mode==='all' && editing)choose(model?'itemized':'');
     requestAnimationFrame(()=>top.current?.scrollIntoView({block:'start'}));
   }
   function editDraft(){
@@ -330,12 +332,7 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
     <details className="rv-complete"><summary>查看完整裁判理由</summary><p className="case-original">{item.text}</p></details>
     {!returnMode && <>
     {editing && <div ref={editor} className="rv-editor">
-      <div className="rv-line">
-        <h3>重标稿</h3>
-        <span>{draft.props.filter(p=>p.label).length} / {draft.props.length} 个要素已标注 · {draft.rels.length} 条关系</span>
-        <EditHistory history={history}/>
-      </div>
-      <VersionEditor ref={graph} item={item} actorId={user.id} version={draft} busy={busy} setVersion={history.change}/>
+      <ReviewStudio editor={graph} {...{item,user,history,busy}}/>
     </div>}
     {itemized && <details className="rv-complete"><summary>查看逐项裁定稿 · {result.version.props.filter(p=>p.label).length}/{result.version.props.length} 个标签 · {result.version.rels.length} 条关系</summary>
       <VersionView version={result.version} text={item.text} guide={item.guide}/>

@@ -19,7 +19,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   async function open(user) {
     const p=await pageFor(user,user===owner?'manage':'cases');
     await p.locator('[data-open-case]').click();
-    await p.getByRole('heading',{name:title,exact:true}).waitFor();
+    await p.getByRole('heading',{name:title,level:1,exact:true}).first().waitFor();
     return p;
   }
   async function change(p,reason) {
@@ -30,9 +30,9 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   }
   for (const author of [a,b])await action(author,'cuts',{spans,submit:true});
   const leader=await open(owner);
-  await button(leader,'案件信息').click();
+  await leader.getByRole('dialog',{name:'案件信息'}).waitFor();
   await leader.getByText(/裁定者待分配/).first().waitFor();
-  await button(leader,'调整参与人').click();
+  await field(leader,'裁定者 '+first.username).waitFor();
   for (const user of [first,second])await field(leader,'裁定者 '+user.username).check();
   const assigned=await change(leader,'补派两位裁定者');
   assert.deepEqual(assigned.reviewerIds,[first.id,second.id]);
@@ -58,6 +58,7 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   assert.deepEqual(revised.annotatorIds,[a.id,added.id]);
   assert.equal(revised.stage,'cut');
   assert.equal(revised.round,2);
+  await button(old,'案件选项').click();
   await button(old,'刷新案件').click();
   await old.getByRole('alert').filter({hasText:'案件不存在'}).waitFor();
   assert.equal(await button(old,'提交要素标注').count(),0);

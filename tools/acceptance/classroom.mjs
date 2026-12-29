@@ -19,17 +19,23 @@ await runBrowserCheck(async ({account,pageFor,api})=>{
   for(const candidate of candidates) {
     await t.locator('li').filter({hasText:candidate.title}).getByRole('button',{name:'核校候选'}).click();
     if(candidate===candidates[0]){
+      await button(t,'核校选项').click();
+      await button(t,'题面与教学解析').click();
       const title=field(t,'候选标题');
       await title.fill(candidate.title+'（临时）');
       assert.ok(await button(t,'保存候选校正').isEnabled());
       await title.fill(candidate.title);
       assert.ok(await button(t,'保存候选校正').isDisabled());
-      assert.ok(await t.getByRole('checkbox',{name:/已核校此案/}).isEnabled());
+      await button(t,'关闭详情').click();
     }
+    await button(t,'确认发布').click();
+    assert.ok(await button(t,'发布当前标准版本').isDisabled(),'每份候选都需单独确认发布');
+    assert.ok(await t.getByRole('radio',{name:'仅限指定学生'}).isChecked());
     await t.getByRole('checkbox',{name:/已核校此案/}).check();
     await button(t,'发布当前标准版本').click();
-    await button(t,'查看版本 1').waitFor();
-    await button(t.getByRole('region',{name:'发布结果'}),'返回候选列表').click();
+    const result=t.getByRole('dialog',{name:'发布结果'});
+    await result.getByText(/版本 1 · /).waitFor();
+    await button(result,'返回候选列表').click();
   }
   assert.equal(await t.getByText(/新增 10 份候选/).count(),0);
   await button(t,'分派与进度').click();

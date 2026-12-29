@@ -1,6 +1,5 @@
-import {assignLabel,propMark} from './support/labels.mjs';
-import {glyph} from './support/practice.mjs';
-import {linkNodes} from './session.mjs';
+import {glyph,practiceEditor} from './support/practice.mjs';
+import {checkLayout,controls,settled} from './support/layout.mjs';
 import assert from 'node:assert/strict';
 import {GUIDE_EXAMPLE as example} from '../../src/data.js';
 import {runBrowserCheck,caseAction,button,field,captureEvidence,promoteLead} from './session.mjs';
@@ -45,6 +44,22 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.ok(!created.original);
   const path='/cases/'+created.id;
   const read=async actor=>(await api(path,actor)).case;
+  const propMark=(p,index)=>practiceEditor(p).marks.nth(index-1);
+  async function assignLabel(p,index,label){
+    await practiceEditor(p).choose(label);
+    await propMark(p,index).click();
+  }
+  async function compactLayout(p,name){
+    const {studio}=practiceEditor(p);
+    await studio.locator('.aw-quick').waitFor();
+    await checkLayout(p,name);
+    for(const panel of ['.aw-toolbar','.aw-quick']){
+      const bar=studio.locator(panel);
+      assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' 按钮不应溢出');
+      await controls(bar.locator('button'));
+    }
+    await captureEvidence(studio,name);
+  }
   async function open(p) {
     await p.locator('[data-open-case]').click();
     await p.getByRole('heading',{name:created.title,exact:true}).waitFor();
@@ -52,8 +67,7 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   async function cut(actor) {
     const p=await pageFor(actor,'cases');
     await open(p);
-    const paper=p.getByRole('region',{name:'标注原文'});
-    const marks=paper.locator('mark[data-number]');
+    const {studio,prose:paper,marks,row,choose}=practiceEditor(p);
     const ranges=[[0,first.length],[first.length+1,text.length]];
     async function add() {
       await paper.scrollIntoViewIfNeeded();
@@ -66,26 +80,38 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
     await add();
     assert.deepEqual(await marks.allTextContents(),[first,second]);
     assert.equal(await marks.nth(1).getAttribute('data-number'),'p2');
-    await button(p,'定位片段 1').click();
+    await row(1).click();
     assert.equal(await paper.locator('mark[aria-current=true]').textContent(),first);
-    await button(p,'定位片段 2').click();
+    await row(2).click();
     assert.equal(await paper.locator('mark[aria-current=true]').textContent(),second);
     assert.equal(await marks.nth(1).getAttribute('data-start'),String(ranges[1][0]));
     if (actor===a) {
-      const separator=p.getByRole('separator',{name:'调整原文栏宽度'});
+      const separator=studio.getByRole('separator',{name:'命题栏宽度'});
       const width=async()=>Number(await separator.getAttribute('aria-valuenow'));
       const initial=await width();
       await separator.press('ArrowLeft');
-      assert.equal(await width(),initial-1);
-      await captureEvidence(p.locator('.panes-cut'),'原文高亮与定位');
-      await button(p,'合并片段 1 与 2').click();
-      assert.deepEqual(await marks.allTextContents(),[text]);
-      await button(p,'移除片段 1').click();
+      await settled(p);
+      assert.equal(await width(),initial-8);
+      await captureEvidence(studio,'原文高亮与定位');
+      await separator.press('End');
+      await settled(p);
+      assert.equal(await width(),initial);
+      // A newline is uncovered text. Only a pair with a shared boundary merges.
+      await choose('cancel');
+      assert.equal(await button(studio,'合并 p1 和 p2').count(),0);
+      await choose('cut');
+      await p.mouse.click(...await glyph(paper,0));
+      await p.mouse.click(...await glyph(paper,1));
+      assert.deepEqual(await marks.allTextContents(),['双方','已签字。',second]);
+      await choose('cancel');
+      await button(studio,'合并 p1 和 p2').click();
+      assert.deepEqual(await marks.allTextContents(),[first,second]);
+      await marks.first().click();
+      await marks.first().click();
       assert.equal(await marks.count(),0);
       await p.reload();
       await p.getByRole('heading',{name:created.title,exact:true}).waitFor();
-      assert.equal(await width(),initial-1);
-      await separator.press('Enter');
+      await settled(p);
       assert.equal(await width(),initial);
       await add();
     }
@@ -98,22 +124,31 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal((await post(t,'确认统一边界',path+'/unify')).stage,'elements');
 
   await button(x,'刷新案件').click();
-  await x.locator('.marked-original mark').first().click();
+  const labels=practiceEditor(x);
+  await labels.marks.first().waitFor();
   for (const [key,label] of [['1','SF'],['2','SM'],['4','GM'],['3','GF']]){
     await x.keyboard.press(key);
+    assert.equal(await labels.tool(label).getAttribute('aria-pressed'),'true');
+    await propMark(x,1).click();
     assert.equal(await propMark(x,1).getAttribute('data-label'),label);
   }
-  await propMark(x,2).click({modifiers:['Shift']});
   await x.keyboard.press('1');
+  assert.equal(await propMark(x,1).getAttribute('data-label'),'GF','仅选择工具不能改写上一次标注');
+  await propMark(x,1).click();
+  await propMark(x,2).click();
   assert.equal(await propMark(x,1).getAttribute('data-label'),'SF');
   assert.equal(await propMark(x,2).getAttribute('data-label'),'SF');
-  await button(x,'清除标签').click();
+  await labels.choose('erase');
+  await propMark(x,2).click();
   await propMark(x,1).click();
   await x.keyboard.press('3');
+  await propMark(x,1).click();
   await x.keyboard.press('Escape');
+  assert.equal(await labels.tool('select').getAttribute('aria-pressed'),'true');
   await x.keyboard.press('1');
   assert.equal(await propMark(x,2).getAttribute('data-label'),'');
-  assert.equal(await field(x,'关系类型').count(),0);
+  assert.equal(await labels.mode('graph').count(),0);
+  assert.equal(await labels.mode('cut').count(),0);
   const [saved]=await Promise.all([
     x.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api'+path+'/elements'),
     x.keyboard.press('Control+s')
@@ -125,6 +160,10 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   await x.reload();
   await x.getByRole('heading',{name:created.title,exact:true}).waitFor();
   assert.equal(await propMark(x,1).getAttribute('data-label'),'GF');
+  await x.setViewportSize({width:390,height:840});
+  await compactLayout(x,'窄屏要素草稿');
+  await x.setViewportSize({width:1365,height:920});
+  await labels.tool('SM').waitFor();
   await assignLabel(x,2,'SM');
   await post(x,'提交要素标注',path+'/elements');
   await button(y,'刷新案件').click();
@@ -150,10 +189,13 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.equal(returned.elements[b.id].version,submitted.elements[b.id].version);
   assert.equal((await read(b)).elements[b.id].submitted,true);
   await button(x,'刷新案件').click();
+  await button(x,'案件选项').click();
   await x.locator('.case-warning').filter({hasText:reason}).waitFor();
   assert.equal(await propMark(x,1).getAttribute('data-label'),'GF');
+  await button(x,'案件信息').click();
   await x.getByText('要素退回记录（1）',{exact:true}).click();
   await x.locator('summary').filter({hasText:'第 1 轮 · 要素裁定人'}).click();
+  await button(x,'收起信息').click();
   const history=(await read(a)).elementHistory[0];
   assert.deepEqual(Object.keys(history.elements),[a.id]);
   assert.equal(history.elements[a.id].props[0].label,'GF');
@@ -168,11 +210,11 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
 
   for(const [p,reverse] of [[x,true],[y,false]]) {
     await button(p,'刷新案件').click();
-    await button(p.locator('.graph-editor'),'从列表连线').click();
+    const {studio,row,node,choose}=practiceEditor(p);
+    await node('p1').waitFor();
     if (reverse) {
-      const pane=p.locator('.panes-graph');
-      assert.deepEqual(await pane.locator('.marked-prose mark').allTextContents(),[first,second]);
-      const handle=pane.getByRole('separator',{name:'调整论证图栏宽度'});
+      assert.deepEqual(await studio.locator('.aw-summary').allTextContents(),[first,second]);
+      const handle=studio.getByRole('separator',{name:'命题栏宽度'});
       await handle.scrollIntoViewIfNeeded();
       const before=Number(await handle.getAttribute('aria-valuenow'));
       const rect=await handle.boundingBox(),left=rect.x+rect.width/2,top=rect.y+rect.height/2;
@@ -180,23 +222,31 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
       await p.mouse.down();
       await p.mouse.move(left-40,top,{steps:5});
       await p.mouse.up();
+      await settled(p);
       assert.ok(Number(await handle.getAttribute('aria-valuenow'))<before);
-      await handle.press('Enter');
+      await handle.dblclick();
+      await settled(p);
+      assert.equal(Number(await handle.getAttribute('aria-valuenow')),before);
       await p.setViewportSize({width:390,height:840});
-      const tab=name=>p.getByRole('tab',{name,exact:true});
-      await tab('论证图').waitFor();
+      await compactLayout(p,'窄屏关系标注');
       assert.ok(await handle.isHidden());
-      assert.equal(await tab('要素').getAttribute('aria-selected'),'true');
-      await button(p,'p1 作为起点').waitFor();
-      await tab('原文').click();
-      assert.ok(await pane.locator('.marked-original').isVisible());
-      await tab('原文').press('ArrowLeft');
-      assert.equal(await tab('论证图').getAttribute('aria-selected'),'true');
+      await button(p,'浏览命题').click();
+      await row(1).click();
+      assert.equal(await node('p1').getAttribute('aria-current'),'true');
+      assert.equal(await node('p1').getAttribute('aria-pressed'),'false','浏览命题不应开始连线');
+      assert.ok(await row(1).isHidden());
+      await button(p,'完整工具板').click();
+      await button(p,'显示命题文字').click();
+      await studio.locator('.aw-node-excerpt').first().waitFor();
+      assert.ok(await studio.locator('.aw-tool-panel').isHidden());
       await p.setViewportSize({width:1365,height:920});
       await handle.waitFor();
     }
-    await linkNodes(p,reverse?'p2':'p1',reverse?'p1':'p2');
-    await p.locator('.case-list code').filter({hasText:reverse?'S(p2, p1)':'S(p1, p2)'}).waitFor();
+    const [from,to]=reverse?['p2','p1']:['p1','p2'];
+    await choose('S');
+    await node(from).click();
+    await node(to).click();
+    assert.equal(await node('r1').getAttribute('aria-description'),'S('+from+', '+to+')');
     await post(p,'提交独立标注',path+'/annotations');
   }
   await button(t,'刷新案件').click();
@@ -215,33 +265,36 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   const spans=example.props.slice(0,5).map(({start,end})=>({start,end}));
   await api('/cases/'+sample.id+'/cuts',a,{revision:sample.revision,spans,submit:false});
   const cutPage=await pageFor(a,'cases/'+sample.id);
-  const sourceField=cutPage.getByRole('region',{name:'标注原文'});
+  const {studio,prose:sourceField,row}=practiceEditor(cutPage);
   await sourceField.waitFor();
   const name='现代法科';
   assert.equal(await cutPage.locator('html').getAttribute('data-theme'),'legaltech');
   for(const [width,height] of [[1440,900],[390,844]]){
     await cutPage.setViewportSize({width,height});
     if(width===1440){
-      const complete=await cutPage.locator('.panes-cut .case-spans').evaluate(list=>{
+      await checkLayout(cutPage,'桌面原文切割');
+      const complete=await studio.locator('.aw-list').evaluate(list=>{
         const last=list.lastElementChild.getBoundingClientRect();
         return list.scrollTop===0 && last.bottom<=list.getBoundingClientRect().bottom+1;
       });
-      assert.ok(complete,name+' 首次展示五段切割结果时应完整显示末段操作');
+      assert.ok(complete,name+' 首次展示五段切割结果时应完整显示末段');
+    }else await compactLayout(cutPage,'窄屏原文切割');
+    for(const i of [1,5]){
+      if(width===390)await button(studio,'浏览命题').click();
+      await row(i).click();
     }
-    await button(cutPage,'定位片段 1').click();
-    await button(cutPage,'定位片段 5').click();
     const active=sourceField.locator('mark[aria-current=true]');
     assert.equal(await active.getAttribute('data-number'),'p5');
     assert.equal(await sourceField.textContent(),example.text);
     assert.deepEqual(await sourceField.locator('mark[data-number]').allTextContents(),spans.map(s=>example.text.slice(s.start,s.end)));
     const displayed=await sourceField.evaluate(el=>{
-      const box=el.getBoundingClientRect();
+      const box=el.closest('.aw-paper-view').getBoundingClientRect();
       const rect=el.querySelector('mark[aria-current=true]').getClientRects()[0];
       return el.scrollWidth<=el.clientWidth+1 && rect.top>=box.top && rect.bottom<=box.bottom &&
         [...el.querySelectorAll('mark')].some(mark=>mark.getClientRects().length>1);
     });
     assert.ok(displayed,name+' '+width+'px 原文应可换行且定位片段在可见区域内');
-    if(width===1440) await captureEvidence(cutPage.locator('.panes-cut'),name+'原文切割');
+    await captureEvidence(studio,name+'原文切割-'+width);
   }
   console.log('PASS  原文高亮、窄屏与桌面换行及片段定位');
   console.log('PASS  文书范围重选、两人切割、要素草稿与定向退回、关系提交、定稿和个人对照');

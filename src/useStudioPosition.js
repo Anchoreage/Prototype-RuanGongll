@@ -1,4 +1,5 @@
 import {useLayoutEffect,useRef,useState} from 'react';
+import {restoreTab} from './studioAccess.js';
 
 // Only persist view coordinates. Never put UI state or an unfinished edit in
 // the annotation history, export, or the versioned local draft.
@@ -8,26 +9,28 @@ function positionKey(ownerId,recordId){
   return ownerId && recordId && 'practice-position-v1:'+encodeURIComponent(ownerId)+':'+encodeURIComponent(recordId);
 }
 
-export function initialPosition(saved,{props,rels}){
+export function initialPosition(saved,{props,rels},scope='full'){
   // The former two-tab editor saved 'proposition' even before the first cut.
   const tab=saved?.tab;
   const initial=props.length?'proposition':'cut';
+  const restored=tab==='relation'||tab==='cut'||(tab==='proposition' && saved.pane==null)?tab:initial;
   return {
-    tab:tab==='relation'||tab==='cut'||(tab==='proposition' && saved.pane==null)?tab:initial,
+    tab:restoreTab(restored,scope),
     top:Number.isFinite(saved?.top) && saved.top>0?saved.top:0,
     prop:props.find(p=>p.id===saved?.focusId),
     relationId:rels.find(r=>r.id===saved?.focusId)?.id??null
   };
 }
 
-export default function useStudioPosition(ownerId,recordId,state){
+export default function useStudioPosition(ownerId,recordId,state,scope){
   const key=positionKey(ownerId,recordId);
   const [start]=useState(()=>{
     let saved;
     try{if(key)saved=JSON.parse(localStorage.getItem(key));}catch{/* Optional preference. */}
-    return initialPosition(saved,state);
+    return initialPosition(saved,state,scope);
   });
-  const [tab,setTab]=useState(start.tab);
+  const [selected,setTab]=useState(start.tab);
+  const tab=restoreTab(selected,scope);
   const [active,setActive]=useState(start.prop?.id??null);
   const [relationFocus,setRelationFocus]=useState(start.relationId);
   const content=useRef(null);

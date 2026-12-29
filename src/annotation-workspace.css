@@ -204,7 +204,11 @@
   .aw-studio[data-side=browse] .aw-nav,.aw-studio[data-side=tools] .aw-tool-panel{display:flex}
   .aw-shade{background:#20395c35;position:absolute;inset:0;z-index:4}
   .aw-quick{padding:7px;gap:6px;border-top:1px solid var(--line);justify-content:center;background:white;flex:none}
-  .aw-quick button{flex:1;max-width:86px;min-width:0;border-radius:5px;gap:0;height:42px}
+  .aw-quick button{flex:1;max-width:86px;min-width:0;border-radius:5px;gap:0;height:44px}
+  /* Fit the five standard relations and both drawers on a 320px screen.
+     A guide with more relations can scroll within this same strip. */
+  .aw-studio[data-mode=graph] .aw-quick{overflow-x:auto;justify-content:safe center}
+  .aw-studio[data-mode=graph] .aw-quick button{flex:1 0 44px;min-width:44px}
   .aw-quick .aw-tool{font-weight:650;color:var(--tone,var(--navy));border-color:var(--stroke,var(--line));font-size:14px;flex-direction:column;line-height:1.16}
   .aw-quick .aw-tool span{white-space:nowrap;font-weight:450;color:var(--dark);font-size:11px}
   .aw-quick [aria-pressed=true]{background:var(--light,#dfeeff);border-color:var(--tone,var(--navy))}
@@ -218,6 +222,7 @@
   .aw-history{gap:4px}
   .aw-status{gap:6px;padding:0 10px;font-size:12px;min-height:32px}
   .aw-zoom{gap:0}
+  .aw-zoom button{min-width:44px;height:44px}
   .aw-zoom:before{margin-right:4px}
 }
 @container editor (min-width:571px) and (max-width:640px){
@@ -250,6 +255,7 @@
   .aw-zoom:before{display:none}
   .aw-quick .aw-tool span{font-size:10px}
   .aw-quick{gap:3px;padding-inline:4px}
+  .aw-studio[data-mode=graph] .aw-quick{gap:1px;padding-inline:3px}
   .aw-quick button:last-child{flex:1}
   .aw-quick button:first-child{flex:.68}
   .aw-toolbar .aw-modes{gap:0}

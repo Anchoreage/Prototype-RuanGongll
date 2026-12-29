@@ -20,19 +20,43 @@ await runBrowserCheck(async({account,api,pageFor})=>{
     await button(studio,'试做选项').click();
     await button(studio,name).click();
   };
+  const candidateOption=async name=>{
+    await click('核校选项');
+    await click(name);
+  };
+  async function backToDraft(){
+    await candidateOption('题面与教学解析');
+    assert.equal(await field(p,'候选标题').inputValue(),'试做中的校正');
+    await click('关闭详情');
+    assert.equal(await mode('graph').getAttribute('aria-pressed'),'true');
+    await node('r1').waitFor();
+    assert.ok(await button(studio,'保存校正').isEnabled());
+  }
   await click('核校候选');
-  await click('校正标签与关系');
-  await p.getByRole('checkbox',{name:/我已核校此案/}).check();
-  await click('图节点 p2');await click('图节点 p1');
-  await click('发布当前标准版本');
-  await p.locator('.graph-editor').getByText('请先完成或取消正在编辑的关系。').waitFor();
-  await click('以学生视角试做');
-  assert.equal(await studio.count(),0,'未完成的候选关系阻止试做');
-  await button(p.locator('.graph-editor'),'取消图上操作').click();
+  await mode('graph').click();
+  await choose('S');await node('p2').click();
+  assert.ok(await button(studio,'确认发布').isDisabled(),'未完成的候选关系阻止发布');
+  await click('核校选项');
+  assert.ok(await button(studio,'以学生视角试做').isDisabled(),'未完成的候选关系阻止试做');
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await candidateOption('题面与教学解析');
   await field(p,'候选标题').fill('试做中的校正');
+  await p.locator('summary').filter({hasText:'命题角色'}).click();
+  await p.getByRole('table',{name:'命题角色推导依据'}).waitFor();
+  await click('关闭详情');
   const writes=[];
   p.on('request',r=>{if(r.method()!=='GET' && r.url().includes('/api/'))writes.push(r.url());});
-  await click('以学生视角试做');
+  await choose('select');await node('p2').click();
+  await candidateOption('演示此图');
+  const lecture=p.locator('dialog.lesson');
+  await button(lecture,'图节点 r1').waitFor();
+  assert.equal(await button(lecture,'图节点 p2').getAttribute('aria-current'),'true');
+  assert.equal(await lecture.locator('[data-graph-node]').count(),3);
+  await button(lecture,'退出讲解').click();
+  await lecture.waitFor({state:'detached'});
+  await backToDraft();
+  await candidateOption('以学生视角试做');
   await studio.getByRole('heading',{name:'试做中的校正'}).waitFor();
   assert.equal(await prose.textContent(),record.text);
   assert.equal(await marks.count(),0,'教师标准不能预填入试做');
@@ -42,8 +66,8 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await click('应用修改并保存');
   assert.equal(await prose.textContent(),'注。'+record.text);
   await option('退出试做');
-  assert.equal(await field(p,'候选标题').inputValue(),'试做中的校正');
-  await click('以学生视角试做');
+  await backToDraft();
+  await candidateOption('以学生视角试做');
   assert.equal(await prose.textContent(),record.text,'退出后应丢弃试做副本');
   await mode('cut').click();await choose('cut');
   for(const {start,end} of props){
@@ -67,7 +91,7 @@ await runBrowserCheck(async({account,api,pageFor})=>{
     ['2/2个','2/2个','1/1条']);
   await captureEvidence(p,'试做反馈');
   await click('退出试做');
-  assert.equal(await field(p,'候选标题').inputValue(),'试做中的校正');
+  await backToDraft();
   assert.deepEqual(writes,[]);
   assert.deepEqual(await api(path,teacher),saved);
   assert.deepEqual(await api('/teaching/progress',teacher),before);

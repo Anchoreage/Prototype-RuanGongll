@@ -1,5 +1,4 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
 import {caseRequest, STAGES} from './CaseApi';
 import LectureLaunch from './LectureLaunch';
 import CaseCut from './CaseCut';
@@ -147,7 +146,6 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
   const [error,setError]=useState('');
   const working=useRef(false);
   const [editing,setEditing]=useState(false);
-  const [target,setTarget]=useState(null);
   const [info,setInfo]=useState(false);
   const [editorKey,setEditorKey]=useState(0);
   const dirty=editing||memberDirty;
@@ -257,20 +255,29 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
     setEditorKey(n=>n+1);
     setItem(conflict.latest);setConflict(null);setError('');
   }
-  const sourceActions=item && <SourceRevisions item={item} user={user} token={token} busy={busy||!!conflict} dirty={dirty} onExpired={onExpired}
+  const writing=item && !item.supersededBy && draftStages.includes(item.stage) && item.annotatorIds.includes(user.id) && !saved?.submitted;
+  const sourceActions=item && <SourceRevisions slot={writing?sourceTarget:undefined} onNotice={setMessage} item={item} user={user} token={token} busy={busy||!!conflict} dirty={dirty} onExpired={onExpired}
     onChange={next=>{
       if(next.supersededBy){setEditing(false);setMemberDirty(false);}
       setItem(next);
     }}/>;
-  const writing=item && draftStages.includes(item.stage) && item.annotatorIds.includes(user.id) && !saved?.submitted;
+  const navigation={
+    back:onBack,info:()=>setInfo(true),refresh:()=>run(()=>refresh()),
+    next:onNext && (()=>{if(allowBack())run(onNext);})
+  };
+  const infoLabel=item && !item.supersededBy && !item.reviewerIds.length && item.creatorId===user.id && user.canCreate?'补派裁定者':'案件信息';
   const feedback=<>
     {error && <p className="case-error" role="alert">{error}</p>}
     {message && <p className={message.endsWith('草稿已保存。')?'case-sr':'case-success'} role="status">{message}</p>}
     {item && conflict && <DraftConflict guide={item.guide} title={item.title} text={item.text} local={conflict.local} remote={conflict.remote}
       onReload={conflict.latest?loadServerVersion:null}/>}
   </>;
-  return <div className="case-detail case-focus">
-    <header className="case-focus-bar">
+  const calibration=item?.purpose==='team-pilot' && <PilotCalibration item={item} user={user} token={token} busy={busy||!!conflict}
+    memberDirty={memberDirty} onOpen={onOpen} onExpired={onExpired}
+    onChange={patch=>setItem(current=>current?.id===item.id && current.revision===item.revision?
+      {...current,...patch}:current)}/>;
+  return <div className="case-detail case-focus" data-writing={writing && !conflict || undefined}>
+    {(!writing || conflict) && <header className="case-focus-bar">
       <button className="plain-action" aria-label="返回案件列表" disabled={busy} onClick={onBack}><Icon name="back"/><span>返回</span></button>
       {item && <>
         <h1 title={item.title}>{item.title}</h1>
@@ -280,21 +287,19 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
             : saved && !saved.submitted ? <span className="save-state"><Icon name="check" size={15}/>已保存</span> : null}
         </div>
         <button className="plain-action focus-info" aria-label="案件信息" aria-haspopup="dialog" aria-expanded={info} title="指南、参与人及历次审查记录"
-          onClick={()=>setInfo(!info)}>{!item.supersededBy && !item.reviewerIds.length && item.creatorId===user.id && user.canCreate?'补派裁定者':'案件信息'}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
+          onClick={()=>setInfo(!info)}>{infoLabel}<span className="focus-guide"> · 指南 {item.guide.version}</span><Icon name="chevron" size={15}/></button>
         <div className="focus-commands">
-          <CaseNavigation busy={busy||!!conflict} onRefresh={()=>run(()=>refresh())}
-            onNext={onNext && (()=>{if(allowBack())run(onNext);})}/>
-          <div className="case-actions focus-actions" ref={setTarget}/>
+          <CaseNavigation busy={busy||!!conflict} onRefresh={navigation.refresh} onNext={navigation.next}/>
         </div>
       </>}
-    </header>
-    {item && <ol className="workflow-steps" aria-label="案件阶段">{casePhases.map(({title},i)=>
+    </header>}
+    {item && !writing && <ol className="workflow-steps" aria-label="案件阶段">{casePhases.map(({title},i)=>
       <li key={title} className={i<progress.index?'complete':''} aria-current={i===progress.index?'step':undefined}>
         <b>{i<progress.index?<Icon name="check"/>:i+1}</b><span>{i===progress.index?<>
           {!progress.status.includes(title) && <small>{title} · </small>}{progress.status}{progress.round && <small> · {progress.round}</small>}
         </>:title}</span>
       </li>)}</ol>}
-    {(!info || !item) && feedback}
+    {(!info || !item) && (!writing || conflict) && feedback}
     {item ? <>
       {(info||memberDirty) && <React.Activity mode={info?'visible':'hidden'}>
       <Drawer title="案件信息" onClose={()=>setInfo(false)}>
@@ -319,17 +324,16 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
         {item.annotationHistory?.map(h=><details key={h.round}><summary>第 {h.round} 轮关系退回记录</summary>
           <p>{h.reviewerName} · {new Date(h.at).toLocaleString('zh-CN')}　{h.reason}</p>
           {Object.entries(h.annotations).map(([id,v])=><div key={id}>版本 {v.version}<VersionView guide={item.guide} version={v} text={item.text}/></div>)}</details>)}
-        {item.elementDecision && <ElementHistory item={item} user={user}/>}
+        {(item.elementDecision || writing && item.stage==='elements') && <ElementHistory item={item} user={user}/>}
+        {writing && calibration}
         <button className="button" type="button" onClick={()=>setInfo(false)}>收起信息</button>
       </Drawer>
       </React.Activity>}
-      {sourceTarget?createPortal(sourceActions,sourceTarget):sourceActions}
-      {item.purpose==='team-pilot' && <PilotCalibration item={item} user={user} token={token} busy={busy||!!conflict}
-        memberDirty={memberDirty} onOpen={onOpen} onExpired={onExpired}
-        onChange={patch=>setItem(current=>current?.id===item.id && current.revision===item.revision?
-          {...current,...patch}:current)}/>}
-      <CaseControls value={{target,setEditing,setMessage,setSourceTarget:item.annotatorIds.includes(user.id)?setSourceTarget:null}}>
-      <fieldset key={editorKey} className="case-editor-field" hidden={writing && !!conflict} disabled={item.stage!=='final' && (busy||!!conflict)}>
+      {sourceActions}
+      {!writing && calibration}
+      <CaseControls value={{setEditing,setMessage,setSourceTarget:writing?setSourceTarget:null,
+        navigation,infoLabel,role,progress,dirty,saved,error,message}}>
+      <fieldset key={editorKey} className="case-editor-field" hidden={writing && !!conflict} inert={item.stage!=='final' && (busy||!!conflict)} disabled={item.stage!=='final' && (busy||!!conflict)}>
       {item.supersededBy && item.stage!=='final' ? <SourceArchive item={item} user={user}/>
        : ['cut','unify'].includes(item.stage) ? <CaseCut key={item.stage+'-'+item.round} item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>
        : ['elements','elementReview'].includes(item.stage) ? <CaseElements item={item} user={user} busy={busy||!!conflict} act={act} draftRef={draftRef}/>

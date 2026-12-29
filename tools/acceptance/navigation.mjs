@@ -37,7 +37,7 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   assert.deepEqual(requests,[],'切换已读取的列表不应重拉数据');
   await p.locator('[data-open-case]').click();
   const url=base+'/#cases/'+item.id;
-  const editor=field(p,'裁判理由原文');
+  const editor=p.getByRole('region',{name:'标注原文'});
   await editor.waitFor();
   assert.equal(p.url(),url);
   await p.goBack();
@@ -49,8 +49,9 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   await editor.waitFor();
   assert.equal(p.url(),url);
 
-  await editor.evaluate(el=>{el.focus();el.setSelectionRange(0,el.value.length);});
-  await button(p,'加入所选片段').click();
+  await button(p,'案件选项').click();
+  await button(p,'按标点预分句').click();
+  assert.equal(await editor.locator('mark').textContent(),item.text);
   const dirty=p.locator('.save-state.dirty');
   await dirty.waitFor();
   const warnings=[];
@@ -103,7 +104,8 @@ await runBrowserCheck(async({account,api,pageFor,base})=>{
   assert.equal(await search.inputValue(),'');
   for(const title of titles)await p.getByRole('row').filter({hasText:title}).locator('[data-open-case]').waitFor();
   const shared=await pageFor(owner,'cases/'+item.id);
-  await field(shared,'裁判理由原文').waitFor();
+  await shared.getByRole('region',{name:'标注原文'}).waitFor();
+  await button(shared,'案件选项').click();
   await button(shared,'返回案件列表').click();
   await field(shared,'搜索案件名称').waitFor();
   assert.equal(new URL(shared.url()).hash,'#cases');

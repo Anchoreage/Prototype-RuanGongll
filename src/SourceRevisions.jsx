@@ -1,4 +1,5 @@
 import React,{useMemo,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {caseRequest,STAGES} from './CaseApi';
 import {Drawer,useUnsavedChanges} from './SharedUI';
 import {MarkedText} from './MarkedText';
@@ -185,7 +186,7 @@ function SourcePanel({item,token,dirty,reporting,manage,onExpired,onChange,close
   </Drawer>;
 }
 
-export default function SourceRevisions({item,user,busy,...context}){
+export default function SourceRevisions({item,user,busy,slot,onNotice,...context}){
   const [mode,setMode]=useState(''),[message,setMessage]=useState('');
   const reports=item.sourceReports||[],origin=item.sourceOrigin;
   const manage=user.canCreate && user.id===item.creatorId;
@@ -194,7 +195,7 @@ export default function SourceRevisions({item,user,busy,...context}){
   function open(next){setMode(next);setMessage('');}
   if(!canReport && !reports.length && !origin && !item.supersededBy)return null;
   const previous='上一版 v'+origin?.version,next='修正版 v'+((item.sourceVersion??1)+1);
-  return <div className="case-actions source-actions">
+  const actions=<div className="case-actions source-actions">
     {origin && <span>原文 v{item.sourceVersion} · {item.sourceAccess?.previous
       ? <a href={'#cases/'+origin.caseId}>查看{previous}</a> : previous}</span>}
     {item.supersededBy && <span>原案只读 · {item.sourceAccess?.next
@@ -204,9 +205,13 @@ export default function SourceRevisions({item,user,busy,...context}){
       {pending?'核对原文（'+pending+'）':'原文反馈记录（'+reports.length+'）'}
     </button>}
     {message && <span role="status">{message}</span>}
-    {mode && <SourcePanel {...context} item={item} manage={manage} reporting={mode==='report'}
-      close={notice=>{setMode('');setMessage(notice||'');}}/>}
   </div>;
+  // Keep the form alive when the originating options menu closes.
+  return <>
+    {slot===undefined?actions:slot && createPortal(actions,slot)}
+    {mode && <div className="source-actions"><SourcePanel {...context} item={item} manage={manage} reporting={mode==='report'}
+      close={notice=>{setMode('');(slot===undefined?setMessage:onNotice)(notice||'');}}/></div>}
+  </>;
 }
 
 export function SourceArchive({item,user}){

@@ -28,6 +28,8 @@ await runBrowserCheck(async({account,api,pageFor})=>{
   await review.getByText(/已提交 1 \/ 2 份/).waitFor();
   await button(p,'更多').click();
   await button(p,'刷新案件').click();
+  await button(p,'案件选项').click();
+  await p.locator('.correction-feedback').getByText(/核对第二处/).waitFor();
   await button(p,'定位 p2').click();
   await p.locator('mark[data-number="p2"][aria-current=true]').waitFor();
   await captureEvidence(p.locator('body'),'review-feedback');

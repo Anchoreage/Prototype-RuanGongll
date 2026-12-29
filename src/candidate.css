@@ -1,0 +1,8 @@
+.teaching-space .case-detail:has(>.candidate-workspace)>:is(.page-heading,.workspace-views) { display:none }
+.dialog.candidate-release {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;overflow-wrap:anywhere;
+  max-height:calc(100dvh - 32px);
+}
+.candidate-release .dialog-heading,.dialog.candidate-release>p { margin:0 }
+.candidate-release .case-actions { justify-content:flex-end }
+.candidate-workspace .teach-drawer:has(.case-version) { width:min(940px,100%) }
