@@ -1,4 +1,4 @@
-import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
 import {labelBase} from './annotationRules';
 import {ToolIcon} from './StudioTools';
 
@@ -42,16 +42,53 @@ function Divider({panel}){
     }}/>;
 }
 
+// Measure the actual wrapped sentence, keeping it wrapped while the old row
+// closes. An interrupted transition continues from its current visible height.
+function unfold(row,expanded,animate){
+  if(!row?.isConnected)return;
+  const from=row.getBoundingClientRect().height;
+  for(const motion of row.getAnimations())if(motion.id==='aw-unfold')motion.cancel();
+  row.toggleAttribute('data-unfolded',expanded);
+  if(!animate || !from)return;
+  const to=row.getBoundingClientRect().height;
+  if(Math.abs(to-from)<.5)return;
+  if(!expanded)row.setAttribute('data-unfolded','');
+  const frames=[{height:from+'px',easing:'cubic-bezier(.23,.68,.25,1)'}];
+  if(expanded && to>from){
+    const settle=Math.min(2,(to-from)*.04);
+    frames.push({height:(to+settle)+'px',offset:.76,easing:'ease-in-out'});
+  }
+  frames.push({height:to+'px'});
+  const motion=row.animate(frames,{id:'aw-unfold',duration:expanded?320:240,fill:'forwards'});
+  motion.onfinish=()=>{
+    if(!row.hasAttribute('aria-current'))row.removeAttribute('data-unfolded');
+    motion.cancel();
+  };
+}
+
 export default function StudioNavigator({session,nums,mode,current,onLocate,onPreview,open,onClose}){
   const {props,text,guide}=session;
-  const panel=useRef(null),selected=useRef(null);
+  const panel=useRef(null),selected=useRef(null),previous=useRef();
   const [onlyMissing,setFilter]=useState(false);
   const graph=mode==='graph',cut=mode==='cut';
   const filtered=onlyMissing && !cut;
   const rows=filtered?props.filter(p=>!p.label || (graph && current===p.id)):props;
   const filterLabel=filtered?'查看全部命题':'只看待标命题';
   useLayoutEffect(()=>{
-    selected.current?.scrollIntoView({block:'nearest',inline:'nearest'});
+    const row=selected.current,last=previous.current;
+    previous.current=row;
+    if(last!==row){
+      const animate=last!==undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      unfold(last,false,animate);
+      unfold(row,true,animate);
+    }
+    if(!row)return;
+    const reveal=()=>row.scrollIntoView({block:'nearest',inline:'nearest'});
+    reveal();
+    const observer=new ResizeObserver(reveal);
+    observer.observe(row);
+    if(last?.isConnected && last!==row)observer.observe(last);
+    return ()=>observer.disconnect();
   },[current,open,mode,filtered]);
   return <>
     <aside className="aw-dock aw-nav" id="aw-nav" ref={panel} aria-label="命题浏览">

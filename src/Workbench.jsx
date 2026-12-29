@@ -38,6 +38,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
   const [side,setSide]=useState('');
   const [zoom,setScale]=useState({paper:100,graph:100});
   const [compact,setCompact]=useState(true);
+  const textToggle=compact?'显示命题文字':'隐藏命题文字';
   const [error,setError]=useState(null);
   const [glance,setGlance]=useState(null);
   const [located,setLocated]=useState(graph?relationFocus||active:null);
@@ -195,7 +196,7 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
     (workspace.savedAt?'本机已保存':'仅存当前浏览器'));
   return <div className="aw-studio" ref={root} data-mode={mode} data-side={side}>
     <StudioToolbar {...{workspace,title,text,nums,structureError,onGuide,onRecords,onRestart,onSave,
-      onUndo,onRedo,onFeedback,mode,compact}} onMode={switchMode} onToggle={()=>setCompact(!compact)}
+      onUndo,onRedo,onFeedback,mode}} onMode={switchMode}
       submitBlocked={submitBlocked} onSubmit={onSubmit}/>
     <div className="aw-body">
       {side && <button className="aw-shade" aria-label="收起侧栏" onClick={()=>setSide('')}/>}
@@ -209,6 +210,10 @@ export default function Workbench({workspace,actorId,onGuide,onSubmit,onFeedback
       {(!locked||graph) && <div className="aw-palette">
         <aside className="aw-dock aw-tool-panel" aria-label="工具面板">
           <header><h2>{locked?'论证关系':titles[mode]}</h2>
+            {graph && <button type="button" className="aw-compact" aria-label={textToggle} title={textToggle}
+              aria-pressed={!compact} onClick={()=>{setCompact(value=>!value);setSide('');}}>
+              <Icon name={compact?'eyeOff':'eye'} size={21}/>
+            </button>}
             <button className="aw-close" aria-label="关闭工具" onClick={()=>setSide('')}><Icon name="close"/></button>
           </header>
           <div className="aw-scroll aw-tools" key={mode}>

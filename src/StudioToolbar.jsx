@@ -57,22 +57,19 @@ function PracticeOptions({workspace,title,text,nums,structureError,onGuide,onRec
   </>;
 }
 
-export default function StudioToolbar({workspace,mode,onMode,compact,onToggle,onUndo,onRedo,submitBlocked,onSubmit,onFeedback,...options}){
-  const toggle=compact?'显示':'隐藏';
+export default function StudioToolbar({workspace,mode,onMode,onUndo,onRedo,submitBlocked,onSubmit,onFeedback,...options}){
   return <div className="aw-toolbar" role="group" aria-label="编辑工具">
+    <div className="aw-modes" role="group" aria-label="工作视图">
+      {views.map(([key,icon,name,suffix])=><button key={key} data-mode={key} aria-pressed={mode===key}
+        aria-label={name+suffix} onClick={()=>onMode(key)}><ToolIcon name={icon}/>{name}<span>{suffix}</span></button>)}
+    </div>
+    <PracticeOptions workspace={workspace} {...options}/>
     {!workspace.state.submitted && <div className="aw-history" role="group" aria-label="练习编辑历史">
       <button aria-label="撤销" title="撤销 (Ctrl / ⌘ + Z)" aria-keyshortcuts="Control+z Meta+z"
         disabled={!onUndo} onClick={onUndo}><ToolIcon name="undo"/></button>
       <button aria-label="重做" title="重做 (Ctrl / ⌘ + Shift + Z 或 Ctrl + Y)" aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y"
         disabled={!onRedo} onClick={onRedo}><ToolIcon name="redo"/></button>
     </div>}
-    <div className="aw-modes" role="group" aria-label="工作视图">
-      {views.map(([key,icon,name,suffix])=><button key={key} data-mode={key} aria-pressed={mode===key}
-        aria-label={name+suffix} onClick={()=>onMode(key)}><ToolIcon name={icon}/>{name}<span>{suffix}</span></button>)}
-    </div>
-    {mode==='graph' && <button className="aw-compact" aria-label={toggle+'命题文字'} title={toggle+'命题文字'}
-      aria-pressed={compact} onClick={onToggle}><ToolIcon name={compact?'paragraph':'eyeOff'}/><span>{toggle}文字</span></button>}
-    <PracticeOptions workspace={workspace} {...options}/>
     {workspace.state.submitted
       ?<button className="aw-primary" aria-label="返回学习反馈" onClick={onFeedback}>反馈</button>
       :<button className="aw-primary" aria-label="提交并对照" disabled={!!submitBlocked}

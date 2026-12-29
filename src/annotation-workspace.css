@@ -11,7 +11,7 @@
   display:flex;flex-direction:column;position:relative;overflow:hidden;background:white;container:editor / inline-size;
 }
 :where(.aw-toolbar,.aw-nav,.aw-quick,.aw-status) button,
-:where(.aw-tool,.aw-close,.aw-shade,.aw-remove) {
+:where(.aw-tool,.aw-close,.aw-compact,.aw-shade,.aw-remove) {
   display:inline-flex;align-items:center;justify-content:center;gap:7px;touch-action:manipulation;
   font:inherit;cursor:pointer;background:none;color:inherit;border:0;padding:0;
 }
@@ -39,13 +39,6 @@
 .aw-modes button[aria-pressed=true]{color:var(--navy);font-weight:700}
 .aw-modes button[aria-pressed=true]:after{position:absolute;height:3px;background:var(--navy);bottom:3px;left:4px;right:4px;content:""}
 .aw-options{position:relative;margin-left:auto}
-.aw-toolbar .aw-compact{margin-left:auto;color:#314b6a;padding:0 10px;font-weight:500;font-size:14px;white-space:nowrap}
-.aw-compact:not([hidden])+.aw-options{margin-left:0}
-.aw-toolbar .aw-compact[aria-pressed=true]{color:var(--navy);box-shadow:inset 0 0 0 1px #bbcadb}
-@container editor (max-width:750px){
-  .aw-toolbar .aw-compact span{display:none}
-  .aw-toolbar .aw-compact{padding:0}
-}
 .aw-popover{position:absolute;right:0;top:calc(100% + 7px);width:min(235px,72cqw);max-height:calc(100dvh - 120px);overflow:auto;border:1px solid var(--line);border-radius:8px;padding:5px;box-shadow:0 8px 30px #152a4826;background:white}
 .aw-toolbar .aw-popover button{width:100%;height:38px;font-size:14px;font-weight:450;justify-content:flex-start;gap:10px;padding:0 12px}
 .aw-studio .aw-primary{white-space:nowrap;flex:none}
@@ -75,7 +68,7 @@
 .aw-list{flex:1;scroll-padding:6px 0;overflow-anchor:none}
 .aw-studio .aw-entry{
   --row:clamp(37px,4.8dvh,50px);width:100%;min-height:var(--row);padding:calc((var(--row) - 20px)/2) 13px;
-  position:relative;gap:8px;align-items:flex-start;justify-content:space-between;vertical-align:top;
+  position:relative;gap:8px;align-items:flex-start;justify-content:space-between;vertical-align:top;overflow:clip;
   text-align:left;white-space:nowrap;font:450 13px/20px var(--ui-font);
 }
 .aw-entry:after{content:"";position:absolute;bottom:0;height:1px;background:#e5eaf1;left:13px;right:10px}
@@ -85,13 +78,13 @@
 .aw-entry strong{color:var(--tone);font:600 12px/20px var(--ui-font);text-align:right}
 .aw-studio .aw-entry[aria-current=true]{background:#f0f1f3;outline:none}
 .aw-entry[aria-current=true] .aw-num{color:var(--navy);font-weight:650}
-.aw-entry[aria-current=true] .aw-summary{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+.aw-entry[data-unfolded] .aw-summary{align-self:stretch;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
 @container browser (max-width:209px){
   .aw-studio .aw-entry{gap:6px;padding-inline:11px;font-size:12.5px}
   .aw-nav header{gap:6px;padding-inline:10px}
   .aw-nav h2{font-size:16px}
-  .aw-studio .aw-entry[aria-current=true]{flex-wrap:wrap;row-gap:2px}
-  .aw-entry[aria-current=true] .aw-summary{order:3;flex-basis:100%}
+  .aw-studio .aw-entry[data-unfolded]{flex-wrap:wrap;row-gap:2px;align-content:flex-start}
+  .aw-entry[data-unfolded] .aw-summary{order:3;flex-basis:100%}
 }
 @container browser (max-width:160px){
   .aw-count{display:none}
@@ -100,8 +93,8 @@
 @container browser (max-width:128px){
   .aw-studio .aw-entry{padding-inline:9px;gap:4px;align-items:center;flex-wrap:nowrap}
   .aw-studio .aw-entry .aw-summary{display:none}
-  .aw-studio[data-mode=graph] .aw-entry[aria-current=true]{flex-wrap:wrap}
-  .aw-studio[data-mode=graph] .aw-entry[aria-current=true] .aw-summary{display:block;line-height:1.5}
+  .aw-studio[data-mode=graph] .aw-entry[data-unfolded]{flex-wrap:wrap;align-content:flex-start}
+  .aw-studio[data-mode=graph] .aw-entry[data-unfolded] .aw-summary{display:block;line-height:1.5}
   .aw-studio .aw-entry .aw-num{font-size:16px;font-weight:600}
   .aw-studio .aw-entry strong{font-size:15px}
   .aw-studio .aw-entry:has(.aw-subtype){flex-wrap:wrap;align-content:center;row-gap:0;padding-block:4px}
@@ -135,6 +128,7 @@
 /* Right-hand tool tray */
 .aw-palette{display:flex;flex-direction:column;flex:none;min-height:0;width:clamp(248px,23.1cqw,346px);border-left:1px solid var(--line);padding:0 15px}
 .aw-palette header{justify-content:space-between}
+.aw-palette .aw-compact{margin-left:auto;color:var(--navy)}
 .aw-tool-panel{flex:1}
 .aw-palette h2{font-size:20px}
 .aw-tools{flex:1;scroll-padding:10px 0 30px;padding-bottom:14px}
@@ -233,6 +227,8 @@
 }
 @container editor (max-width:570px){
   .aw-toolbar{gap:4px;padding-inline:6px;font-size:14px}
+  .aw-options{position:static}
+  .aw-popover{right:6px;top:100%}
   .aw-history{gap:0}
   .aw-toolbar .aw-modes button{padding:0 6px}
   .aw-toolbar .aw-modes span,.aw-toolbar .aw-modes svg,.aw-history:after{display:none}

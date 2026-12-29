@@ -137,6 +137,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
       await press(mode('graph'));
       await node('p1').hover();
       await row(1).locator('.aw-summary').waitFor();
+      await row(1).evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
       await selectedRow(row(1));
       assert.equal((await controls(row(1).locator('.aw-subtype,.aw-summary'))).length,2,'图上定位后子类与展开的全文均可见');
     }

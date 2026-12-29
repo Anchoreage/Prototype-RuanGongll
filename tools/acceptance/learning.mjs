@@ -71,6 +71,7 @@ await runBrowserCheck(async ({account,pageFor})=>{
   const canvas=studio.locator('.graph-editor-scroll');
   await node('p1').hover();
   await row(1).locator('.aw-summary').waitFor();
+  await row(1).evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await settled(p);
   const samples=await canvas.evaluate(async box=>{
     const frames=new Set();
@@ -508,7 +509,9 @@ await runBrowserCheck(async ({account,pageFor})=>{
   await screenshot(p,'手机论证图撤销重做');
   await p.setViewportSize({width:320,height:640});
   const chart=studio.locator('.graph-editor-scroll');
+  await button(studio,'完整工具板').click();
   await button(studio,'隐藏命题文字').click();
+  await studio.locator('.aw-shade').waitFor({state:'hidden'});
   assert.ok(await chart.evaluate(el=>el.clientHeight>=140),'窄屏应保留可用画布');
   assert.equal(await studio.locator('.aw-node-excerpt').count(),0);
   await formula.waitFor();
