@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {adoptionSources,adoptedGuide,adoptedGuides,guidesRequest,getGuide,guideSchema} from '../server/guides.js';
-import {guideSnapshot,labelPath} from '../src/guideSchema.js';
+import {guideSnapshot,guideText,labelPath} from '../src/guideSchema.js';
 import {DEFAULT_GUIDE} from '../src/data.js';
 import {annotation,newCase} from '../server/cases.js';
 import {createCaseBatch,caseBatchSchema} from '../server/caseBatch.js';
@@ -95,4 +95,13 @@ test('团队意见与新版双向可查，权限、修订冲突和基础版本�
   assert.throws(()=>adoptionSources(db,{id:'t',isTeacher:true}),{status:403});
   assert.doesNotMatch(JSON.stringify(guidesRequest(db,'GET',{id:'t',isTeacher:true})),/私人意见|pilot|adoption/);
   assert.equal(db.prepare('SELECT data FROM cases').get().data,JSON.stringify({...c,stage:'review'}));
+});
+
+test('旧版指南不提供子类型时仍能生成指南文本',()=>{
+  for(const subtypes of [null,undefined]){
+    const output=guideText({...DEFAULT_GUIDE,subtypes});
+    assert.match(output,/SF/);
+    assert.match(output,/支持/);
+    assert.doesNotMatch(output,/undefined|null/);
+  }
 });

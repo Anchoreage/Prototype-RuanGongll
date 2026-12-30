@@ -75,6 +75,30 @@ test('creating and removing relations finish idle and clear deleted focus',()=>{
   );
 });
 
+test('换终点忽略过期的起点拖放，非法终点不退出重连，修正后只修改原关系',()=>{
+  const op={step:'reconnect',id:'link',part:'target'};
+  exercise([relation],
+    draft=>draft.inspect('link'),
+    draft=>draft.move(op),
+    draft=>{
+      draft.reconnect('source','c');
+      draft.reconnect('target','a');
+    },
+    draft=>{
+      assert.ok(draft.error);
+      assert.deepEqual(draft.op,op);
+      assert.equal(draft.current,relation);
+      draft.reconnect('target','c');
+    },
+    draft=>{
+      assert.equal(draft.error,'');
+      assert.equal(draft.pending,false);
+      assert.deepEqual(draft.current,{...relation,target:'c'});
+      assert.equal(draft.nodes.length,props.length+1);
+    }
+  );
+});
+
 test('cancelling a pending endpoint leaves the saved graph and focus clean',()=>{
   exercise([relation],
     draft=>draft.start('b'),

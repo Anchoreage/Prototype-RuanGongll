@@ -27,6 +27,37 @@ export function finalParticipants(record) {
     ...(creatorId ? [creatorId] : []),...sourceMembers])];
 }
 
+// Keep node IDs, source text and free-form reasoning verbatim. Only remap
+// participant fields, using one namespace across rounds and staff changes.
+export function anonymousRecord(record) {
+  const aliases=new Map();
+  function alias(id) {
+    if (id==null) return id;
+    if (!aliases.has(id)) aliases.set(id,'成员'+(aliases.size+1));
+    return aliases.get(id);
+  }
+  const team=value=>({annotatorIds:value.annotatorIds.map(alias),reviewerIds:value.reviewerIds.map(alias)});
+  function decision(value) {
+    const result={...value,reviewerId:alias(value.reviewerId),reviewerName:alias(value.reviewerId)};
+    if (value.annotatorIds) result.annotatorIds=value.annotatorIds.map(alias);
+    if (Array.isArray(value.submittedVersions)) result.submittedVersions=value.submittedVersions.map(v=>({...v,userId:alias(v.userId)}));
+    if (value.sourceUserId!=null) result.sourceUserId=alias(value.sourceUserId);
+    return result;
+  }
+  const copy={...record,anonymous:true,sourceMembers:finalParticipants(record).map(alias)};
+  delete copy.participants;
+  if (record.creatorId) copy.creatorId=alias(record.creatorId);
+  if (record.reviewerIds) copy.reviewerIds=record.reviewerIds.map(alias);
+  if (record.formerMemberIds) copy.formerMemberIds=record.formerMemberIds.map(alias);
+  if (record.memberHistory) copy.memberHistory=record.memberHistory.map(h=>({
+    ...h,actorId:alias(h.actorId),actorName:alias(h.actorId),before:team(h.before),after:team(h.after)
+  }));
+  if (record.boundaryDecision) copy.boundaryDecision=decision(record.boundaryDecision);
+  if (record.elementDecision) copy.elementDecision=decision(record.elementDecision);
+  copy.final=decision(record.final);
+  return copy;
+}
+
 function guideCodes(list) {
   if (!Array.isArray(list) || list.some(item => !object(item) || !text(item.code,100) || !text(item.name,500))) return null;
   const codes = new Set(list.map(item => item.code));
@@ -97,6 +128,9 @@ function reviewHistory(record) {
   if (authors.size !== versions.length) return '历史提交标注者重复。';
   const error=checkMembers(record,authors);
   if (error) return error;
+  if (record.itemized!==undefined && (record.itemized!==true || final.choice!=='relabel')) return '历史逐项裁定方式无效。';
+  if (record.anonymous!==undefined && (record.anonymous!==true || record.participants!==undefined ||
+      finalParticipants(record).some(id=>!/^成员[1-9]\d*$/.test(id)))) return '历史匿名记录无效。';
   if (final.choice === 'accept' && authors.has(final.sourceUserId)) return null;
   if (final.choice === 'relabel' && final.sourceUserId === null) return null;
   return '历史定稿的采用版本或重标方式无效。';

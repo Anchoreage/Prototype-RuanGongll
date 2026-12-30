@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { createCaseApi } from '../server/api.js';
 import { apply, newCase, view } from '../server/cases.js';
+import {finalRecord} from '../src/caseExport.js';
+import {validateCaseReference} from '../src/caseReference.js';
 import { reviewModel, resolveReview } from '../src/reviewConsensus.js';
 
 function client(api) {
@@ -81,7 +83,7 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   await request('/users',{token:a.token,status:403});
   await request('/users/'+a.id,{method:'PATCH',token:b.token,data:{canCreate:true},status:403});
   await request('/users/'+a.id,{method:'PATCH',token:reviewer.token,data:{canCreate:true}});
-  const reference=exportedReference();
+  const reference={...exportedReference(),participants:[{userId:'prior-annotator',username:'prior-private'}]};
   const input={title:'案件',type:'普通裁判文书',text,metadata:{source:'测试文书'},annotatorIds:[a.id,b.id],reviewerId:reviewer.id,reference};
   await request('/cases',{method:'POST',token:b.token,data:input,status:403});
   await request('/cases',{method:'POST',token:a.token,data:{...input,reviewerId:a.id},status:400});
@@ -230,7 +232,20 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.equal(self.peer.pairs,1);
   assert.equal(self.memberStats,undefined);
   assert.ok(!JSON.stringify(self).includes(a.id));
-  assert.deepEqual(c.reference,reference);
+  for(const who of [b,reviewer]){
+    const ordinary=await read(who);
+    assert.equal(ordinary.participantDirectory,undefined);
+    assert.equal(ordinary.sourceMembers,undefined);
+    const record=finalRecord(ordinary);
+    assert.equal(record.anonymous,true);
+    assert.equal(record.sourceMembers.length,3);
+    assert.equal(validateCaseReference(record),null);
+    for(const id of [a.id,b.id,reviewer.id,'prior-private']) assert.ok(!JSON.stringify(record).includes(id));
+  }
+  assert.equal(c.reference.participants,undefined);
+  assert.deepEqual(c.reference.final.props,reference.final.props);
+  assert.equal(validateCaseReference(c.reference),null);
+  assert.ok(!JSON.stringify(c.reference).includes('prior-'));
   assert.equal((await read(b)).reference,undefined);
   assert.deepEqual((await read(b)).final,final);
   await change(reviewer,'finalize',{sourceUserId:b.id,reason:'替换'},409);
@@ -244,6 +259,11 @@ test('authenticated two-person case survives concurrent edits and restart, inclu
   assert.equal(persisted.history.length,1);
   assert.deepEqual(persisted.downloads.map(d=>d.userId),[b.id,a.id]);
   assert.deepEqual((await read(b)).downloads.map(d=>d.userId),[b.id]);
+  await request('/users/'+a.id,{method:'PATCH',token:reviewer.token,data:{canCreate:false}});
+  const downgraded=await read(a);
+  assert.equal(downgraded.participantDirectory,undefined);
+  assert.equal(downgraded.sourceMembers,undefined);
+  assert.equal(finalRecord(downgraded).anonymous,true);
 });
 
 test('裁定草稿按裁定者和轮次私有保存，人员变更、退回和定稿均清除所有草稿',async t=>{

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {validateCaseReference} from '../../src/caseReference.js';
 import {button,field,runBrowserCheck,caseAction,captureEvidence,promoteLead} from './session.mjs';
 
 await runBrowserCheck(async({api,account,pageFor})=>{
@@ -99,5 +100,12 @@ await runBrowserCheck(async({api,account,pageFor})=>{
   await author.getByRole('heading',{name:'定稿与导出'}).waitFor();
   assert.ok(await button(author,'下一条').isDisabled());
   assert.equal(await button(author,'确认发布教学标准').count(),0);
+  const [memberFile]=await Promise.all([author.waitForEvent('download'),button(author,'下载定稿 JSON').click()]);
+  const anonymous=JSON.parse(await readFile(await memberFile.path(),'utf8'));
+  assert.equal(anonymous.anonymous,true);
+  assert.equal(anonymous.participants,undefined);
+  assert.equal(validateCaseReference(anonymous),null);
+  for(const person of [owner,a,b,added,first,second])assert.ok(!JSON.stringify(anonymous).includes(person.id));
+  assert.deepEqual(anonymous.final.props,done.final.props);
   console.log('PASS  暂缓和补派裁定者、定向换人、确认归档与收回权限、多裁定者签发');
 });

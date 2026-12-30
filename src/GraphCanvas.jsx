@@ -230,8 +230,13 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,selected,edi
   function begin(e,id,part){
     if(e.currentTarget.closest('fieldset:disabled') || !e.isPrimary || e.button!==0)return;
     suppressClick.current=false;setHover(null);
-    if(disabled || (!moving && !creating && !part))return;
-    drag.current={id,part,origin:points.get(id),pointer:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    if(disabled)return;
+    // After choosing an endpoint, dragging any node has the same origin
+    // and direction as grabbing that endpoint's handle.
+    if(op.step==='reconnect'){id=editingId;part=op.part;}
+    const blocked=!moving && !creating && !part;
+    if(blocked && !draft?.pending)return;
+    drag.current={id,part,blocked,origin:points.get(id),pointer:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function project(clientX,clientY){
@@ -258,6 +263,9 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,selected,edi
     if(start.pointer!==e.pointerId)return;
     if(!start.moved && Math.hypot(e.clientX-start.x,e.clientY-start.y)<5)return;
     start.moved=true;
+    // Capture a drag even in click-only steps so the synthetic click on
+    // release cannot toggle a member or abandon a confirmation.
+    if(start.blocked)return;
     // An endpoint handle reconnects an edge even while the selection tool can move nodes.
     if(moving && !start.part){
       moveNode(start,e);
@@ -305,6 +313,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,selected,edi
     drag.current=null;setLine(null);setGuides(null);
     if(!start.moved)return;
     suppressClick.current=true;
+    if(start.blocked)return;
     if(start.next){setRelocation(null);store(start.next);return;}
     const rect=viewport.current.getBoundingClientRect();
     const inside=e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom;
@@ -384,7 +393,7 @@ export default function GraphCanvas({ref,layoutKey,nodes,text,guide,selected,edi
           })}
           {guides?.x!=null && <path className="ge-align" d={'M'+guides.x+' '+(-offset)+'v'+height}/>}
           {guides?.y!=null && <path className="ge-align" d={'M'+(-offsetX)+' '+guides.y+'h'+width}/>}
-          {preview && <TemporaryLine from={from} to={to} reverse={part==='source'} marker={grouping?null:marker}/>}
+          {preview && <TemporaryLine from={from} to={to} reverse={part==='source'} marker={grouping && !part?null:marker}/>}
           {added.map(id=><TemporaryLine key={id} from={points.get(id)} to={group} member/>)}
           {Array.from(points.values(),({x,y,hw,hh,node})=><g key={node.id} role="button" data-graph-node={node.id} data-node-id={node.id}
             data-number={node.number} data-preview={node.id===previewId && node.id!==active || undefined}

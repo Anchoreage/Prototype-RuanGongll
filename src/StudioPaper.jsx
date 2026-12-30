@@ -91,7 +91,7 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
   const {offset:cutStart,exact:startAtGap}=firstClick??{};
   const groups=useMemo(()=>paperRuns(text,props),[text,props]);
   const prose=useRef(null),line=useRef(null),press=useRef(null),caret=useRef(null);
-  const anchor=useRef(null),lastTap=useRef(null);
+  const anchor=useRef(null),lastTap=useRef(null),restoreEdge=useRef(null);
   const [selection,setSelection]=useState(null);
   const [gap,setGap]=useState(null);
   const cutting=mode==='cut' && !submitted;
@@ -111,9 +111,16 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     line.current.hidden=true;
     if(cutStart!=null)placeMarker(prose.current,anchor.current,text,cutStart,'left');
   }
+  function leavePaper(){
+    hideLine();
+    if(adjusting && !press.current?.dragged){
+      setSelection(current=>current?.follow && current.previewGap!=null?{...current,previewGap:undefined}:current);
+    }
+  }
   function clear(){
     press.current=null;
     lastTap.current=null;
+    restoreEdge.current=null;
     caret.current=null;
     line.current.hidden=true;
     anchor.current.hidden=true;
@@ -126,6 +133,13 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const root=prose.current;
     const layout=()=>placeBoundaries(root);
     layout();
+    // Crossing a paragraph can replace the focused stroke. Restore the same
+    // side of the seam, even if the other side anchors a paired edit.
+    const focus=restoreEdge.current;
+    restoreEdge.current=null;
+    if(focus && !focus.node.isConnected){
+      root.querySelector('mark[data-index="'+focus.index+'"] [data-edge="'+focus.edge+'"]')?.focus({preventScroll:true});
+    }
     const observer=new ResizeObserver(layout);
     observer.observe(root);
     document.fonts.addEventListener('loadingdone',layout);
@@ -201,13 +215,13 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     if(edit.error)onNotice(edit.error);
     else if(!edit.unchanged)onEdit(edit,edit.id);
   }
-  function chooseEdge(target,edge,paired=false){
+  function chooseEdge(target,edge,paired=false,follow=true){
     hideLine();
-    if(moving?.target===target && moving.edge===edge && moving.paired===paired && selection.follow){clear();return;}
-    // A mark can disappear from its paragraph when its edge crosses a wrap.
-    prose.current.focus({preventScroll:true});
+    if(moving?.target===target && moving.edge===edge && moving.paired===paired && !!selection.follow===follow){clear();return;}
+    if(follow)prose.current.focus({preventScroll:true});
+    else lastTap.current=null;
     onPin(target.id);
-    setSelection({id:target.id,edge,paired,follow:true});
+    setSelection({id:target.id,edge,paired,follow});
     onNotice('');
   }
   function activate(target,offset,edge,exact=false,paired=false){
@@ -373,14 +387,28 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const edit=studioBoundary(session,moving,next.offset);
     if(edit.error){onNotice(edit.error);return;}
     if(!edit.kind || !onEdit(edit,target.id))return;
+    if(e.target.dataset.edge){
+      restoreEdge.current={node:e.target,index:e.target.closest('mark').dataset.index,edge:e.target.dataset.edge};
+    }
     showRange(content.current,surfaceRange(prose.current,next.offset,afterGlyph(text,next.offset)));
     // Closing a gap must not silently switch a single selection to a pair.
     setSelection({id:target.id,edge,paired,column:next.column});
   }
   function key(e){
-    if(e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing)return;
-    if(moving)return adjustKey(e);
+    if(e.altKey || e.metaKey || e.ctrlKey || e.isComposing)return;
+    if(adjusting && e.key==='Tab' && moving && !press.current){clear();return;}
     const target=props[e.target.closest('mark')?.dataset.index];
+    const edge=e.target.dataset.edge;
+    if(adjusting && edge && (e.key==='Enter'||e.key===' ')){
+      e.preventDefault();
+      if(e.repeat)return;
+      const left=e.shiftKey && sharedLeft(target,edge);
+      if(left)chooseEdge(left,'end',true,false);
+      else if(!e.shiftKey)chooseEdge(target,edge,false,false);
+      return;
+    }
+    if(e.shiftKey)return;
+    if(moving)return adjustKey(e);
     if(e.key==='Enter'||e.key===' '){
       e.preventDefault();
       if(e.repeat)return;
@@ -409,14 +437,16 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const merge=cancelling && shared;
     const number=nums[target.id];
     const caption=merge?'合并 '+nums[left.id]+' 和 '+nums[right.id]:
-      adjusting?'调整 '+number+(edge==='start'?' 起点':' 终点')+(shared?'，双击一起调整':''):undefined;
+      adjusting?'调整 '+number+(edge==='start'?' 起点':' 终点'):undefined;
     const current=moving?.paired?shared && moving.target===left:moving?.target===target && moving.edge===edge;
     const offset=current && previewGap!=null?(edge==='start'?previewGap:beforeGap(text,previewGap)):undefined;
     // In cancel mode both strokes merge the same pair, with one tab stop.
-    const action=merge && edge==='end';
+    const action=adjusting || (merge && edge==='end');
     return <span className="aw-boundary" data-edge={edge} data-shared={shared && edge==='end'||undefined}
-      data-caption={edge==='end'?number:undefined} title={caption} data-merge={merge||undefined}
+      data-caption={edge==='end'?number:undefined} title={adjusting && shared?caption+'，双击一起调整':caption} data-merge={merge||undefined}
       role={action?'button':undefined} tabIndex={action?0:undefined} aria-label={action?caption:undefined}
+      aria-pressed={adjusting?!!current:undefined} aria-keyshortcuts={adjusting && shared?'Shift+Enter Shift+Space':undefined}
+      aria-description={adjusting && shared?'按 Shift 加回车或空格一起调整':undefined}
       aria-hidden={action?undefined:true} data-current={current||undefined} data-offset={offset}/>;
   }
   function fragment(run){
@@ -428,7 +458,8 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     const first=start===p.start;
     const label=[number,mode==='label'?p.label||'待标':'',text.slice(p.start,p.end)].filter(Boolean).join(' ');
     const cancelAction=cancelling?{role:'button',tabIndex:first?0:-1,'aria-label':'取消切割 '+label}:null;
-    return <mark key={p.id} role={cancelling?'group':'button'} tabIndex={cancelling?undefined:first?0:-1} data-index={index} data-start={p.start}
+    const grouped=cancelling || adjusting;
+    return <mark key={p.id} role={grouped?'group':'button'} tabIndex={grouped?undefined:first?0:-1} data-index={index} data-start={p.start}
       data-number={number} data-proposition-id={p.id} data-ink={ink} data-label={mode==='label'?p.label:undefined}
       aria-label={cancelling?number:label}
       aria-current={selected||undefined}>
@@ -441,10 +472,10 @@ export default function StudioPaper({ref,content,session,title,nums,mode,tool,fo
     <article className="aw-page" style={{'--paper-size':zoom/100}}>
       <h1>{title}</h1>
       <h2>裁判理由</h2>
-      <div className="aw-prose" ref={prose} aria-label="标注原文" role="region" tabIndex={0}
+      <div className="aw-prose" ref={prose} aria-label="标注原文" role="region" tabIndex={adjusting && props.length?-1:0}
         data-mode={mode} data-adjust={adjusting||undefined} data-cutting={scissors||undefined}
         data-cancel={cancelling||undefined}
-        onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerLeave={hideLine}
+        onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerLeave={leavePaper}
         onPointerCancel={()=>{if(press.current?.dragged)clear();else press.current=null;}} onKeyDown={key}
         onClick={e=>{
           if(e.detail===0 && !scissors)activate(props[e.target.closest('mark')?.dataset.index],null,e.target.dataset.edge);

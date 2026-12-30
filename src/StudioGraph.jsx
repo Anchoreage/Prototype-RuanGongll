@@ -38,7 +38,10 @@ export default function StudioGraph({draft,session,diagram,layoutKey,focusId,pre
   const {byId,op,readOnly}=draft;
   const {guide,text}=session;
   const {nodes,canvasId,originalId,groups}=diagram;
-  const drawing=!readOnly && !!relationBase(tool,guide);
+  // The tool stays selected while the user edits an existing relation.
+  // Only a new connection can use it, whether started by click or drag.
+  const canCreate=!draft.pending || op.step==='target';
+  const drawing=!readOnly && canCreate && !!relationBase(tool,guide);
   const moving=!readOnly && tool==='select' && !draft.pending;
   const active=op.members || (op.from?[op.from]:[]);
   const group=['J','I'].includes(relationBase(tool,guide));
@@ -50,7 +53,8 @@ export default function StudioGraph({draft,session,diagram,layoutKey,focusId,pre
   // The pointer chooses endpoints, never the relationship type. Validation
   // and the single undoable write are shared with other formal editors.
   function connect(from,to){
-    if(!drawing || from===to){draft.cancel();return;}
+    if(!drawing)return;
+    if(from===to){draft.cancel();return;}
     draft.save(connectionCandidate(makeId(),tool,[from,to],guide));
   }
   function pick(key){
@@ -62,7 +66,7 @@ export default function StudioGraph({draft,session,diagram,layoutKey,focusId,pre
       return;
     }
     if(op.step==='reconnect'){draft.pick(id);return;}
-    if(op.step==='remove' || op.step==='direction' || op.step==='type')return;
+    if(!canCreate)return;
     if(drawing){
       if(op.from)connect(op.from,id);
       else draft.start(id);

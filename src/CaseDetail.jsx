@@ -15,6 +15,7 @@ import {GuideRules} from './GuideLibrary';
 import CaseElements,{ElementHistory} from './CaseElements';
 import CaseComparison from './CaseComparison';
 import DraftConflict from './DraftConflict';
+import {reviewDraftPreview,sameReviewBase} from './reviewDraft';
 import {validateCaseReference} from './caseReference';
 import CaseAnnotation from './CaseAnnotation';
 import {Figures,VersionView} from './VersionView';
@@ -85,7 +86,8 @@ const draftFor=(item,userId,stage)=>stage==='cut' ? item.cuts[userId] :
   stage==='elements' ? item.elements?.[userId] : item.annotations[userId];
 
 const draftStages=['cut','elements','annotate'];
-function sameDraftBase(item,latest,userId) {
+function sameDraftBase(item,latest,userId,action) {
+  if(item.stage==='review')return (!action || action==='save-review-draft') && sameReviewBase(item,latest,userId);
   if (latest.supersededBy || !draftStages.includes(item.stage) || item.stage!==latest.stage ||
       !item.annotatorIds.includes(userId) || !latest.annotatorIds.includes(userId))return false;
   const own=draftFor(item,userId,item.stage), remote=draftFor(latest,userId,item.stage);
@@ -97,6 +99,8 @@ function serverDraft(item,stage,userId) {
   if(draftStages.includes(stage))return draftFor(item,userId,stage);
   // Previous rounds are history, never the current server decision.
   if(item.stage===stage){
+    if(stage==='review' && item.reviewerIds.includes(userId) && item.reviewDraft)
+      return reviewDraftPreview(item,item.reviewDraft);
     const pending={unify:'本轮尚未统一边界',elementReview:'本轮要素尚未复核完成',review:'本轮尚未定稿'};
     if(pending[stage])return {sourceLabel:pending[stage]};
   }
@@ -176,16 +180,16 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
     if(signal?.aborted)return;
     const latest=result.case;
     if(!item && !latest.supersededBy && !latest.reviewerIds.length && latest.creatorId===user.id && user.canCreate)setInfo(true);
-    // Keep the original revision and every dirty form mounted together. Only
-    // an unrelated peer write may advance an annotator's draft automatically.
-    if(item && item.revision!==latest.revision && (dirty || action) &&
-       (memberDirty || action==='members' || !sameDraftBase(item,latest,user.id))){
-      protectDraft(latest,action);
-      return;
+    if(item && item.revision!==latest.revision){
+      const unchanged=sameDraftBase(item,latest,user.id,action);
+      if((dirty || action) && (memberDirty || action==='members' || !unchanged)){
+        protectDraft(latest,action);
+        return;
+      }
+      // A different copy of this author's draft invalidates the undo stack.
+      // A successful save from this editor and unrelated peer writes do not.
+      if(!unchanged)setEditorKey(n=>n+1);
     }
-    // A different copy of this author's draft invalidates the undo stack.
-    // A successful save from this editor and unrelated peer writes do not.
-    if(item && latest.revision!==item.revision && !sameDraftBase(item,latest,user.id))setEditorKey(n=>n+1);
     setItem(latest);
     return latest;
   }
@@ -216,8 +220,9 @@ export default function CaseDetail({id,token,user,onBack,onNext,onOpen,onExpired
       if(!latest)return;
       // Only retry a peer's unrelated write. Our own base version, stage and
       // round were checked by refresh. Never retry a decision automatically.
-      if(!['cuts','elements','annotations'].includes(action) || latest.revision===item.revision ||
-         latest.stage!==item.stage || !latest.annotatorIds.includes(user.id))throw e;
+      const ownAnnotation=['cuts','elements','annotations'].includes(action) && latest.annotatorIds.includes(user.id);
+      if((!ownAnnotation && action!=='save-review-draft') || latest.revision===item.revision ||
+         latest.stage!==item.stage)throw e;
       try {result=await send(latest.revision);}
       catch(retryError){
         if(retryError.status===409 && !await refresh(null,action))return;

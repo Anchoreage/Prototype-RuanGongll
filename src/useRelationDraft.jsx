@@ -87,11 +87,11 @@ export function useRelationDraft(guide,props,rels,{onChange,onFocus,readOnly=fal
     save(item.candidate);
   }
   function reconnect(part,key){
-    if(!current || (part!=='source' && part!=='target'))return;
+    if(!current || isGroup || (part!=='source' && part!=='target'))return;
+    if(step!=='view' && !(step==='reconnect' && op.part===part))return;
     const displayed=byId.get(id);
     if(key===(part==='source'?displayed.sources[0]:displayed.target)){inspect(id);return;}
     const candidate=part==='source'?{...current,sources:[key]}:{...current,target:key};
-    move({step:'view',id});
     save(candidate);
   }
   function start(key){

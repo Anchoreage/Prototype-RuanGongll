@@ -3,6 +3,7 @@ import {AttemptEditor,AnswerSteps} from './Assignment';
 import TeachingFeedback from './TeachingFeedback';
 import {CopyNotice} from './TemporaryText';
 import {startRehearsal,saveRehearsal} from './rehearsal';
+import {feedbackReasons} from './teachingReasons';
 
 export default function TeachingTrial({material,onBack}){
   const [record,setRecord]=useState(()=>startRehearsal(material));
@@ -25,7 +26,7 @@ export default function TeachingTrial({material,onBack}){
       <AnswerSteps step="feedback"/>
       <TeachingFeedback guide={standard.guide} feedback={attempt.feedback} text={standard.text} answerText={attempt.text||standard.text}
         expectedGraph={material.final} actualGraph={attempt}
-        reasons={{...material.elementReasons,...material.relationReasons}}/>
+        reasons={feedbackReasons(material,attempt.feedback)}/>
     </> : <AttemptEditor record={record} busy={false} save={save} rehearsal onBack={onBack} backLabel="退出试做"/>}
   </div>;
 }

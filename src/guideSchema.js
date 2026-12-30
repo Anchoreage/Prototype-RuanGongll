@@ -69,7 +69,7 @@ export function guideSnapshot(input){
 
 export function guideText(guide){
   const sections=[guide.name+' · '+guide.version,guide.notes];
-  for(const [title,items] of [['一级标签',guide.tags],['子标签',guide.subtypes],['关系',guide.relations]]){
+  for(const [title,items] of [['一级标签',guide.tags],['子标签',guide.subtypes??[]],['关系',guide.relations]]){
     sections.push(title);
     for(const t of items)sections.push([t.code,t.name,t.parent?'上级 '+t.parent:t.base?'基础关系 '+t.base:'',
       t.description,t.example].filter(Boolean).join('　'));

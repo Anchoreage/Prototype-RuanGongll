@@ -22,7 +22,7 @@ function DraftPreview({guide,title,draft,text}) {
       {draft?.sourceLabel && <p>{draft.sourceLabel}</p>}
       <DraftEntries draft={draft} guide={guide} text={text}/>
       {draft?.relabelDraft && <details>
-        <summary>本窗口的重标稿</summary>
+        <summary>{title}的重标稿</summary>
         <DraftEntries draft={draft.relabelDraft} guide={guide} text={text}/>
       </details>}
       {draft?.reason && <p>意见　{draft.reason}</p>}

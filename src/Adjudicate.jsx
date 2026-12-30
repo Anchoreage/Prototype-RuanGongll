@@ -10,6 +10,7 @@ import CaseComparison from './CaseComparison';
 import ReviewRecheck from './ReviewRecheck';
 import {resumeReview,correctionRounds} from './reviewDelta';
 import {reviewFocus} from './reviewFocus';
+import {reviewDraftPreview} from './reviewDraft';
 import {reviewModel,decideReview,decideReviewSubchain,resolveReview} from './reviewConsensus';
 import ReviewChoices from './ReviewChoices';
 import {makeAnchors,returnTargets} from './reviewReturns';
@@ -127,17 +128,12 @@ export default function Adjudicate({item,user,act,busy,draftRef}) {
   const editing=source==='custom' && !!draft;
   const itemized=source==='itemized' && !!result;
   const incomplete=itemized && !!(result.pending.length||result.waiting.length);
-  const sourceLabel=itemized?'逐项裁定':editing?'重标稿':chosen?'版本 '+name(chosen):'尚未选择定稿';
+  const preview=reviewDraftPreview(item,payload,result?.version);
+  const {sourceLabel}=preview;
   const active=itemized?result.version:editing?draft:item.annotations[chosen];
   // A hidden relabeling draft and the two sets of opinions are independent.
   // Keep all of them in the recoverable copy, regardless of the current tab.
-  React.useImperativeHandle(draftRef,()=>{
-    return {
-      props:active?.props,rels:active?.rels,relabelDraft:editing?undefined:draft??undefined,
-      itemReview:result?.record,sourceUserId:chosen||null,sourceLabel,
-      expertOpinion,reason,returnMode,targets,returnReason,locations:refs.locations
-    };
-  });
+  React.useImperativeHandle(draftRef,()=>preview);
   function feedback(message='') { setError('');setNotice(message); }
   function decisionMode(sendBack){
     if(sendBack && right && !returnMode)refs.attach();

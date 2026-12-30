@@ -45,6 +45,21 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await canvas.click({position:{x:12,y:10}});
   assert.equal(await editor.getAttribute('data-unfinished-relation'),null);
   const top=await canvas.boundingBox();
+  const inspect=id=>studio.locator('.aw-links [data-number="'+id+'"]').click();
+  const stable=await node('r1').getAttribute('data-node-id');
+  // The S tool remains selected when a relation is opened from the list.
+  // Dragging between propositions must change the requested endpoint only.
+  await inspect('r1');
+  await click('换终点');
+  await node('p2').dragTo(node('p3'));
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p3)');
+  await click('换起点');
+  await node('p1').dragTo(node('p4'));
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p4, p3)');
+  assert.equal(await node('r1').getAttribute('data-node-id'),stable);
+  assert.equal(await node('r3').count(),0);
+  await click('撤销');await click('撤销');
+  assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
   await choose('J');
   await node('p2').click();
   await node('p4').hover();
@@ -85,7 +100,6 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await dragTarget(null);
   assert.equal(await node('r1').getAttribute('transform'),position,'拖端点到空白不能移动关系节点');
   assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p2)');
-  const stable=await node('r1').getAttribute('data-node-id');
   await dragTarget('p3');
   assert.equal(await node('r1').getAttribute('aria-description'),'S(p1, p3)');
   assert.equal(await node('r1').getAttribute('data-node-id'),stable);
@@ -101,16 +115,33 @@ await runBrowserCheck(async ({api,account,pageFor})=>{
   await capture('focus');
   await zoom.click();
   assert.equal(await zoom.innerText(),'100%');
+  async function keepPending(step){
+    const controls=studio.locator('.ge-selection');
+    assert.equal(await controls.getAttribute('data-step'),step);
+    await node('p3').dragTo(node('p5'));
+    assert.equal(await controls.getAttribute('data-step'),step);
+    assert.equal(await studio.locator('.aw-links button').count(),4);
+  }
+  await choose('S');
+  await inspect('r3');
+  await click('改类型');
+  await keepPending('type');
+  await studio.locator('[data-relation-type=S]').click();
+  await keepPending('direction');
+  await click('取消图上操作');
   await click('编辑成员');
   await node('p5').click();
   await studio.getByRole('alert').waitFor();
   await node('p5').click();await node('p3').click();
+  await keepPending('members');
+  assert.ok(await button(studio,'从 r3 移出 p3').isVisible());
   await capture('members');
   await click('完成');
   assert.equal(await node('r3').getAttribute('data-node-id'),key);
   assert.equal(await node('r4').getAttribute('aria-description'),'S(J(p2, p3, p4), p5)');
-  await node('r3').click();await click('解散关系');
+  await inspect('r3');await click('解散关系');
   await button(studio,'连同引用删除 2 条').waitFor();
+  await keepPending('remove');
   await capture('remove');
   await p.keyboard.press('Escape');
   await node('r4').waitFor();

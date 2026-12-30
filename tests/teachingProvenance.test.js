@@ -6,7 +6,7 @@ import {initializeClassroom,classroomRequest} from '../server/classroom.js';
 import {teachingSchema,publishStandard,teachingRequest} from '../server/teaching.js';
 import {caseParticipants} from '../server/caseParticipants.js';
 import {guideSchema,guidesRequest} from '../server/guides.js';
-import {finalRecord} from '../src/caseExport.js';
+import {finalRecord as exportRecord} from '../src/caseExport.js';
 import {validateCaseReference} from '../src/caseReference.js';
 
 const actors=['creator','author','teacher','next','editor','former','student'];
@@ -28,6 +28,8 @@ function finalize(creator='creator',author='author',reference) {
   act(teacher,'finalize',{sourceUserId:author,reason:'复核'});
   return c;
 }
+// Cross-database provenance requires a lead's identified archive.
+const finalRecord=c=>exportRecord({...c,participantDirectory:[]});
 function legacy(c) {
   const {creatorId,sourceMembers,...record}=finalRecord(c);
   return record;
@@ -63,6 +65,23 @@ test('定稿保留创建者与历史参与者，兼容旧 v1，拒绝格式错�
   for (const fields of [{creatorId:''},{sourceMembers:{}},{sourceMembers:['a','a']},{sourceMembers:[null]}]) {
     assert.match(validateCaseReference({...record,...fields}),/创建者|参与者/);
   }
+});
+
+test('成员匿名导出同库回导沿用真实来源名单，与负责人版去重，作业排除历任参与者',t=>{
+  const {store,load,publish,assign,db}=setup(t);
+  const original=finalize();
+  original.formerMemberIds=['former'];
+  store(original);
+  const anonymous=exportRecord(original);
+  assert.equal(validateCaseReference(anonymous),null);
+  const c=load(anonymous);
+  assert.equal(load(finalRecord(original)).id,c.id);
+  const expected=['author','creator','former','teacher'];
+  assert.deepEqual(caseParticipants(db,{reference:anonymous}).sort(),expected);
+  assert.deepEqual(caseParticipants(db,{reference:{...anonymous,text:'不同正文'}}),[]);
+  const version=publish(c);
+  for(const id of expected) assert.throws(()=>assign(version,id),id===teacher.id?/发布人本人/:/原案参与人/);
+  assign(version,'student');
 });
 
 test('旧定稿多次回导时按同库版本补齐来源，公开和定向作业均排除原案参与者',t=>{

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {validateCaseReference} from '../../src/caseReference.js';
 import {practiceEditor} from './support/practice.mjs';
 import {button,field,captureEvidence,runBrowserCheck,caseAction,promoteLead,login,currentIdentity} from './session.mjs';
 
@@ -337,6 +339,11 @@ await runBrowserCheck(async ({account,api,pageFor})=>{
   assert.deepEqual(attack,directed(attack.id,'A',p4,support.id));
   assert.deepEqual((await api(path,teacher)).case.final,item.final);
   await page.locator('dd').filter({hasText:/^逐项裁定$/}).waitFor();
+  const [file]=await Promise.all([page.waitForEvent('download'),button(page,'下载定稿 JSON').click()]);
+  const exported=JSON.parse(await readFile(await file.path(),'utf8'));
+  assert.equal(exported.itemized,true);
+  assert.equal(exported.itemDecision,undefined);
+  assert.equal(validateCaseReference(exported),null);
   await page.getByText('历次独立提交对照（只读存档）',{exact:true}).click();
   await table.getByRole('columnheader',{name:/标注员 B/}).waitFor();
   await page.getByRole('combobox',{name:/右侧稿件/}).selectOption(c.id);

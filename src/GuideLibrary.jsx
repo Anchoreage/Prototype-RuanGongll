@@ -29,7 +29,7 @@ export function GuideContents({guide}){
       : <p className="case-hint">版本 {guide.version} · 来源 {guide.sourceName||'内置课程指南'}</p>}
     {guide.notes && <p className="case-original">{guide.notes}</p>}
     <dl className="case-meta">
-      {[...guide.tags,...guide.subtypes,...guide.relations].map((t,i)=><React.Fragment key={i}>
+      {[...guide.tags,...(guide.subtypes??[]),...guide.relations].map((t,i)=><React.Fragment key={i}>
         <dt>{t.code}</dt><dd><strong>{t.name}</strong>　{t.parent?'上级 '+t.parent:t.base?'基础关系 '+t.base:''}
           {t.description && <div>{tagDescription(t)}</div>}{t.example && <small>{t.example}</small>}</dd>
       </React.Fragment>)}

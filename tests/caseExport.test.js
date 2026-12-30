@@ -79,3 +79,24 @@ test('Excel 产物包含要素坐标、两级标签、结构化关系和关系�
   assert.match(props,/>GM-L</);assert.match(props,/>GM</);assert.match(props,/>p13</);
   assert.match(strFromU8(files['xl/worksheets/sheet3.xml']),/S\(p11, p13\)/);
 });
+
+test('逐项裁定、重新标注和整稿采纳在 JSON 和 Excel 中可区分，匿名版不写入裁定人姓名',async()=>{
+  for(const [choice,itemized,label] of [['accept',false,'采用提交版本'],['relabel',false,'自由重标'],['relabel',true,'逐项裁定']]){
+    const record=finalRecord({...approved,itemized,itemDecision:{private:'裁定细节'},
+      final:{...approved.final,choice,sourceUserId:choice==='accept'?'A':null}});
+    assert.equal(record.itemized??false,itemized);
+    assert.equal(record.itemDecision,undefined);
+    assert.equal(validateCaseReference(record),null);
+    assert.doesNotMatch(JSON.stringify(record),/老师|裁定细节/);
+    const workbook=unzipSync(makeWorkbook(record));
+    const sheet=strFromU8(workbook['xl/worksheets/sheet1.xml']);
+    assert.ok(sheet.includes(label));
+    assert.doesNotMatch(sheet,/老师|裁定细节/);
+    assert.ok(sheet.includes(record.final.reviewerName));
+    const imported=await readCaseDocument(new File([JSON.stringify(record)],'定稿.json'));
+    assert.deepEqual(imported.reference,record);
+  }
+  const accepted=finalRecord(approved);
+  assert.match(validateCaseReference({...accepted,itemized:true}),/逐项裁定/);
+  assert.match(validateCaseReference({...accepted,participants:[]}),/匿名/);
+});

@@ -3,7 +3,7 @@ import {verifyReview} from '../src/reviewConsensus.js';
 import { randomUUID } from 'node:crypto';
 import {canonicalizeRelations} from '../src/annotationRules.js';
 import { DEFAULT_GUIDE, validateRelations } from '../src/data.js';
-import { validCaseNodeId, validCaseMetadata, validateCaseReference } from '../src/caseReference.js';
+import { anonymousRecord, validCaseNodeId, validCaseMetadata, validateCaseReference } from '../src/caseReference.js';
 import {calibrationStages,canUnify,caseResult,inspectsPilot,membershipError,purposeError} from '../src/casePurpose.js';
 
 export const AGREEMENT_METHOD = '所有标注者两两比较，取完全相同区间的 Dice 系数最小值';
@@ -174,7 +174,7 @@ export function view(c,user) {
     // Archived private drafts must not become visible when the case is finalized.
     visible.memberArchives=memberArchives.map(h=>({...h,cuts:submitted(h.cuts),
       elements:submitted(h.elements),annotations:submitted(h.annotations)}));
-    if (c.stage==='final' && reference)visible.reference=reference;
+    if (c.stage==='final' && reference)visible.reference=finalLead?reference:anonymousRecord(reference);
     if(itemDecision)visible.itemDecision=itemDecision;
     if(reviewSnapshot?.reviewerId===user.id && c.stage==='review')visible.reviewSnapshot=reviewSnapshot;
     if(c.stage==='review' && reviewDrafts?.[user.id]?.round===(c.annotationRound||1))

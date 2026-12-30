@@ -4,6 +4,7 @@ import {annotation, fail, member, optionalString, reviewers} from './cases.js';
 import {compareWorkingCopy,workingCopy} from './temporaryFeedback.js';
 import {caseParticipants} from './caseParticipants.js';
 import {caseResult} from '../src/casePurpose.js';
+import {feedbackReasons} from '../src/teachingReasons.js';
 
 export const teachingSchema = `
   CREATE TABLE IF NOT EXISTS teaching_standards (
@@ -80,18 +81,10 @@ function ownAttempt(db,id,user) {
 }
 function submittedFeedback(s,answer,copy) {
   const feedback=compareWorkingCopy(s,answer,copy);
-  for (const row of feedback.elements) {
-    const note=row.expected && s.elementReasons?.[row.expected.id];
+  const notes=feedbackReasons(s,feedback);
+  for (const row of [...feedback.elements,...feedback.relations]) {
+    const note=row.expected && notes[row.expected.id];
     if (note) row.hint=note;
-  }
-  // Several identity relations can be graded as one group. Keep all their notes.
-  for (const row of feedback.relations) {
-    if (!row.expected || !s.relationReasons) continue;
-    const notes=row.expected.number.split('、').map(number=>{
-      const relation=s.final.rels[Number(number.slice(1))-1];
-      return s.relationReasons[relation.id];
-    }).filter(Boolean);
-    if (notes.length) row.hint=notes.join('\n');
   }
   return feedback;
 }

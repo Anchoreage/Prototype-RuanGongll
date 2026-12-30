@@ -4,6 +4,7 @@ import TeachingTrial from './TeachingTrial';
 import {PublishedGraph} from './Assignment';
 import {expressionFormatter,numbering} from './annotationRules';
 import {rehearsalIssue} from './rehearsal';
+import {candidateReasons,removedReasons} from './teachingReasons';
 import {Drawer,useUnsavedChanges} from './SharedUI';
 import Dialog from './Dialog';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -90,7 +91,9 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   const [message,setMessage]=useState('');
   const history=useEditHistory(()=>({props:[],rels:[]}),busy||!!trial,changed);
   const version=history.value;
-  const dirty=!!candidate && (history.dirty || Object.keys(edits).length>0 || title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || ''));
+  const edited=node=>Object.hasOwn(edits,node.id);
+  const dirty=!!candidate && (history.dirty || version.props.some(edited) || version.rels.some(edited) ||
+    title.trim()!==candidate.title || instructions.trim()!==(candidate.instructions || ''));
   const published=candidate?.status==='published' && !dirty;
   const editor=useRef(null);
   const canSave=dirty && !!title.trim() && !busy;
@@ -100,7 +103,8 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   function synchronize(c,snapshot){
     if(snapshot)history.confirm(snapshot);
     else history.reset({props:c.props,rels:c.rels});
-    setAccess('assigned');setCandidate(c);setEdits({});
+    setEdits(snapshot?removedReasons(snapshot,candidate,edits):{});
+    setAccess('assigned');setCandidate(c);
     setTitle(c.title);setInstructions(c.instructions || '');setApproved(false);
   }
   useEffect(()=>{
@@ -120,10 +124,6 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     if(value===original)delete next[id];
     setEdits(next);
   }
-  function reasons(nodes,saved){
-    const entries=nodes.map(({id})=>[id,edits[id]??saved?.[id]]);
-    return Object.fromEntries(entries.filter(([,value])=>value?.trim()));
-  }
   async function update(action) {
     if(pending.current || busy)return;
     if(action==='save' && !canSave)return;
@@ -131,8 +131,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
     pending.current=true;setBusy(true);setMessage('');setError('');
     try{
       const data=action==='save'?{title:title.trim(),instructions:instructions.trim(),...version,
-        elementReasons:reasons(version.props,candidate.elementReasons),
-        relationReasons:reasons(version.rels,candidate.relationReasons)}:{confirmed:approved,access};
+        ...candidateReasons(version,candidate,edits)}:{confirmed:approved,access};
       const result=await caseRequest(path+'/'+action,token,'POST',{...data,revision:candidate.revision});
       synchronize(result.candidate,action==='save'?version:null);
       if(action==='save'){setPanel(null);setMessage('已保存候选校正。');}
@@ -150,8 +149,7 @@ export default function TeacherCandidate({actorId,id,token,onBack,onExit,onAssig
   function preview(){
     if(editor.current?.ready()===false)return;
     const snapshot={title,instructions,guide:candidate.guide,text:candidate.text,final:version,
-      elementReasons:reasons(version.props,candidate.elementReasons),
-      relationReasons:reasons(version.rels,candidate.relationReasons)};
+      ...candidateReasons(version,candidate,edits)};
     const issue=rehearsalIssue(snapshot);
     if(issue){setError(issue);return;}
     setError('');setTrial(snapshot);

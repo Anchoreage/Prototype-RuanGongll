@@ -86,7 +86,7 @@ test('正式案统一后减员只算独立单稿。旧包无用途也按实际�
   assert.equal(validateCaseReference(record),null);
   assert.equal(caseResult(record).outcome,'single');
   const invalid=structuredClone(record);
-  invalid.final.submittedVersions.push({...invalid.final.submittedVersions[0],userId:'r'});
+  invalid.final.submittedVersions.push({...invalid.final.submittedVersions[0],userId:invalid.final.reviewerId});
   assert.ok(validateCaseReference(invalid));
   assert.equal(caseResult(invalid).submissionCount,1);
 });

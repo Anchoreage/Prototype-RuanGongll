@@ -83,9 +83,10 @@
 .aw-prose[data-adjust]:has(.aw-boundary[data-offset]) .aw-boundary { pointer-events:none; }
 .aw-prose[data-mode=cut]:not([data-adjust]) mark:is([aria-current],:focus-visible) { border-bottom-color:#b6530d; }
 /* During adjustment the active rule itself is the keyboard focus indicator. */
-.aw-studio .aw-prose[data-adjust]:focus-visible,
-.aw-prose[data-adjust] mark:focus-visible { outline:none; }
-.aw-prose[data-adjust]:not(:has([data-current])) mark:focus-visible { border-bottom-color:#b6530d; }
+.aw-studio .aw-prose[data-adjust]:focus-visible { outline:none; }
+.aw-prose[data-adjust] .aw-boundary:focus-visible {
+  outline:none; --rise:10%; --drop:14%; --motion:150ms cubic-bezier(.2,1.18,.38,1);
+}
 /* Grow the stroke only. The hit area and the anchor at the glyph stay fixed. */
 .aw-prose[data-adjust] .aw-boundary::before {
   top:calc(0% - var(--rise,0%)); bottom:calc(0% - var(--drop,0%)); pointer-events:none;
@@ -96,8 +97,10 @@
 /* The number straddles both strokes. Leave room for either to extend. */
 .aw-prose[data-adjust] .aw-boundary[data-double]::after { bottom:118%; }
 @media (hover:hover) {
-  .aw-prose[data-adjust] .aw-boundary:hover { --rise:10%; --drop:14%; --motion:150ms cubic-bezier(.2,1.18,.38,1); }
-  .aw-prose[data-adjust] .aw-boundary:hover::before { width:var(--emphasis,7px); }
+  .aw-prose[data-adjust]:where(:not(:has(.aw-boundary:focus-visible))) .aw-boundary:hover {
+    --rise:10%; --drop:14%; --motion:150ms cubic-bezier(.2,1.18,.38,1);
+  }
+  .aw-prose[data-adjust]:where(:not(:has(.aw-boundary:focus-visible))) .aw-boundary:hover::before { width:var(--emphasis,7px); }
 }
 .aw-prose[data-adjust] .aw-boundary[data-current] {
   --rise:18%; --drop:30%; --motion:190ms cubic-bezier(.2,1.35,.4,1);

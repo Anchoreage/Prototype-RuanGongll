@@ -2,7 +2,7 @@ import {guideText,labelPath} from './guideSchema.js';
 import { strToU8, zipSync } from 'fflate';
 import { expressionFormatter, numbering } from './annotationRules.js';
 import { buildGraphFigures } from './caseGraph.js';
-import { finalParticipants } from './caseReference.js';
+import { anonymousRecord, finalParticipants } from './caseReference.js';
 import {caseResult,purposeNames,outcomeNames,resultLabel} from './casePurpose.js';
 import { deriveArgumentRoles, roleEvidence } from './argumentRoles.js';
 import { downloadBlob, jsonBlob } from './downloadJSON.js';
@@ -18,9 +18,13 @@ const toJson = value => strToU8(JSON.stringify(value,null,2));
 export function finalRecord(snapshot) {
   if (snapshot.stage !== 'final' || !snapshot.final) throw Error('仅已定稿的案件可以导出。');
   const sourceMembers=new Set(finalParticipants(snapshot));
-  for (const id of snapshot.formerMemberIds || []) sourceMembers.add(id);
-  if (snapshot.reference) for (const id of finalParticipants(snapshot.reference)) sourceMembers.add(id);
-  return {schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
+  // Local references have already been resolved by the server. Aliases in
+  // another case must never be added to this case's exclusion list.
+  if (snapshot.reference && !snapshot.reference.anonymous) {
+    for (const id of finalParticipants(snapshot.reference)) sourceMembers.add(id);
+  }
+  const record={schema:'legal-argument.final/v1',offsetEncoding:'UTF-16',interval:'[start,end)',
+    ...(snapshot.itemized?{itemized:true}:{}),
     ...(snapshot.creatorId ? {creatorId:snapshot.creatorId} : {}),sourceMembers:[...sourceMembers],
     ...(Array.isArray(snapshot.participantDirectory)?{participants:snapshot.participantDirectory}:{}),
     ...(snapshot.reviewerIds?{reviewerIds:snapshot.reviewerIds}:{}),
@@ -32,6 +36,7 @@ export function finalRecord(snapshot) {
     argumentRoles:deriveArgumentRoles(snapshot.final,snapshot.guide),
     guide:snapshot.guide,unified:snapshot.unified,boundaryDecision:snapshot.boundaryDecision,
     ...(snapshot.elementDecision ? {elementDecision:snapshot.elementDecision} : {}),final:snapshot.final};
+  return record.participants ? record : anonymousRecord(record);
 }
 
 function columnName(i) {
@@ -58,6 +63,7 @@ export function makeWorkbook(record) {
   const sheets={
     '案件与裁定':[['字段','内容'],['案件',record.title],['案件编号',record.caseId],['指南',record.guide.version],
       ['任务用途',purposeNames[record.purpose]],['成果类型',outcomeNames[record.outcome]],['独立提交人数',record.submissionCount],
+      ['裁定方式',record.itemized?'逐项裁定':record.final.choice==='accept'?'采用提交版本':'自由重标'],
       ['裁定人',record.final.reviewerName],['裁定时间',record.final.at],['裁定理由',record.final.reason],
       ...(record.elementDecision?[['要素复核人',record.elementDecision.reviewerName],['要素复核时间',record.elementDecision.at],
         ['要素复核轮次',record.elementDecision.round],['要素复核意见',record.elementDecision.reason]]:[]),

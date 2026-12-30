@@ -193,7 +193,7 @@ function handle(db,method,p,input,header,address,query) {
     ...(c.purpose==='team-pilot'?{adoptedGuides:adoptedGuides(db,c,user)}:{}),teachingStandard:casePublication(db,c,user),
     ...(c.sourceOrigin||c.supersededBy ?
       {sourceAccess:{previous:canOpen(c.sourceOrigin?.caseId),next:canOpen(c.supersededBy)}} : {}),
-    ...(c.stage==='final' ? {sourceMembers:caseParticipants(db,c),participantDirectory:participantDirectory(db,c)} : {})}});
+    ...(c.stage==='final' && user.canCreate && c.creatorId===user.id ? {sourceMembers:caseParticipants(db,c),participantDirectory:participantDirectory(db,c)} : {})}});
   if (method==='GET' && p.length===2) return detail(get());
   if (method==='GET' && p.length===3 && p[2]==='adopted-guide')
     return {guide:adoptedGuide(db,get(),user,query.get('version'))};

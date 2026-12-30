@@ -4,7 +4,7 @@ import {validateCaseReference,validCaseMetadata} from '../src/caseReference.js';
 import {annotation,fail,optionalString as optional,ranges,string} from './cases.js';
 import {getGuide} from './guides.js';
 import {SAMPLE_CANDIDATES} from './sampleCatalog.js';
-import {caseParticipants} from './caseParticipants.js';
+import {caseParticipants,localFinal} from './caseParticipants.js';
 import {caseResult} from '../src/casePurpose.js';
 
 export function initializeClassroom(db) {
@@ -131,7 +131,8 @@ function draftInput(db,input,catalog,batchGuideVersion) {
     record={...input,source,props:sameText?reference.final.props:[],rels:sameText?reference.final.rels:[]};
     // Preserve the v1 digest: later exports may supply more provenance without
     // changing the teaching material. Never shrink an existing exclusion list.
-    sourceMembers=[reference.final.reviewerId,...reference.final.submittedVersions.map(v=>v.userId)];
+    const original=reference.anonymous ? localFinal(db,reference)?.final : reference.final;
+    sourceMembers=original ? [original.reviewerId,...original.submittedVersions.map(v=>v.userId)] : [];
     key='final:'+reference.caseId+':'+reference.final.version;
   } else guide=getGuide(db,guideVersion);
   const title=string(record.title,'案例名称',500),type=string(record.type,'案例类型',80);

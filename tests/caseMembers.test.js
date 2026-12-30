@@ -128,12 +128,20 @@ test('换人后的成果可回导，身份链、历史裁定人及旧作者人�
   act('r2','finalize',choice);
   const record=finalRecord(view(c,actor('a')));
   assert.equal(validateCaseReference(record),null);
-  assert.deepEqual(new Set(record.sourceMembers),new Set(['owner','a','b','r1','r2']));
+  assert.equal(record.anonymous,true);
+  assert.equal(new Set(record.sourceMembers).size,5);
+  assert.ok(record.sourceMembers.every(id=>/^成员[1-5]$/.test(id)));
+  assert.equal(record.memberHistory[0].actorName,record.creatorId);
+  assert.equal(record.memberHistory[0].before.reviewerIds[0],record.boundaryDecision.reviewerId);
+  assert.equal(record.final.reviewerId,record.elementDecision.reviewerId);
+  assert.equal(record.final.sourceUserId,record.elementDecision.submittedVersions[0].userId);
+  assert.equal(c.final.sourceUserId,'a');
+  assert.deepEqual(new Set(finalRecord({...c,participantDirectory:[]}).sourceMembers),new Set(['owner','a','b','r1','r2']));
   assert.equal(record.memberArchives,undefined);
   assert.equal(record.memberHistory.length,1);
   for(const damage of [
     r=>{r.memberHistory=[];},
-    r=>{r.memberHistory[0].after.annotatorIds=['b'];},
+    r=>{r.memberHistory[0].after.annotatorIds=r.formerMemberIds;},
     r=>{r.boundaryDecision.reviewerId='ghost';},
     r=>{r.reviewerIds=['r1'];},
     r=>{r.formerMemberIds=['b','b'];}
